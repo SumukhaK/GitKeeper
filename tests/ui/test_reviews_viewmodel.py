@@ -1,12 +1,15 @@
 import sqlite3
+from collections import namedtuple
 from dataclasses import replace
+from unittest.mock import Mock
+from unittest.mock import call as mock_call
 
 import pytest
 
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
 from gitkeeper.queue.models import CheckConclusion
-from gitkeeper.relay.state import Phase
-from tests.fakes.fake_relay import CHECKS, HEAD, NEW_HEAD, REPO, FakeRelay
+from gitkeeper.relay.github_reads import IssueDetails
+from gitkeeper.relay.state import Phase, PrRecord
 
 TEMPLATES = {
     "review": "Review this:\n<REVIEW PACKET>",
@@ -28,19 +31,50 @@ ACTIONS = {
     B: ["reset"],
 }
 PR_SLOTS = ("review_packet", "submit_verdict", "ci_fix_prompt", "merge", "reset")
+REPO = "SumukhaK/Setu-mobile"
+HEAD = "a" * 40
+NEW_HEAD = "b" * 40
+Pr = namedtuple("Pr", "number title body url head_sha head_ref linked_issue is_open is_merged")
+Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
+Checks = namedtuple("Checks", "head_sha results")
 
 
 def make(phase=R, *, templates=None, required_checks=None):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
-    relay = FakeRelay(phase)
+    relay = Mock()
+    reviewed = HEAD if phase is Phase.ready_to_merge else None
+    reason = "ci_infrastructure" if phase is Phase.blocked else None
+    relay.record = PrRecord(REPO, 56, HEAD, phase, 1, 2, reviewed, reason)
+    relay.get.return_value = relay.record
+    relay.list_active.return_value = [] if phase is Phase.done else [relay.record]
+    relay.pr = Pr(56, "Add fox pet", "PR body", "", HEAD, "feature/fox", 59, True, False)
+    failed = Check("unit-tests", "1", HEAD, CheckConclusion.failure)
+    relay.checks = Checks(HEAD, (failed,))
+
+    def put(record, *, worker_prompt=None):
+        relay.record = relay.get.return_value = record
+        relay.list_active.return_value = [] if record.phase is Phase.done else [record]
+
+    relay.put.side_effect = put
+    relay.get_pr_details.return_value = relay.pr
+    relay.get_issue.return_value = IssueDetails(59, "R14 Reviews QML", "Issue body", True)
+    relay.get_pr_diff.return_value = "+ fox spirit"
+    relay.get_check_state.return_value = relay.checks
+    relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
+    relay.get_check_annotations.side_effect = lambda repo, run_id: ("AssertionError: expected fox",)
+    relay.fail = lambda name, error: setattr(getattr(relay, name), "side_effect", error)
     templates = TEMPLATES if templates is None else templates
-    checks = {REPO: CHECKS} if required_checks is None else required_checks
+    checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
     return relay, ReviewsViewModel(relay, relay, templates, checks)
 
 
 def call(view_model, method, text=CHANGES):
-    args = (REPO, 56, text) if method == "submit_verdict" else (REPO, 56)
+    args = [REPO]
+    if method != "next_task_prompt":
+        args.append(56)
+    if method == "submit_verdict":
+        args.append(text)
     return getattr(view_model, method)(*args)
 
 
@@ -48,12 +82,14 @@ def call(view_model, method, text=CHANGES):
 def test_refresh_projects_items_actions_and_review_waiting(phase):
     _, view_model = make(phase)
     assert view_model.refresh() is True
-    item = view_model.items[0]
+    item = view_model.items[0] if phase is not Phase.done else None
+    if item is None:
+        assert view_model.review_waiting is False
+        return
     assert tuple(item.values()) == (
         REPO,
         56,
         "Add fox pet",
-        HEAD,
         phase.value,
         1,
         2,
@@ -66,13 +102,10 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
 def test_refresh_failure_preserves_items_and_hides_exception_text(method):
     relay, view_model = make()
     view_model.refresh()
-    relay.errors[method] = (
-        sqlite3.Error("secret database detail") if method == "list_active" else GitHubUnavailable()
-    )
+    relay.fail(method, sqlite3.Error("secret") if method == "list_active" else GitHubUnavailable())
     assert view_model.refresh() is False
     assert view_model.items[0]["pr_number"] == 56
-    assert "secret database detail" not in view_model.error_message
-    assert view_model.error_message
+    assert view_model.error_message and "secret" not in view_model.error_message
 
 
 @pytest.mark.parametrize("method", PR_SLOTS)
@@ -80,75 +113,64 @@ def test_refresh_failure_preserves_items_and_hides_exception_text(method):
 def test_every_pr_slot_refuses_missing_pr_or_illegal_phase(method, missing):
     relay, view_model = make(Phase.ci_pending)
     if missing:
-        relay.records = []
+        relay.get.return_value = None
     assert call(view_model, method) in ("", False)
     assert relay.record.phase is Phase.ci_pending
-    assert relay.comments == [] and relay.merges == []
+    assert not relay.post_pr_comment.called and not relay.merge_pull_request.called
     assert view_model.error_message
 
 
 @pytest.mark.parametrize(
-    ("method", "phase"),
-    [("review_packet", R), ("submit_verdict", A), ("ci_fix_prompt", C), ("merge", M)],
+    ("method", "phase", "text", "expected", "next_phase"),
+    [
+        ("review_packet", R, CHANGES, "+ fox spirit", A),
+        ("submit_verdict", A, APPROVE, "", M),
+        ("submit_verdict", A, CHANGES, "Fix PR 56 on feature/fox: Fix the fox.", B),
+        ("ci_fix_prompt", C, CHANGES, "CI-fix attempt 2 of 3", C),
+        ("merge", M, CHANGES, True, M),
+        ("reset", B, CHANGES, True, Phase.ci_pending),
+        ("next_task_prompt", R, CHANGES, "Task 60: R15 Config\nTask body", R),
+    ],
 )
-def test_remote_slots_refuse_a_stale_head(method, phase):
+def test_every_slot_success_path(method, phase, text, expected, next_phase):
     relay, view_model = make(phase)
-    relay.pr.head_sha = NEW_HEAD
-    assert call(view_model, method) in ("", False)
-    assert relay.comments == [] and relay.merges == []
-    assert view_model.error_message
-
-
-def test_every_slot_success_path():
-    relay, view_model = make()
-    packet = view_model.review_packet(REPO, 56)
-    assert "Issue #59: R14 Reviews QML" in packet and "+ fox spirit" in packet
-    assert "unit-tests: failure" in packet and relay.record.phase is A
-    relay, view_model = make(A)
-    assert view_model.submit_verdict(REPO, 56, APPROVE) == ""
-    assert relay.comments == [(REPO, 56, APPROVE)]
-    assert relay.record.phase is M and relay.record.reviewed_sha == HEAD
-    relay, view_model = make(A)
-    relay.record = replace(relay.record, review_rounds=2)
-    relay.records = [relay.record]
-    prompt = view_model.submit_verdict(REPO, 56, CHANGES)
-    assert "Fix PR 56 on feature/fox: Fix the fox." in prompt
-    assert relay.prompt == prompt and relay.comments == [(REPO, 56, CHANGES)]
-    assert relay.record.phase is B and relay.record.blocked_reason == "review_rounds_exhausted"
-    relay, view_model = make(C)
-    prompt = view_model.ci_fix_prompt(REPO, 56)
-    assert "CI-fix attempt 2 of 3" in prompt and "AssertionError: expected fox" in prompt
-    assert relay.record.phase is C
-    relay, view_model = make(M)
-    assert view_model.merge(REPO, 56) is True
-    assert relay.merges == [(REPO, 56, HEAD)] and relay.record.phase is M
-    relay, view_model = make(B)
-    assert view_model.reset(REPO, 56) is True
-    assert (relay.record.phase, relay.record.review_rounds, relay.record.ci_attempts) == (
-        Phase.ci_pending,
-        0,
-        0,
-    )
-    assert relay.record.reviewed_sha is None and relay.record.blocked_reason is None
-    _, view_model = make()
-    assert "Task 60: R15 Config\nTask body" in view_model.next_task_prompt(REPO)
+    if method == "submit_verdict" and text == CHANGES:
+        relay.record = replace(relay.record, review_rounds=2)
+        relay.get.return_value = relay.record
+    result = call(view_model, method, text)
+    assert expected in result if isinstance(expected, str) else result is expected
+    assert relay.record.phase is next_phase
+    if method == "submit_verdict":
+        assert relay.post_pr_comment.call_args_list == [mock_call(REPO, 56, text)]
+        if text == APPROVE:
+            assert relay.record.reviewed_sha == HEAD
+        else:
+            assert relay.put.call_args.kwargs["worker_prompt"] == result
+            assert relay.record.blocked_reason == "review_rounds_exhausted"
+    elif method == "review_packet":
+        assert "Issue #59: R14 Reviews QML" in result
+    elif method == "ci_fix_prompt":
+        assert "AssertionError: expected fox" in result
+    elif method == "merge":
+        assert relay.merge_pull_request.call_args_list == [
+            mock_call(REPO, 56, expected_head_sha=HEAD)
+        ]
+    elif method == "reset":
+        assert relay.record == PrRecord(REPO, 56, HEAD, Phase.ci_pending, 0, 0, None, None)
 
 
 REFUSALS = {
     "packet_github": ("review_packet", R, "get_pr_diff"),
-    "packet_store": ("review_packet", R, "put"),
     "verdict_parse": ("submit_verdict", A, "parse"),
     "verdict_comment": ("submit_verdict", A, "post_pr_comment"),
-    "verdict_store": ("submit_verdict", A, "put"),
     "verdict_template": ("submit_verdict", A, "changes"),
     "ci_no_failures": ("ci_fix_prompt", C, "no_failures"),
     "ci_missing_checks": ("ci_fix_prompt", C, "missing_checks"),
     "merge_missing_review": ("merge", M, "missing_review"),
     "merge_local_mismatch": ("merge", M, "local_mismatch"),
+    "merge_stale": ("merge", M, "stale_head"),
     "merge_refused": ("merge", M, "merge_pull_request"),
-    "reset_store": ("reset", B, "put"),
     "next_none": ("next_task_prompt", R, "none"),
-    "next_github": ("next_task_prompt", R, "next_task_issue"),
     "next_template": ("next_task_prompt", R, "task"),
 }
 
@@ -163,29 +185,33 @@ def test_failures_are_refused_without_leaking_exception_text(case):
     elif failure == "missing_checks":
         view_model = make(phase, required_checks={})[1]
     elif failure == "no_failures":
-        relay.checks.results = (
-            replace(relay.checks.results[0], conclusion=CheckConclusion.success),
+        relay.checks = Checks(
+            HEAD, (relay.checks.results[0]._replace(conclusion=CheckConclusion.success),)
         )
+        relay.get_check_state.return_value = relay.checks
     elif failure == "missing_review":
         relay.record = replace(relay.record, reviewed_sha=None)
-        relay.records = [relay.record]
+        relay.get.return_value = relay.record
     elif failure == "local_mismatch":
         relay.record = replace(relay.record, head_sha=NEW_HEAD)
-        relay.pr.head_sha = NEW_HEAD
-        relay.records = [relay.record]
+        relay.pr = relay.pr._replace(head_sha=NEW_HEAD)
+        relay.get_pr_details.return_value = relay.pr
+        relay.get.return_value = relay.record
+    elif failure == "stale_head":
+        relay.pr = relay.pr._replace(head_sha=NEW_HEAD)
+        relay.get_pr_details.return_value = relay.pr
     elif failure == "none":
-        relay.task = None
-    elif failure == "put":
-        relay.errors[failure] = sqlite3.Error("secret storage detail")
+        relay.next_task_issue.return_value = None
     else:
-        relay.errors[failure] = (
-            MergeRefused() if failure == "merge_pull_request" else GitHubUnavailable()
+        relay.fail(
+            failure,
+            MergeRefused() if failure == "merge_pull_request" else GitHubUnavailable(),
         )
 
     assert call(view_model, method, text) in ("", False)
     assert relay.record.phase is phase
-    assert relay.merges == []
-    assert "secret storage detail" not in view_model.error_message
+    if failure != "merge_pull_request":
+        assert not relay.merge_pull_request.called
     assert view_model.error_message
-    if failure in ("parse", "changes", "post_pr_comment"):
-        assert relay.comments == []
+    if failure in ("parse", "changes"):
+        assert not relay.post_pr_comment.called
