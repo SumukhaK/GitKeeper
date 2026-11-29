@@ -58,11 +58,16 @@ Rectangle {
             spacing: 8
 
             Button {
+                objectName: "reviewsTabButton"; text: "Reviews"; property string accessibleLabel: "Show reviews"
+                Accessible.name: accessibleLabel; onClicked: pageStack.currentIndex = 0
+            }
+
+            Button {
                 objectName: "statusTabButton"
                 text: "PR / status"
                 property string accessibleLabel: "Show PR status"
                 Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 0
+                onClicked: pageStack.currentIndex = 1
             }
 
             Button {
@@ -70,7 +75,7 @@ Rectangle {
                 text: "Queue"
                 property string accessibleLabel: "Show queue"
                 Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 1
+                onClicked: pageStack.currentIndex = 2
             }
 
             Button {
@@ -78,7 +83,7 @@ Rectangle {
                 text: "Settings"
                 property string accessibleLabel: "Show settings"
                 Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 2
+                onClicked: pageStack.currentIndex = 3
             }
 
             Button {
@@ -86,7 +91,7 @@ Rectangle {
                 text: "Telemetry"
                 property string accessibleLabel: "Show telemetry"
                 Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 3
+                onClicked: pageStack.currentIndex = 4
             }
         }
 
@@ -95,6 +100,10 @@ Rectangle {
             objectName: "handscrollPages"
             Layout.fillWidth: true
             Layout.fillHeight: true
+
+            ReviewsPage {
+                reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
+            }
 
             PRStatusPage {
                 statusViewModel: root.statusViewModel

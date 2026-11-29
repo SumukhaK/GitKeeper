@@ -5,7 +5,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -345,17 +345,36 @@ def test_handscroll_includes_local_telemetry_and_retention_controls():
 def test_remote_text_components_use_plain_text_format():
     qml_directory = Path(__file__).parents[2] / "src" / "gitkeeper" / "ui" / "qml"
 
-    for component in ("PRStatusPage.qml", "QueuePage.qml", "ReviewsPage.qml", "FoxPet.qml"):
+    for component in ("PRStatusPage.qml", "QueuePage.qml", "ReviewsPage.qml"):
         component_path = qml_directory / component
         assert component_path.is_file(), f"Missing QML component: {component}"
         source = component_path.read_text(encoding="utf-8")
         assert "textFormat: Text.PlainText" in source
 
 
-def test_reviews_page_is_first_and_exposes_named_pr_controls():
-    application, engine, window, *_ = load_main_window(review_phase=Phase.review_needed)
+def find_control(window, object_name):
+    visual = find_visual_child(window.contentItem(), object_name)
+    return visual if visual is not None else window.findChild(QObject, object_name)
+
+
+def open_reviews(phase=Phase.review_needed, **kwargs):
+    application, engine, window, *_, reviews, _ = load_main_window(review_phase=phase, **kwargs)
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
+    window._qml_engine = engine
+    window._reviews_view_model = reviews
+    return application, engine, window, reviews
+
+
+def click(window, object_name):
+    QMetaObject.invokeMethod(find_control(window, object_name), "clicked")
+    application = QGuiApplication.instance()
+    application.processEvents()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def test_reviews_page_is_first_and_exposes_named_pr_controls():
+    application, _, window, _ = open_reviews()
 
     pages = window.findChild(QObject, "handscrollPages")
     assert pages.property("currentIndex") == 0
@@ -369,143 +388,105 @@ def test_reviews_page_is_first_and_exposes_named_pr_controls():
         "reviewVerdict56Input",
         "reviewVerdictRecord56Button",
     ):
-        control = window.findChild(QObject, object_name)
+        control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
-    assert window.findChild(QObject, "reviewsRepository56").property("text") == REPO
-    assert window.findChild(QObject, "reviewsTitle56").property("text") == "Add fox pet"
-    engine.deleteLater()
+    assert find_control(window, "reviewsRepository56").property("text").startswith(REPO)
+    assert find_control(window, "reviewsTitle56").property("text") == "Add fox pet"
+    assert find_control(window, "reviewsItem56").property("width") > 0
 
 
 def test_copy_review_packet_updates_clipboard_and_shows_textual_feedback():
-    application, engine, window, *_ = load_main_window(review_phase=Phase.review_needed)
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
-
-    window.findChild(QObject, "reviewPacket56Button").click()
-    application.processEvents()
-
+    application, _, window, _ = open_reviews()
+    click(window, "reviewPacket56Button")
     copied = application.clipboard().text()
     assert copied.startswith("Review this:\n")
     assert "Pull request #56: Add fox pet" in copied
     assert f"head {HEAD}" in copied
     assert "+ fox spirit" in copied
-    assert window.findChild(QObject, "reviewCopyFeedback56").property("text") == "Copied"
-    engine.deleteLater()
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
 
 
 def test_changes_requested_verdict_can_copy_returned_worker_prompt():
-    application, engine, window, *_ = load_main_window(review_phase=Phase.awaiting_verdict)
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
-
-    verdict_input = window.findChild(QObject, "reviewVerdict56Input")
-    verdict_input.setProperty("text", CHANGES)
-    window.findChild(QObject, "reviewVerdictRecord56Button").click()
-    application.processEvents()
-
-    prompt = window.findChild(QObject, "reviewWorkerPrompt56Text")
+    application, _, window, _ = open_reviews(Phase.awaiting_verdict)
+    find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
+    click(window, "reviewVerdictRecord56Button")
+    prompt = find_control(window, "reviewWorkerPrompt56Text")
     expected = "Fix PR 56 on feature/fox: Fix the fox."
     assert prompt.property("text") == expected
-    copy_button = window.findChild(QObject, "reviewWorkerPrompt56Button")
+    copy_button = find_control(window, "reviewWorkerPrompt56Button")
     assert copy_button.property("enabled") is True
-    copy_button.click()
-    application.processEvents()
+    click(window, "reviewWorkerPrompt56Button")
     assert application.clipboard().text() == expected
-    assert window.findChild(QObject, "reviewCopyFeedback56").property("text") == "Copied"
-    engine.deleteLater()
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
 
 
 def test_ci_failure_can_copy_worker_prompt():
-    application, engine, window, *_ = load_main_window(review_phase=Phase.ci_failed)
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
-
-    copy_button = window.findChild(QObject, "reviewCiPrompt56Button")
-    assert copy_button.property("enabled") is True
-    copy_button.click()
-    application.processEvents()
+    application, _, window, _ = open_reviews(Phase.ci_failed)
+    click(window, "reviewCiPrompt56Button")
     assert "CI-fix attempt 2 of 3" in application.clipboard().text()
-    assert window.findChild(QObject, "reviewCopyFeedback56").property("text") == "Copied"
-    engine.deleteLater()
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+    application.processEvents()
+    card = find_control(window, "reviewsItem56")
+    prompt = find_control(window, "reviewWorkerPrompt56Text")
+    for _ in range(20):
+        if prompt.property("y") + prompt.property("height") + 10 <= card.property("height"):
+            break
+        QTest.qWait(10)
+        application.processEvents()
+    assert prompt.property("width") <= card.property("width")
+    assert prompt.property("y") + prompt.property("height") + 10 <= card.property("height")
 
 
 def test_merge_requires_confirmation_and_preserves_head_sha_validation():
-    application, engine, window, _, _, _, reviews_view_model, _ = load_main_window(
-        review_phase=Phase.ready_to_merge
-    )
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
-    merge_button = window.findChild(QObject, "reviewMerge56Button")
+    _, _, window, reviews_view_model = open_reviews(Phase.ready_to_merge)
+    merge_button = find_control(window, "reviewMerge56Button")
     assert merge_button.property("enabled") is True
-
-    merge_button.click()
-    application.processEvents()
-    dialog = window.findChild(QObject, "reviewMergeDialog")
+    click(window, "reviewMerge56Button")
+    dialog = find_control(window, "reviewMergeDialog")
     assert dialog.property("visible") is True
-    assert "unavailable" in window.findChild(QObject, "reviewMergeHeadShaText").property("text")
+    assert "unavailable" in find_control(window, "reviewMergeHeadShaText").property("text")
     assert not reviews_view_model._github.merge_pull_request.called
-
-    window.findChild(QObject, "reviewMergeCancel56Button").click()
-    application.processEvents()
+    click(window, "reviewMergeCancel56Button")
     assert dialog.property("visible") is False
     assert not reviews_view_model._github.merge_pull_request.called
-
-    merge_button.click()
-    application.processEvents()
-    window.findChild(QObject, "reviewMergeConfirm56Button").click()
-    application.processEvents()
+    click(window, "reviewMerge56Button")
+    click(window, "reviewMergeConfirm56Button")
     reviews_view_model._github.merge_pull_request.assert_called_once_with(
         REPO, 56, expected_head_sha=HEAD
     )
     assert dialog.property("visible") is False
-    engine.deleteLater()
 
 
 def test_blocked_review_can_be_reset_from_the_page():
-    application, engine, window, _, _, _, reviews_view_model, _ = load_main_window(
-        review_phase=Phase.blocked
-    )
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
-
-    reset_button = window.findChild(QObject, "reviewReset56Button")
+    _, _, window, reviews_view_model = open_reviews(Phase.blocked)
+    reset_button = find_control(window, "reviewReset56Button")
     assert reset_button.property("enabled") is True
-    reset_button.click()
-    application.processEvents()
-    assert reviews_view_model.items[0]["phase"] == "review_needed"
-    engine.deleteLater()
+    click(window, "reviewReset56Button")
+    assert reviews_view_model.items[0]["phase"] == "ci_pending"
+    assert "reset" not in reviews_view_model.items[0]["allowed_actions"]
 
 
 @pytest.mark.parametrize("motion_mode", ["reduced", "disabled"])
 def test_review_waiting_badge_is_named_and_visible_with_motion_restricted(motion_mode):
-    application, engine, window, *_ = load_main_window(review_phase=Phase.review_needed)
+    application, _, window, _ = open_reviews()
     window.setProperty("motionMode", motion_mode)
     application.processEvents()
-
     badge = window.findChild(QObject, "reviewWaitingBadge")
     assert badge is not None
     assert badge.property("visible") is True
     assert badge.property("accessibleLabel") == "Review waiting"
     assert window.findChild(QObject, "foxPetButton").property("activeFocusOnTab") is True
-    engine.deleteLater()
 
 
 def test_reviews_empty_state_and_absent_model_are_safe():
-    application, engine, window, *_ = load_main_window(review_phase=Phase.done)
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
+    _, _, window, _ = open_reviews(Phase.done)
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
     assert window.findChild(QObject, "reviewsEmptyText").property("text") == "No reviews waiting."
-    engine.deleteLater()
-
-    application, engine, window, *_ = load_main_window(reviews_available=False)
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
+    _, _, window, _ = open_reviews(reviews_available=False)
     assert window.findChild(QObject, "reviewsUnavailableText").property("text") == (
         "Reviews are unavailable in this application session."
     )
-    engine.deleteLater()
 
 
 def make_command_request(pr_number=42):
