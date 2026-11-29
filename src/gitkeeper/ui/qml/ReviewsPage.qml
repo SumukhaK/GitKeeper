@@ -18,10 +18,18 @@ Item {
         remember("copyFeedback", itemKey(item), "Copied")
     }
     function copyPacket(item) {
-        var packet = reviewsViewModel.review_packet(item.repository, item.pr_number); if (packet) copyText(item, packet)
+        var packet = reviewsViewModel.review_packet(item.repository, item.pr_number)
+        if (packet) {
+            copyText(item, packet)
+            reviewsViewModel.refresh()
+        }
     }
     function recordVerdict(item, text) {
-        var prompt = reviewsViewModel.submit_verdict(item.repository, item.pr_number, text); if (prompt) remember("workerPrompts", itemKey(item), prompt)
+        var prompt = reviewsViewModel.submit_verdict(item.repository, item.pr_number, text)
+        if (reviewsViewModel.error_message === "") {
+            if (prompt) remember("workerPrompts", itemKey(item), prompt)
+            reviewsViewModel.refresh()
+        }
     }
     function copyCiPrompt(item) {
         var prompt = reviewsViewModel.ci_fix_prompt(item.repository, item.pr_number)
@@ -43,7 +51,7 @@ Item {
         delegate: Rectangle {
             property var item: modelData; property string key: root.itemKey(item)
             property string accessibleLabel: "Review for " + item.repository + " PR #" + item.pr_number
-            readonly property string prompt: root.workerPrompts[key] || ""; readonly property string notice: root.copyFeedback[key] || ""
+            readonly property string prompt: root.workerPrompts[key] || item.worker_prompt || ""; readonly property string notice: root.copyFeedback[key] || ""
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: 6
             color: "#f7eddb"; border.color: "#b59b79"; Accessible.name: accessibleLabel
@@ -120,7 +128,7 @@ Item {
         width: 480; standardButtons: Dialog.NoButton
         contentItem: Text {
             objectName: "reviewMergeHeadShaText"
-            text: root.mergeItem ? "PR #" + root.mergeItem.pr_number + " head SHA is unavailable from the Reviews model. Merge revalidates the reviewed head SHA before GitHub accepts it." : "No pull request selected."
+            text: root.mergeItem ? "PR #" + root.mergeItem.pr_number + " reviewed head SHA: " + root.mergeItem.reviewed_sha + ". Merge revalidates the reviewed head SHA before GitHub accepts it." : "No pull request selected."
             textFormat: Text.PlainText; wrapMode: Text.Wrap
         }
         footer: RowLayout {

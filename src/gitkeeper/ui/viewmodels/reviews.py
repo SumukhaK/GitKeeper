@@ -83,6 +83,9 @@ class ReviewsViewModel(QObject):
                 "review_rounds": record.review_rounds,
                 "ci_attempts": record.ci_attempts,
                 "allowed_actions": list(_ACTIONS.get(record.phase, ())),
+                "head_sha": record.head_sha,
+                "reviewed_sha": record.reviewed_sha,
+                "worker_prompt": self._store.get_prompt(record.repository, record.number) or "",
             }
             for record in self._store.list_active()
         ]
