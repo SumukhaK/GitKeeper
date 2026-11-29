@@ -21,7 +21,7 @@ from gitkeeper.ui.viewmodels.telemetry import TelemetryViewModel
 from tests.fakes.fake_config_publisher import FakeConfigPublisher
 from tests.fakes.fake_queue_service import FakeQueueService
 from tests.ui.test_queue_viewmodel import make_item as make_queue_item
-from tests.ui.test_reviews_viewmodel import CHANGES, HEAD, REPO
+from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_status_viewmodel import make_item as make_status_item
 
@@ -37,7 +37,11 @@ def find_visual_child(root, object_name):
 
 
 def load_main_window(
-    queue_items=None, model_ladder=None, review_phase=Phase.done, reviews_available=True
+    queue_items=None,
+    model_ladder=None,
+    review_phase=Phase.done,
+    reviews_available=True,
+    review_worker_prompt=None,
 ):
     application = QGuiApplication.instance() or QGuiApplication([])
     queue_items = queue_items or [make_queue_item(42)]
@@ -76,7 +80,7 @@ def load_main_window(
     context.setContextProperty("appTelemetryViewModel", TelemetryViewModel(None))
     reviews_view_model = None
     if reviews_available:
-        _, reviews_view_model = make_reviews(review_phase)
+        _, reviews_view_model = make_reviews(review_phase, worker_prompt=review_worker_prompt)
         reviews_view_model.refresh()
         context.setContextProperty("appReviewsViewModel", reviews_view_model)
     approval_view_model = CommandApprovalViewModel()
@@ -396,7 +400,7 @@ def test_reviews_page_is_first_and_exposes_named_pr_controls():
     assert find_control(window, "reviewsItem56").property("width") > 0
 
 
-def test_copy_review_packet_updates_clipboard_and_shows_textual_feedback():
+def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     application, _, window, _ = open_reviews()
     click(window, "reviewPacket56Button")
     copied = application.clipboard().text()
@@ -405,12 +409,17 @@ def test_copy_review_packet_updates_clipboard_and_shows_textual_feedback():
     assert f"head {HEAD}" in copied
     assert "+ fox spirit" in copied
     assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+    assert find_control(window, "reviewsPhase56").property("text") == "awaiting_verdict"
+    assert find_control(window, "reviewVerdict56Input").property("visible") is True
+    assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
 
 
 def test_changes_requested_verdict_can_copy_returned_worker_prompt():
     application, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
     click(window, "reviewVerdictRecord56Button")
+    assert find_control(window, "reviewsPhase56").property("text") == "changes_requested"
+    assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     prompt = find_control(window, "reviewWorkerPrompt56Text")
     expected = "Fix PR 56 on feature/fox: Fix the fox."
     assert prompt.property("text") == expected
@@ -419,6 +428,28 @@ def test_changes_requested_verdict_can_copy_returned_worker_prompt():
     click(window, "reviewWorkerPrompt56Button")
     assert application.clipboard().text() == expected
     assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+
+
+def test_approval_refreshes_ready_to_merge_controls():
+    _, _, window, _ = open_reviews(Phase.awaiting_verdict)
+    find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
+    click(window, "reviewVerdictRecord56Button")
+    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
+    assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
+    assert find_control(window, "reviewMerge56Button").property("visible") is True
+    assert find_control(window, "reviewMerge56Button").property("enabled") is True
+
+
+def test_stored_worker_prompt_is_copyable_without_a_current_session_verdict():
+    expected = "Fix the request stored before this session."
+    application, _, window, _ = open_reviews(Phase.changes_requested, review_worker_prompt=expected)
+    prompt = find_control(window, "reviewWorkerPrompt56Text")
+    assert prompt.property("text") == expected
+    copy_button = find_control(window, "reviewWorkerPrompt56Button")
+    assert copy_button.property("visible") is True
+    assert copy_button.property("enabled") is True
+    click(window, "reviewWorkerPrompt56Button")
+    assert application.clipboard().text() == expected
 
 
 def test_ci_failure_can_copy_worker_prompt():
@@ -445,7 +476,9 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
     click(window, "reviewMerge56Button")
     dialog = find_control(window, "reviewMergeDialog")
     assert dialog.property("visible") is True
-    assert "unavailable" in find_control(window, "reviewMergeHeadShaText").property("text")
+    merge_sha_text = find_control(window, "reviewMergeHeadShaText").property("text")
+    assert f"reviewed head SHA: {HEAD}" in merge_sha_text
+    assert "unavailable" not in merge_sha_text
     assert not reviews_view_model._github.merge_pull_request.called
     click(window, "reviewMergeCancel56Button")
     assert dialog.property("visible") is False
