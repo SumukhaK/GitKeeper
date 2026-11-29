@@ -39,7 +39,7 @@ Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
 
 
-def make(phase=R, *, templates=None, required_checks=None):
+def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
     relay = Mock()
@@ -48,6 +48,8 @@ def make(phase=R, *, templates=None, required_checks=None):
     relay.record = PrRecord(REPO, 56, HEAD, phase, 1, 2, reviewed, reason)
     relay.get.return_value = relay.record
     relay.list_active.return_value = [] if phase is Phase.done else [relay.record]
+    relay.stored_prompt = worker_prompt
+    relay.get_prompt.return_value = worker_prompt
     relay.pr = Pr(56, "Add fox pet", "PR body", "", HEAD, "feature/fox", 59, True, False)
     failed = Check("unit-tests", "1", HEAD, CheckConclusion.failure)
     relay.checks = Checks(HEAD, (failed,))
@@ -55,6 +57,9 @@ def make(phase=R, *, templates=None, required_checks=None):
     def put(record, *, worker_prompt=None):
         relay.record = relay.get.return_value = record
         relay.list_active.return_value = [] if record.phase is Phase.done else [record]
+        if worker_prompt is not None:
+            relay.stored_prompt = worker_prompt
+        relay.get_prompt.return_value = relay.stored_prompt
 
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
@@ -94,8 +99,17 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
         1,
         2,
         ACTIONS.get(phase, []),
+        HEAD,
+        HEAD if phase is Phase.ready_to_merge else None,
+        "",
     )
     assert view_model.review_waiting is (phase in (R, A))
+
+
+def test_refresh_includes_the_stored_worker_prompt():
+    _, view_model = make(Phase.changes_requested, worker_prompt="Fix the stored request.")
+    assert view_model.refresh() is True
+    assert view_model.items[0]["worker_prompt"] == "Fix the stored request."
 
 
 @pytest.mark.parametrize("method", ["list_active", "get_pr_details"])
