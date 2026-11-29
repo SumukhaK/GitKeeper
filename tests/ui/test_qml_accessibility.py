@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 
 from gitkeeper.host_mode.command_broker import CommandRequest, render_request
 from gitkeeper.policy.models import DEFAULT_MODEL_ID, OWNER_LADDER, ModelLadder
+from gitkeeper.relay.state import Phase
 from gitkeeper.ui.app import create_viewmodels
 from gitkeeper.ui.services.config_publisher import ConfigPullRequest
 from gitkeeper.ui.viewmodels.command_approval import CommandApprovalViewModel
@@ -20,6 +21,8 @@ from gitkeeper.ui.viewmodels.telemetry import TelemetryViewModel
 from tests.fakes.fake_config_publisher import FakeConfigPublisher
 from tests.fakes.fake_queue_service import FakeQueueService
 from tests.ui.test_queue_viewmodel import make_item as make_queue_item
+from tests.ui.test_reviews_viewmodel import CHANGES, HEAD, REPO
+from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_status_viewmodel import make_item as make_status_item
 
 
@@ -33,7 +36,9 @@ def find_visual_child(root, object_name):
     return None
 
 
-def load_main_window(queue_items=None, model_ladder=None):
+def load_main_window(
+    queue_items=None, model_ladder=None, review_phase=Phase.done, reviews_available=True
+):
     application = QGuiApplication.instance() or QGuiApplication([])
     queue_items = queue_items or [make_queue_item(42)]
     queue_pr_items = {item.pr_number: item for item in queue_items if item.pr_number != 42}
@@ -69,6 +74,11 @@ def load_main_window(queue_items=None, model_ladder=None):
     context.setContextProperty("appQueueViewModel", queue_view_model)
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appTelemetryViewModel", TelemetryViewModel(None))
+    reviews_view_model = None
+    if reviews_available:
+        _, reviews_view_model = make_reviews(review_phase)
+        reviews_view_model.refresh()
+        context.setContextProperty("appReviewsViewModel", reviews_view_model)
     approval_view_model = CommandApprovalViewModel()
     context.setContextProperty("appCommandApprovalViewModel", approval_view_model)
     qml_path = os.path.join(
@@ -98,6 +108,7 @@ def load_main_window(queue_items=None, model_ladder=None):
         status_view_model,
         queue_view_model,
         settings_view_model,
+        reviews_view_model,
         approval_view_model,
     )
 
@@ -200,9 +211,9 @@ def test_status_and_queue_pages_render_textual_state():
     assert status_button.property("accessibleLabel") == "Show PR status"
 
     queue_button.click()
-    assert stack.property("currentIndex") == 1
+    assert stack.property("currentIndex") == 2
     status_button.click()
-    assert stack.property("currentIndex") == 0
+    assert stack.property("currentIndex") == 1
     application.processEvents()
     engine.deleteLater()
 
@@ -285,7 +296,7 @@ def test_handscroll_exposes_settings_and_manual_feedback_controls():
     assert settings_motion_combo is not None
 
     settings_button.click()
-    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 2
+    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 3
     engine.deleteLater()
 
 
@@ -323,10 +334,9 @@ def test_handscroll_includes_local_telemetry_and_retention_controls():
     assert telemetry_button is not None
     telemetry_button.click()
     application.processEvents()
-
     events_text = window.findChild(QObject, "telemetryEventsText")
     retention_input = window.findChild(QObject, "telemetryRetentionDays")
-    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 3
+    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 4
     assert events_text.property("text") == "Telemetry service unavailable."
     assert retention_input.property("value") == 90
     engine.deleteLater()
@@ -335,9 +345,167 @@ def test_handscroll_includes_local_telemetry_and_retention_controls():
 def test_remote_text_components_use_plain_text_format():
     qml_directory = Path(__file__).parents[2] / "src" / "gitkeeper" / "ui" / "qml"
 
-    for component in ("PRStatusPage.qml", "QueuePage.qml"):
-        source = (qml_directory / component).read_text(encoding="utf-8")
+    for component in ("PRStatusPage.qml", "QueuePage.qml", "ReviewsPage.qml", "FoxPet.qml"):
+        component_path = qml_directory / component
+        assert component_path.is_file(), f"Missing QML component: {component}"
+        source = component_path.read_text(encoding="utf-8")
         assert "textFormat: Text.PlainText" in source
+
+
+def test_reviews_page_is_first_and_exposes_named_pr_controls():
+    application, engine, window, *_ = load_main_window(review_phase=Phase.review_needed)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    pages = window.findChild(QObject, "handscrollPages")
+    assert pages.property("currentIndex") == 0
+    assert window.findChild(QObject, "reviewsTabButton").property("text") == "Reviews"
+    for object_name in (
+        "reviewsItem56",
+        "reviewsRepository56",
+        "reviewsTitle56",
+        "reviewsPhase56",
+        "reviewPacket56Button",
+        "reviewVerdict56Input",
+        "reviewVerdictRecord56Button",
+    ):
+        control = window.findChild(QObject, object_name)
+        assert control is not None, object_name
+        assert control.property("accessibleLabel") or control.property("text"), object_name
+    assert window.findChild(QObject, "reviewsRepository56").property("text") == REPO
+    assert window.findChild(QObject, "reviewsTitle56").property("text") == "Add fox pet"
+    engine.deleteLater()
+
+
+def test_copy_review_packet_updates_clipboard_and_shows_textual_feedback():
+    application, engine, window, *_ = load_main_window(review_phase=Phase.review_needed)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    window.findChild(QObject, "reviewPacket56Button").click()
+    application.processEvents()
+
+    copied = application.clipboard().text()
+    assert copied.startswith("Review this:\n")
+    assert "Pull request #56: Add fox pet" in copied
+    assert f"head {HEAD}" in copied
+    assert "+ fox spirit" in copied
+    assert window.findChild(QObject, "reviewCopyFeedback56").property("text") == "Copied"
+    engine.deleteLater()
+
+
+def test_changes_requested_verdict_can_copy_returned_worker_prompt():
+    application, engine, window, *_ = load_main_window(review_phase=Phase.awaiting_verdict)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    verdict_input = window.findChild(QObject, "reviewVerdict56Input")
+    verdict_input.setProperty("text", CHANGES)
+    window.findChild(QObject, "reviewVerdictRecord56Button").click()
+    application.processEvents()
+
+    prompt = window.findChild(QObject, "reviewWorkerPrompt56Text")
+    expected = "Fix PR 56 on feature/fox: Fix the fox."
+    assert prompt.property("text") == expected
+    copy_button = window.findChild(QObject, "reviewWorkerPrompt56Button")
+    assert copy_button.property("enabled") is True
+    copy_button.click()
+    application.processEvents()
+    assert application.clipboard().text() == expected
+    assert window.findChild(QObject, "reviewCopyFeedback56").property("text") == "Copied"
+    engine.deleteLater()
+
+
+def test_ci_failure_can_copy_worker_prompt():
+    application, engine, window, *_ = load_main_window(review_phase=Phase.ci_failed)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    copy_button = window.findChild(QObject, "reviewCiPrompt56Button")
+    assert copy_button.property("enabled") is True
+    copy_button.click()
+    application.processEvents()
+    assert "CI-fix attempt 2 of 3" in application.clipboard().text()
+    assert window.findChild(QObject, "reviewCopyFeedback56").property("text") == "Copied"
+    engine.deleteLater()
+
+
+def test_merge_requires_confirmation_and_preserves_head_sha_validation():
+    application, engine, window, _, _, _, reviews_view_model, _ = load_main_window(
+        review_phase=Phase.ready_to_merge
+    )
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    merge_button = window.findChild(QObject, "reviewMerge56Button")
+    assert merge_button.property("enabled") is True
+
+    merge_button.click()
+    application.processEvents()
+    dialog = window.findChild(QObject, "reviewMergeDialog")
+    assert dialog.property("visible") is True
+    assert "unavailable" in window.findChild(QObject, "reviewMergeHeadShaText").property("text")
+    assert not reviews_view_model._github.merge_pull_request.called
+
+    window.findChild(QObject, "reviewMergeCancel56Button").click()
+    application.processEvents()
+    assert dialog.property("visible") is False
+    assert not reviews_view_model._github.merge_pull_request.called
+
+    merge_button.click()
+    application.processEvents()
+    window.findChild(QObject, "reviewMergeConfirm56Button").click()
+    application.processEvents()
+    reviews_view_model._github.merge_pull_request.assert_called_once_with(
+        REPO, 56, expected_head_sha=HEAD
+    )
+    assert dialog.property("visible") is False
+    engine.deleteLater()
+
+
+def test_blocked_review_can_be_reset_from_the_page():
+    application, engine, window, _, _, _, reviews_view_model, _ = load_main_window(
+        review_phase=Phase.blocked
+    )
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    reset_button = window.findChild(QObject, "reviewReset56Button")
+    assert reset_button.property("enabled") is True
+    reset_button.click()
+    application.processEvents()
+    assert reviews_view_model.items[0]["phase"] == "review_needed"
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("motion_mode", ["reduced", "disabled"])
+def test_review_waiting_badge_is_named_and_visible_with_motion_restricted(motion_mode):
+    application, engine, window, *_ = load_main_window(review_phase=Phase.review_needed)
+    window.setProperty("motionMode", motion_mode)
+    application.processEvents()
+
+    badge = window.findChild(QObject, "reviewWaitingBadge")
+    assert badge is not None
+    assert badge.property("visible") is True
+    assert badge.property("accessibleLabel") == "Review waiting"
+    assert window.findChild(QObject, "foxPetButton").property("activeFocusOnTab") is True
+    engine.deleteLater()
+
+
+def test_reviews_empty_state_and_absent_model_are_safe():
+    application, engine, window, *_ = load_main_window(review_phase=Phase.done)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
+    assert window.findChild(QObject, "reviewsEmptyText").property("text") == "No reviews waiting."
+    engine.deleteLater()
+
+    application, engine, window, *_ = load_main_window(reviews_available=False)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    assert window.findChild(QObject, "reviewsUnavailableText").property("text") == (
+        "Reviews are unavailable in this application session."
+    )
+    engine.deleteLater()
 
 
 def make_command_request(pr_number=42):
