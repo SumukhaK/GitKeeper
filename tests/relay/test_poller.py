@@ -49,7 +49,7 @@ def record(number=42, phase=Phase.ci_pending, **changes):
 
 
 def checks(*conclusions, required=("ci/test",), head_sha=SHA):
-    names = required if len(conclusions) == len(required) else required[:1]
+    names = required if len(conclusions) == len(required) else (required[0],) * len(conclusions)
     results = tuple(
         CheckResult(name, str(index + 1), head_sha, value)
         for index, (name, value) in enumerate(zip(names, conclusions, strict=False))
@@ -60,16 +60,17 @@ def checks(*conclusions, required=("ci/test",), head_sha=SHA):
 class FakeGitHub:
     def __init__(self):
         self.pulls = {REPO: []}
-        self.configs = {REPO: ("ci/test",)}
+        self.tasks = {REPO: TASK}
         self.check_states = {(REPO, SHA): checks(CheckConclusion.success)}
         self.details = {}
-        self.tasks = {REPO: TASK}
         self.check_calls = []
+        self.config_calls = []
         self.detail_calls = []
         self.task_calls = []
 
     def get_default_branch_config(self, repository):
-        return SimpleNamespace(deterministic_check_ids=self.configs[repository])
+        self.config_calls.append(repository)
+        return SimpleNamespace(deterministic_check_ids=("ci/test",))
 
     def list_open_pull_requests(self, repository):
         return self.pulls.get(repository, [])
@@ -116,6 +117,10 @@ class FakeClock:
     def __init__(self, stop_after=None):
         self.stop_after = stop_after
         self.waits = []
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
 
     def wait(self, stop, seconds):
         self.waits.append(seconds)
@@ -125,11 +130,14 @@ class FakeClock:
         return False
 
 
-def poller(github=None, store=None, repositories=(REPO,), on_change=None):
+def poller(
+    github=None, store=None, repositories=(REPO,), on_change=None, clock=None, required=None
+):
     github = github or FakeGitHub()
     store = store or FakeStore()
-    config = SimpleNamespace(owner=OWNER, repositories=repositories)
-    return RelayPoller(github, store, config, FakeClock(), on_change), github, store
+    required = required or {REPO: ("ci/test",)}
+    config = SimpleNamespace(owner=OWNER, repositories=repositories, required_checks=required)
+    return RelayPoller(github, store, config, clock or FakeClock(), on_change), github, store
 
 
 @pytest.mark.parametrize(
@@ -160,6 +168,16 @@ def test_ineligible_prs_are_ignored_entirely(changes):
         ((CheckConclusion.success,) * 2, ("ci/test", "ci/lint"), Phase.review_needed),
         ((CheckConclusion.failure,), ("ci/test",), Phase.ci_failed),
         (
+            (CheckConclusion.failure, CheckConclusion.success),
+            ("ci/test",),
+            Phase.ci_failed,
+        ),
+        (
+            (CheckConclusion.success, CheckConclusion.success),
+            ("ci/test",),
+            Phase.ci_pending,
+        ),
+        (
             (CheckConclusion.success, CheckConclusion.failure),
             ("ci/test", "ci/lint"),
             Phase.ci_failed,
@@ -168,7 +186,7 @@ def test_ineligible_prs_are_ignored_entirely(changes):
         ((CheckConclusion.timed_out,), ("ci/test",), Phase.blocked),
         ((CheckConclusion.startup_failure,), ("ci/test",), Phase.blocked),
         ((), ("ci/test",), Phase.ci_pending),
-        ((CheckConclusion.success,), ("ci/test", "ci/lint"), Phase.blocked),
+        ((CheckConclusion.success,), ("ci/test", "ci/lint"), Phase.ci_pending),
         ((CheckConclusion.neutral,), ("ci/test",), Phase.ci_pending),
         ((CheckConclusion.skipped,), ("ci/test",), Phase.ci_pending),
         ((CheckConclusion.action_required,), ("ci/test",), Phase.ci_pending),
@@ -176,9 +194,8 @@ def test_ineligible_prs_are_ignored_entirely(changes):
     ],
 )
 def test_required_check_conclusions_map_to_relay_phases(conclusions, required, phase):
-    instance, github, store = poller()
+    instance, github, store = poller(required={REPO: required})
     github.pulls[REPO] = [snapshot()]
-    github.configs[REPO] = required
     github.check_states[(REPO, SHA)] = checks(*conclusions, required=required)
 
     result = instance.poll_once()
@@ -187,6 +204,32 @@ def test_required_check_conclusions_map_to_relay_phases(conclusions, required, p
     assert result.changed == (store.get(REPO, 42),)
     assert result.active is True
     assert github.check_calls == [(REPO, 42, SHA, required)]
+    assert github.config_calls == []
+
+
+@pytest.mark.parametrize("conclusions", [(), (CheckConclusion.success,)])
+def test_missing_checks_wait_ten_minutes_from_first_sight(conclusions):
+    clock = FakeClock()
+    required = ("ci/test", "ci/lint")
+    instance, github, store = poller(clock=clock, required={REPO: required})
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(*conclusions, required=required)
+    instance.poll_once()
+    clock.now = 599
+    instance.poll_once()
+    assert store.get(REPO, 42).phase is Phase.ci_pending
+    github.pulls[REPO] = [snapshot(head_sha=NEW_SHA)]
+    github.check_states[(REPO, NEW_SHA)] = checks(*conclusions, required=required, head_sha=NEW_SHA)
+    clock.now = 600
+    instance.poll_once()
+    assert store.get(REPO, 42).phase is Phase.ci_pending
+    clock.now = 1199
+    instance.poll_once()
+    assert store.get(REPO, 42).phase is Phase.ci_pending
+    clock.now = 1200
+    instance.poll_once()
+    current = store.get(REPO, 42)
+    assert (current.phase, current.blocked_reason) == (Phase.blocked, "ci_infrastructure")
 
 
 def test_phase_changes_are_persisted_and_notified_once():
@@ -235,7 +278,6 @@ def test_api_failure_preserves_state_and_backs_off_to_five_minutes():
     instance, github, store = poller(store=FakeStore(current), repositories=(REPO, OTHER_REPO))
     github.pulls[REPO] = [snapshot()]
     github.pulls[OTHER_REPO] = [snapshot(repository=OTHER_REPO, head_repository=OTHER_REPO)]
-    github.configs[OTHER_REPO] = ("ci/test",)
     github.check_states[(OTHER_REPO, SHA)] = GitHubUnavailable()
     github.tasks[OTHER_REPO] = None
 
@@ -254,7 +296,9 @@ def test_run_until_uses_clock_waits_and_stops_cleanly():
     stop = threading.Event()
     clock = FakeClock(stop_after=2)
     github, store = FakeGitHub(), FakeStore()
-    config = SimpleNamespace(owner=OWNER, repositories=(REPO,))
+    config = SimpleNamespace(
+        owner=OWNER, repositories=(REPO,), required_checks={REPO: ("ci/test",)}
+    )
     instance = RelayPoller(github, store, config, clock, None)
 
     instance.run_until(stop)
