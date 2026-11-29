@@ -149,7 +149,7 @@ def test_ineligible_prs_are_ignored_entirely(field, value):
         ((Conclusion.success,) * 2, ("ci/test", "ci/lint"), Phase.review_needed),
         ((Conclusion.failure,), ("ci/test",), Phase.ci_failed),
         ((Conclusion.failure, Conclusion.success), ("ci/test",), Phase.ci_failed),
-        ((Conclusion.success, Conclusion.success), ("ci/test",), Phase.ci_pending),
+        ((Conclusion.success, Conclusion.success), ("ci/test",), Phase.review_needed),
         ((Conclusion.success, Conclusion.failure), ("ci/test", "ci/lint"), Phase.ci_failed),
         ((Conclusion.cancelled,), ("ci/test",), Phase.blocked),
         ((Conclusion.timed_out,), ("ci/test",), Phase.blocked),
@@ -182,6 +182,9 @@ def test_missing_checks_wait_ten_minutes_from_first_sight(conclusions):
     github.pulls[REPO] = [snapshot()]
     github.check_states[(REPO, SHA)] = checks(*conclusions, required=required)
     instance.poll_once()
+    clock.now = 540
+    instance.poll_once()
+    assert store.get(REPO, 42).phase is Phase.ci_pending
     clock.now = 599
     instance.poll_once()
     assert store.get(REPO, 42).phase is Phase.ci_pending
