@@ -75,7 +75,7 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | *(none)* / `ci_pending` | checks `failed` | `ci_failed` | `ci_attempts += 1` |
 | `ci_pending` | checks `passed` | `review_needed` | |
 | `ci_pending` | checks `failed` and `ci_attempts == 3` | `blocked` | reason `ci_attempts_exhausted` |
-| *(any but done)* | checks `infra` (cancelled, timed out, startup failure, missing) | `blocked` | reason `ci_infrastructure` — never a code failure |
+| *(any but done)* | checks `infra` (cancelled, timed out, startup failure, or a required check still missing 10 min after the head was first seen) | `blocked` | reason `ci_infrastructure` — never a code failure |
 | `review_needed`, `awaiting_verdict` | owner copies packet | `awaiting_verdict` | |
 | `awaiting_verdict` | verdict APPROVE | `ready_to_merge` | `reviewed_sha = head_sha`; verdict posted as PR comment |
 | `awaiting_verdict` | verdict CHANGES_REQUESTED | `changes_requested` | `review_rounds += 1`; worker prompt stored; comment posted |
@@ -193,6 +193,24 @@ It holds metadata only: no diffs or tokens. Reviewer text is posted to the PR, n
 
 **Eligible** (unchanged from the pilot rules): repo in the local config, author equals the
 configured owner, head repo equals base repo (no forks), not a draft.
+
+**Required checks** come from the local config only, per repository (v1 reads no
+`.github/gitkeeper.json`):
+
+```toml
+owner = "SumukhaK"
+repositories = ["SumukhaK/Setu-mobile"]
+
+[required_checks]
+"SumukhaK/Setu-mobile" = ["build", "test"]
+```
+
+Every listed repository needs a non-empty entry. Mapping per PR head: any run of a required
+check that failed → `failed`; every required check has only successful runs → `passed`;
+cancelled, timed out or startup failure → `infra`. A required check with no run yet is
+`pending` (workflows register a few seconds apart) and becomes `infra` only if it is still
+missing 10 minutes after the poller first saw that head SHA (kept in memory; a restart
+restarts the clock). Running checks are `pending`.
 
 ## 12. UI
 
