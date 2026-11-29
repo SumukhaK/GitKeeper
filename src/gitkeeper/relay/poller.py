@@ -1,5 +1,7 @@
 import threading
-from collections.abc import Callable, Sequence
+import time
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -16,9 +18,11 @@ _INFRA = {CheckConclusion.cancelled, CheckConclusion.timed_out, CheckConclusion.
 class _Config(Protocol):
     owner: str
     repositories: Sequence[str]
+    required_checks: Mapping[str, Sequence[str]]
 
 
 class _Clock(Protocol):
+    monotonic: Callable[[], float]
     wait: Callable[[threading.Event, int], bool]
 
 
@@ -35,15 +39,18 @@ def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
     return pr.author == owner and pr.head_repository == repository and not pr.is_draft
 
 
-def _check_outcome(state: CheckState) -> str:
-    results = {item.check_id: item.conclusion for item in state.results}
-    if CheckConclusion.failure in results.values():
+def _check_outcome(state: CheckState, missing_expired: bool = False) -> str:
+    results = [item.conclusion for item in state.results]
+    if CheckConclusion.failure in results:
         return "failed"
-    if not results:
-        return "pending"
-    if set(state.required_check_ids) - results.keys() or _INFRA.intersection(results.values()):
+    if _INFRA.intersection(results):
         return "infra"
-    if all(results[name] is CheckConclusion.success for name in state.required_check_ids):
+    counts = Counter(item.check_id for item in state.results)
+    if set(state.required_check_ids) - counts.keys():
+        return "infra" if missing_expired else "pending"
+    if any(count > 1 for count in counts.values()):
+        return "pending"
+    if all(item.conclusion is CheckConclusion.success for item in state.results):
         return "passed"
     return "pending"
 
@@ -63,19 +70,22 @@ class RelayPoller:
         self._clock = clock
         self._on_change = on_change
         self._failures = 0
+        self._first_seen: dict[tuple[str, int, str], float] = {}
 
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
+        now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
             eligible = [pr for pr in items if _eligible(pr, repo, self._config.owner)]
             if not eligible:
                 continue
-            required = self._github.get_default_branch_config(repo).deterministic_check_ids
+            required = tuple(self._config.required_checks[repo])
             for pr in eligible:
+                key = (repo, pr.pr_number, pr.head_sha)
+                first_seen = self._first_seen.setdefault(key, now)
                 state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
-                facts = PrFacts(
-                    pr.head_sha, True, False, False, _check_outcome(state), repo, pr.pr_number
-                )
+                outcome = _check_outcome(state, now - first_seen >= 600)
+                facts = PrFacts(pr.head_sha, True, False, False, outcome, repo, pr.pr_number)
                 updates.append(advance(self._store.get(repo, pr.pr_number), facts))
         return updates
 
@@ -93,15 +103,8 @@ class RelayPoller:
                     continue
                 details = self._github.get_pr_details(repo, number)
                 if details.is_merged or not details.is_open:
-                    facts = PrFacts(
-                        old.head_sha,
-                        details.is_open,
-                        details.is_merged,
-                        details.is_draft,
-                        "pending",
-                        repo,
-                        number,
-                    )
+                    status = details.is_open, details.is_merged, details.is_draft
+                    facts = PrFacts(old.head_sha, *status, "pending", repo, number)
                     updates.append(advance(old, facts))
             completed = {item.repository for item in updates if item.phase is Phase.done}
             next_tasks = {repo: self._github.next_task_issue(repo) for repo in sorted(completed)}
