@@ -48,8 +48,6 @@ def _check_outcome(state: CheckState, missing_expired: bool = False) -> str:
     counts = Counter(item.check_id for item in state.results)
     if set(state.required_check_ids) - counts.keys():
         return "infra" if missing_expired else "pending"
-    if any(count > 1 for count in counts.values()):
-        return "pending"
     if all(item.conclusion is CheckConclusion.success for item in state.results):
         return "passed"
     return "pending"
