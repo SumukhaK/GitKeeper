@@ -45,7 +45,7 @@ that defines the rules, prompts and verdict format this relay depends on.
 | Doc | What's in it |
 | --- | --- |
 | [`docs/PRD.md`](docs/PRD.md) | What GitKeeper does and doesn't do (one page, non-technical) |
-| [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | Architecture, state machine, packet and verdict formats, GitHub API, storage, and the dormant v2 |
+| [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | Architecture, state machine, packet and verdict formats, GitHub API, storage, and the retired v2 |
 | [`docs/TRACKER.md`](docs/TRACKER.md) | The v1 tasks in order; each links an issue with a ready worker prompt |
 
 ## Development
@@ -66,15 +66,14 @@ and stop.
 ```
 src/gitkeeper/
   relay/      v1: state machine, verdicts, packets, prompts, store, poller   (being built)
-  queue/      GitHub REST client (reused by v1) and the dormant v2 queue store
+  queue/      GitHub REST client (reused by v1) and the retired v2 queue store
   ui/         fox pet, handscroll panel, view models (QML + PySide6)
-  host_mode/  v2, dormant: launch readiness and the command-approval broker
-  worker/     v2, dormant: worktrees, OpenCode executor, git publication
-  policy/     v2, dormant: model ladder, patch-scope rule
+  host_mode/  v2, retired: launch readiness and the command-approval broker
+  worker/     v2, retired: worktrees, OpenCode executor, git publication
+  policy/     v2, retired: model ladder, patch-scope rule
 tests/        mirrors src/
 docs/         PRD, technical design, tracker
 ```
 
-The v2 code (automatic worker launch) is tested but not wired into the app; it is parked in
-[#70](https://github.com/SumukhaK/GitKeeper/issues/70) with the defects to fix before it
-is enabled.
+The v2 code (automatic worker launch) was retired on 2026-11-30 and is being removed in
+R17–R19 ([#105](https://github.com/SumukhaK/GitKeeper/issues/105)–[#107](https://github.com/SumukhaK/GitKeeper/issues/107)). Git history keeps it.

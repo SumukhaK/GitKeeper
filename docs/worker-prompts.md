@@ -38,8 +38,9 @@ Rules:
 3. Change only the files the issue lists, plus docs/CODEMAP.md, which is
    always allowed (regenerate it with py tools/codemap.py; never hand-edit).
    If you must touch anything else, stop and explain why in the PR instead.
-4. Never modify dormant v2 code: host_mode/, worker/, policy/,
-   queue/store.py, queue/storage.py, queue/telemetry.py.
+4. v2 is retired. Touch its code (host_mode/, worker/, policy/, isolation/,
+   queue/store.py, queue/storage.py, queue/telemetry.py) only to delete it in
+   R17-R19, and only the files the issue lists.
 5. Never edit docs/TRACKER.md, docs/TECHNICAL.md, docs/PRD.md or README.md,
    and never write status or "record the merge" updates. GitHub tracks status.
 6. If anything in the issue is ambiguous or seems wrong, say so in the PR

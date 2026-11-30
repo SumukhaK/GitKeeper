@@ -55,7 +55,7 @@ One process, one poller thread and the Qt UI thread. No inbound listener, no web
 | `queue/models.py`, `errors.py`, `readiness_adapter.py` | Reused where the client needs them (`PullRequestSnapshot`, `CheckState`, error categories) |
 | `ui/` | **Reused.** Fox pet and handscroll panel; new Reviews view model and page (R13, R14) |
 | `ui/services/config_publisher.py` + Settings publish | **Removed (R16).** v1 reads no `.github/gitkeeper.json` |
-| `host_mode/`, `worker/`, `policy/`, `queue/store.py`, `storage.py`, `telemetry.py`, `ports.py` | **Dormant v2.** Tested, not wired, not changed in v1 (§14) |
+| `host_mode/`, `worker/`, `policy/`, `queue/store.py`, `storage.py`, `telemetry.py`, `ports.py` | **Retired v2.** Being removed in R17–R19 (§14) |
 | `isolation/` | Historical; deleted with v2 cleanup |
 
 Dependency rule: `relay/` may import `queue/github.py`, `queue/models.py` and `queue/errors.py`.
@@ -230,9 +230,10 @@ restarts the clock). Running checks are `pending`.
   skipped on Linux CI.
 - PR guard and generated code map come from Vibe-code-Architect (R1).
 
-## 14. v2: automatic worker launch (dormant)
+## 14. v2: automatic worker launch (retired)
 
-Kept because it's real, tested safety work; not extended until v2 opens ([#70](https://github.com/SumukhaK/GitKeeper/issues/70)).
+**Retired 2026-11-30.** GitKeeper stays a review relay. The code below is being removed in
+R17–R19 ([#105](https://github.com/SumukhaK/GitKeeper/issues/105)–[#107](https://github.com/SumukhaK/GitKeeper/issues/107)); git history keeps it. R19 replaces this section with a short note.
 
 **What exists:** typed launch readiness (`host_mode/readiness.py`); a one-shot command
 approval broker with digest binding, TTL and stale-fact checks (`command_broker.py`); the

@@ -64,18 +64,25 @@ dependencies are merged.
 (packet → verdict → worker prompt → new push → approve → merge) works end to end, and the
 PRD's success criteria hold.
 
-## Parked: v2 (automatic worker launch)
+## Phase 5: Retire v2 (decided 2026-11-30)
 
-[#70](https://github.com/SumukhaK/GitKeeper/issues/70) collects the dormant v2 code, the
-defects found in it, and the earlier bug issues
+v2 (automatic worker launch) is retired for good; GitKeeper is the review relay. The
+dormant code is removed in three steps. Files a PR deletes outright don't count toward the
+size limit (#103).
+
+| Phase | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| R17 Remove the v2 UI pages | [#105](https://github.com/SumukhaK/GitKeeper/issues/105) | R15 | ui |
+| R18 Cut the relay loose from v2 | [#106](https://github.com/SumukhaK/GitKeeper/issues/106) | R17 | cleanup |
+| R19 Delete the v2 code | [#107](https://github.com/SumukhaK/GitKeeper/issues/107) | R18 | cleanup |
+
+R19 closes [#70](https://github.com/SumukhaK/GitKeeper/issues/70) and the v2 bugs
 [#38](https://github.com/SumukhaK/GitKeeper/issues/38),
 [#39](https://github.com/SumukhaK/GitKeeper/issues/39) and
 [#40](https://github.com/SumukhaK/GitKeeper/issues/40).
-[#37](https://github.com/SumukhaK/GitKeeper/issues/37) is superseded by R16. Don't work on
-anything parked until v2 opens.
 
 ## Order at a glance
 
-- **Critical path:** R1 → R7 → R8 → R12 → R15 → R16.
+- **Critical path:** R1 → R7 → R8 → R12 → R15 → R16, then R17 → R18 → R19.
 - **In parallel once R1 merges:** R2, R3, R4, R5, R6, R10, and R11 (after R3).
 - **UI** starts when its inputs are in: R13 after R4, R5, R6, R9 and R11; then R14.
