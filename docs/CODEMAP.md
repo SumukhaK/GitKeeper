@@ -35,7 +35,6 @@
 - `src/gitkeeper/ui/app.py`: `def create_viewmodels`, `def main`
 - `src/gitkeeper/ui/errors.py`: `class QueueServiceError`, `class TelemetryServiceError`
 - `src/gitkeeper/ui/services/__init__.py`
-- `src/gitkeeper/ui/services/config_publisher.py`: `class CompanionSettings`, `class FieldError`, `class ConfigPullRequest`, `class InvalidSettingsError`, `class ConfigPublicationError`, `class ConfigPRClient`, `def validate_settings`, `class ConfigPublisher`
 - `src/gitkeeper/ui/viewmodels/__init__.py`
 - `src/gitkeeper/ui/viewmodels/command_approval.py`: `class CommandApprovalViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: `class QueueViewModel`

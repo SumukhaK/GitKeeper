@@ -14,11 +14,9 @@ from gitkeeper.host_mode.command_broker import CommandRequest, render_request
 from gitkeeper.policy.models import DEFAULT_MODEL_ID, OWNER_LADDER, ModelLadder
 from gitkeeper.relay.state import Phase
 from gitkeeper.ui.app import create_viewmodels
-from gitkeeper.ui.services.config_publisher import ConfigPullRequest
 from gitkeeper.ui.viewmodels.command_approval import CommandApprovalViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 from gitkeeper.ui.viewmodels.telemetry import TelemetryViewModel
-from tests.fakes.fake_config_publisher import FakeConfigPublisher
 from tests.fakes.fake_queue_service import FakeQueueService
 from tests.ui.test_queue_viewmodel import make_item as make_queue_item
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
@@ -61,17 +59,7 @@ def load_main_window(
         queue_items=queue_items,
     )
     status_view_model, queue_view_model = create_viewmodels(service)
-    settings_view_model = SettingsViewModel(
-        FakeConfigPublisher(
-            ConfigPullRequest(
-                url="",
-                state="unknown",
-                validation_status="not-published",
-                merge_status="not-published",
-            )
-        ),
-        model_ladder=model_ladder,
-    )
+    settings_view_model = SettingsViewModel(model_ladder=model_ladder)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appStatusViewModel", status_view_model)
@@ -184,7 +172,7 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     window.findChild(QObject, "statusTabButton").click()
     assert window.findChild(QObject, "statusStateText").property("visible") is True
     window.findChild(QObject, "settingsTabButton").click()
-    assert window.findChild(QObject, "settingsWorkerEnabledCheckBox").property("visible") is True
+    assert window.findChild(QObject, "settingsMotionPreference").property("visible") is True
     window.findChild(QObject, "telemetryTabButton").click()
     assert window.findChild(QObject, "telemetryEventsText").property("visible") is True
     engine.deleteLater()
@@ -276,8 +264,6 @@ def test_handscroll_exposes_settings_and_manual_feedback_controls():
     feedback_sha = window.findChild(QObject, "feedbackHeadShaInput")
     submit_feedback = window.findChild(QObject, "feedbackSubmitButton")
     settings_button = window.findChild(QObject, "settingsTabButton")
-    settings_worker_toggle = window.findChild(QObject, "settingsWorkerEnabledCheckBox")
-    settings_worker_gate = window.findChild(QObject, "settingsWorkerGateText")
     settings_model_input = window.findChild(QObject, "settingsModelIdInput")
     settings_model_picker = window.findChild(QObject, "settingsModelPicker")
     settings_model_suggestion = window.findChild(QObject, "settingsModelSuggestion")
@@ -287,12 +273,6 @@ def test_handscroll_exposes_settings_and_manual_feedback_controls():
     assert feedback_sha.property("text") == "abc123"
     assert submit_feedback is not None
     assert settings_button is not None
-    assert settings_worker_toggle is not None
-    assert settings_worker_toggle.property("enabled") is False
-    assert settings_worker_gate is not None
-    gate_text = settings_worker_gate.property("text").lower()
-    assert "command mediation" in gate_text
-    assert "not os isolation" in gate_text
     assert settings_model_input is not None
     assert settings_model_input.property("text") == ""
     assert settings_model_picker.property("count") == 0
@@ -657,6 +637,30 @@ def test_settings_handscroll_exposes_the_local_model_ladder():
     assert picker is not None
     assert picker.property("count") == len(OWNER_LADDER)
     assert picker.property("currentIndex") == 0
+    assert picker.property("enabled") is False
     assert input_field.property("text") == DEFAULT_MODEL_ID
+    assert input_field.property("readOnly") is True
     assert "opencode/glm-5.3" in suggestion.property("text")
     assert "owner confirms" in suggestion.property("text")
+    assert window.findChild(QObject, "settingsModelSuggestionButton") is None
+
+
+def test_settings_page_has_no_remote_config_publication_controls():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+
+    for object_name in (
+        "settingsWorkerEnabledCheckBox",
+        "settingsWorkerGateText",
+        "settingsPublishButton",
+        "settingsConfigPrText",
+        "settingsValidationText",
+        "settingsPublicationErrorText",
+    ):
+        assert window.findChild(QObject, object_name) is None, object_name
+
+    assert window.findChild(QObject, "settingsMotionPreference") is not None
+    engine.deleteLater()
