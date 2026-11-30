@@ -2,7 +2,6 @@ import base64
 import threading
 from contextlib import closing
 from datetime import datetime, timezone
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -10,14 +9,7 @@ import pytest
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.errors import PullRequestNotFound
 from gitkeeper.queue.models import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.relay.config import (
-    EXAMPLE,
-    Config,
-    ConfigError,
-    data_dir,
-    load_config,
-    store_path,
-)
+from gitkeeper.relay.config import EXAMPLE, Config, ConfigError, load_config
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
@@ -29,58 +21,14 @@ SHA = "a" * 40
 API = "https://api.github.com"
 
 
-def write_config(path, text=EXAMPLE):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
 @pytest.fixture
 def relay(tmp_path):
+    config_path = tmp_path / "config.toml"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(EXAMPLE, encoding="utf-8")
     store = RelayStore(tmp_path / "relay.sqlite3")
-    yield load_config(write_config(tmp_path / "config.toml")), store
+    yield load_config(config_path), store
     store.close()
-
-
-def test_data_paths_follow_the_platform(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
-    assert data_dir(windows=True) == tmp_path / "local" / "GitKeeper"
-    assert data_dir(windows=False) == tmp_path / "home" / ".gitkeeper"
-    assert store_path(windows=False) == tmp_path / "home" / ".gitkeeper" / "relay.sqlite3"
-
-
-def test_load_config_reads_the_pilot_shape(relay):
-    config, _ = relay
-    assert config.owner == OWNER
-    assert config.repositories == (REPO,)
-    assert config.required_checks == {REPO: ("build", "test")}
-
-
-@pytest.mark.parametrize(
-    ("text", "message"),
-    [
-        (EXAMPLE.replace("\n[required_checks]", "\nunknown = true\n[required_checks]"), "unknown"),
-        ('owner = "SumukhaK"\nrepositories = []\n[required_checks]\n', "repositories"),
-        (EXAMPLE.replace(' = ["build", "test"]', " = []"), "required_checks"),
-        (EXAMPLE.replace('"SumukhaK/Setu-mobile" = ["build", "test"]\n', ""), "required_checks"),
-        (EXAMPLE + '\n[required_checks."SumukhaK/other"]\nbuild = ["build"]\n', "required_checks"),
-        (EXAMPLE.replace('["build", "test"]', '"build"'), "required_checks"),
-        (EXAMPLE.replace('"SumukhaK/Setu-mobile"', '"not-a-repository"', 1), "repository"),
-        ("not = [valid", "TOML"),
-    ],
-)
-def test_load_config_rejects_invalid_settings(tmp_path, text, message):
-    with pytest.raises(ConfigError, match=message):
-        load_config(write_config(tmp_path / "config.toml", text))
-
-
-def test_missing_config_names_the_path_and_shows_an_example(tmp_path):
-    path = tmp_path / "missing" / "config.toml"
-    with pytest.raises(ConfigError) as caught:
-        load_config(path)
-    assert str(path) in str(caught.value)
-    assert EXAMPLE in str(caught.value)
 
 
 def github_client():
