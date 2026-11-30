@@ -35,8 +35,8 @@ def bundled_templates() -> dict[str, str]:
 
 
 def load_templates(github: Any, repositories: Sequence[str]) -> dict[str, str]:
-    if len(repositories) != 1:
-        raise ConfigError("R15 supports one repository per local profile.")
+    if not repositories:
+        raise ConfigError("At least one repository is required.")
     templates = bundled_templates()
     if set(templates) != set(_PROMPTS) or any(not templates[name].strip() for name in _PROMPTS):
         raise ConfigError("Every bundled prompt must be non-empty.")
@@ -118,16 +118,17 @@ def compose(
     github: Any = None,
     store: RelayStore | None = None,
     clock: Any = None,
+    database: Path | None = None,
 ) -> Composition:
-    if len(config.repositories) != 1:
-        raise ConfigError("R15 supports one repository per local profile.")
     clock = clock or SimpleNamespace(monotonic=time.monotonic, wait=threading.Event.wait)
     github = github or GitHubRestClient("https://api.github.com", gh_token_provider())
     templates = load_templates(github, config.repositories)
     owns_store = store is None
-    store = store or RelayStore(store_path())
-    # RelayStore has no public path accessor; reuse its connection only for this path.
-    database = Path(store._db.execute("PRAGMA database_list").fetchone()[2])
+    if store is None:
+        store = RelayStore(database or store_path())
+    if database is None:
+        database = getattr(store, "path", None) or store_path()
+    database = Path(database)
     reviews = ReviewsViewModel(github, store, templates, config.required_checks)
 
     def changed(_: Any) -> None:
@@ -146,7 +147,7 @@ def compose(
 
 def main(argv: Sequence[str] | None = None) -> int:
     try:
-        composition = compose(load_config())
+        composition = compose(load_config(), database=store_path())
     except (ConfigError, QueueError, OSError, ValueError) as error:
         print(f"GitKeeper could not start: {error}", file=sys.stderr)
         return 2

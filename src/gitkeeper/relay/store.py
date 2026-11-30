@@ -36,6 +36,7 @@ class RelayStore:
         if any((parent / ".git").exists() for parent in resolved.parents):
             raise ValueError("Relay database must be outside a git checkout.")
         resolved.parent.mkdir(parents=True, exist_ok=True)
+        self.path = resolved
         self._db = sqlite3.connect(resolved)
         self._db.row_factory = sqlite3.Row
         try:

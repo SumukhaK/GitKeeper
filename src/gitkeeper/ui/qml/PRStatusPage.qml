@@ -132,6 +132,8 @@ Item {
                 text: "Load PR"
                 Accessible.name: "Load pull request for review feedback"
                 onClicked: {
+                    if (!root.statusViewModel)
+                        return
                     var prNumber = parseInt(feedbackPrNumberInput.text, 10)
                     if (!isNaN(prNumber) && String(prNumber) === feedbackPrNumberInput.text.trim()) {
                         root.statusViewModel.select_pull_request(prNumber)
@@ -205,6 +207,8 @@ Item {
                      && feedbackTextInput.text.trim() !== ""
                      && feedbackHeadShaInput.text !== ""
             onClicked: {
+                if (!root.statusViewModel)
+                    return
                 var submitted = root.statusViewModel.submit_review_feedback(
                             feedbackTextInput.text,
                             feedbackHeadShaInput.text,

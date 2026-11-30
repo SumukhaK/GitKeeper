@@ -18,7 +18,7 @@ Button {
 
     Rectangle {
         objectName: "reviewWaitingBadge"; property string accessibleLabel: "Review waiting"
-        visible: typeof appReviewsViewModel !== "undefined" && appReviewsViewModel.review_waiting
+        visible: !!appReviewsViewModel && appReviewsViewModel.review_waiting
         width: 14; height: 14; radius: 7; anchors.right: parent.right; anchors.top: parent.top
         color: "#a94e37"; Accessible.name: accessibleLabel
     }

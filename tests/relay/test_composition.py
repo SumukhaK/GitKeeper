@@ -9,7 +9,7 @@ import pytest
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.errors import PullRequestNotFound
 from gitkeeper.queue.models import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.relay.config import EXAMPLE, Config, ConfigError, load_config
+from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
@@ -55,14 +55,35 @@ def github_client():
     return client
 
 
-def test_composition_rejects_an_ambiguous_multi_repository_profile():
+def test_composition_composes_every_configured_repository(tmp_path):
     config = Config(
         OWNER,
         (REPO, "SumukhaK/GitKeeper"),
         {REPO: ("build",), "SumukhaK/GitKeeper": ("test",)},
     )
-    with pytest.raises(ConfigError, match="one repository"):
-        compose(config)
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    github = Mock(_api_url=API)
+    github._get.side_effect = [
+        ({"default_branch": "main"}, {}),
+        ({"object": {"type": "commit", "sha": SHA}}, {}),
+        *((content("prompt"), {}) for _ in range(3)),
+    ]
+    github.list_open_pull_requests.return_value = []
+    try:
+        with closing(
+            compose(
+                config,
+                github=github,
+                store=store,
+                clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+                database=tmp_path / "relay.sqlite3",
+            )
+        ) as app:
+            assert app.github is github
+            assert isinstance(app.reviews, ReviewsViewModel)
+            assert store.list_active() == []
+    finally:
+        store.close()
 
 
 def test_composition_polls_once_and_exposes_live_reviews(relay):
@@ -74,6 +95,7 @@ def test_composition_polls_once_and_exposes_live_reviews(relay):
             github=github,
             store=store,
             clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=relay[1].path,
         )
     ) as app:
         assert app.github is github
@@ -87,7 +109,7 @@ def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
     config, store = relay
     errors = []
     monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(args.exc_value))
-    with closing(compose(config, github=github_client(), store=store)) as app:
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
         app.start()
         thread = app._thread
         thread.join(0.25)
