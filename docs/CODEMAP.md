@@ -22,6 +22,7 @@
 - `src/gitkeeper/queue/store.py`: `class QueueStore`
 - `src/gitkeeper/queue/telemetry.py`: `class TelemetryStore`
 - `src/gitkeeper/relay/__init__.py`
+- `src/gitkeeper/relay/config.py`: `class ConfigError`, `class Config`, `def data_dir`, `def store_path`, `def load_config`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `class RelayPoller`
