@@ -104,15 +104,23 @@ class GitHubReads:
         if not isinstance(branch, str) or not branch.strip():
             return None
         try:
-            from gitkeeper.queue.github import _ref_commit_sha
-
             ref, _ = self._get(
                 f"{self._repository_url(repository)}/git/ref/heads/{quote(branch, safe='/')}",
                 not_found_is_missing=True,
             )
-            return _ref_commit_sha(ref)
-        except (QueueError, ValueError, TypeError, KeyError):
+        except QueueError:
             return None
+        if not isinstance(ref, Mapping):
+            return None
+        target = ref.get("object")
+        if not isinstance(target, Mapping):
+            return None
+        if "type" in target and target.get("type") != "commit":
+            return None
+        sha = target.get("sha")
+        if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
+            return None
+        return sha
 
     def _read_prompt_template(self, repository: str, name: str, sha: str) -> str | None:
         try:

@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import base64
 import sys
 import threading
 import time
 from collections.abc import Mapping, Sequence
-from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import quote
 
 from PySide6.QtCore import QMetaObject, Qt
 
@@ -26,7 +23,6 @@ from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
 _PROMPTS = ("review", "changes", "task")
-_MAX_PROMPT_BYTES = 1_000_000
 
 
 def bundled_templates() -> dict[str, str]:

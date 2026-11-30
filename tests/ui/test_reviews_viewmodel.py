@@ -236,3 +236,31 @@ def test_failures_are_refused_without_leaking_exception_text(case):
     assert view_model.error_message
     if failure in ("parse", "changes"):
         assert not relay.post_pr_comment.called
+
+
+def test_review_packet_uses_repository_specific_template():
+    other = "SumukhaK/GitKeeper"
+    relay, _ = make()
+    relay.record = replace(relay.record, repository=other)
+    relay.get.return_value = relay.record
+    relay.get_pr_details.return_value = relay.pr
+    templates = {
+        REPO: {
+            "review": "REPO A <REVIEW PACKET>",
+            "changes": TEMPLATES[REPO]["changes"],
+            "task": TEMPLATES[REPO]["task"],
+        },
+        other: {
+            "review": "REPO B <REVIEW PACKET>",
+            "changes": TEMPLATES[REPO]["changes"],
+            "task": TEMPLATES[REPO]["task"],
+        },
+    }
+    checks = {REPO: ("unit-tests", "detekt"), other: ("unit-tests", "detekt")}
+    from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+
+    view_model = ReviewsViewModel(relay, relay, templates, checks)
+    result = view_model.review_packet(other, 56)
+
+    assert "REPO B" in result
+    assert "REPO A" not in result
