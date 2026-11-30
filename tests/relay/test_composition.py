@@ -165,7 +165,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
 
     assert main([]) == 17
     composition.start.assert_called_once_with()
-    app_main.assert_called_once_with(None, argv=[], reviews_view_model=composition.reviews)
+    app_main.assert_called_once_with(argv=[], reviews_view_model=composition.reviews)
     composition.close.assert_called_once_with()
 
 
@@ -178,14 +178,11 @@ def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
     for name, value in {
         "QGuiApplication": application,
         "QQmlApplicationEngine": engine,
-        "create_viewmodels": (None, None),
         "SettingsViewModel": object(),
-        "TelemetryViewModel": object(),
-        "CommandApprovalViewModel": object(),
     }.items():
         monkeypatch.setattr(ui_app, name, Mock(return_value=value))
     monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
 
-    assert ui_app.main(None, argv=[], reviews_view_model=reviews) == 23
+    assert ui_app.main(argv=[], reviews_view_model=reviews) == 23
     context = engine.rootContext.return_value
     context.setContextProperty.assert_any_call("appReviewsViewModel", reviews)
