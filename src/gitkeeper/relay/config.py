@@ -17,6 +17,7 @@ repositories = ["SumukhaK/Setu-mobile"]
 "SumukhaK/Setu-mobile" = ["build", "test"]
 """
 _REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+_LOGIN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 
 
 class ConfigError(ValueError):
@@ -34,7 +35,7 @@ def _names(value: object) -> bool:
     return (
         isinstance(value, list)
         and bool(value)
-        and all(isinstance(name, str) and name.strip() for name in value)
+        and all(isinstance(name, str) and bool(name) and name == name.strip() for name in value)
         and len(set(value)) == len(value)
     )
 
@@ -68,8 +69,8 @@ def load_config(path: str | Path | None = None) -> Config:
             "unknown config key; use exactly owner, repositories and required_checks."
         )
     owner, repositories, checks = raw["owner"], raw["repositories"], raw["required_checks"]
-    if not isinstance(owner, str) or not owner.strip() or "/" in owner:
-        raise ConfigError("owner must be a non-empty GitHub login.")
+    if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):
+        raise ConfigError("owner must be a valid GitHub login without surrounding whitespace.")
     if not _names(repositories) or any(not _REPOSITORY.fullmatch(repo) for repo in repositories):
         raise ConfigError("repositories must be unique, non-empty owner/repository values.")
     if (
