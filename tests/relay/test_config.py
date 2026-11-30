@@ -53,6 +53,11 @@ def test_load_config_reads_the_pilot_shape(tmp_path):
             "required_checks",
         ),
         (EXAMPLE.replace('"SumukhaK/Setu-mobile"', '"not-a-repository"', 1), "repository"),
+        (EXAMPLE.replace(REPO, "bad_owner/repo"), "repositories"),
+        (EXAMPLE.replace(REPO, "-bad/repo"), "repositories"),
+        (EXAMPLE.replace(REPO, "bad-/repo"), "repositories"),
+        (EXAMPLE.replace(REPO, "bad--owner/repo"), "repositories"),
+        (EXAMPLE.replace(REPO, f'{"a" * 40}/repo'), "repositories"),
         ("not = [valid", "TOML"),
     ],
 )
@@ -78,6 +83,14 @@ def test_load_config_preserves_valid_login_and_internal_check_spaces(tmp_path):
     config = load_config(write_config(tmp_path / "config.toml", text))
     assert config.owner == "valid-user"
     assert config.required_checks == {REPO: ("build debug", "test")}
+
+
+@pytest.mark.parametrize("repository", ["valid-owner/Some_repo", f"{'a' * 39}/.github"])
+def test_load_config_accepts_valid_repository_names(tmp_path, repository):
+    text = EXAMPLE.replace(REPO, repository)
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.repositories == (repository,)
+    assert config.required_checks == {repository: ("build", "test")}
 
 
 def test_missing_config_names_the_path_and_shows_an_example(tmp_path):
