@@ -13,6 +13,8 @@ size_ignore_globs = [
   "**/*.lock",
   "**/*.png",
   "**/*.svg",
+  # Bundled copies of prompts/*.md (R15); reviewed where they originate.
+  "src/gitkeeper/relay/default_prompts/*.md",
 ]
 # Files that define the rules. Only upkeep/ branches may change them.
 protected_globs = [
