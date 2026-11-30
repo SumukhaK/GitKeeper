@@ -112,8 +112,15 @@ def check_branch(branch: str, config: Config) -> list[str]:
     ]
 
 
-def check_size(changes: list[Change], config: Config) -> list[str]:
-    counted = [c for c in changes if not matches(c.path, config.size_ignore_globs)]
+def check_size(
+    changes: list[Change], config: Config, removed: frozenset[str] = frozenset()
+) -> list[str]:
+    # Whole-file deletions don't count: a removed file can't hide new logic.
+    counted = [
+        c
+        for c in changes
+        if c.path not in removed and not matches(c.path, config.size_ignore_globs)
+    ]
     lines = sum(c.added + c.deleted for c in counted)
     problems = []
     if lines > config.max_changed_lines:
@@ -183,10 +190,13 @@ def main(argv: list[str] | None = None) -> int:
     body = os.environ.get("PR_BODY", "")
     changes = parse_numstat(_git("diff", "--numstat", f"{args.base}...{args.head}"))
     paths = [c.path for c in changes]
+    removed = frozenset(
+        _git("diff", "--name-only", "--diff-filter=D", f"{args.base}...{args.head}").split("\n")
+    ) - {""}
 
     problems = [
         *check_branch(args.branch, config),
-        *check_size(changes, config),
+        *check_size(changes, config, removed),
         *check_tests(paths, body, config),
         *check_issue_link(body),
         *check_verification(body),
