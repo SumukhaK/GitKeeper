@@ -1,4 +1,4 @@
-﻿import inspect
+import inspect
 from pathlib import Path
 
 import pytest
@@ -77,7 +77,7 @@ def test_model_ladder_is_exposed_in_order_for_the_desktop_picker():
     view_model = SettingsViewModel(model_ladder=owner_ladder())
 
     assert view_model.opencode_model_id == DEFAULT_MODEL_ID
-    assert view_model.available_models == OWNER_LADDER
+    assert view_model.available_models == list(OWNER_LADDER)
     assert view_model.next_model_suggestion == "opencode/glm-5.3"
 
 

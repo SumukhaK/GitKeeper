@@ -172,7 +172,7 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     window.findChild(QObject, "statusTabButton").click()
     assert window.findChild(QObject, "statusStateText").property("visible") is True
     window.findChild(QObject, "settingsTabButton").click()
-    assert window.findChild(QObject, "settingsWorkerEnabledCheckBox").property("visible") is True
+    assert window.findChild(QObject, "settingsMotionPreference").property("visible") is True
     window.findChild(QObject, "telemetryTabButton").click()
     assert window.findChild(QObject, "telemetryEventsText").property("visible") is True
     engine.deleteLater()
