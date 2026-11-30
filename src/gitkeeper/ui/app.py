@@ -16,7 +16,9 @@ from gitkeeper.ui.viewmodels.status import StatusViewModel
 from gitkeeper.ui.viewmodels.telemetry import TelemetryViewModel
 
 
-def create_viewmodels(queue_service: Any) -> tuple[StatusViewModel, QueueViewModel]:
+def create_viewmodels(queue_service: Any) -> tuple[StatusViewModel | None, QueueViewModel | None]:
+    if queue_service is None:
+        return None, None
     queue_view_model = QueueViewModel(queue_service)
     queue_view_model.refresh()
     items = queue_view_model.items
@@ -27,9 +29,10 @@ def create_viewmodels(queue_service: Any) -> tuple[StatusViewModel, QueueViewMod
 
 
 def main(
-    queue_service: Any,
+    queue_service: Any = None,
     argv: Sequence[str] | None = None,
     telemetry_service: Any = None,
+    reviews_view_model: Any = None,
 ) -> int:
     QQuickStyle.setStyle("Basic")
     application = QGuiApplication(list(argv) if argv is not None else sys.argv)
@@ -46,6 +49,7 @@ def main(
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appTelemetryViewModel", telemetry_view_model)
     context.setContextProperty("appCommandApprovalViewModel", approval_view_model)
+    context.setContextProperty("appReviewsViewModel", reviews_view_model)
 
     qml_path = Path(__file__).parent / "qml" / "Main.qml"
     engine.load(QUrl.fromLocalFile(str(qml_path)))

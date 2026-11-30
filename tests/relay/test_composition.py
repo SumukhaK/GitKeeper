@@ -1,0 +1,205 @@
+import base64
+import threading
+from contextlib import closing
+from datetime import datetime, timezone
+from unittest.mock import Mock
+
+import pytest
+
+from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
+from gitkeeper.queue.errors import PullRequestNotFound
+from gitkeeper.queue.models import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
+from gitkeeper.relay.config import EXAMPLE, Config, load_config
+from gitkeeper.relay.state import Phase
+from gitkeeper.relay.store import RelayStore
+from gitkeeper.ui import app as ui_app
+from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+
+REPO = "SumukhaK/Setu-mobile"
+OWNER = "SumukhaK"
+SHA = "a" * 40
+API = "https://api.github.com"
+
+
+@pytest.fixture
+def relay(tmp_path):
+    config_path = tmp_path / "config.toml"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(EXAMPLE, encoding="utf-8")
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    yield load_config(config_path), store
+    store.close()
+
+
+def github_client():
+    client = Mock(_api_url=API)
+    client._get.side_effect = [
+        ({"default_branch": "main"}, {}),
+        ({"object": {"type": "commit", "sha": SHA}}, {}),
+        *((content("prompt"), {}) for _ in range(3)),
+    ]
+    pull = PullRequestSnapshot(REPO, 19, OWNER, REPO, SHA, True, False, datetime.now(timezone.utc))
+    client.list_open_pull_requests.return_value = [pull]
+    client.get_check_state.side_effect = lambda repo, number, sha, required: CheckState(
+        sha,
+        required,
+        tuple(
+            CheckResult(name, str(index), SHA, CheckConclusion.success)
+            for index, name in enumerate(required, 1)
+        ),
+    )
+    client.get_pr_details.return_value = Mock(
+        title="Setu-mobile pilot", is_open=True, is_merged=False
+    )
+    client.next_task_issue.return_value = None
+    return client
+
+
+def test_composition_composes_every_configured_repository(tmp_path):
+    config = Config(
+        OWNER,
+        (REPO, "SumukhaK/GitKeeper"),
+        {REPO: ("build",), "SumukhaK/GitKeeper": ("test",)},
+    )
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    github = Mock(_api_url=API)
+    github._get.side_effect = [
+        ({"default_branch": "main"}, {}),
+        ({"object": {"type": "commit", "sha": SHA}}, {}),
+        *((content("prompt"), {}) for _ in range(3)),
+    ]
+    github.list_open_pull_requests.return_value = []
+    try:
+        with closing(
+            compose(
+                config,
+                github=github,
+                store=store,
+                clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+                database=tmp_path / "relay.sqlite3",
+            )
+        ) as app:
+            assert app.github is github
+            assert isinstance(app.reviews, ReviewsViewModel)
+            assert store.list_active() == []
+    finally:
+        store.close()
+
+
+def test_composition_polls_once_and_exposes_live_reviews(relay):
+    config, store = relay
+    github = github_client()
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=relay[1].path,
+        )
+    ) as app:
+        assert app.github is github
+        assert isinstance(app.reviews, ReviewsViewModel)
+        assert store.get(REPO, 19).phase is Phase.review_needed
+        assert app.reviews.refresh()
+        assert app.reviews.items[0]["title"] == "Setu-mobile pilot"
+
+
+def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
+    config, store = relay
+    errors = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(args.exc_value))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.start()
+        thread = app._thread
+        thread.join(0.25)
+        assert errors == []
+        assert thread.is_alive()
+    assert not thread.is_alive()
+
+
+def content(text):
+    encoded = base64.b64encode(text.encode()).decode()
+    return {"type": "file", "encoding": "base64", "content": encoded}
+
+
+def contents(*responses):
+    github = Mock(_api_url=API)
+    github._get.side_effect = [(response, {}) for response in responses]
+    return github
+
+
+def test_prompt_templates_use_default_branch_sha_and_fall_back_per_file():
+    github = contents(
+        {"default_branch": "main"},
+        {"object": {"type": "commit", "sha": SHA}},
+        content("remote review"),
+        PullRequestNotFound(),
+        content("remote task"),
+    )
+    templates = load_templates(github, [REPO])
+    assert templates["review"] == "remote review"
+    assert templates["changes"] == bundled_templates()["changes"]
+    assert templates["task"] == "remote task"
+    assert github._get.call_args_list[2].kwargs["not_found_is_missing"] is True
+    assert github._get.call_args_list[3].kwargs["not_found_is_missing"] is True
+    assert github._get.call_args_list[4].args[0].endswith(f"prompts/task.md?ref={SHA}")
+
+
+@pytest.mark.parametrize(
+    "payload", [{"encoding": "base64", "content": "not base64!"}, PullRequestNotFound()]
+)
+def test_malformed_remote_prompt_falls_back_instead_of_trusting_it(payload):
+    github = contents(
+        {"default_branch": "main"},
+        {"object": {"type": "commit", "sha": SHA}},
+        payload,
+        payload,
+        payload,
+    )
+    assert load_templates(github, [REPO]) == bundled_templates()
+
+
+def test_bundled_prompt_copies_are_available():
+    templates = bundled_templates()
+    assert set(templates) == {"review", "changes", "task"}
+    assert "<REVIEW PACKET>" in templates["review"]
+    assert "<WORKER PROMPT from the reviewer's verdict block>" in templates["changes"]
+    assert "<ISSUE_BODY" in templates["task"]
+
+
+def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkeypatch):
+    import gitkeeper.__main__ as entrypoint
+
+    composition = Mock(reviews=object())
+    app_main = Mock(return_value=17)
+    monkeypatch.setattr(entrypoint, "load_config", Mock(return_value=object()))
+    monkeypatch.setattr(entrypoint, "compose", Mock(return_value=composition))
+    monkeypatch.setattr(ui_app, "main", app_main)
+
+    assert main([]) == 17
+    composition.start.assert_called_once_with()
+    app_main.assert_called_once_with(None, argv=[], reviews_view_model=composition.reviews)
+    composition.close.assert_called_once_with()
+
+
+def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
+    reviews = object()
+    engine = Mock()
+    engine.rootObjects.return_value = [object()]
+    application = Mock()
+    application.exec.return_value = 23
+    for name, value in {
+        "QGuiApplication": application,
+        "QQmlApplicationEngine": engine,
+        "create_viewmodels": (None, None),
+        "SettingsViewModel": object(),
+        "TelemetryViewModel": object(),
+        "CommandApprovalViewModel": object(),
+    }.items():
+        monkeypatch.setattr(ui_app, name, Mock(return_value=value))
+    monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
+
+    assert ui_app.main(None, argv=[], reviews_view_model=reviews) == 23
+    context = engine.rootContext.return_value
+    context.setContextProperty.assert_any_call("appReviewsViewModel", reviews)

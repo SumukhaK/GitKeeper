@@ -33,6 +33,8 @@ Item {
                                  ? "Resume local worker queue"
                                  : "Pause local worker queue"
                 onClicked: {
+                    if (!root.queueViewModel)
+                        return
                     if (root.queueViewModel.is_paused)
                         root.queueViewModel.resume()
                     else
@@ -107,8 +109,11 @@ Item {
                         text: "Cancel"
                         Accessible.name: "Cancel worker for PR #"
                                          + queueItemRow.queueItem.pr_number
-                        onClicked: root.queueViewModel.cancel(
-                                       queueItemRow.queueItem.pr_number)
+                        onClicked: {
+                            if (!root.queueViewModel)
+                                return
+                            root.queueViewModel.cancel(queueItemRow.queueItem.pr_number)
+                        }
                     }
 
                     Button {
@@ -120,8 +125,11 @@ Item {
                         text: "Retry"
                         Accessible.name: "Retry PR #"
                                          + queueItemRow.queueItem.pr_number
-                        onClicked: root.queueViewModel.retry(
-                                       queueItemRow.queueItem.pr_number)
+                        onClicked: {
+                            if (!root.queueViewModel)
+                                return
+                            root.queueViewModel.retry(queueItemRow.queueItem.pr_number)
+                        }
                     }
                 }
             }
