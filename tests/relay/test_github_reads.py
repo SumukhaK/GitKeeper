@@ -1,0 +1,131 @@
+"""Public GitHub read tests for relay prompt templates."""
+
+from __future__ import annotations
+
+import base64
+import json
+from urllib.error import HTTPError
+
+from gitkeeper.queue.github import GitHubRestClient
+
+API = "https://api.github.com"
+REPOSITORY = "SumukhaK/Setu-mobile"
+TOKEN = "ghp_test_token"
+SHA = "a" * 40
+
+
+class _Response:
+    def __init__(self, body):
+        self.body = json.dumps(body).encode("utf-8")
+        self.headers = {}
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class _Opener:
+    def __init__(self, *results):
+        self._results = list(results)
+
+    def __call__(self, request, timeout=None):
+        result = self._results.pop(0)
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+
+def _client(*results):
+    return GitHubRestClient(API, lambda: TOKEN, opener=_Opener(*results))
+
+
+def _http_error(status=404):
+    return HTTPError(f"{API}/repos/{REPOSITORY}/pulls", status, "boom", {}, None)
+
+
+def _content(text):
+    return {
+        "type": "file",
+        "encoding": "base64",
+        "content": base64.b64encode(text.encode()).decode(),
+    }
+
+
+def test_get_prompt_templates_reads_default_branch_templates():
+    metadata = {"default_branch": "main"}
+    ref = {"object": {"type": "commit", "sha": SHA}}
+    client = _client(
+        _Response(metadata),
+        _Response(ref),
+        _Response(_content("remote review")),
+        _Response(_content("remote changes")),
+        _Response(_content("remote task")),
+    )
+
+    assert client.get_prompt_templates(REPOSITORY) == {
+        "review": "remote review",
+        "changes": "remote changes",
+        "task": "remote task",
+    }
+
+
+def test_get_prompt_templates_omits_missing_templates():
+    metadata = {"default_branch": "main"}
+    ref = {"object": {"type": "commit", "sha": SHA}}
+    client = _client(
+        _Response(metadata),
+        _Response(ref),
+        _http_error(404),
+        _Response(_content("remote changes")),
+        _http_error(404),
+    )
+
+    assert client.get_prompt_templates(REPOSITORY) == {"changes": "remote changes"}
+
+
+def test_get_prompt_templates_rejects_oversized_template():
+    metadata = {"default_branch": "main"}
+    ref = {"object": {"type": "commit", "sha": SHA}}
+    oversized = "x" * (64 * 1024 + 1)
+    client = _client(
+        _Response(metadata),
+        _Response(ref),
+        _Response(_content(oversized)),
+        _http_error(404),
+        _http_error(404),
+    )
+
+    assert client.get_prompt_templates(REPOSITORY) == {}
+
+
+def test_get_prompt_templates_rejects_bad_encoding():
+    metadata = {"default_branch": "main"}
+    ref = {"object": {"type": "commit", "sha": SHA}}
+    client = _client(
+        _Response(metadata),
+        _Response(ref),
+        _Response({"type": "file", "encoding": "base64", "content": "not-base64!!!"}),
+        _http_error(404),
+        _http_error(404),
+    )
+
+    assert client.get_prompt_templates(REPOSITORY) == {}
+
+
+def test_get_prompt_templates_returns_empty_for_bad_default_branch():
+    metadata = {"default_branch": "main"}
+    ref = {"object": {"type": "commit", "sha": "not-a-sha"}}
+    client = _client(_Response(metadata), _Response(ref))
+
+    assert client.get_prompt_templates(REPOSITORY) == {}
+
+
+def test_get_prompt_templates_returns_empty_for_missing_metadata():
+    client = _client(_http_error(404))
+
+    assert client.get_prompt_templates(REPOSITORY) == {}

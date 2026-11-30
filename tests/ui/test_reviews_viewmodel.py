@@ -11,10 +11,15 @@ from gitkeeper.queue.models import CheckConclusion
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrRecord
 
+REPO = "SumukhaK/Setu-mobile"
 TEMPLATES = {
-    "review": "Review this:\n<REVIEW PACKET>",
-    "changes": "Fix PR <PR_NUMBER> on <BRANCH>: <WORKER PROMPT from the reviewer's verdict block>",
-    "task": "Task <ISSUE_NUMBER>: <ISSUE_TITLE>\n<ISSUE_BODY>",
+    REPO: {
+        "review": "Review this:\n<REVIEW PACKET>",
+        "changes": (
+            "Fix PR <PR_NUMBER> on <BRANCH>: <WORKER PROMPT from the reviewer's verdict block>"
+        ),
+        "task": "Task <ISSUE_NUMBER>: <ISSUE_TITLE>\n<ISSUE_BODY>",
+    }
 }
 APPROVE = "VERDICT: APPROVE"
 CHANGES = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the fox."
@@ -195,7 +200,9 @@ def test_failures_are_refused_without_leaking_exception_text(case):
     relay, view_model = make(phase)
     text = "not a verdict" if failure == "parse" else CHANGES
     if failure in ("changes", "task"):
-        view_model = make(phase, templates={k: v for k, v in TEMPLATES.items() if k != failure})[1]
+        view_model = make(
+            phase, templates={REPO: {k: v for k, v in TEMPLATES[REPO].items() if k != failure}}
+        )[1]
     elif failure == "missing_checks":
         view_model = make(phase, required_checks={})[1]
     elif failure == "no_failures":
@@ -229,3 +236,31 @@ def test_failures_are_refused_without_leaking_exception_text(case):
     assert view_model.error_message
     if failure in ("parse", "changes"):
         assert not relay.post_pr_comment.called
+
+
+def test_review_packet_uses_repository_specific_template():
+    other = "SumukhaK/GitKeeper"
+    relay, _ = make()
+    relay.record = replace(relay.record, repository=other)
+    relay.get.return_value = relay.record
+    relay.get_pr_details.return_value = relay.pr
+    templates = {
+        REPO: {
+            "review": "REPO A <REVIEW PACKET>",
+            "changes": TEMPLATES[REPO]["changes"],
+            "task": TEMPLATES[REPO]["task"],
+        },
+        other: {
+            "review": "REPO B <REVIEW PACKET>",
+            "changes": TEMPLATES[REPO]["changes"],
+            "task": TEMPLATES[REPO]["task"],
+        },
+    }
+    checks = {REPO: ("unit-tests", "detekt"), other: ("unit-tests", "detekt")}
+    from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+
+    view_model = ReviewsViewModel(relay, relay, templates, checks)
+    result = view_model.review_packet(other, 56)
+
+    assert "REPO B" in result
+    assert "REPO A" not in result

@@ -1,10 +1,12 @@
 """Strict response mappings for the synchronous relay GitHub reads."""
 
+import base64
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import quote
 
-from gitkeeper.queue.errors import GitHubResponseError
+from gitkeeper.queue.errors import GitHubResponseError, QueueError
 
 _CLOSING_REFERENCE = re.compile(r"\b(?:closes|fixes|resolves)\s+#([1-9]\d*)\b", re.IGNORECASE)
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
@@ -76,6 +78,73 @@ class GitHubReads:
         if not isinstance(payload, list):
             raise GitHubResponseError()
         return tuple(annotation_text(item) for item in payload[:50])
+
+    def get_prompt_templates(self, repository: str) -> dict[str, str]:
+        sha = self._default_branch_sha(repository)
+        if sha is None:
+            return {}
+        result: dict[str, str] = {}
+        for name in ("review", "changes", "task"):
+            text = self._read_prompt_template(repository, name, sha)
+            if text is not None:
+                result[name] = text
+        return result
+
+    def _default_branch_sha(self, repository: str) -> str | None:
+        try:
+            metadata, _ = self._get(
+                f"{self._repository_url(repository)}",
+                not_found_is_missing=True,
+            )
+        except QueueError:
+            return None
+        if not isinstance(metadata, Mapping):
+            return None
+        branch = metadata.get("default_branch")
+        if not isinstance(branch, str) or not branch.strip():
+            return None
+        try:
+            ref, _ = self._get(
+                f"{self._repository_url(repository)}/git/ref/heads/{quote(branch, safe='/')}",
+                not_found_is_missing=True,
+            )
+        except QueueError:
+            return None
+        if not isinstance(ref, Mapping):
+            return None
+        target = ref.get("object")
+        if not isinstance(target, Mapping):
+            return None
+        if "type" in target and target.get("type") != "commit":
+            return None
+        sha = target.get("sha")
+        if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
+            return None
+        return sha
+
+    def _read_prompt_template(self, repository: str, name: str, sha: str) -> str | None:
+        try:
+            payload, _ = self._get(
+                f"{self._repository_url(repository)}/contents/prompts/{name}.md?ref={sha}",
+                not_found_is_missing=True,
+            )
+        except QueueError:
+            return None
+        if not isinstance(payload, Mapping):
+            return None
+        if (payload.get("type"), payload.get("encoding")) != ("file", "base64"):
+            return None
+        content = payload.get("content")
+        if not isinstance(content, str):
+            return None
+        try:
+            raw = base64.b64decode("".join(content.split()), validate=True)
+            text = raw.decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+        if not raw or len(raw) > 64 * 1024 or not text.strip():
+            return None
+        return text
 
     def next_task_issue(self, repository: str) -> IssueDetails | None:
         base = self._repository_url(repository)

@@ -1,4 +1,5 @@
 import sqlite3
+from collections.abc import Mapping
 from functools import wraps
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -54,9 +55,12 @@ class ReviewsViewModel(QObject):
     )
     error_message = Property(str, lambda self: self._error, notify=changed)
 
-    def _template(self, name: str) -> str:
-        template = self._templates.get(name, "")
-        if not template.strip():
+    def _template(self, repository: str, name: str) -> str:
+        repository_templates = self._templates.get(repository, {})
+        if not isinstance(repository_templates, Mapping):
+            repository_templates = {}
+        template = repository_templates.get(name, "")
+        if not isinstance(template, str) or not template.strip():
             raise ValueError("template is required")
         return template
 
@@ -100,7 +104,7 @@ class ReviewsViewModel(QObject):
         )
         issue = self._github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         packet = build_review_packet(
-            review_prompt=self._template("review"),
+            review_prompt=self._template(repository, "review"),
             repository=repository,
             pr=PacketPr(pr.number, pr.title, pr.body, pr.head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
@@ -119,7 +123,7 @@ class ReviewsViewModel(QObject):
         prompt = ""
         if not verdict.approved:
             prompt = changes_prompt(
-                self._template("changes"),
+                self._template(repository, "changes"),
                 pr_number=pr_number,
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
@@ -179,7 +183,7 @@ class ReviewsViewModel(QObject):
         if issue is None:
             raise ValueError("no next task")
         return task_prompt(
-            self._template("task"),
+            self._template(repository, "task"),
             issue_number=issue.number,
             issue_title=issue.title,
             issue_body=issue.body,

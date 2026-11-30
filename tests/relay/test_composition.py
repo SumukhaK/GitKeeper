@@ -7,7 +7,6 @@ from unittest.mock import Mock
 import pytest
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
-from gitkeeper.queue.errors import PullRequestNotFound
 from gitkeeper.queue.models import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.state import Phase
@@ -129,35 +128,22 @@ def contents(*responses):
     return github
 
 
-def test_prompt_templates_use_default_branch_sha_and_fall_back_per_file():
-    github = contents(
-        {"default_branch": "main"},
-        {"object": {"type": "commit", "sha": SHA}},
-        content("remote review"),
-        PullRequestNotFound(),
-        content("remote task"),
+def test_prompt_templates_are_built_per_repository():
+    github = Mock()
+    github.get_prompt_templates.side_effect = lambda repo: (
+        {"review": "remote review"} if repo == REPO else {}
     )
-    templates = load_templates(github, [REPO])
-    assert templates["review"] == "remote review"
-    assert templates["changes"] == bundled_templates()["changes"]
-    assert templates["task"] == "remote task"
-    assert github._get.call_args_list[2].kwargs["not_found_is_missing"] is True
-    assert github._get.call_args_list[3].kwargs["not_found_is_missing"] is True
-    assert github._get.call_args_list[4].args[0].endswith(f"prompts/task.md?ref={SHA}")
+    templates = load_templates(github, [REPO, "SumukhaK/GitKeeper"])
+    assert templates[REPO]["review"] == "remote review"
+    assert templates["SumukhaK/GitKeeper"]["review"] == bundled_templates()["review"]
+    assert github.get_prompt_templates.call_count == 2
 
 
-@pytest.mark.parametrize(
-    "payload", [{"encoding": "base64", "content": "not base64!"}, PullRequestNotFound()]
-)
+@pytest.mark.parametrize("payload", [None])
 def test_malformed_remote_prompt_falls_back_instead_of_trusting_it(payload):
-    github = contents(
-        {"default_branch": "main"},
-        {"object": {"type": "commit", "sha": SHA}},
-        payload,
-        payload,
-        payload,
-    )
-    assert load_templates(github, [REPO]) == bundled_templates()
+    github = Mock()
+    github.get_prompt_templates.return_value = {}
+    assert load_templates(github, [REPO]) == {REPO: bundled_templates()}
 
 
 def test_bundled_prompt_copies_are_available():
