@@ -44,6 +44,14 @@ def test_load_config_reads_the_pilot_shape(tmp_path):
         (EXAMPLE.replace('"SumukhaK/Setu-mobile" = ["build", "test"]\n', ""), "required_checks"),
         (EXAMPLE + '\n[required_checks."SumukhaK/other"]\nbuild = ["build"]\n', "required_checks"),
         (EXAMPLE.replace('["build", "test"]', '"build"'), "required_checks"),
+        (
+            EXAMPLE.replace('owner = "SumukhaK"', 'owner = " SumukhaK "'),
+            "owner",
+        ),
+        (
+            EXAMPLE.replace('["build", "test"]', '[" build", "test"]'),
+            "required_checks",
+        ),
         (EXAMPLE.replace('"SumukhaK/Setu-mobile"', '"not-a-repository"', 1), "repository"),
         ("not = [valid", "TOML"),
     ],
@@ -51,6 +59,25 @@ def test_load_config_reads_the_pilot_shape(tmp_path):
 def test_load_config_rejects_invalid_settings(tmp_path, text, message):
     with pytest.raises(ConfigError, match=message):
         load_config(write_config(tmp_path / "config.toml", text))
+
+
+@pytest.mark.parametrize(
+    "owner",
+    ["not_a_login", "-SumukhaK", "SumukhaK-", "Sumu--khaK", "a" * 40],
+)
+def test_load_config_rejects_invalid_github_logins(tmp_path, owner):
+    text = EXAMPLE.replace('owner = "SumukhaK"', f'owner = "{owner}"')
+    with pytest.raises(ConfigError, match="owner"):
+        load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_load_config_preserves_valid_login_and_internal_check_spaces(tmp_path):
+    text = EXAMPLE.replace('owner = "SumukhaK"', 'owner = "valid-user"').replace(
+        '["build", "test"]', '["build debug", "test"]'
+    )
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.owner == "valid-user"
+    assert config.required_checks == {REPO: ("build debug", "test")}
 
 
 def test_missing_config_names_the_path_and_shows_an_example(tmp_path):
