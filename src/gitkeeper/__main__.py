@@ -17,7 +17,7 @@ from urllib.parse import quote
 from PySide6.QtCore import QMetaObject, Qt
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.queue.github import GitHubRestClient, _ref_commit_sha
+from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.config import Config, ConfigError, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
@@ -34,41 +34,26 @@ def bundled_templates() -> dict[str, str]:
     return {name: (folder / f"{name}.md").read_text(encoding="utf-8") for name in _PROMPTS}
 
 
-def load_templates(github: Any, repositories: Sequence[str]) -> dict[str, str]:
+def load_templates(github: Any, repositories: Sequence[str]) -> dict[str, dict[str, str]]:
     if not repositories:
         raise ConfigError("At least one repository is required.")
-    templates = bundled_templates()
-    if set(templates) != set(_PROMPTS) or any(not templates[name].strip() for name in _PROMPTS):
+    bundled = bundled_templates()
+    if set(bundled) != set(_PROMPTS) or any(not bundled[name].strip() for name in _PROMPTS):
         raise ConfigError("Every bundled prompt must be non-empty.")
-    repository = repositories[0]
-    try:
-        metadata, _ = github._get(f"{github._api_url}/repos/{repository}")
-        branch = metadata.get("default_branch") if isinstance(metadata, Mapping) else None
-        if not isinstance(branch, str) or not branch.strip():
-            raise ValueError("missing default branch")
-        ref, _ = github._get(
-            f"{github._api_url}/repos/{repository}/git/ref/heads/{quote(branch, safe='/')}"
-        )
-        sha = _ref_commit_sha(ref)
-    except (QueueError, ValueError, TypeError, KeyError):
-        return templates
-    for name in _PROMPTS:
-        with suppress(QueueError, ValueError, TypeError, KeyError):
-            payload, _ = github._get(
-                f"{github._api_url}/repos/{repository}/contents/prompts/{name}.md?ref={sha}",
-                not_found_is_missing=True,
-            )
-            if (
-                not isinstance(payload, Mapping)
-                or (payload.get("type"), payload.get("encoding")) != ("file", "base64")
-                or not isinstance(payload.get("content"), str)
-            ):
-                raise ValueError("invalid prompt file or encoding")
-            raw = base64.b64decode("".join(payload["content"].split()), validate=True)
-            text = raw.decode("utf-8")
-            if len(raw) <= _MAX_PROMPT_BYTES and text.strip():
-                templates[name] = text
-    return templates
+    result: dict[str, dict[str, str]] = {}
+    for repository in repositories:
+        templates = dict(bundled)
+        try:
+            remote = github.get_prompt_templates(repository)
+        except (QueueError, ValueError, TypeError, KeyError):
+            remote = {}
+        if isinstance(remote, Mapping):
+            for name in _PROMPTS:
+                text = remote.get(name)
+                if isinstance(text, str) and text.strip():
+                    templates[name] = text
+        result[repository] = templates
+    return result
 
 
 @dataclass
