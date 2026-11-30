@@ -15,11 +15,7 @@ Rectangle {
     border.color: "#755740"
     border.width: 2
     property bool panelVisible: false
-    property var statusViewModel
-    property var queueViewModel
     property var settingsViewModel
-    property var telemetryViewModel
-    property var approvalViewModel
     signal closeRequested()
 
     ColumnLayout {
@@ -63,35 +59,11 @@ Rectangle {
             }
 
             Button {
-                objectName: "statusTabButton"
-                text: "PR / status"
-                property string accessibleLabel: "Show PR status"
-                Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 1
-            }
-
-            Button {
-                objectName: "queueTabButton"
-                text: "Queue"
-                property string accessibleLabel: "Show queue"
-                Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 2
-            }
-
-            Button {
                 objectName: "settingsTabButton"
                 text: "Settings"
                 property string accessibleLabel: "Show settings"
                 Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 3
-            }
-
-            Button {
-                objectName: "telemetryTabButton"
-                text: "Telemetry"
-                property string accessibleLabel: "Show telemetry"
-                Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 4
+                onClicked: pageStack.currentIndex = 1
             }
         }
 
@@ -105,21 +77,8 @@ Rectangle {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
             }
 
-            PRStatusPage {
-                statusViewModel: root.statusViewModel
-                queueViewModel: root.queueViewModel
-            }
-
-            QueuePage {
-                queueViewModel: root.queueViewModel
-            }
-
             SettingsPage {
                 settingsViewModel: root.settingsViewModel
-            }
-
-            TelemetryPage {
-                telemetryViewModel: root.telemetryViewModel
             }
         }
 
@@ -129,9 +88,5 @@ Rectangle {
             radius: 5
             color: "#79563d"
         }
-    }
-
-    CommandApprovalDialog {
-        approvalViewModel: root.approvalViewModel
     }
 }

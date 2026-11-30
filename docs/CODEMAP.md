@@ -33,16 +33,12 @@
 - `src/gitkeeper/relay/token.py`: `def gh_token_provider`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/ui/__init__.py`
-- `src/gitkeeper/ui/app.py`: `def create_viewmodels`, `def main`
+- `src/gitkeeper/ui/app.py`: `def main`
 - `src/gitkeeper/ui/errors.py`: `class QueueServiceError`, `class TelemetryServiceError`
 - `src/gitkeeper/ui/services/__init__.py`
 - `src/gitkeeper/ui/viewmodels/__init__.py`
-- `src/gitkeeper/ui/viewmodels/command_approval.py`: `class CommandApprovalViewModel`
-- `src/gitkeeper/ui/viewmodels/queue.py`: `class QueueViewModel`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: `class ReviewsViewModel`
 - `src/gitkeeper/ui/viewmodels/settings.py`: `class SettingsViewModel`
-- `src/gitkeeper/ui/viewmodels/status.py`: `class StatusViewModel`
-- `src/gitkeeper/ui/viewmodels/telemetry.py`: `class TelemetryService`, `class TelemetryViewModel`
 - `src/gitkeeper/worker/__init__.py`
 - `src/gitkeeper/worker/broker_bridge.py`: `class BrokerBridgeError`, `class BrokerEndpoint`, `class BrokerBridge`
 - `src/gitkeeper/worker/coordinator.py`: `class QueueServicePort`, `class WorkerCoordinator`

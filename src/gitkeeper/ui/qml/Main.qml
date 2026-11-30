@@ -52,11 +52,7 @@ ApplicationWindow {
     HandscrollPanel {
         id: handscrollPanel
         anchors.centerIn: parent
-        statusViewModel: appStatusViewModel
-        queueViewModel: appQueueViewModel
         settingsViewModel: appSettingsViewModel
-        telemetryViewModel: appTelemetryViewModel
-        approvalViewModel: appCommandApprovalViewModel
         panelVisible: window.panelVisible
         onCloseRequested: window.panelVisible = false
     }

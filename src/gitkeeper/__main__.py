@@ -134,7 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         composition.start()
-        return ui_app.main(None, argv=argv, reviews_view_model=composition.reviews)
+        return ui_app.main(argv=argv, reviews_view_model=composition.reviews)
     finally:
         composition.close()
 
