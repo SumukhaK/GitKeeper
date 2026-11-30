@@ -57,7 +57,7 @@ def test_load_config_reads_the_pilot_shape(tmp_path):
         (EXAMPLE.replace(REPO, "-bad/repo"), "repositories"),
         (EXAMPLE.replace(REPO, "bad-/repo"), "repositories"),
         (EXAMPLE.replace(REPO, "bad--owner/repo"), "repositories"),
-        (EXAMPLE.replace(REPO, f'{"a" * 40}/repo'), "repositories"),
+        (EXAMPLE.replace(REPO, f"{'a' * 40}/repo"), "repositories"),
         ("not = [valid", "TOML"),
     ],
 )

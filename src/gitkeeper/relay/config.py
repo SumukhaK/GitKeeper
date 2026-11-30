@@ -16,7 +16,7 @@ repositories = ["SumukhaK/Setu-mobile"]
 [required_checks]
 "SumukhaK/Setu-mobile" = ["build", "test"]
 """
-_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+_REPOSITORY_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 _LOGIN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 
 
@@ -37,6 +37,17 @@ def _names(value: object) -> bool:
         and bool(value)
         and all(isinstance(name, str) and bool(name) and name == name.strip() for name in value)
         and len(set(value)) == len(value)
+    )
+
+
+def _repository(value: str) -> bool:
+    if value.count("/") != 1:
+        return False
+    owner, name = value.split("/")
+    return (
+        len(owner) <= 39
+        and _LOGIN.fullmatch(owner) is not None
+        and _REPOSITORY_NAME.fullmatch(name) is not None
     )
 
 
@@ -71,7 +82,7 @@ def load_config(path: str | Path | None = None) -> Config:
     owner, repositories, checks = raw["owner"], raw["repositories"], raw["required_checks"]
     if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):
         raise ConfigError("owner must be a valid GitHub login without surrounding whitespace.")
-    if not _names(repositories) or any(not _REPOSITORY.fullmatch(repo) for repo in repositories):
+    if not _names(repositories) or any(not _repository(repo) for repo in repositories):
         raise ConfigError("repositories must be unique, non-empty owner/repository values.")
     if (
         not isinstance(checks, dict)
