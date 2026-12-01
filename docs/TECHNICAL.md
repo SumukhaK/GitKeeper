@@ -286,7 +286,10 @@ same step is retried on the next model straight away. `other` never switches mod
 
 1. Build the packet (§5) and write it to a fresh folder under `%LOCALAPPDATA%\GitKeeper\review\`,
    together with an `opencode.json` defining agent `gitkeeper-review` whose permissions deny
-   `edit`, `shell`, `webfetch` and `external_directory` for every resource.
+   `edit`, `bash`, `task`, `webfetch`, `websearch`, `skill` and `external_directory` for every
+   resource, leaving only `read`, `glob` and `grep`. Denying `task` matters: in A1's
+   `denied_edit` probe, an agent without edit and bash started a subagent through `task`,
+   and the subagent wrote the file. A7 re-runs that probe with this config before it ships.
 2. Run the review ladder with `--agent gitkeeper-review -f packet.md`. The message is the
    repo's `prompts/review.md` plus an autopilot addendum: *you are also the owner; decide
    every "For the owner" item yourself, state each decision in the review, and never leave
