@@ -40,48 +40,34 @@ class FakeRun:
         return self.result
 
 
+def _fake_process(pid, communicate):
+    process = subprocess.Popen.__new__(subprocess.Popen)
+    process.pid = pid
+    process.returncode = 0
+    process.communicate = communicate
+    return process
+
+
 def test_build_argv_returns_argument_list_without_a_shell():
-    assert build_argv("opencode/beam-free", "review this", directory="C:\\work\\pr") == [
-        "opencode",
-        "run",
-        "-m",
-        "opencode/beam-free",
-        "--format",
-        "json",
-        "--pure",
-        "--dir",
-        "C:\\work\\pr",
-        "review this",
-    ]
+    expected = "opencode run -m opencode/beam-free --format json --pure --dir C:\\work\\pr"
+    argv = build_argv("opencode/beam-free", "review this", directory="C:\\work\\pr")
+    assert argv == expected.split() + ["review this"]
 
 
 def test_build_argv_adds_agent_auto_and_files():
-    assert build_argv(
+    expected = (
+        "opencode run -m m/x --format json --pure --dir d --agent gitkeeper-review "
+        "--auto -f packet.md -f notes.md"
+    )
+    argv = build_argv(
         "m/x",
         "fix it",
         directory="d",
         files=("packet.md", "notes.md"),
         agent="gitkeeper-review",
         auto=True,
-    ) == [
-        "opencode",
-        "run",
-        "-m",
-        "m/x",
-        "--format",
-        "json",
-        "--pure",
-        "--dir",
-        "d",
-        "--agent",
-        "gitkeeper-review",
-        "--auto",
-        "-f",
-        "packet.md",
-        "-f",
-        "notes.md",
-        "fix it",
-    ]
+    )
+    assert argv == expected.split() + ["fix it"]
 
 
 def test_build_argv_never_builds_a_shell_string():
@@ -112,6 +98,12 @@ def test_parse_events_unknown_model_fixture_is_a_limit_when_configured():
     result = parse_events(event_lines("unknown_model.jsonl"), "", 1, patterns)
     assert result.error_kind == "limit"
     assert "server error" in result.raw_error
+
+
+def test_parse_events_unknown_model_fixture_is_other_under_default_patterns():
+    result = parse_events(event_lines("unknown_model.jsonl"), "", 1, LIMIT_PATTERNS)
+    assert result.error_kind == "other"
+    assert "Unexpected server error" in result.raw_error
 
 
 def test_parse_events_real_go_410_error_is_a_limit():
@@ -168,29 +160,36 @@ def test_run_opencode_injects_run_and_parses_its_output():
     assert fake.calls[0][1]["shell"] is False
 
 
-def test_run_opencode_timeout_kills_process_tree_on_windows(monkeypatch):
-    process = subprocess.Popen.__new__(subprocess.Popen)
-    process.pid = 4242
-    fake = FakeRun(
-        raises=subprocess.TimeoutExpired(["opencode"], 5, output=b"", stderr=b""),
-    )
-    fake.process = process
+def test_run_opencode_timeout_with_stderr_returns_exactly_timeout():
+    expired = subprocess.TimeoutExpired(["opencode"], 5, output=b"partial", stderr=b"warn")
+    fake = FakeRun(raises=expired)
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=fake)
+    assert result == RunResult("", "other", "timeout")
+
+
+def test_default_runner_returns_parsed_output(monkeypatch):
+    process = _fake_process(4242, lambda timeout=None: (event_lines("success.jsonl"), ""))
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **kw: process)
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
+    assert result == RunResult("PONG", "none", "")
+
+
+def test_default_runner_kills_process_tree_on_timeout(monkeypatch):
+    def never_finishes(timeout=None):
+        raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, never_finishes)
     kills = []
 
     def fake_kill(argv, **kwargs):
-        kills.append((argv, kwargs))
+        kills.append(argv)
         return completed()
 
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **kw: process)
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", fake_kill)
-    result = run_opencode(["opencode", "run"], timeout_s=5, run=fake)
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
     assert result == RunResult("", "other", "timeout")
-    assert kills[0][0] == ["taskkill", "/T", "/F", "/PID", "4242"]
-
-
-def test_run_opencode_timeout_without_a_pid_returns_other():
-    fake = FakeRun(raises=subprocess.TimeoutExpired(["opencode"], 5))
-    result = run_opencode(["opencode", "run"], timeout_s=5, run=fake)
-    assert result == RunResult("", "other", "timeout")
+    assert kills == [["taskkill", "/T", "/F", "/PID", "4242"]]
 
 
 def test_run_opencode_forwards_limit_error_from_parser():
@@ -198,7 +197,8 @@ def test_run_opencode_forwards_limit_error_from_parser():
         {"type": "error", "error": {"name": "UnknownError", "data": {"message": GO_ERROR}}}
     )
     fake = FakeRun(result=completed(content, "", 1))
-    assert run_opencode(["opencode"], timeout_s=5, run=fake).error_kind == "limit"
+    result = run_opencode(["opencode"], timeout_s=5, run=fake, limit_patterns=("410",))
+    assert result.error_kind == "limit"
 
 
 def test_log_unmatched_appends_other_errors_with_a_timestamp(tmp_path):
