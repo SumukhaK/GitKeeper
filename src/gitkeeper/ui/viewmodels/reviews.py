@@ -4,8 +4,8 @@ from functools import wraps
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, QueueError, StaleHead
-from gitkeeper.queue.models import CheckConclusion
 from gitkeeper.relay import state
 from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt, task_prompt

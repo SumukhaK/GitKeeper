@@ -23,11 +23,9 @@ from gitkeeper.queue.errors import (
     StaleHead,
     StorageUnavailable,
 )
+from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.models import (
     AttemptOutcome,
-    CheckConclusion,
-    CheckResult,
-    CheckState,
     ClaimResult,
     InvocationAttempt,
     InvocationKind,
@@ -36,7 +34,6 @@ from gitkeeper.queue.models import (
     OperationalError,
     ProjectionFence,
     PublicationIntent,
-    PullRequestSnapshot,
     QueueItem,
     QueueKey,
     RepairCycle,

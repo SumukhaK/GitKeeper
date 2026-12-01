@@ -8,36 +8,40 @@ from uuid import uuid4
 import pytest
 
 from gitkeeper.host_mode.readiness import MAX_AUTOMATIC_INVOCATIONS, OWNER_LOGIN
-from gitkeeper.queue import (
-    AttemptBudgetExhausted,
-    AttemptOutcome,
+from gitkeeper.queue.checks import (
     CheckConclusion,
     CheckResult,
     CheckState,
-    ErrorCategory,
-    InvocationKind,
-    Lease,
-    LocalLeaseConflict,
-    OperationalError,
-    ProjectionFence,
     PullRequestSnapshot,
+)
+from gitkeeper.queue.errors import (
+    AttemptBudgetExhausted,
+    ErrorCategory,
+    LocalLeaseConflict,
     QueueError,
-    QueueItem,
-    QueueKey,
     RemoteStale,
-    RepairCycle,
-    RepairReason,
-    RetryAuthorization,
     RetryExpired,
     RetryInvalid,
-    RetryKind,
     RetryReplayed,
     SchemaMismatch,
     StorageCorrupt,
     StorageUnavailable,
     StaleHead,
-    UncertainPublication,
     WorkerFailed,
+)
+from gitkeeper.queue.models import (
+    AttemptOutcome,
+    InvocationKind,
+    Lease,
+    OperationalError,
+    ProjectionFence,
+    QueueItem,
+    QueueKey,
+    RepairCycle,
+    RepairReason,
+    RetryAuthorization,
+    RetryKind,
+    UncertainPublication,
     WorkerLabel,
     WorkerState,
 )

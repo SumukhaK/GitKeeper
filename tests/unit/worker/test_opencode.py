@@ -22,11 +22,13 @@ from gitkeeper.host_mode.readiness import (
     RepairReason as ReadinessRepairReason,
 )
 from gitkeeper.policy.models import LocalModelPolicy, ModelLadder
-from gitkeeper.queue.models import (
-    AttemptOutcome,
+from gitkeeper.queue.checks import (
     CheckConclusion,
     CheckResult,
     CheckState,
+)
+from gitkeeper.queue.models import (
+    AttemptOutcome,
     ClaimResult,
     InvocationAttempt,
     InvocationKind,

@@ -6,8 +6,8 @@ from unittest.mock import call as mock_call
 
 import pytest
 
+from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
-from gitkeeper.queue.models import CheckConclusion
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrRecord
 

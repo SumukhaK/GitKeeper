@@ -15,34 +15,48 @@ from gitkeeper.host_mode.readiness import (
     RepairReason as ReadinessRepairReason,
     RepositoryPolicy,
 )
-from gitkeeper.queue import (
-    AttemptBudgetExhausted,
-    AttemptOutcome,
-    CancellationPort,
+from gitkeeper.queue.checks import (
     CheckConclusion,
     CheckOutcome,
     CheckResult,
     CheckState,
-    ClaimResult,
-    Eligibility,
+    PullRequestSnapshot,
+)
+from gitkeeper.queue.errors import (
+    AttemptBudgetExhausted,
     ErrorCategory,
-    ErrorViewAdapter,
     GitHubAuthorizationError,
     GitHubResponseError,
     GitHubUnavailable,
+    LocalLeaseConflict,
+    ModelUnavailable,
+    PullRequestNotFound,
+    QueueError,
+    RetryExpired,
+    RetryInvalid,
+    RetryReplayed,
+    RemoteStale,
+    SchemaMismatch,
+    StorageCorrupt,
+    StorageUnavailable,
+    StaleHead,
+    WorkerFailed,
+    WorkerUnavailable,
+)
+from gitkeeper.queue.models import (
+    AttemptOutcome,
+    CancellationPort,
+    ClaimResult,
+    Eligibility,
+    ErrorViewAdapter,
     InvocationAttempt,
     InvocationKind,
     Lease,
-    LocalLeaseConflict,
     ManualRetryLatch,
-    ModelUnavailable,
     OperationalError,
     PilotConfig,
     ProjectionFence,
     PublicationIntent,
-    PullRequestNotFound,
-    PullRequestSnapshot,
-    QueueError,
     QueueEvent,
     QueueItem,
     QueueKey,
@@ -56,24 +70,12 @@ from gitkeeper.queue import (
     RepairReason,
     RepairRequest,
     RetryAuthorization,
-    RetryExpired,
-    RetryInvalid,
     RetryKind,
-    RetryReplayed,
-    RemoteStale,
-    SchemaMismatch,
-    StorageCorrupt,
-    StorageUnavailable,
-    StaleHead,
     TelemetryViewAdapter,
     UncertainPublication,
-    WorkerFailed,
     WorkerLabel,
     WorkerState,
-    WorkerUnavailable,
     new_uuid4,
-    parse_pilot_config,
-    to_readiness_reason,
 )
 from gitkeeper.queue.errors import MergeRefused
 
@@ -663,86 +665,6 @@ def test_positive_and_non_negative_integer_boundaries():
     ]:
         with pytest.raises(ValueError):
             replace(model, **{field: value})
-
-
-def test_pilot_config_is_immutable_and_detached_from_source_mapping():
-    source = {"mode": "adaptive"}
-    parsed = parse_pilot_config(
-        {
-            "worker_enabled": True,
-            "polling_preferences": source,
-            "motion_preference": None,
-            "deterministic_check_ids": ["lint", "test"],
-        },
-        "main",
-        SHA40,
-    )
-    source["mode"] = "disabled"
-    assert dict(parsed.polling_preferences) == {"mode": "adaptive"}
-    with pytest.raises(TypeError):
-        parsed.polling_preferences["mode"] = "disabled"
-    with pytest.raises(FrozenInstanceError):
-        parsed.worker_enabled = False
-    assert parsed.default_branch == "main"
-    assert parsed.default_branch_sha == SHA40
-
-
-@pytest.mark.parametrize("motion", [None, "reduced", "disabled"])
-def test_pilot_config_accepts_exact_motion_values(motion):
-    assert config(motion_preference=motion).motion_preference == motion
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        None,
-        [],
-        {},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None, "deterministic_check_ids": ["lint"], "default_branch_sha": SHA40},
-        {"worker_enabled": 1, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None, "deterministic_check_ids": ["lint"]},
-        {"worker_enabled": True, "polling_preferences": {"mode": "fixed"}, "motion_preference": None, "deterministic_check_ids": ["lint"]},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive", "seconds": 5}, "motion_preference": None, "deterministic_check_ids": ["lint"]},
-        {"worker_enabled": True, "polling_preferences": "adaptive", "motion_preference": None, "deterministic_check_ids": ["lint"]},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": "full", "deterministic_check_ids": ["lint"]},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None, "deterministic_check_ids": []},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None, "deterministic_check_ids": ["lint", " lint "]},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None, "deterministic_check_ids": [" "]},
-        {"worker_enabled": True, "polling_preferences": {"mode": "adaptive"}, "motion_preference": None, "deterministic_check_ids": "lint"},
-    ],
-)
-def test_parse_pilot_config_rejects_malformed_remote_payloads_without_echoing_values(payload):
-    with pytest.raises(ValueError) as caught:
-        parse_pilot_config(payload, "main", SHA40)
-    assert str(caught.value) == "Invalid pilot configuration."
-    assert "SECRET" not in str(caught.value)
-
-
-def test_parse_pilot_config_trims_ids_preserves_order_and_binds_trusted_metadata():
-    parsed = parse_pilot_config(
-        {
-            "worker_enabled": False,
-            "polling_preferences": {"mode": "adaptive"},
-            "motion_preference": "disabled",
-            "deterministic_check_ids": [" test ", "lint"],
-        },
-        " release/stable ",
-        SHA64,
-    )
-    assert parsed.worker_enabled is False
-    assert parsed.deterministic_check_ids == ("test", "lint")
-    assert parsed.default_branch == "release/stable"
-    assert parsed.default_branch_sha == SHA64
-
-
-def test_readiness_reason_adapter_maps_only_automatic_reasons():
-    assert to_readiness_reason(RepairReason.deterministic_check_failure) is ReadinessRepairReason.DETERMINISTIC_CHECK_FAILURE
-    assert to_readiness_reason(RepairReason.claude_feedback) is ReadinessRepairReason.REVIEW_FEEDBACK
-    with pytest.raises(ValueError) as caught:
-        to_readiness_reason(RepairReason.manual_retry)
-    assert str(caught.value) == "Manual retry is not an automatic launch reason."
-    with pytest.raises(ValueError):
-        to_readiness_reason(ReadinessRepairReason.REVIEW_FEEDBACK)
 
 
 def test_check_result_identity_is_trimmed_unique_and_positive_decimal():

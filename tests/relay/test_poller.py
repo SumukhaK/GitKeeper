@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.queue.checks import CheckConclusion as Conclusion
+from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubUnavailable
-from gitkeeper.queue.models import CheckConclusion as Conclusion
-from gitkeeper.queue.models import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.poller import PollResult, RelayPoller
 from gitkeeper.relay.state import Phase, PrRecord

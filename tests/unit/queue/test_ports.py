@@ -10,7 +10,8 @@ from gitkeeper.host_mode.readiness import (
     RepairReason as ReadinessRepairReason,
     WorkerConfiguration,
 )
-from gitkeeper.queue.models import CheckState, RepairReason
+from gitkeeper.queue.checks import CheckState
+from gitkeeper.queue.models import RepairReason
 from gitkeeper.queue.ports import (
     FeedbackBinding,
     FeedbackPayload,

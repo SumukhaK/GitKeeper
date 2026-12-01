@@ -22,6 +22,7 @@ from gitkeeper.host_mode.readiness import (
     ReadinessBlocker,
     is_repository_name,
 )
+from gitkeeper.queue.checks import CheckState
 from gitkeeper.queue.errors import ErrorCategory, QueueError
 
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
@@ -171,26 +172,6 @@ def _validate_state_reason(
     if eligible and state is WorkerState.queued and not reason.is_automatic:
         raise _invalid("queued eligibility")
 
-
-class CheckConclusion(str, Enum):
-    success = "success"
-    failure = "failure"
-    neutral = "neutral"
-    cancelled = "cancelled"
-    skipped = "skipped"
-    timed_out = "timed_out"
-    action_required = "action_required"
-    stale = "stale"
-    startup_failure = "startup_failure"
-
-
-class CheckOutcome(str, Enum):
-    passed = "passed"
-    deterministic_failure = "deterministic_failure"
-    blocked = "blocked"
-    unknown = "unknown"
-
-
 class RepairReason(str, Enum):
     deterministic_check_failure = "deterministic_check_failure"
     claude_feedback = "claude_feedback"
@@ -292,96 +273,6 @@ class PilotConfig:
         object.__setattr__(self, "deterministic_check_ids", normalized)
         object.__setattr__(self, "default_branch", _string(self.default_branch, "default_branch"))
         object.__setattr__(self, "default_branch_sha", _sha(self.default_branch_sha, "default_branch_sha"))
-
-
-@dataclass(frozen=True)
-class CheckResult:
-    check_id: str
-    check_run_id: str
-    head_sha: str
-    conclusion: CheckConclusion
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "check_id", _string(self.check_id, "check_id"))
-        run_id = _string(self.check_run_id, "check_run_id")
-        if _CHECK_RUN_PATTERN.fullmatch(run_id) is None or int(run_id) <= 0:
-            raise _invalid("check_run_id")
-        object.__setattr__(self, "check_run_id", run_id)
-        object.__setattr__(self, "head_sha", _sha(self.head_sha))
-        object.__setattr__(self, "conclusion", _enum(self.conclusion, CheckConclusion, "conclusion"))
-
-
-@dataclass(frozen=True)
-class CheckState:
-    head_sha: str
-    required_check_ids: tuple[str, ...]
-    results: tuple[CheckResult, ...]
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "head_sha", _sha(self.head_sha))
-        required = _tuple(self.required_check_ids, "required_check_ids")
-        if not required:
-            raise _invalid("required_check_ids")
-        normalized = tuple(_string(value, "required_check_id") for value in required)
-        if len(set(normalized)) != len(normalized):
-            raise _invalid("required_check_ids")
-        object.__setattr__(self, "required_check_ids", normalized)
-        results = _tuple(self.results, "results")
-        if any(not isinstance(result, CheckResult) for result in results):
-            raise _invalid("results")
-        if any(result.check_id not in normalized for result in results):
-            raise _invalid("results")
-        run_ids = [result.check_run_id for result in results]
-        if len(set(run_ids)) != len(run_ids):
-            raise _invalid("results")
-        object.__setattr__(self, "results", results)
-
-    @property
-    def outcome(self) -> CheckOutcome:
-        for result in self.results:
-            if result.head_sha != self.head_sha or result.conclusion not in (
-                CheckConclusion.success,
-                CheckConclusion.failure,
-            ):
-                return CheckOutcome.blocked
-        counts = {check_id: 0 for check_id in self.required_check_ids}
-        for result in self.results:
-            counts[result.check_id] += 1
-        if any(count != 1 for count in counts.values()):
-            return CheckOutcome.unknown
-        if any(result.conclusion is CheckConclusion.failure for result in self.results):
-            return CheckOutcome.deterministic_failure
-        return CheckOutcome.passed
-
-
-@dataclass(frozen=True)
-class PullRequestSnapshot:
-    repository: str
-    pr_number: int
-    author: str | None
-    head_repository: str | None
-    head_sha: str
-    is_open: bool
-    is_draft: bool
-    observed_at: datetime
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "repository", _repository(self.repository))
-        object.__setattr__(self, "pr_number", _integer(self.pr_number, "pr_number", 1))
-        object.__setattr__(self, "author", _optional_string(self.author, "author"))
-        object.__setattr__(self, "head_repository", _optional_repository(self.head_repository, "head_repository"))
-        object.__setattr__(self, "head_sha", _sha(self.head_sha))
-        object.__setattr__(self, "is_open", _boolean(self.is_open, "is_open"))
-        object.__setattr__(self, "is_draft", _boolean(self.is_draft, "is_draft"))
-        object.__setattr__(self, "observed_at", _utc(self.observed_at, "observed_at"))
-
-    @property
-    def same_repository(self) -> bool:
-        return self.head_repository == self.repository
-
-    @property
-    def author_is_owner(self) -> bool:
-        return self.author == OWNER_LOGIN
 
 
 @dataclass(frozen=True)

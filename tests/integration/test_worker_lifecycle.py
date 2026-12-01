@@ -13,9 +13,9 @@ from gitkeeper.host_mode.readiness import (
     WorkerLaunchBlocked,
     RepairReason as ReadinessRepairReason,
 )
+from gitkeeper.queue.checks import CheckState
 from gitkeeper.queue.models import (
     AttemptOutcome,
-    CheckState,
     ClaimResult,
     InvocationAttempt,
     InvocationKind,

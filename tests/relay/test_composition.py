@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
-from gitkeeper.queue.models import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
+from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore

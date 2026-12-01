@@ -14,11 +14,13 @@ from uuid import uuid4
 
 import pytest
 
-from gitkeeper.queue import (
-    AttemptOutcome,
+from gitkeeper.queue.errors import (
     ErrorCategory,
-    OperationalError,
     QueueError,
+)
+from gitkeeper.queue.models import (
+    AttemptOutcome,
+    OperationalError,
     QueueEvent,
     TelemetryViewAdapter,
     WorkerState,

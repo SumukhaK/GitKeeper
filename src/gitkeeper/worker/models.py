@@ -17,9 +17,9 @@ from gitkeeper.host_mode.readiness import (
     is_repository_name,
 )
 from gitkeeper.policy.models import is_opencode_model_id
+from gitkeeper.queue.checks import CheckState
 from gitkeeper.queue.models import (
     AttemptOutcome,
-    CheckState,
     ClaimResult,
     OperationalError,
     RepairReason,
