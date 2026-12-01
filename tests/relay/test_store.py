@@ -10,6 +10,20 @@ from gitkeeper.relay.store import RelayStore
 
 REPO = "SumukhaK/GitKeeper"
 
+_V1_SCHEMA = """
+CREATE TABLE IF NOT EXISTS pull_requests (
+    repository TEXT NOT NULL, number INTEGER NOT NULL,
+    head_sha TEXT NOT NULL, phase TEXT NOT NULL,
+    review_rounds INTEGER NOT NULL, ci_attempts INTEGER NOT NULL,
+    reviewed_sha TEXT, blocked_reason TEXT, worker_prompt TEXT, updated_at TEXT NOT NULL,
+    PRIMARY KEY (repository, number)
+);
+CREATE TABLE IF NOT EXISTS events (
+    repository TEXT NOT NULL, number INTEGER NOT NULL,
+    at TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL
+);
+"""
+
 
 def record(
     number: int = 56,
@@ -31,7 +45,7 @@ def record(
     )
 
 
-def test_creates_one_wal_database_with_version_one_and_the_required_schema(
+def test_creates_one_wal_database_with_version_two_and_the_required_schema(
     tmp_path,
 ) -> None:
     path = tmp_path / "state" / "relay.sqlite3"
@@ -39,7 +53,7 @@ def test_creates_one_wal_database_with_version_one_and_the_required_schema(
     try:
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
             columns = {row[1] for row in db.execute("PRAGMA table_info(pull_requests)").fetchall()}
             assert columns == {
                 "repository",
@@ -69,6 +83,12 @@ def test_creates_one_wal_database_with_version_one_and_the_required_schema(
                 "kind",
                 "detail",
             ]
+            rest_info = db.execute("PRAGMA table_info(model_rest)").fetchall()
+            assert [row[1] for row in rest_info] == ["model", "until"]
+            assert [row[1] for row in rest_info if row[5]] == ["model"]
+            settings_info = db.execute("PRAGMA table_info(settings)").fetchall()
+            assert [row[1] for row in settings_info] == ["key", "value"]
+            assert [row[1] for row in settings_info if row[5]] == ["key"]
     finally:
         store.close()
 
@@ -188,7 +208,101 @@ def test_reopening_retains_records_prompts_and_events(tmp_path) -> None:
         reopened.close()
 
 
-@pytest.mark.parametrize("version", [0, 2])
+def test_migrates_a_version_one_database_and_keeps_its_data(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(_V1_SCHEMA)
+        db.execute(
+            "INSERT INTO pull_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (REPO, 56, "abc123", "ci_pending", 0, 0, None, None, "stored prompt", "2026-12-01"),
+        )
+        db.execute(
+            "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+            (REPO, 56, "2026-12-01T00:00:00+00:00", "review", "round"),
+        )
+        db.execute("PRAGMA user_version = 1")
+        db.commit()
+
+    store = RelayStore(path)
+    try:
+        assert store.get(REPO, 56) == record()
+        assert store.get_prompt(REPO, 56) == "stored prompt"
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
+        now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+        store.rest_model("a/model", now + timedelta(minutes=30))
+        store.set_setting("autopilot_paused", "true")
+        assert store.resting_models(now) == {"a/model": now + timedelta(minutes=30)}
+        assert store.get_setting("autopilot_paused", "false") == "true"
+    finally:
+        store.close()
+
+
+def test_rest_model_upserts_and_resting_models_drop_a_model_after_its_until(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+    try:
+        assert store.resting_models(now) == {}
+        store.rest_model("a/model", now + timedelta(minutes=60))
+        store.rest_model("b/model", now + timedelta(minutes=30))
+        assert store.resting_models(now) == {
+            "a/model": now + timedelta(minutes=60),
+            "b/model": now + timedelta(minutes=30),
+        }
+        later = now + timedelta(minutes=45)
+        assert store.resting_models(later) == {"a/model": now + timedelta(minutes=60)}
+        assert store.resting_models(now + timedelta(minutes=61)) == {}
+        store.rest_model("a/model", now + timedelta(minutes=90))
+        assert store.resting_models(later) == {"a/model": now + timedelta(minutes=90)}
+    finally:
+        store.close()
+
+
+def test_rest_model_stores_the_until_as_utc(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+    until = datetime(2026, 12, 2, 14, 0, tzinfo=timezone(timedelta(hours=2)))
+    store = RelayStore(path)
+    try:
+        store.rest_model("a/model", until)
+        with closing(sqlite3.connect(path)) as db:
+            stored = db.execute("SELECT until FROM model_rest").fetchone()[0]
+        assert datetime.fromisoformat(stored).utcoffset() == timedelta(0)
+        assert store.resting_models(now) == {"a/model": until}
+    finally:
+        store.close()
+
+
+def test_settings_round_trip_and_default_for_a_missing_key(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert store.get_setting("missing", "fallback") == "fallback"
+        store.set_setting("autopilot_paused", "true")
+        assert store.get_setting("autopilot_paused", "false") == "true"
+        store.set_setting("autopilot_paused", "false")
+        assert store.get_setting("autopilot_paused", "false") == "false"
+    finally:
+        store.close()
+
+
+def test_reopening_retains_resting_models_and_settings(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+    store = RelayStore(path)
+    store.rest_model("a/model", now + timedelta(minutes=60))
+    store.set_setting("autopilot_paused", "true")
+    store.close()
+
+    reopened = RelayStore(path)
+    try:
+        assert reopened.resting_models(now) == {"a/model": now + timedelta(minutes=60)}
+        assert reopened.get_setting("autopilot_paused", "false") == "true"
+    finally:
+        reopened.close()
+
+
+@pytest.mark.parametrize("version", [0, 3])
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
 ) -> None:
