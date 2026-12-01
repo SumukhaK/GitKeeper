@@ -97,3 +97,12 @@ def task_prompt(
         "<ISSUE_BODY — goal, acceptance criteria, files likely to change, expected proof>",
         issue_body,
     )
+
+
+def autopilot_review_addendum() -> str:
+    return (
+        "You are reviewing under GitKeeper autopilot, so you are also the owner. "
+        'Decide every "For the owner" item yourself, state each decision in your review, '
+        "and never leave one open. The review packet is attached as packet.md; review the "
+        "pull request it describes and end your reply with the verdict block."
+    )

@@ -1,0 +1,100 @@
+"""One autopilot review: run the review ladder on a packet and record the verdict."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from tempfile import mkdtemp
+
+from gitkeeper.relay import ladder
+from gitkeeper.relay.config import Config
+from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
+from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.verdict import VerdictError, parse_verdict
+
+AGENT = "gitkeeper-review"
+_DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
+_ALLOW = ("read", "glob", "grep")
+
+
+def review_agent_config() -> dict:
+    permission = dict.fromkeys(_DENY, "deny")
+    permission.update(dict.fromkeys(_ALLOW, "allow"))
+    return {
+        "$schema": "https://opencode.ai/config.json",
+        "agent": {
+            AGENT: {
+                "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
+                "mode": "primary",
+                "permission": permission,
+            }
+        },
+    }
+
+
+def _short(model: str) -> str:
+    return model.split("/", 1)[-1]
+
+
+def review_once(
+    actions,
+    store,
+    repository: str,
+    number: int,
+    *,
+    config: Config,
+    runner: Callable[..., RunResult] = run_opencode,
+    now: datetime,
+    folder_root: Path,
+) -> str:
+    autopilot = config.autopilot
+    if ladder.next_model(autopilot.review_models, store.resting_models(now), now) is None:
+        return _waiting(store, now)
+
+    head_sha = store.get(repository, number).head_sha
+    folder_root.mkdir(parents=True, exist_ok=True)
+    folder = Path(mkdtemp(prefix=f"{repository.replace('/', '__')}__pr{number}__", dir=folder_root))
+    packet = folder / "packet.md"
+    packet.write_text(actions.review_packet(repository, number), encoding="utf-8")
+    (folder / "opencode.json").write_text(
+        json.dumps(review_agent_config(), indent=2), encoding="utf-8"
+    )
+
+    while (
+        model := ladder.next_model(autopilot.review_models, store.resting_models(now), now)
+    ) is not None:
+        argv = build_argv(
+            model,
+            autopilot_review_addendum(),
+            directory=str(folder),
+            files=(str(packet),),
+            agent=AGENT,
+        )
+        for _attempt in range(2):
+            result = runner(
+                argv, timeout_s=autopilot.review_timeout_s, limit_patterns=autopilot.limit_patterns
+            )
+            if result.error_kind == "limit":
+                ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
+                break
+            if result.error_kind != "none":
+                return f"review failed on {_short(model)}: {result.raw_error}"
+            try:
+                verdict = parse_verdict(result.text)
+            except VerdictError:
+                continue
+            comment = f"GitKeeper autopilot review · {model} · {head_sha}\n\n{result.text}"
+            actions.submit_verdict(repository, number, comment)
+            outcome = "approved" if verdict.approved else "changes requested"
+            return f"{outcome} by {_short(model)}"
+        else:
+            actions.block(repository, number, "review_unreadable")
+            return "blocked: review_unreadable"
+    return _waiting(store, now)
+
+
+def _waiting(store, now: datetime) -> str:
+    until = min(store.resting_models(now).values())
+    return f"waiting: all review models resting until {until:%H:%M}"

@@ -10,13 +10,14 @@
 - `src/gitkeeper/queue/github.py`: `class GitHubControlPlane`, `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`
 - `src/gitkeeper/relay/actions.py`: `class RelayActions`
+- `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def data_dir`, `def store_path`, `def load_config`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`
 - `src/gitkeeper/relay/opencode.py`: `class RunResult`, `def build_argv`, `def parse_events`, `def run_opencode`, `def log_unmatched`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `class RelayPoller`
-- `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`
+- `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
 - `src/gitkeeper/relay/token.py`: `def gh_token_provider`
