@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 
@@ -17,22 +16,10 @@ def _short(model: str) -> str:
     return model.split("/", 1)[-1]
 
 
-def _waiting(store, now: datetime) -> str:
-    until = min(store.resting_models(now).values())
+def _waiting(store, models, now: datetime) -> str:
+    resting = store.resting_models(now)
+    until = min(resting[model] for model in models if model in resting)
     return f"waiting: all worker models resting until {until:%H:%M}"
-
-
-def _no_push_count(store, repository: str, number: int, detail: str) -> int:
-    db = sqlite3.connect(store.path)
-    try:
-        row = db.execute(
-            "SELECT COUNT(*) FROM events"
-            " WHERE repository = ? AND number = ? AND kind = 'fix_no_push' AND detail = ?",
-            (repository, number, detail),
-        ).fetchone()
-    finally:
-        db.close()
-    return int(row[0])
 
 
 def fix_once(
@@ -49,7 +36,7 @@ def fix_once(
 ) -> str:
     autopilot = config.autopilot
     if ladder.next_model(autopilot.worker_models, store.resting_models(now), now) is None:
-        return _waiting(store, now)
+        return _waiting(store, autopilot.worker_models, now)
 
     record = store.get(repository, number)
     if record.phase is Phase.changes_requested:
@@ -74,7 +61,7 @@ def fix_once(
             continue
         break
     if model is None:
-        return _waiting(store, now)
+        return _waiting(store, autopilot.worker_models, now)
 
     new_head = github.get_pr_details(repository, number).head_sha
     if new_head != pr.head_sha:
@@ -84,7 +71,7 @@ def fix_once(
         return f"pushed by {_short(model)}"
 
     detail = f"{pr.head_sha} {record.phase.value}"
-    blocked = _no_push_count(store, repository, number, detail) >= 1
+    blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
     store.record_event(repository, number, "fix_no_push", detail, at=now)
     if blocked:
         actions.block(repository, number, "worker_no_progress")
