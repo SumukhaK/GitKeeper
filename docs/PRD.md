@@ -25,11 +25,12 @@ The judgement stays with the reviewer and with me.
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
 loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involved:
 
-- **Review:** `opencode/claude-opus-5-5`; when its quota or rate limit is hit,
-  `opencode/claude-sonnet-5-5`. Fable is never used. The reviewer only reads the packet.
+- **Models: only my OpenCode Go plan** (`opencode-go/…`), so nothing is billed per token.
+  Claude Opus and Sonnet aren't in the Go plan, so they aren't used (decided 2026-12-02).
+- **Review:** `kimi-k3.1-pro`; when its quota or rate limit is hit, `deepseek-v4-pro`.
+  Fable is never used. The reviewer only reads the packet.
 - **Fixes:** the reviewer's worker prompt (or a CI-fix prompt) goes to the first available of
-  `opencode/beam-free`, `deepseek-v4.1-flash-free`, `deepseek-v4.1-flash`, `deepseek-v4-pro`,
-  `glm-5.3`, `glm-5.3-flash`, in that order. The fixer works in its own checkout of the PR
+  `deepseek-v4.1-flash`, `deepseek-v4-pro`, `glm-5.3`, `glm-5.3-flash`, in that order. The fixer works in its own checkout of the PR
   branch with OpenCode's own permissions and pushes the branch itself.
 - **The next model is used only when a model hits its quota or rate limit** (or is
   unavailable). A bad fix is a normal attempt and counts toward the caps.

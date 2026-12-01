@@ -107,19 +107,17 @@ def test_autopilot_defaults_when_table_missing(tmp_path):
     assert config.autopilot.enabled is False
     assert config.autopilot.merge == "auto"
     assert config.autopilot.review_models == (
-        "opencode/claude-opus-5-5",
-        "opencode/claude-sonnet-5-5",
+        "opencode-go/kimi-k3.1-pro",
+        "opencode-go/deepseek-v4-pro",
     )
     assert config.autopilot.retry_after_minutes == 60
     assert config.autopilot.review_timeout_s == 900
     assert config.autopilot.fix_timeout_s == 1800
     assert config.autopilot.worker_models == (
-        "opencode/beam-free",
-        "opencode/deepseek-v4.1-flash-free",
-        "opencode/deepseek-v4.1-flash",
-        "opencode/deepseek-v4-pro",
-        "opencode/glm-5.3",
-        "opencode/glm-5.3-flash",
+        "opencode-go/deepseek-v4.1-flash",
+        "opencode-go/deepseek-v4-pro",
+        "opencode-go/glm-5.3",
+        "opencode-go/glm-5.3-flash",
     )
     assert config.autopilot.limit_patterns == (
         "rate limit",
@@ -130,6 +128,7 @@ def test_autopilot_defaults_when_table_missing(tmp_path):
         "model not found",
         "deprecated",
         "410",
+        "402",
     )
 
 
@@ -137,7 +136,7 @@ def test_autopilot_reads_table(tmp_path):
     config = load_config(write_config(tmp_path / "config.toml"))
     assert config.autopilot.enabled is True
     assert config.autopilot.merge == "auto"
-    assert "opencode/beam-free" in config.autopilot.worker_models
+    assert "opencode-go/deepseek-v4.1-flash" in config.autopilot.worker_models
     assert config.autopilot.limit_patterns
 
 
@@ -146,13 +145,13 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
         EXAMPLE.replace("enabled = true", "enabled = false")
         .replace('merge = "auto"', 'merge = "manual"')
         .replace(
-            'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+            'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
             'review_models = ["opencode/reviewer-x", "opencode/reviewer-y"]',
         )
         .replace("retry_after_minutes = 60", "retry_after_minutes = 120")
         .replace("review_timeout_s = 900", "review_timeout_s = 123")
         .replace("fix_timeout_s = 1800", "fix_timeout_s = 456")
-        .replace('"opencode/beam-free",', '"opencode/custom-worker",')
+        .replace('"opencode-go/deepseek-v4.1-flash",', '"opencode/custom-worker",')
         .replace('"rate limit",', '"custom pattern",')
     )
     config = load_config(write_config(tmp_path / "config.toml", text))
@@ -176,29 +175,29 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
         (EXAMPLE.replace('merge = "auto"', 'merge = "bogus"'), "autopilot.merge"),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["foo"]',
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["opencode/claude-fable-x"]',
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 "review_models = []",
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                '"opencode/glm-5.3-flash",\n]',
-                '"opencode/glm-5.3-flash",\n    "opencode/glm-5.3-flash",\n]',
+                '"opencode-go/glm-5.3-flash",\n]',
+                '"opencode-go/glm-5.3-flash",\n    "opencode-go/glm-5.3-flash",\n]',
             ),
             "autopilot.worker_models",
         ),
@@ -223,35 +222,35 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
         (EXAMPLE.replace("fix_timeout_s = 1800", 'fix_timeout_s = "x"'), "autopilot.fix_timeout_s"),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["a/b/c"]',
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["a/"]',
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["/b"]',
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = [" leading/space"]',
             ),
             "autopilot.review_models",
         ),
         (
             EXAMPLE.replace(
-                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["opencode/claude-opus-5-5", "opencode/claude-opus-5-5"]',
             ),
             "autopilot.review_models",
