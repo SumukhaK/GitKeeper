@@ -210,3 +210,11 @@ def test_other_error_does_not_switch_model(env):
     assert len(runner.calls) == 1
     assert status == "review failed on claude-opus-5-5: timeout"
     assert env.store.resting_models(NOW) == {}
+
+
+def test_waiting_reports_the_review_models_resume_time_not_other_models(env):
+    env.store.rest_model("opencode-go/glm-5.3", NOW + timedelta(minutes=5))
+    env.store.rest_model(OPUS, NOW + timedelta(minutes=30))
+    env.store.rest_model(SONNET, NOW + timedelta(minutes=45))
+    status = run(env, FakeRunner())
+    assert status == f"waiting: all review models resting until {NOW + timedelta(minutes=30):%H:%M}"
