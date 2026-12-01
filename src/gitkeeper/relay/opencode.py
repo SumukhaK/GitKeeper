@@ -93,11 +93,10 @@ def parse_events(
     limit_patterns: Sequence[str],
 ) -> RunResult:
     text = ""
-    errors: list[str] = []
+    messages: list[str] = []
     if stderr:
-        errors.append(stderr)
-    if exit_code != 0:
-        errors.append(_exit_note(exit_code))
+        messages.append(stderr)
+    failed = exit_code != 0
 
     for event in _json_objects(stdout):
         kind = event.get("type")
@@ -106,19 +105,15 @@ def parse_events(
             if isinstance(part, dict) and isinstance(part.get("text"), str):
                 text = part["text"]
         elif kind == "error":
-            errors.extend(_error_messages(event))
+            messages.extend(_error_messages(event))
+            failed = True
 
-    error_text = "\n".join(errors)
+    error_text = "\n".join(messages)
     if any(pattern.lower() in error_text.lower() for pattern in limit_patterns):
         return RunResult(text, "limit", error_text)
-    if errors:
-        raw = "\n".join(message for message in errors if message != _exit_note(exit_code))
-        return RunResult(text, "other", raw)
+    if failed or messages:
+        return RunResult(text, "other", error_text)
     return RunResult(text, "none", "")
-
-
-def _exit_note(exit_code: int) -> str:
-    return f"opencode exited with code {exit_code}"
 
 
 def run_opencode(
@@ -150,9 +145,6 @@ def run_opencode(
             "other",
             "\n".join(filter(None, ("timeout", _coerce_text(expired.stderr)))),
         )
-    except FileNotFoundError:
-        return RunResult("", "other", "opencode not found")
-
     return parse_events(
         _coerce_text(completed.stdout),
         _coerce_text(completed.stderr),
