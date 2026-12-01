@@ -45,9 +45,7 @@ class FakeGitHub:
         )
 
     def get_check_state(self, repository, number, head_sha, required):
-        results = tuple(
-            CheckResult(c, "1", head_sha, CheckConclusion.failure) for c in required
-        )
+        results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.failure) for c in required)
         return CheckState(head_sha, tuple(required), results)
 
     def get_check_annotations(self, repository, check_run_id):
@@ -144,9 +142,7 @@ def test_pushed_run_comments_the_new_head_and_leaves_the_record_alone(env):
     status = run(env, runner)
 
     assert status == "pushed by deepseek-v4.1-flash"
-    assert env.github.comments == [
-        f"GitKeeper autopilot fix · {FLASH} · pushed · {NEW_HEAD}"
-    ]
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · pushed · {NEW_HEAD}"]
     argv = runner.calls[0]
     assert argv[argv.index("-m") + 1] == FLASH
     assert argv[argv.index("--dir") + 1] == "worktree"

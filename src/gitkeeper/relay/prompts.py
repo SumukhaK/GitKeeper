@@ -106,3 +106,12 @@ def autopilot_review_addendum() -> str:
         "and never leave one open. The review packet is attached as packet.md; review the "
         "pull request it describes and end your reply with the verdict block."
     )
+
+
+def autopilot_push_addendum(branch: str) -> str:
+    _require("branch", branch)
+    return (
+        "You are fixing under GitKeeper autopilot. Commit on this branch and push with "
+        f"`git push origin HEAD:{branch}`; never push to another branch, never "
+        "force-push, never merge."
+    )
