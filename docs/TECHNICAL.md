@@ -285,11 +285,14 @@ same step is retried on the next model straight away. `other` never switches mod
 ### Review run
 
 1. Build the packet (§5) and write it to a fresh folder under `%LOCALAPPDATA%\GitKeeper\review\`,
-   together with an `opencode.json` defining agent `gitkeeper-review` whose permissions deny
-   `edit`, `bash`, `task`, `webfetch`, `websearch`, `skill` and `external_directory` for every
-   resource, leaving only `read`, `glob` and `grep`. Denying `task` matters: in A1's
+   together with an `opencode.json` defining agent `gitkeeper-review` whose permissions set
+   `edit`, `bash`, `task`, `webfetch`, `websearch`, `skill` and `external_directory` to the plain
+   action `"deny"` and `read`, `glob`, `grep` to `"allow"`. OpenCode 1.19.6 rejects the
+   `{"*": "deny"}` form for `webfetch`/`websearch`. The reviewer also keeps OpenCode's
+   in-session `todowrite` list, which can't touch files, the shell or subagents. Denying `task` matters: in A1's
    `denied_edit` probe, an agent without edit and bash started a subagent through `task`,
-   and the subagent wrote the file. A7 re-runs that probe with this config before it ships.
+   and the subagent wrote the file. The same probe with this config (A7, `opencode-go/glm-5.3`)
+   created nothing; it's recorded as `tests/relay/fixtures/opencode/denied_review_agent.jsonl`.
 2. Run the review ladder with `--agent gitkeeper-review -f packet.md`. The message is the
    repo's `prompts/review.md` plus an autopilot addendum: *you are also the owner; decide
    every "For the owner" item yourself, state each decision in the review, and never leave
