@@ -28,10 +28,6 @@ from gitkeeper.queue.errors import (
     GitHubUnavailable,
     PullRequestNotFound,
 )
-from gitkeeper.queue.models import (
-    PilotConfig,
-    WorkerLabel,
-)
 from gitkeeper.queue.errors import ErrorCategory, MergeRefused
 from gitkeeper.queue.github import GitHubControlPlane, GitHubRestClient
 from gitkeeper.relay.github_reads import PrDetails

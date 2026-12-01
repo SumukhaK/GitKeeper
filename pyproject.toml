@@ -22,12 +22,7 @@ include = [
     "tests/ui/**/*.py",
 ]
 extend-exclude = [
-    "src/gitkeeper/host_mode",
-    "src/gitkeeper/worker",
-    "src/gitkeeper/policy",
-    "src/gitkeeper/isolation",
     "src/gitkeeper/queue",
-    "prototypes",
 ]
 
 [tool.ruff.lint]
