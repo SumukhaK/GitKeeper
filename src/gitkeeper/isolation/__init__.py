@@ -1,1 +1,0 @@
-"""Windows worker isolation contracts."""
