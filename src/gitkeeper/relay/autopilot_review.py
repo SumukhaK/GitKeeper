@@ -51,7 +51,7 @@ def review_once(
 ) -> str:
     autopilot = config.autopilot
     if ladder.next_model(autopilot.review_models, store.resting_models(now), now) is None:
-        return _waiting(store, now)
+        return _waiting(store, autopilot.review_models, now)
 
     head_sha = store.get(repository, number).head_sha
     folder_root.mkdir(parents=True, exist_ok=True)
@@ -92,9 +92,10 @@ def review_once(
         else:
             actions.block(repository, number, "review_unreadable")
             return "blocked: review_unreadable"
-    return _waiting(store, now)
+    return _waiting(store, autopilot.review_models, now)
 
 
-def _waiting(store, now: datetime) -> str:
-    until = min(store.resting_models(now).values())
+def _waiting(store, models, now: datetime) -> str:
+    resting = store.resting_models(now)
+    until = min(resting[model] for model in models if model in resting)
     return f"waiting: all review models resting until {until:%H:%M}"
