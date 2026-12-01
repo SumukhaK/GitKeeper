@@ -346,29 +346,27 @@ Pause switch stops every model call and merge; it is stored, so it survives a re
 
 ### Model settings (A11, A12)
 
-The owner picks both ladders on the **Settings** page; `config.toml` only supplies the
-defaults.
+The owner picks both ladders on the **Settings** page, from the models in the OpenCode Go plan
+only; `config.toml` only supplies the defaults.
 
-- **Catalog.** `relay/model_catalog.py` runs `opencode models` (30 s timeout, injected `run`)
-  and returns every model with its billing: `go` for `opencode-go/…` (the Go plan),
-  `credits` for `opencode/…` (pay per token), `other` for any other provider. Any
-  `claude-fable` model is dropped. A failed run returns no models plus the error text, and
-  the page says so; the saved ladders keep working.
+- **Catalog.** `relay/model_catalog.py` runs `opencode models opencode-go` (30 s timeout,
+  injected `run`) and returns the Go plan's model IDs (`opencode-go/…`). Any `claude-fable`
+  model is dropped. A failed run (for example the CLI isn't logged in to Go) returns no
+  models plus the error text, and the page says so; the saved ladders keep working.
 - **Saved ladders.** Saving writes `review_models` / `worker_models` as JSON lists into the
-  store's `settings` table, validated with the same rules as the config (provider/model
-  shape, non-empty, no duplicates, no Fable). `config.toml` is never rewritten: rewriting
-  would lose the owner's comments and layout. **Reset to config file** deletes both settings.
+  store's `settings` table. It accepts only models in the current catalog, plus the config's
+  own rules (non-empty, no duplicates, no Fable). `config.toml` is never rewritten:
+  rewriting would lose the owner's comments and layout. **Reset to config file** deletes
+  both settings.
 - **Effective ladders.** `ladder.review_models(config, store)` and
   `ladder.worker_models(config, store)` return the saved list, else the config's. The review
   and fix runs call these instead of reading `config.autopilot` directly, so a change takes
   effect at the next autopilot step without a restart.
-- **Page.** Two ordered lists, Review and Fixes. Each row shows the model ID and a **Go plan**
-  or **Pay per token** tag, with Move up, Move down and Remove. An **Add model** picker lists
-  the catalog (with Refresh), then **Save** and **Reset to config file**. A label says where
-  the lists come from ("config.toml" or "set in the app"). When a ladder holds a pay-per-token
-  model, the page says those calls are billed to OpenCode credits and shows **Buy credits**,
-  which opens `https://opencode.ai/console` in the browser. Every control has an accessible
-  name; tags are text, not colour.
+- **Page.** Two ordered lists, Review and Fixes, with Move up, Move down and Remove on each
+  row. An **Add model** picker lists the Go catalog (with Refresh), then **Save** and
+  **Reset to config file**. A label says where the lists come from ("config.toml" or "set in
+  the app"). If a list (for example from `config.toml`) holds a model that isn't on the Go
+  list, that row says "not in your Go plan" in text. Every control has an accessible name.
 
 ## 16. Decisions
 
@@ -396,6 +394,6 @@ defaults.
    not part of the Go plan. The owner chose Go models for both ladders: review
    kimi-k3.1-pro → deepseek-v4-pro; fixes deepseek-v4.1-flash → deepseek-v4-pro → glm-5.3
    → glm-5.3-flash.
-10. **Ladders are set in the app** (2026-12-02). The owner picks review and fix models on the
-    Settings page; they're saved in the store and `config.toml` stays the default, so the
-    owner's file is never rewritten.
+10. **Ladders are set in the app, from the Go plan only** (2026-12-02). The owner picks review
+    and fix models on the Settings page from `opencode models opencode-go`; they're saved in
+    the store and `config.toml` stays the default, so the owner's file is never rewritten.
