@@ -51,7 +51,10 @@ class Autopilot:
             return "autopilot off"
         if ladder.is_paused(self.store):
             return "autopilot paused"
-        chosen = self._next_action(sorted(self.store.list_active(), key=lambda r: r.number))
+        try:
+            chosen = self._next_action(sorted(self.store.list_active(), key=lambda r: r.number))
+        except QueueError as error:
+            return f"autopilot error: {error}"
         if chosen is None:
             return "idle: nothing to do"
         kind, record = chosen
@@ -82,14 +85,18 @@ class Autopilot:
     def _merge(self, record: PrRecord) -> str:
         try:
             self.actions.merge(record.repository, record.number)
+        except QueueError as error:
+            return f"#{record.number}: merge failed: {error}"
+        merged = f"merged #{record.number} at {record.reviewed_sha[:7]}"
+        try:
             self.github.post_pr_comment(
                 record.repository,
                 record.number,
                 f"Merged by GitKeeper autopilot at {record.reviewed_sha}",
             )
         except QueueError as error:
-            return f"#{record.number}: merge failed: {error}"
-        return f"merged #{record.number} at {record.reviewed_sha[:7]}"
+            return f"{merged} (comment failed: {error})"
+        return merged
 
     def _run(self, record: PrRecord, kind: str, now: datetime) -> str:
         try:
