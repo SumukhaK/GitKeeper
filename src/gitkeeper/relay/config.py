@@ -98,8 +98,19 @@ def _names(value: object) -> bool:
     )
 
 
+def _is_model(name: str) -> bool:
+    if "/" not in name:
+        return False
+    provider, _, model = name.partition("/")
+    return bool(provider) and bool(model)
+
+
 def _models(value: object) -> bool:
-    return _names(value) and all("claude-fable" not in name.lower() for name in value)
+    return (
+        _names(value)
+        and all("claude-fable" not in name.lower() for name in value)
+        and all(_is_model(name) for name in value)
+    )
 
 
 def _repository(value: str) -> bool:
@@ -163,7 +174,36 @@ def load_config(path: str | Path | None = None) -> Config:
     )
 
 
-def _parse_autopilot(ap_raw: object) -> AutopilotConfig:  # noqa: C901
+def _require_bool(value: object, label: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{label} must be a bool.")
+    return value
+
+
+def _require_choice(value: object, choices: tuple[str, ...], message: str) -> str:
+    if value not in choices:
+        raise ConfigError(message)
+    return value  # type: ignore[return-value]
+
+
+def _require_models(value: object, label: str) -> None:
+    if not _models(value):
+        raise ConfigError(f"{label} must be non-empty unique provider/model strings.")
+
+
+def _require_int_range(value: object, lo: int, hi: int, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not (lo <= value <= hi):
+        raise ConfigError(f"{label} must be an int {lo}-{hi}.")
+    return value
+
+
+def _require_positive_int(value: object, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ConfigError(f"{label} must be a positive int.")
+    return value
+
+
+def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
     if not isinstance(ap_raw, dict):
         raise ConfigError("autopilot must be a table.")
     allowed_ap = {
@@ -178,42 +218,26 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:  # noqa: C901
     }
     if set(ap_raw) - allowed_ap:
         raise ConfigError("unknown autopilot key.")
-    enabled = ap_raw.get("enabled", False)
-    if not isinstance(enabled, bool):
-        raise ConfigError("autopilot.enabled must be a bool.")
-    merge = ap_raw.get("merge", "auto")
-    if merge not in ("auto", "manual"):
-        raise ConfigError("autopilot.merge must be auto or manual.")
+    enabled = _require_bool(ap_raw.get("enabled", False), "autopilot.enabled")
+    merge = _require_choice(
+        ap_raw.get("merge", "auto"), ("auto", "manual"), "autopilot.merge must be auto or manual."
+    )
     review_models_raw = ap_raw.get("review_models", list(AutopilotConfig.review_models))
-    if not _models(review_models_raw):
-        raise ConfigError(
-            "autopilot.review_models must be non-empty unique provider/model strings."
-        )
+    _require_models(review_models_raw, "autopilot.review_models")
     worker_models_raw = ap_raw.get("worker_models", list(AutopilotConfig.worker_models))
-    if not _models(worker_models_raw):
-        raise ConfigError(
-            "autopilot.worker_models must be non-empty unique provider/model strings."
-        )
-    retry_after_minutes = ap_raw.get("retry_after_minutes", 60)
-    if (
-        isinstance(retry_after_minutes, bool)
-        or not isinstance(retry_after_minutes, int)
-        or not (1 <= retry_after_minutes <= 1440)
-    ):
-        raise ConfigError("autopilot.retry_after_minutes must be an int 1-1440.")
+    _require_models(worker_models_raw, "autopilot.worker_models")
+    retry_after_minutes = _require_int_range(
+        ap_raw.get("retry_after_minutes", 60), 1, 1440, "autopilot.retry_after_minutes"
+    )
     limit_patterns_raw = ap_raw.get("limit_patterns", list(AutopilotConfig.limit_patterns))
     if not _names(limit_patterns_raw):
         raise ConfigError("autopilot.limit_patterns must be non-empty unique strings.")
-    review_timeout_s = ap_raw.get("review_timeout_s", 900)
-    if (
-        isinstance(review_timeout_s, bool)
-        or not isinstance(review_timeout_s, int)
-        or review_timeout_s < 1
-    ):
-        raise ConfigError("autopilot.review_timeout_s must be a positive int.")
-    fix_timeout_s = ap_raw.get("fix_timeout_s", 1800)
-    if isinstance(fix_timeout_s, bool) or not isinstance(fix_timeout_s, int) or fix_timeout_s < 1:
-        raise ConfigError("autopilot.fix_timeout_s must be a positive int.")
+    review_timeout_s = _require_positive_int(
+        ap_raw.get("review_timeout_s", 900), "autopilot.review_timeout_s"
+    )
+    fix_timeout_s = _require_positive_int(
+        ap_raw.get("fix_timeout_s", 1800), "autopilot.fix_timeout_s"
+    )
 
     return AutopilotConfig(
         enabled=enabled,
