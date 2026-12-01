@@ -52,6 +52,7 @@ One process, one poller thread and the Qt UI thread. No inbound listener, no web
 | `relay/poller.py` | **New (R12).** The loop (§11) |
 | `relay/config.py`, `__main__.py` | **New (R15a, R15).** Local config and entry point |
 | `relay/github_reads.py` | **New (R8, R15b).** PR, issue, diff, annotation, task and per-repo prompt reads |
+| `relay/opencode.py`, `ladder.py`, `workspace.py`, `autopilot.py` | **New (A2–A8).** Autopilot (§15) |
 | `queue/github.py` | **Reused.** Made synchronous (R7), extended with reads (R8) and writes (R9) |
 | `queue/checks.py`, `errors.py` | `PullRequestSnapshot`, `CheckState` and friends (moved from the v2 models in R18), error categories |
 | `ui/` | **Reused.** Fox pet and handscroll panel (Reviews, Settings); Reviews view model and page (R13, R14); v2 pages removed (R17) |
@@ -238,7 +239,102 @@ leased queue store. Its open defects ([#70](https://github.com/SumukhaK/GitKeepe
 #38–#40) closed with it. Git history keeps the code (last present before the R19 merge) if
 the idea ever comes back.
 
-## 15. Decisions
+## 15. Autopilot (decided 2026-12-01)
+
+Autopilot plays the owner's part of the relay through the OpenCode CLI. The state machine
+(§4) does not change: autopilot calls the same owner actions (copy packet, record verdict,
+merge), plus a new `block(record, reason)`. Manual mode stays the fallback; with autopilot
+off or paused, GitKeeper behaves exactly as §1–§14 describe.
+
+### Driver
+
+After each poll, `relay/autopilot.py` picks **at most one** action, so only one model call
+runs at a time across all repos. Priority, oldest PR first:
+
+| Phase | Action |
+| --- | --- |
+| `ready_to_merge`, head = `reviewed_sha`, checks `passed` | merge (squash, `sha = reviewed_sha`); comment "merged by autopilot" |
+| `review_needed` | review run (below) |
+| `changes_requested` | fix run with the stored worker prompt |
+| `ci_failed` | fix run with the CI-fix prompt (§7) |
+
+Paused, or every model in the needed list resting → no action; the UI says why.
+
+### OpenCode runs
+
+`relay/opencode.py` builds and runs one command, with an injected `run` for tests:
+
+```
+opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--auto] -f <file> "<message>"
+```
+
+It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
+`error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against
+`limit_patterns` in config) or `other`. Timeouts: review 15 min, fix 30 min; on timeout the
+whole process tree is killed and the run counts as `other`. Unmatched errors are appended
+to `%LOCALAPPDATA%\GitKeeper\opencode-errors.log` so a real limit message can be added to
+`limit_patterns`.
+
+### Model ladders
+
+`relay/ladder.py`: a ladder is an ordered list of model IDs. `next_model(ladder, now)` returns
+the first model that is not resting. A `limit` result rests that model for
+`retry_after_minutes` (default 60) in the store table `model_rest(model, until)`, and the
+same step is retried on the next model straight away. `other` never switches models.
+
+### Review run
+
+1. Build the packet (§5) and write it to a fresh folder under `%LOCALAPPDATA%\GitKeeper\review\`,
+   together with an `opencode.json` defining agent `gitkeeper-review` whose permissions deny
+   `edit`, `shell`, `webfetch` and `external_directory` for every resource.
+2. Run the review ladder with `--agent gitkeeper-review -f packet.md`. The message is the
+   repo's `prompts/review.md` plus an autopilot addendum: *you are also the owner; decide
+   every "For the owner" item yourself, state each decision in the review, and never leave
+   one open.*
+3. Parse the verdict (§6). Unreadable → one retry on the same model, then `block(review_unreadable)`.
+4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
+   then apply it with the normal owner actions (packet copied → verdict recorded).
+
+### Fix run
+
+1. `relay/workspace.py` keeps one clone per repo under `%LOCALAPPDATA%\GitKeeper\work\<owner>__<repo>`
+   and one git worktree per PR, checked out on the PR branch at the current head. It is
+   removed when the PR is `done`.
+2. Run the fix ladder with `--auto --dir <worktree>`. The message is the changes prompt or
+   the CI-fix prompt (§7) plus: *commit on this branch and `git push origin HEAD:<branch>`;
+   never push to another branch, never force-push, never merge.*
+3. Read the PR head afterwards. A new head SHA is the normal path (CI and review follow). No
+   new head → the run failed; after 2 failed runs for the same head and phase, `block(worker_no_progress)`.
+4. Post a PR comment: model, outcome, new head SHA.
+
+Pushing uses the owner's git credentials (`gh auth setup-git`), the same as a manual push.
+
+### Config
+
+```toml
+[autopilot]
+enabled = true
+merge = "auto"
+review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]
+worker_models = ["opencode/beam-free", "opencode/deepseek-v4.1-flash-free",
+                 "opencode/deepseek-v4.1-flash", "opencode/deepseek-v4-pro",
+                 "opencode/glm-5.3", "opencode/glm-5.3-flash"]
+retry_after_minutes = 60
+limit_patterns = ["rate limit", "quota", "429", "insufficient", "usage limit",
+                  "model not found", "deprecated", "410"]
+```
+
+The config rejects any `claude-fable` model. `limit_patterns` are case-insensitive
+substrings. One real sample so far (OpenCode Go, 2026-12-01): `410 Model hy4-flash-free has
+been deprecated. Use hy4-flash instead.` The rest are a starting guess until more are recorded.
+
+### UI
+
+The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
+"reviewing #18 with claude-opus-5-5"), and any resting models with their resume times. A
+Pause switch stops every model call and merge; it is stored, so it survives a restart.
+
+## 16. Decisions
 
 1. **v1 is a relay, not an executor.** The value is removing manual plumbing; executing
    model output on the owner's machine is the riskiest part and is deferred.
@@ -255,3 +351,8 @@ the idea ever comes back.
    config; Setu-mobile PR #19 was cut down to its Android CI job.
 7. **v2 is retired, not parked** (2026-11-30). Dead code that workers must be told to avoid
    is a trap; git history keeps it.
+8. **Autopilot through OpenCode only** (2026-12-01). Review moved to Opus/Sonnet in OpenCode,
+   so it no longer spends the owner's Claude plan; that removes the reason for hand-pasting.
+   Owner choices: auto-merge, fixers on OpenCode's own permissions, reviewer decides owner
+   items, switch models only on quota or rate limits. The caps, one-call-at-a-time, Pause
+   and the PR audit comments are the brakes.
