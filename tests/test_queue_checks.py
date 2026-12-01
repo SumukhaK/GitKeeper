@@ -2,14 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from gitkeeper.host_mode.readiness import OWNER_LOGIN
-from gitkeeper.queue.checks import (
-    CheckConclusion,
-    CheckOutcome,
-    CheckResult,
-    CheckState,
-    PullRequestSnapshot,
-)
+from gitkeeper.queue.checks import OWNER_LOGIN, CheckConclusion, CheckOutcome, CheckResult, CheckState, PullRequestSnapshot
 
 UTC = timezone.utc
 NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
