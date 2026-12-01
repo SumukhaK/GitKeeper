@@ -1,3 +1,4 @@
+import sqlite3
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -180,3 +181,13 @@ def test_merge_that_succeeds_with_a_failed_comment_says_merged(store):
     status = autopilot.step(NOW)
     assert actions.merged == [4]
     assert status.startswith(f"merged #4 at {SHA[:7]} (comment failed:")
+
+
+@pytest.mark.parametrize("method", ["is_paused_setting", "list_active"])
+def test_storage_error_is_reported_not_raised(store, monkeypatch, method):
+    def broken(*args):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(store, "get_setting" if method == "is_paused_setting" else method, broken)
+    autopilot, calls = pilot(store)
+    assert autopilot.step(NOW) == "autopilot error: database is locked"
