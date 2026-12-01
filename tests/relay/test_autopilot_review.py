@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
-from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.prompts import autopilot_review_addendum
@@ -19,7 +20,10 @@ HEAD = "a" * 40
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 OPUS, SONNET = "opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"
 APPROVE = "Looks good.\n\nVERDICT: APPROVE"
-CHANGES = "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nStop the host when the screen is cleared."
+CHANGES = (
+    "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\n"
+    "WORKER PROMPT:\nStop the host when the screen is cleared."
+)
 
 
 class FakeGitHub:
@@ -27,8 +31,20 @@ class FakeGitHub:
         self.comments = []
 
     def get_pr_details(self, repository, number):
-        return PrDetails(number, "AT-06 hosting screen", "Body", "https://x/18", HEAD,
-                         "feature/at-06", repository, "SumukhaK", False, True, False, None)
+        return PrDetails(
+            number,
+            "AT-06 hosting screen",
+            "Body",
+            "https://x/18",
+            HEAD,
+            "feature/at-06",
+            repository,
+            "SumukhaK",
+            False,
+            True,
+            False,
+            None,
+        )
 
     def get_check_state(self, repository, number, head_sha, required):
         results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.success) for c in required)
@@ -64,14 +80,39 @@ def env(tmp_path):
     store = RelayStore(tmp_path / "data" / "relay.sqlite3")
     store.put(PrRecord(REPO, 18, HEAD, Phase.review_needed, 0, 0, None, None))
     github = FakeGitHub()
-    actions = RelayActions(github, store, {REPO: {"review": "Review it.", "changes": "Fix: {worker_prompt}"}},
-                           {REPO: ("Android CI",)})
+    actions = RelayActions(
+        github,
+        store,
+        {
+            REPO: {
+                "review": "Review it.",
+                "changes": "Fix: <WORKER PROMPT from the reviewer's verdict block>",
+            }
+        },
+        {REPO: ("Android CI",)},
+    )
     return SimpleNamespace(store=store, github=github, actions=actions, root=tmp_path / "review")
 
 
-def run(env, runner, config=AutopilotConfig(enabled=True)):
-    return review_once(env.actions, env.store, REPO, 18, config=config, runner=runner,
-                       now=NOW, folder_root=env.root)
+CONFIG = Config(
+    owner="SumukhaK",
+    repositories=(REPO,),
+    required_checks={REPO: ("Android CI",)},
+    autopilot=AutopilotConfig(enabled=True),
+)
+
+
+def run(env, runner, config=CONFIG):
+    return review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=config,
+        runner=runner,
+        now=NOW,
+        folder_root=env.root,
+    )
 
 
 def test_addendum_makes_the_reviewer_the_owner():
@@ -105,7 +146,7 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     folder = argv[argv.index("--dir") + 1]
     packet = argv[argv.index("-f") + 1]
     assert packet.endswith("packet.md") and packet.startswith(folder)
-    assert "Review it." in open(packet, encoding="utf-8").read()
+    assert "Review it." in Path(packet).read_text(encoding="utf-8")
     assert autopilot_review_addendum() in argv[-1]
 
 
@@ -113,7 +154,7 @@ def test_opencode_json_denies_everything_but_read_glob_grep(env):
     runner = FakeRunner(ok(APPROVE))
     run(env, runner)
     folder = runner.calls[0][runner.calls[0].index("--dir") + 1]
-    config = json.loads(open(f"{folder}/opencode.json", encoding="utf-8").read())
+    config = json.loads((Path(folder) / "opencode.json").read_text(encoding="utf-8"))
     permission = config["agent"]["gitkeeper-review"]["permission"]
     for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
         assert permission[denied] == {"*": "deny"}
