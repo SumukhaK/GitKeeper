@@ -1,0 +1,259 @@
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.autopilot_fix import fix_once
+from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.github_reads import PrDetails
+from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.prompts import autopilot_push_addendum
+from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.store import RelayStore
+
+REPO = "SumukhaK/Setu-mobile"
+HEAD = "a" * 40
+NEW_HEAD = "b" * 40
+BRANCH = "feature/at-06"
+NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
+FLASH, PRO = "opencode-go/deepseek-v4.1-flash", "opencode-go/deepseek-v4-pro"
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.head = HEAD
+        self.comments = []
+
+    def get_pr_details(self, repository, number):
+        return PrDetails(
+            number,
+            "AT-06 hosting screen",
+            "Body",
+            f"https://x/{number}",
+            self.head,
+            BRANCH,
+            repository,
+            "SumukhaK",
+            False,
+            True,
+            False,
+            None,
+        )
+
+    def get_check_state(self, repository, number, head_sha, required):
+        results = tuple(
+            CheckResult(c, "1", head_sha, CheckConclusion.failure) for c in required
+        )
+        return CheckState(head_sha, tuple(required), results)
+
+    def get_check_annotations(self, repository, check_run_id):
+        return ("host_test[debug] failed: screen cleared",)
+
+    def post_pr_comment(self, repository, number, body):
+        self.comments.append(body)
+        return "url"
+
+
+class FakeWorkspace:
+    def __init__(self):
+        self.calls = []
+
+    def prepare(self, repository, number, branch, head_sha):
+        self.calls.append((repository, number, branch, head_sha))
+        return Path("worktree")
+
+
+class FakeRunner:
+    def __init__(self, *results):
+        self.results = list(results)
+        self.calls = []
+        self.timeouts = []
+
+    def __call__(self, argv, *, timeout_s, limit_patterns):
+        self.calls.append(argv)
+        self.timeouts.append(timeout_s)
+        result = self.results.pop(0)
+        return result() if callable(result) else result
+
+
+def ok(text):
+    return RunResult(text, "none", "")
+
+
+LIMIT = RunResult("", "limit", "429 rate limit")
+
+
+def pushed(env, text="Fixed and pushed."):
+    def apply():
+        env.github.head = NEW_HEAD
+        return ok(text)
+
+    return apply
+
+
+@pytest.fixture
+def env(tmp_path):
+    store = RelayStore(tmp_path / "data" / "relay.sqlite3")
+    store.put(
+        PrRecord(REPO, 18, HEAD, Phase.changes_requested, 1, 0, None, None),
+        worker_prompt="1. Fix the host.",
+    )
+    github = FakeGitHub()
+    actions = RelayActions(github, store, {REPO: {}}, {REPO: ("Android CI",)})
+    workspace = FakeWorkspace()
+    return SimpleNamespace(store=store, github=github, actions=actions, workspace=workspace)
+
+
+CONFIG = Config(
+    owner="SumukhaK",
+    repositories=(REPO,),
+    required_checks={REPO: ("Android CI",)},
+    autopilot=AutopilotConfig(enabled=True, worker_models=(FLASH, PRO)),
+)
+
+
+def run(env, runner, config=CONFIG):
+    return fix_once(
+        env.actions,
+        env.store,
+        env.workspace,
+        env.github,
+        REPO,
+        18,
+        config=config,
+        runner=runner,
+        now=NOW,
+    )
+
+
+def events(env):
+    db = sqlite3.connect(env.store.path)
+    try:
+        rows = db.execute("SELECT at, kind, detail FROM events ORDER BY rowid").fetchall()
+    finally:
+        db.close()
+    return rows
+
+
+def test_pushed_run_comments_the_new_head_and_leaves_the_record_alone(env):
+    runner = FakeRunner(pushed(env))
+    status = run(env, runner)
+
+    assert status == "pushed by deepseek-v4.1-flash"
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · pushed · {NEW_HEAD}"
+    ]
+    argv = runner.calls[0]
+    assert argv[argv.index("-m") + 1] == FLASH
+    assert argv[argv.index("--dir") + 1] == "worktree"
+    assert "--auto" in argv
+    assert "--agent" not in argv
+    assert "-f" not in argv
+    assert runner.timeouts == [1800]
+    assert env.workspace.calls == [(REPO, 18, BRANCH, HEAD)]
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert events(env) == []
+
+
+def test_no_push_twice_blocks_for_worker_no_progress(env):
+    status = run(env, FakeRunner(ok("Nothing pushed.")))
+
+    assert status == "no push by deepseek-v4.1-flash"
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · failed · no push"]
+    assert events(env) == [(NOW.isoformat(), "fix_no_push", f"{HEAD} changes_requested")]
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+    status = run(env, FakeRunner(ok("Still nothing.")))
+
+    assert status == "blocked: worker_no_progress"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.blocked
+    assert record.blocked_reason == "worker_no_progress"
+    assert env.github.comments[-1] == f"GitKeeper autopilot fix · {FLASH} · blocked · no push"
+    assert len(events(env)) == 2
+
+
+def test_first_model_limit_rests_it_and_the_second_pushes(env):
+    runner = FakeRunner(LIMIT, pushed(env))
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [FLASH, PRO]
+    assert status == "pushed by deepseek-v4-pro"
+    assert env.github.comments == [f"GitKeeper autopilot fix · {PRO} · pushed · {NEW_HEAD}"]
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=60)}
+
+
+def test_all_models_resting_waits_without_side_effects(env):
+    until = NOW + timedelta(minutes=30)
+    env.store.rest_model(FLASH, until)
+    env.store.rest_model(PRO, until)
+    runner = FakeRunner()
+
+    status = run(env, runner)
+
+    assert runner.calls == []
+    assert status == f"waiting: all worker models resting until {until:%H:%M}"
+    assert env.workspace.calls == []
+    assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
+def test_every_model_limited_waits(env):
+    status = run(env, FakeRunner(LIMIT, LIMIT))
+
+    assert status.startswith("waiting: all worker models resting until")
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {
+        FLASH: NOW + timedelta(minutes=60),
+        PRO: NOW + timedelta(minutes=60),
+    }
+
+
+def test_other_error_does_not_switch_models_and_counts_as_no_push(env):
+    runner = FakeRunner(RunResult("", "other", "timeout"))
+    status = run(env, runner)
+
+    assert status == "no push by deepseek-v4.1-flash"
+    assert len(runner.calls) == 1
+    assert events(env) == [(NOW.isoformat(), "fix_no_push", f"{HEAD} changes_requested")]
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · failed · no push"]
+
+
+def test_changes_phase_sends_the_stored_worker_prompt(env):
+    runner = FakeRunner(ok("Fixed."))
+    run(env, runner)
+
+    message = runner.calls[0][-1]
+    assert "1. Fix the host." in message
+    assert "CI-fix" not in message
+    assert autopilot_push_addendum(BRANCH) in message
+    assert message.index("1. Fix the host.") < message.index("git push origin HEAD:")
+
+
+def test_ci_failed_phase_sends_the_ci_fix_prompt(env):
+    env.store.put(PrRecord(REPO, 18, HEAD, Phase.ci_failed, 0, 1, None, None))
+    runner = FakeRunner(ok("Fixed."))
+    run(env, runner)
+
+    message = runner.calls[0][-1]
+    assert "CI-fix attempt 1 of 3" in message
+    assert "Android CI" in message
+    assert "host_test[debug] failed: screen cleared" in message
+    assert "1. Fix the host." not in message
+    assert autopilot_push_addendum(BRANCH) in message
+
+
+def test_wrong_phase_is_refused_without_a_run(env):
+    env.store.put(PrRecord(REPO, 18, HEAD, Phase.review_needed, 0, 0, None, None))
+    runner = FakeRunner()
+
+    with pytest.raises(ValueError, match="review_needed"):
+        run(env, runner)
+
+    assert runner.calls == []
+    assert env.workspace.calls == []
+    assert env.github.comments == []
