@@ -1,0 +1,88 @@
+"""Git workspace: one clone per repository, one git worktree per pull request."""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from gitkeeper.relay.config import data_dir
+
+GitCommand = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
+
+
+def _git(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, shell=False)
+
+
+def _clone_name(repository: str) -> str:
+    return repository.replace("/", "__")
+
+
+class WorkspaceError(ValueError):
+    """A git command failed, or the requested head is not on the PR branch."""
+
+
+class Workspace:
+    """One clone per repository plus one git worktree per pull request.
+
+    Every git invocation is passed to `run` as an argument list, keeping the
+    calls non-shell and letting tests inject a fake.
+    """
+
+    def __init__(self, root: Path | None = None, *, run: GitCommand | None = None) -> None:
+        resolved = (data_dir() / "work" if root is None else Path(root)).expanduser().resolve()
+        if any((path / ".git").exists() for path in (resolved, *resolved.parents)):
+            raise ValueError("Workspace root must be outside a git checkout.")
+        resolved.mkdir(parents=True, exist_ok=True)
+        self.root = resolved
+        self._run = _git if run is None else run
+
+    def prepare(self, repository: str, number: int, branch: str, head_sha: str) -> Path:
+        """Check out `head_sha` of `branch` in the PR's worktree and return its path."""
+        clone = self.root / _clone_name(repository)
+        worktree = self.root / f"{_clone_name(repository)}__pr{number}"
+        if clone.exists():
+            self._git(["git", "-C", str(clone), "fetch", "origin"])
+        else:
+            self._git(["git", "clone", f"https://github.com/{repository}.git", str(clone)])
+        on_branch = self._run(
+            ["git", "-C", str(clone), "merge-base", "--is-ancestor", head_sha, f"origin/{branch}"]
+        )
+        if on_branch.returncode != 0:
+            raise WorkspaceError(f"{head_sha} is not on origin/{branch}.")
+        if not worktree.exists():
+            self._git(
+                [
+                    "git",
+                    "-C",
+                    str(clone),
+                    "worktree",
+                    "add",
+                    "-B",
+                    branch,
+                    str(worktree),
+                    f"origin/{branch}",
+                ]
+            )
+        self._git(["git", "-C", str(worktree), "reset", "--hard", head_sha])
+        self._git(["git", "-C", str(worktree), "clean", "-fdx"])
+        return worktree
+
+    def remove(self, repository: str, number: int) -> None:
+        """Remove the PR's worktree and prune; safe to call more than once."""
+        clone = self.root / _clone_name(repository)
+        worktree = self.root / f"{_clone_name(repository)}__pr{number}"
+        if not clone.exists():
+            return
+        if worktree.exists():
+            self._git(["git", "-C", str(clone), "worktree", "remove", str(worktree)])
+        self._git(["git", "-C", str(clone), "worktree", "prune"])
+
+    def _git(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        completed = self._run(list(argv))
+        if completed.returncode != 0:
+            message = f"git failed with exit {completed.returncode}: {' '.join(argv)}"
+            detail = completed.stderr.strip()
+            raise WorkspaceError(f"{message}\n{detail}" if detail else message)
+        return completed

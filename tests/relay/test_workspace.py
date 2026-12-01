@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 import pytest
+
 from gitkeeper.relay.workspace import Workspace, WorkspaceError
 
 GITKEEPER_GIT_TESTS = os.environ.get("GITKEEPER_GIT_TESTS") == "1"
@@ -47,7 +48,17 @@ def test_prepare_clones_then_adds_a_tracking_worktree_and_resets(tmp_path):
     assert git.calls == [
         ["git", "clone", "https://github.com/owner/repo.git", str(repo)],
         ["git", "-C", str(repo), "merge-base", "--is-ancestor", "abc123", "origin/feature/x"],
-        ["git", "-C", str(repo), "worktree", "add", str(worktree), "origin/feature/x"],
+        [
+            "git",
+            "-C",
+            str(repo),
+            "worktree",
+            "add",
+            "-B",
+            "feature/x",
+            str(worktree),
+            "origin/feature/x",
+        ],
         ["git", "-C", str(worktree), "reset", "--hard", "abc123"],
         ["git", "-C", str(worktree), "clean", "-fdx"],
     ]
@@ -63,7 +74,17 @@ def test_prepare_fetches_when_the_clone_already_exists(tmp_path):
     assert git.calls == [
         ["git", "-C", str(repo), "fetch", "origin"],
         ["git", "-C", str(repo), "merge-base", "--is-ancestor", "abc123", "origin/feature/x"],
-        ["git", "-C", str(repo), "worktree", "add", str(worktree), "origin/feature/x"],
+        [
+            "git",
+            "-C",
+            str(repo),
+            "worktree",
+            "add",
+            "-B",
+            "feature/x",
+            str(worktree),
+            "origin/feature/x",
+        ],
         ["git", "-C", str(worktree), "reset", "--hard", "abc123"],
         ["git", "-C", str(worktree), "clean", "-fdx"],
     ]
@@ -214,3 +235,12 @@ def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
     workspace.remove("octo/demo", 7)
     assert not worktree.exists()
     workspace.remove("octo/demo", 7)
+
+    recreated = workspace.prepare("octo/demo", 7, "feature/x", head_sha)
+    assert recreated == worktree
+    assert (worktree / "hello.txt").read_text(encoding="utf-8") == "hi"
+    branch_again = git("-C", str(worktree), "symbolic-ref", "--short", "HEAD").stdout.strip()
+    assert branch_again == "feature/x"
+
+    workspace.remove("octo/demo", 7)
+    assert not worktree.exists()
