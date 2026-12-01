@@ -20,6 +20,14 @@ that defines the rules, prompts and verdict format this relay depends on.
 > ([PRD](docs/PRD.md)). v1 was built from small tasks in the [tracker](docs/TRACKER.md); all of them are merged.
 > Run it with `py -m gitkeeper`; the end-to-end test on a real PR is next.
 
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](docs/demo-video/demo.mp4)
+
+**▶ [Watch the 3½-minute walkthrough](docs/demo-video/demo.mp4)** (1 December 2026): narrated,
+with subtitles. It shows the app as it works today on a full review round, then the planned
+**autopilot**, in which GitKeeper runs review (Opus, then Sonnet) and fixes (the cheap
+models) itself through the OpenCode CLI. Scenes and how it was made:
+[docs/demo-video](docs/demo-video/README.md).
+
 ## How a review round works
 
 1. A worker opens a PR that links its issue. GitKeeper notices it.
