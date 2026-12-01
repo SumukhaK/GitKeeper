@@ -51,13 +51,8 @@ class FakeGitHub:
         self.check_states = {(REPO, SHA): checks(Conclusion.success)}
         self.details = {}
         self.check_calls = []
-        self.config_calls = []
         self.detail_calls = []
         self.task_calls = []
-
-    def get_default_branch_config(self, repository):
-        self.config_calls.append(repository)
-        return SimpleNamespace(deterministic_check_ids=("ci/test",))
 
     def list_open_pull_requests(self, repository):
         return self.pulls.get(repository, [])
@@ -171,7 +166,6 @@ def test_required_check_conclusions_map_to_relay_phases(conclusions, required, p
     assert result.changed == (store.get(REPO, 42),)
     assert result.active is True
     assert github.check_calls == [(REPO, 42, SHA, required)]
-    assert github.config_calls == []
 
 
 @pytest.mark.parametrize("conclusions", [(), (Conclusion.success,)])

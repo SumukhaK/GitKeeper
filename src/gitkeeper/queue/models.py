@@ -26,7 +26,6 @@ from gitkeeper.queue.checks import CheckState
 from gitkeeper.queue.errors import ErrorCategory, QueueError
 
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
-_CHECK_RUN_PATTERN = re.compile(r"[0-9]+")
 _MODEL_ID_PATTERN = re.compile(r"opencode/\S+")
 _AUTOMATIC_OWNER = "gitkeeper-automatic"
 _QUEUE_BLOCKERS = frozenset(

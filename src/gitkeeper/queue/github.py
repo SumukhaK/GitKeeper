@@ -3,8 +3,7 @@
 Every public operation issues the minimum HTTP requests the endpoint requires
 and raises only the fixed queue error categories. Backoff belongs to the
 poller, so nothing is retried or logged here, and no response detail, URL, or
-credential ever reaches an error message. Worker-label writes converge to a
-desired state instead of blindly mutating; relay writes validate their inputs
+credential ever reaches an error message. Relay writes validate their inputs
 and response shapes at the boundary.
 """
 
@@ -545,39 +544,3 @@ def _check_run(item: object) -> _CheckRun:
         conclusion=conclusion,
         suite_id=suite_id,
     )
-
-
-def _ref_commit_sha(payload: object) -> str:
-    if not isinstance(payload, Mapping):
-        raise GitHubResponseError()
-    target = payload.get("object")
-    if not isinstance(target, Mapping):
-        raise GitHubResponseError()
-    if "type" in target and target["type"] != "commit":
-        raise GitHubResponseError()
-    sha = target.get("sha")
-    if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
-        raise GitHubResponseError()
-    return sha
-
-
-def _contents_json(payload: object) -> object:
-    if not isinstance(payload, Mapping):
-        raise GitHubResponseError()
-    if payload.get("encoding") != "base64":
-        raise GitHubResponseError()
-    content = payload.get("content")
-    if not isinstance(content, str):
-        raise GitHubResponseError()
-    try:
-        decoded = base64.b64decode("".join(content.split()), validate=True)
-    except (binascii.Error, ValueError):
-        raise GitHubResponseError() from None
-    try:
-        text = decoded.decode("utf-8")
-    except UnicodeDecodeError:
-        raise GitHubResponseError() from None
-    try:
-        return json.loads(text)
-    except (TypeError, ValueError):
-        raise GitHubResponseError() from None
