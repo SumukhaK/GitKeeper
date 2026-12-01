@@ -59,14 +59,12 @@ class FakeActions:
         return True
 
 
-class Recorder:
-    def __init__(self, name, calls, status="done"):
-        self.name, self.calls, self.status = name, calls, status
+def recorder(name, calls):
+    def run(*args, **kwargs):
+        calls.append((name, args[3] if name == "review" else args[5]))
+        return "done"
 
-    def __call__(self, *args, **kwargs):
-        number = args[3] if self.name == "review" else args[5]
-        self.calls.append((self.name, number))
-        return self.status
+    return run
 
 
 @pytest.fixture
@@ -80,17 +78,16 @@ def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
 
 
-def pilot(store, cfg=None, *, github=None, actions=None, calls=None):
-    calls = [] if calls is None else calls
+def pilot(store, cfg=None, *, github=None, actions=None):
+    calls = []
     return Autopilot(
         actions or FakeActions(),
         store,
         workspace=object(),
         github=github or FakeGitHub(),
         config=cfg or config(),
-        review=Recorder("review", calls),
-        fix=Recorder("fix", calls),
-        review_root=None,
+        review=recorder("review", calls),
+        fix=recorder("fix", calls),
     ), calls
 
 

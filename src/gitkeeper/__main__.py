@@ -145,16 +145,9 @@ def compose(
         actions = RelayActions(github, worker_store, templates, config.required_checks)
         return Autopilot(actions, worker_store, Workspace(), github, config)
 
-    return Composition(
-        github,
-        store,
-        poller,
-        reviews,
-        config,
-        database,
-        clock,
-        autopilot_factory or default_autopilot,
-    )
+    composition = Composition(github, store, poller, reviews, config, database, clock)
+    composition._autopilot_factory = autopilot_factory or default_autopilot
+    return composition
 
 
 def main(argv: Sequence[str] | None = None) -> int:
