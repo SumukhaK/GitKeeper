@@ -76,7 +76,7 @@ class Workspace:
         if not clone.exists():
             return
         if worktree.exists():
-            self._git(["git", "-C", str(clone), "worktree", "remove", str(worktree)])
+            self._git(["git", "-C", str(clone), "worktree", "remove", "--force", str(worktree)])
         self._git(["git", "-C", str(clone), "worktree", "prune"])
 
     def _git(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
