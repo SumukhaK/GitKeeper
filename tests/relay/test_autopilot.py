@@ -26,9 +26,7 @@ def config(**autopilot):
 
 
 class FakeGitHub:
-    def __init__(
-        self, conclusion=CheckConclusion.success, *, checks_error=None, comment_error=None
-    ):
+    def __init__(self, conclusion=CheckConclusion.success, checks_error=None, comment_error=None):
         self.conclusion = conclusion
         self.comments = []
         self.checks_error = checks_error
@@ -92,24 +90,18 @@ def pilot(store, cfg=None, *, github=None, actions=None):
 
 
 @pytest.mark.parametrize(
-    ("cfg", "paused", "status"),
+    ("cfg", "paused", "phase", "status"),
     [
-        (config(enabled=False), False, "autopilot off"),
-        (config(), True, "autopilot paused"),
+        (config(enabled=False), False, Phase.review_needed, "autopilot off"),
+        (config(), True, Phase.review_needed, "autopilot paused"),
+        (config(), False, Phase.ci_pending, "idle: nothing to do"),
     ],
 )
-def test_off_or_paused_does_nothing(store, cfg, paused, status):
-    put(store, 1, Phase.review_needed)
+def test_off_paused_or_idle_does_nothing(store, cfg, paused, phase, status):
+    put(store, 1, phase)
     set_paused(store, paused)
     autopilot, calls = pilot(store, cfg)
     assert autopilot.step(NOW) == status
-    assert calls == []
-
-
-def test_idle_when_nothing_needs_action(store):
-    put(store, 1, Phase.ci_pending)
-    autopilot, calls = pilot(store)
-    assert autopilot.step(NOW) == "idle: nothing to do"
     assert calls == []
 
 
