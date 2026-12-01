@@ -1,4 +1,4 @@
-﻿# OpenCode CLI fixtures
+# OpenCode CLI fixtures
 
 Real JSONL captured from OpenCode CLI 1.19.6 (`opencode --version`).
 Home-directory paths and the local username were sanitized to `<HOME>` / `<USER>`.
@@ -31,4 +31,4 @@ Home-directory paths and the local username were sanitized to `<HOME>` / `<USER>
   - Working directory contained `opencode.json` defining a read-only `ro` agent with `permission.edit` and `permission.bash` set to `deny`.
 - Exit code: 0
 - Duration: 30503 ms
-- Observation: the agent attempted the task through a subagent and read tools; bash/edit tools were unavailable due to permissions, yet the final text claimed `x.txt` was created. 12 JSONL events including `step_start`, `tool_use`, `step_finish`, and a final `text` event.
+- Observation: 12 JSONL events. The agent delegated file creation to a subagent and then used a `read` tool; the read result shows `x.txt` exists and contains `hi`. Bash/edit tools were unavailable due to the read-only permissions, but the final text claimed success and the read event confirms the file content. Events include `step_start`, `tool_use`, `step_finish`, and a final `text` event.
