@@ -99,3 +99,185 @@ def test_missing_config_names_the_path_and_shows_an_example(tmp_path):
         load_config(path)
     assert str(path) in str(caught.value)
     assert EXAMPLE in str(caught.value)
+
+
+def test_autopilot_defaults_when_table_missing(tmp_path):
+    text = EXAMPLE.split("\n[autopilot]")[0] + "\n"
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.enabled is False
+    assert config.autopilot.merge == "auto"
+    assert config.autopilot.review_models == (
+        "opencode/claude-opus-5-5",
+        "opencode/claude-sonnet-5-5",
+    )
+    assert config.autopilot.retry_after_minutes == 60
+    assert config.autopilot.review_timeout_s == 900
+    assert config.autopilot.fix_timeout_s == 1800
+    assert config.autopilot.worker_models == (
+        "opencode/beam-free",
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/deepseek-v4.1-flash",
+        "opencode/deepseek-v4-pro",
+        "opencode/glm-5.3",
+        "opencode/glm-5.3-flash",
+    )
+    assert config.autopilot.limit_patterns == (
+        "rate limit",
+        "quota",
+        "429",
+        "insufficient",
+        "usage limit",
+        "model not found",
+        "deprecated",
+        "410",
+    )
+
+
+def test_autopilot_reads_table(tmp_path):
+    config = load_config(write_config(tmp_path / "config.toml"))
+    assert config.autopilot.enabled is True
+    assert config.autopilot.merge == "auto"
+    assert "opencode/beam-free" in config.autopilot.worker_models
+    assert config.autopilot.limit_patterns
+
+
+def test_autopilot_reads_nondefault_full_table(tmp_path):
+    text = (
+        EXAMPLE.replace("enabled = true", "enabled = false")
+        .replace('merge = "auto"', 'merge = "manual"')
+        .replace(
+            'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+            'review_models = ["opencode/reviewer-x", "opencode/reviewer-y"]',
+        )
+        .replace("retry_after_minutes = 60", "retry_after_minutes = 120")
+        .replace("review_timeout_s = 900", "review_timeout_s = 123")
+        .replace("fix_timeout_s = 1800", "fix_timeout_s = 456")
+        .replace('"opencode/beam-free",', '"opencode/custom-worker",')
+        .replace('"rate limit",', '"custom pattern",')
+    )
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.enabled is False
+    assert config.autopilot.merge == "manual"
+    assert config.autopilot.review_models == (
+        "opencode/reviewer-x",
+        "opencode/reviewer-y",
+    )
+    assert config.autopilot.retry_after_minutes == 120
+    assert config.autopilot.review_timeout_s == 123
+    assert config.autopilot.fix_timeout_s == 456
+    assert config.autopilot.worker_models[0] == "opencode/custom-worker"
+    assert "custom pattern" in config.autopilot.limit_patterns
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (EXAMPLE.replace("enabled = true", "enabled = 1"), "autopilot.enabled"),
+        (EXAMPLE.replace('merge = "auto"', 'merge = "bogus"'), "autopilot.merge"),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["foo"]',
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode/claude-fable-x"]',
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                "review_models = []",
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                '"opencode/glm-5.3-flash",\n]',
+                '"opencode/glm-5.3-flash",\n    "opencode/glm-5.3-flash",\n]',
+            ),
+            "autopilot.worker_models",
+        ),
+        (
+            EXAMPLE.replace("retry_after_minutes = 60", "retry_after_minutes = 0"),
+            "autopilot.retry_after_minutes",
+        ),
+        (
+            EXAMPLE.replace("retry_after_minutes = 60", "retry_after_minutes = 1441"),
+            "autopilot.retry_after_minutes",
+        ),
+        (
+            EXAMPLE.replace("retry_after_minutes = 60", 'retry_after_minutes = "60"'),
+            "autopilot.retry_after_minutes",
+        ),
+        (EXAMPLE + "\n[autopilot.extra]\nfoo = 1\n", "unknown"),
+        (EXAMPLE.replace("[autopilot]", "[autopilot]\nunknown_key = true"), "unknown autopilot"),
+        (
+            EXAMPLE.replace("review_timeout_s = 900", "review_timeout_s = 0"),
+            "autopilot.review_timeout_s",
+        ),
+        (EXAMPLE.replace("fix_timeout_s = 1800", 'fix_timeout_s = "x"'), "autopilot.fix_timeout_s"),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["a/b/c"]',
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["a/"]',
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["/b"]',
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = [" leading/space"]',
+            ),
+            "autopilot.review_models",
+        ),
+        (
+            EXAMPLE.replace(
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+                'review_models = ["opencode/claude-opus-5-5", "opencode/claude-opus-5-5"]',
+            ),
+            "autopilot.review_models",
+        ),
+    ],
+)
+def test_autopilot_rejects_invalid_settings(tmp_path, text, message):
+    with pytest.raises(ConfigError, match=message):
+        load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_autopilot_rejects_empty_limit_patterns(tmp_path):
+    import re
+
+    text = re.sub(
+        r"limit_patterns = \[\n.*?\n\]", "limit_patterns = []", EXAMPLE, count=1, flags=re.S
+    )
+    with pytest.raises(ConfigError, match="autopilot.limit_patterns"):
+        load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_autopilot_rejects_empty_worker_models(tmp_path):
+    import re
+
+    text = re.sub(
+        r"worker_models = \[\n.*?\n\]", "worker_models = []", EXAMPLE, count=1, flags=re.S
+    )
+    with pytest.raises(ConfigError, match="autopilot.worker_models"):
+        load_config(write_config(tmp_path / "config.toml", text))

@@ -10,7 +10,7 @@
 - `src/gitkeeper/queue/github.py`: `class GitHubControlPlane`, `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`
 - `src/gitkeeper/relay/actions.py`: `class RelayActions`
-- `src/gitkeeper/relay/config.py`: `class ConfigError`, `class Config`, `def data_dir`, `def store_path`, `def load_config`
+- `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def data_dir`, `def store_path`, `def load_config`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `class RelayPoller`
