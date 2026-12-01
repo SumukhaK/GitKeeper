@@ -5,8 +5,9 @@ from __future__ import annotations
 import sys
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,9 +16,12 @@ from PySide6.QtCore import QMetaObject, Qt
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.queue.github import GitHubRestClient
+from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.workspace import Workspace
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
@@ -61,8 +65,10 @@ class Composition:
     _config: Config = field(repr=False)
     _database: Path = field(repr=False)
     _clock: Any = field(default=None, repr=False)
+    autopilot_factory: Callable[[RelayStore], Any] | None = field(default=None, repr=False)
     _stop: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
+    autopilot_status: str = "autopilot off"
 
     def refresh(self, *_: object) -> None:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -80,7 +86,17 @@ class Composition:
             self.poller = RelayPoller(
                 self.github, worker_store, self._config, self._clock, self.refresh
             )
-            self.poller.run_until(self._stop)
+            if not self._config.autopilot.enabled:
+                self.poller.run_until(self._stop)
+                return
+            autopilot = self.autopilot_factory(worker_store)
+            wait = self._clock.wait if self._clock else self._stop.wait
+            while not self._stop.is_set():
+                result = self.poller.poll_once()
+                self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
+                self.refresh()
+                if wait(self._stop, result.delay):
+                    break
         finally:
             worker_store.close()
 
@@ -100,6 +116,7 @@ def compose(
     store: RelayStore | None = None,
     clock: Any = None,
     database: Path | None = None,
+    autopilot_factory: Callable[[RelayStore], Any] | None = None,
 ) -> Composition:
     clock = clock or SimpleNamespace(monotonic=time.monotonic, wait=threading.Event.wait)
     github = github or GitHubRestClient("https://api.github.com", gh_token_provider())
@@ -123,7 +140,13 @@ def compose(
         if owns_store:
             store.close()
         raise
-    return Composition(github, store, poller, reviews, config, database, clock)
+
+    def default_autopilot(worker_store: RelayStore) -> Autopilot:
+        actions = RelayActions(github, worker_store, templates, config.required_checks)
+        return Autopilot(actions, worker_store, Workspace(), github, config)
+
+    factory = autopilot_factory or default_autopilot
+    return Composition(github, store, poller, reviews, config, database, clock, factory)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

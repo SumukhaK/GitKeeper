@@ -1,6 +1,7 @@
 import base64
 import threading
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
@@ -8,6 +9,7 @@ import pytest
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
+from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
@@ -24,7 +26,7 @@ API = "https://api.github.com"
 def relay(tmp_path):
     config_path = tmp_path / "config.toml"
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(EXAMPLE, encoding="utf-8")
+    config_path.write_text(EXAMPLE.replace("enabled = true", "enabled = false"), encoding="utf-8")
     store = RelayStore(tmp_path / "relay.sqlite3")
     yield load_config(config_path), store
     store.close()
@@ -115,6 +117,64 @@ def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
         assert errors == []
         assert thread.is_alive()
     assert not thread.is_alive()
+
+
+def test_autopilot_off_runs_the_poller_loop_unchanged(relay, monkeypatch):
+    config, store = relay
+    made = []
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: made.append(worker_store),
+        )
+    ) as app:
+        app.start()
+        app._thread.join(0.25)
+    assert made == []
+    assert app.autopilot_status == "autopilot off"
+
+
+def test_autopilot_on_steps_after_each_poll_on_the_relay_thread(relay):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    steps = []
+    stepped = threading.Event()
+
+    class FakeAutopilot:
+        def step(self, now):
+            steps.append((threading.current_thread().name, now.tzinfo))
+            stepped.set()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: FakeAutopilot(),
+        )
+    ) as app:
+        app.start()
+        assert stepped.wait(2)
+        assert app.autopilot_status == "idle: nothing to do"
+    assert not app._thread.is_alive()
+    assert steps[0] == ("gitkeeper-relay", timezone.utc)
+
+
+def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        autopilot = app.autopilot_factory(store)
+    assert isinstance(autopilot, Autopilot)
+    assert autopilot.actions.store is store
+    assert autopilot.config is config
 
 
 def content(text):
