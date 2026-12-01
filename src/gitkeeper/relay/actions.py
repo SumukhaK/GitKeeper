@@ -96,37 +96,12 @@ class RelayActions:
             max_attempts=state.MAX_CI_ATTEMPTS,
         )
 
-    def changes_prompt(
-        self,
-        repository: str,
-        pr_number: int,
-        text: str | None = None,
-        *,
-        verdict_text: str | None = None,
-        worker_prompt: str | None = None,
-        branch: str | None = None,
-    ) -> str:
-        if verdict_text is not None and text is None:
-            text = verdict_text
-        record, pr = self._record(repository, pr_number, remote=True)
-        if worker_prompt is None:
-            if text is None:
-                worker_prompt = self.store.get_prompt(repository, pr_number)
-                if not worker_prompt:
-                    raise ValueError("worker prompt is required")
-            else:
-                verdict = parse_verdict(text)
-                if verdict.approved:
-                    raise ValueError("changes prompt is not allowed for an approved verdict")
-                worker_prompt = verdict.worker_prompt
-        if branch is None:
-            branch = pr.head_ref
-        return changes_prompt(
-            self._template(repository, "changes"),
-            pr_number=pr_number,
-            branch=branch,
-            worker_prompt=worker_prompt,
-        )
+    def changes_prompt(self, repository: str, pr_number: int) -> str:
+        self._record(repository, pr_number)
+        prompt = self.store.get_prompt(repository, pr_number)
+        if not prompt:
+            raise ValueError("worker prompt is required")
+        return prompt
 
     def merge(self, repository: str, pr_number: int) -> bool:
         record, pr = self._record(repository, pr_number, remote=True)
@@ -141,7 +116,7 @@ class RelayActions:
         self.store.put(state.owner_reset(self._record(repository, pr_number)))
         return True
 
-    def next_task_prompt(self, repository: str, pr_number: int | None = None) -> str:
+    def next_task_prompt(self, repository: str) -> str:
         issue = self.github.next_task_issue(repository)
         if issue is None:
             raise ValueError("no next task")

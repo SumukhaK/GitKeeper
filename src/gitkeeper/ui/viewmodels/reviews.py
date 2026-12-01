@@ -37,18 +37,11 @@ def _safe(method):
 class ReviewsViewModel(QObject):
     changed = Signal()
 
-    def __init__(self, *args) -> None:
+    def __init__(self, github, store, templates, required_checks) -> None:
         super().__init__()
-        if len(args) == 1 and isinstance(args[0], RelayActions):
-            self._actions = args[0]
-        elif len(args) == 3 and isinstance(args[2], RelayActions):
-            self._actions = args[2]
-        else:
-            self._actions = RelayActions(*args)
+        self._actions = RelayActions(github, store, templates, required_checks)
         self._github = self._actions.github
         self._store = self._actions.store
-        self._templates = self._actions.templates
-        self._required_checks = self._actions.required_checks
         self._items = []
         self._error = ""
 
@@ -59,12 +52,6 @@ class ReviewsViewModel(QObject):
         notify=changed,
     )
     error_message = Property(str, lambda self: self._error, notify=changed)
-
-    def _template(self, repository: str, name: str) -> str:
-        return self._actions._template(repository, name)
-
-    def _record(self, repository: str, number: int, *, remote: bool = False):
-        return self._actions._record(repository, number, remote=remote)
 
     @_safe
     @Slot(result=bool)
