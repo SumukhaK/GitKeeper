@@ -9,11 +9,11 @@ are carried over below, and the rest is in git history.
 
 | | What | State |
 | --- | --- | --- |
-| **v1** | The **review relay**: watch PRs, prepare review packets, read verdicts, prepare worker prompts, let the owner merge | Being built (R1–R16) |
-| **v2** | **Automatic worker launch**: GitKeeper runs OpenCode itself behind per-command approval | Code exists, dormant, parked in [#70](https://github.com/SumukhaK/GitKeeper/issues/70) |
+| **v1** | The **review relay**: watch PRs, prepare review packets, read verdicts, prepare worker prompts, let the owner merge | Built (R1–R19) |
+| **v2** | **Automatic worker launch**: GitKeeper runs OpenCode itself behind per-command approval | Retired 2026-11-30; code removed (§14) |
 
-v1 never runs a model, never executes repository code, and never merges by itself. That
-removes the host-execution risk the v2 safety machinery exists for, so v1 needs none of it.
+v1 never runs a model, never executes repository code, and never merges by itself, so it
+needs none of the host-execution safety machinery v2 was built around.
 
 ## 2. Architecture at a glance
 
@@ -50,16 +50,15 @@ One process, one poller thread and the Qt UI thread. No inbound listener, no web
 | `relay/token.py` | **New (R10).** GitHub token from `gh auth token` (§9) |
 | `relay/store.py` | **New (R11).** One small SQLite file (§10) |
 | `relay/poller.py` | **New (R12).** The loop (§11) |
-| `relay/config.py`, `__main__.py` | **New (R15).** Local config and entry point |
+| `relay/config.py`, `__main__.py` | **New (R15a, R15).** Local config and entry point |
+| `relay/github_reads.py` | **New (R8, R15b).** PR, issue, diff, annotation, task and per-repo prompt reads |
 | `queue/github.py` | **Reused.** Made synchronous (R7), extended with reads (R8) and writes (R9) |
-| `queue/models.py`, `errors.py`, `readiness_adapter.py` | Reused where the client needs them (`PullRequestSnapshot`, `CheckState`, error categories) |
-| `ui/` | **Reused.** Fox pet and handscroll panel; new Reviews view model and page (R13, R14) |
+| `queue/checks.py`, `errors.py` | `PullRequestSnapshot`, `CheckState` and friends (moved from the v2 models in R18), error categories |
+| `ui/` | **Reused.** Fox pet and handscroll panel (Reviews, Settings); Reviews view model and page (R13, R14); v2 pages removed (R17) |
 | `ui/services/config_publisher.py` + Settings publish | **Removed (R16).** v1 reads no `.github/gitkeeper.json` |
-| `host_mode/`, `worker/`, `policy/`, `queue/store.py`, `storage.py`, `telemetry.py`, `ports.py` | **Retired v2.** Being removed in R17–R19 (§14) |
-| `isolation/` | Historical; deleted with v2 cleanup |
 
-Dependency rule: `relay/` may import `queue/github.py`, `queue/models.py` and `queue/errors.py`.
-It never imports `worker/`, `host_mode/` or the v2 queue store.
+Dependency rule: `relay/` may import `queue/github.py`, `queue/checks.py` and `queue/errors.py`.
+`ui/` and `__main__.py` sit on top of `relay/`; nothing imports `ui/`.
 
 ## 4. State machine
 
@@ -161,7 +160,7 @@ retries; the poller owns backoff; errors are fixed categories with no response t
 | Comment | `POST /repos/{o}/{r}/issues/{n}/comments` |
 | Merge | `PUT /repos/{o}/{r}/pulls/{n}/merge` with `merge_method=squash`, `sha=reviewed_sha` |
 
-v1 writes no labels. The v2 label projection stays dormant.
+v1 writes no labels.
 
 ## 9. Credentials
 
@@ -219,7 +218,6 @@ restarts the clock). Running checks are `pending`.
 - **Reviews page** (first tab of the handscroll): per PR — Copy review packet · paste box
   + Record verdict · Copy worker prompt · Merge (confirm dialog showing the head SHA) ·
   Reset (when blocked) · Copy next task prompt.
-- The Command approval dialog, Queue page and Settings publish controls are v2 or removed.
 
 ## 13. Testing and CI
 
@@ -232,28 +230,13 @@ restarts the clock). Running checks are `pending`.
 
 ## 14. v2: automatic worker launch (retired)
 
-**Retired 2026-11-30.** GitKeeper stays a review relay. The code below is being removed in
-R17–R19 ([#105](https://github.com/SumukhaK/GitKeeper/issues/105)–[#107](https://github.com/SumukhaK/GitKeeper/issues/107)); git history keeps it. R19 replaces this section with a short note.
-
-**What exists:** typed launch readiness (`host_mode/readiness.py`); a one-shot command
-approval broker with digest binding, TTL and stale-fact checks (`command_broker.py`); the
-OpenCode `tool.execute.before` plugin and capability gate; a loopback broker bridge with an
-owner-only token; a Windows process adapter (suspended create, kill-on-close Job Object,
-bounded output); preserved per-PR worktrees; git publication (fast-forward only); the patch
-scope rule (10 files, 400 lines, 150 per file, path allow/deny lists, frozen Android manifest
-capabilities, secret scan); a fenced coordinator; and the queue store (leases, latches,
-publication intents).
-
-**Evidence carried over:** on OpenCode CLI 1.19.6 a three-arm live probe showed approve ran
-the exact command, deny blocked it, and an approval for a different request id blocked it.
-Limitations: `.opencode/` in a worktree loads plugins outside the project-config guard
-(refused by `require_inert_worktree`); the gate pins the CLI version; only shell-shaped tool
-calls are mediated — file-edit and web tools are not; one model was exercised; MCP servers
-are refused. Accepted host mode is a risk decision, not isolation.
-
-**Must fix before enabling** (all in #70): push cannot authenticate (credential helper
-disabled), no queue service exists for the coordinator, the worker prompt lacks failure
-details, plus #38, #39, #40, the duplicated model ladder and duplicated SQLite boilerplate.
+Retired for good on 2026-11-30 and removed in R17–R19
+([#105](https://github.com/SumukhaK/GitKeeper/issues/105)–[#107](https://github.com/SumukhaK/GitKeeper/issues/107)).
+v2 had GitKeeper launch OpenCode workers itself behind per-command approval: launch
+readiness, a command-approval broker, worktrees, git publication, a patch-scope policy and a
+leased queue store. Its open defects ([#70](https://github.com/SumukhaK/GitKeeper/issues/70),
+#38–#40) closed with it. Git history keeps the code (last present before the R19 merge) if
+the idea ever comes back.
 
 ## 15. Decisions
 
@@ -268,6 +251,7 @@ details, plus #38, #39, #40, the duplicated model ladder and duplicated SQLite b
    not leases and publication fencing.
 5. **Prompts live in the watched repo**, so the template (Vibe-code-Architect) and GitKeeper
    share one contract.
-6. **The Setu-mobile label workflow is not needed by v1.** v1 reads ordinary check runs;
-   the trusted `workflow_run` label writer from the pilot (Setu-mobile PR #19) can be
-   dropped or kept independently.
+6. **Watched repos need only ordinary CI.** v1 reads check runs by name from the local
+   config; Setu-mobile PR #19 was cut down to its Android CI job.
+7. **v2 is retired, not parked** (2026-11-30). Dead code that workers must be told to avoid
+   is a trap; git history keeps it.
