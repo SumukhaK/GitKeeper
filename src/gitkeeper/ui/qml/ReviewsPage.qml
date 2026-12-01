@@ -36,8 +36,42 @@ Item {
         if (prompt) { remember("workerPrompts", itemKey(item), prompt); copyText(item, prompt) }
     }
 
-    Text {
+    ColumnLayout {
+        id: autopilotBar
+        objectName: "autopilotBar"
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+        visible: !!reviewsViewModel && reviewsViewModel.autopilotEnabled
+        height: visible ? implicitHeight + 8 : 0
+        spacing: 2
+        readonly property bool paused: !!reviewsViewModel && reviewsViewModel.autopilotPaused
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                objectName: "autopilotStatusText"
+                Layout.fillWidth: true
+                text: reviewsViewModel ? "Autopilot: " + (autopilotBar.paused ? "paused" : "on") + " · " + reviewsViewModel.autopilotStatus : ""
+                textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
+            }
+            Switch {
+                objectName: "autopilotPauseSwitch"
+                checked: autopilotBar.paused
+                text: checked ? "Resume autopilot" : "Pause autopilot"
+                Accessible.name: text
+                onToggled: reviewsViewModel.setAutopilotPaused(checked)
+            }
+        }
+        Text {
+            objectName: "autopilotRestingText"
+            Layout.fillWidth: true
+            visible: !!reviewsViewModel && reviewsViewModel.restingModels !== ""
+            text: reviewsViewModel ? "Resting: " + reviewsViewModel.restingModels : ""
+            textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+        }
+    }
+
+    Text {
+        anchors.left: parent.left; anchors.right: parent.right; anchors.top: autopilotBar.bottom
         visible: !reviewsViewModel || reviewsViewModel.error_message !== "" || reviewsViewModel.items.length === 0
         objectName: !reviewsViewModel ? "reviewsUnavailableText" : reviewsViewModel.error_message !== "" ? "reviewsErrorText" : "reviewsEmptyText"
         text: !reviewsViewModel ? "Reviews are unavailable in this application session." : reviewsViewModel.error_message || "No reviews waiting."
@@ -46,7 +80,8 @@ Item {
 
     ListView {
         id: reviewList
-        anchors.fill: parent; clip: true
+        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+        anchors.top: autopilotBar.bottom; clip: true
         model: reviewsViewModel ? reviewsViewModel.items : []
         delegate: Rectangle {
             property var item: modelData; property string key: root.itemKey(item)

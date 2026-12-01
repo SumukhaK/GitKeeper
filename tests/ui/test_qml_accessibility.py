@@ -306,7 +306,8 @@ def test_autopilot_line_shows_status_and_pause_switch_with_text_state():
     assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
     switch = find_control(window, "autopilotPauseSwitch")
     assert switch.property("text") == "Pause autopilot"
-    click(window, "autopilotPauseSwitch")
+    QMetaObject.invokeMethod(switch, "click")
+    application.processEvents()
     assert reviews.autopilotPaused is True
     assert status.property("text").startswith("Autopilot: paused")
     assert switch.property("text") == "Resume autopilot"
