@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
-from gitkeeper.queue.errors import StaleHead
+from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import set_paused
@@ -26,15 +26,23 @@ def config(**autopilot):
 
 
 class FakeGitHub:
-    def __init__(self, conclusion=CheckConclusion.success):
+    def __init__(
+        self, conclusion=CheckConclusion.success, *, checks_error=None, comment_error=None
+    ):
         self.conclusion = conclusion
         self.comments = []
+        self.checks_error = checks_error
+        self.comment_error = comment_error
 
     def get_check_state(self, repository, number, head_sha, required):
+        if self.checks_error:
+            raise self.checks_error
         results = tuple(CheckResult(c, "1", head_sha, self.conclusion) for c in required)
         return CheckState(head_sha, tuple(required), results)
 
     def post_pr_comment(self, repository, number, body):
+        if self.comment_error:
+            raise self.comment_error
         self.comments.append((number, body))
         return "url"
 
@@ -169,3 +177,23 @@ def test_github_refusal_is_reported_not_raised(store):
     status = autopilot.step(NOW)
     assert status.startswith("#4: merge failed:")
     assert github.comments == []
+
+
+def test_github_error_while_choosing_is_reported_not_raised(store):
+    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
+    put(store, 3, Phase.review_needed)
+    github = FakeGitHub(checks_error=GitHubUnavailable())
+    autopilot, calls = pilot(store, github=github)
+    status = autopilot.step(NOW)
+    assert status.startswith("autopilot error:")
+    assert calls == []
+
+
+def test_merge_that_succeeds_with_a_failed_comment_says_merged(store):
+    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
+    actions = FakeActions()
+    github = FakeGitHub(comment_error=GitHubUnavailable())
+    autopilot, _ = pilot(store, github=github, actions=actions)
+    status = autopilot.step(NOW)
+    assert actions.merged == [4]
+    assert status.startswith(f"merged #4 at {SHA[:7]} (comment failed:")
