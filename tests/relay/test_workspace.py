@@ -129,7 +129,7 @@ def test_remove_removes_the_worktree_and_prunes(tmp_path):
     worktree = workspace.root / "owner__repo__pr12"
     workspace.remove("owner/repo", 12)
     assert git.calls == [
-        ["git", "-C", str(repo), "worktree", "remove", str(worktree)],
+        ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
         ["git", "-C", str(repo), "worktree", "prune"],
     ]
 
@@ -176,9 +176,9 @@ def test_root_that_is_a_git_checkout_is_refused(tmp_path):
         Workspace(checkout)
 
 
-@pytest.mark.integration
-@pytest.mark.skipif(not GITKEEPER_GIT_TESTS, reason="set GITKEEPER_GIT_TESTS=1 to run real git")
-def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
+def seed_bare_remote(tmp_path):
+    """Create a bare remote whose default branch is main, holding feature/x."""
+
     def git(*argv):
         return subprocess.run(["git", *argv], capture_output=True, text=True, shell=False)
 
@@ -209,6 +209,11 @@ def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
     assert git("-C", str(seed), "checkout", "-q", "main").returncode == 0
     remote = tmp_path / "remote.git"
     assert git("clone", "--bare", "-q", str(seed), str(remote)).returncode == 0
+    return remote, head_sha
+
+
+def run_against_remote(remote):
+    """A `run` that rewrites the GitHub clone URL to the local bare remote."""
 
     def local_run(argv):
         argv = list(argv)
@@ -216,7 +221,16 @@ def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
             argv = ["git", "clone", str(remote), argv[3]]
         return subprocess.run(argv, capture_output=True, text=True, shell=False)
 
-    workspace = Workspace(tmp_path / "root", run=local_run)
+    return local_run
+
+
+@pytest.mark.skipif(not GITKEEPER_GIT_TESTS, reason="set GITKEEPER_GIT_TESTS=1 to run real git")
+def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
+    def git(*argv):
+        return subprocess.run(["git", *argv], capture_output=True, text=True, shell=False)
+
+    remote, head_sha = seed_bare_remote(tmp_path)
+    workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
     worktree = workspace.prepare("octo/demo", 7, "feature/x", head_sha)
     assert worktree == workspace.root / "octo__demo__pr7"
     assert (worktree / "hello.txt").read_text(encoding="utf-8") == "hi"
@@ -242,5 +256,15 @@ def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
     branch_again = git("-C", str(worktree), "symbolic-ref", "--short", "HEAD").stdout.strip()
     assert branch_again == "feature/x"
 
+    workspace.remove("octo/demo", 7)
+    assert not worktree.exists()
+
+
+@pytest.mark.skipif(not GITKEEPER_GIT_TESTS, reason="set GITKEEPER_GIT_TESTS=1 to run real git")
+def test_remove_deletes_a_dirty_worktree(tmp_path):
+    remote, head_sha = seed_bare_remote(tmp_path)
+    workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
+    worktree = workspace.prepare("octo/demo", 7, "feature/x", head_sha)
+    (worktree / "junk.txt").write_text("junk", encoding="utf-8")
     workspace.remove("octo/demo", 7)
     assert not worktree.exists()
