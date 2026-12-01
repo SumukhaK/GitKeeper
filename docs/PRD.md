@@ -1,7 +1,7 @@
 # GitKeeper — Product Requirements
 
-**Status:** Approved direction, 2026-11-26. It replaces the original pilot design spec (removed;
-see git history). Technical design: [`TECHNICAL.md`](TECHNICAL.md). Tasks: [`TRACKER.md`](TRACKER.md).
+**Status:** Approved direction, 2026-11-26; **autopilot added 2026-12-01** (below). It replaces
+the original pilot design spec (removed; see git history). Technical design: [`TECHNICAL.md`](TECHNICAL.md). Tasks: [`TRACKER.md`](TRACKER.md).
 
 ## Problem
 
@@ -19,6 +19,25 @@ on every round and spend Claude's limited usage on clerical work.
 
 GitKeeper runs the relay so that, for each review round, my only jobs are to read and to decide.
 The judgement stays with the reviewer and with me.
+
+## Autopilot (decided 2026-12-01)
+
+The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
+loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involved:
+
+- **Review:** `opencode/claude-opus-5-5`; when its quota or rate limit is hit,
+  `opencode/claude-sonnet-5-5`. Fable is never used. The reviewer only reads the packet.
+- **Fixes:** the reviewer's worker prompt (or a CI-fix prompt) goes to the first available of
+  `opencode/beam-free`, `deepseek-v4.1-flash-free`, `deepseek-v4.1-flash`, `deepseek-v4-pro`,
+  `glm-5.3`, `glm-5.3-flash`, in that order. The fixer works in its own checkout of the PR
+  branch with OpenCode's own permissions and pushes the branch itself.
+- **The next model is used only when a model hits its quota or rate limit** (or is
+  unavailable). A bad fix is a normal attempt and counts toward the caps.
+- **"For the owner" items:** the reviewer decides them and says so on the PR.
+- **Merge:** automatic on APPROVE with every required check green, pinned to the reviewed commit.
+- **Brakes that always stay:** the 3 CI-attempt and 3 review-round caps (then the PR is
+  blocked and I'm notified), one model call at a time, a Pause switch that stops every model
+  call and merge, and a PR comment for every review, fix run and merge so I can audit it.
 
 ## Who it is for
 
@@ -40,7 +59,7 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
 6. **Changes requested.** GitKeeper records the review on the PR as a comment and prepares the
    change request for the worker on the same branch. The worker updates the PR and the loop
    returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
-7. **Approved.** GitKeeper shows "ready to merge". I click Merge. GitKeeper never merges on its own.
+7. **Approved.** GitKeeper shows "ready to merge". I click Merge (with autopilot on, it merges itself).
 8. **After merge.** The linked issue closes. GitKeeper shows the next open issue with a
    ready-to-copy worker prompt, then goes back to sleep until the next PR.
 
@@ -70,9 +89,9 @@ Documentation changes only when a decision changes, and always inside the PR tha
 
 ## Not doing
 
-- GitKeeper calling Claude or any model for review. A different reviewer (another model,
-  or Claude Code running headless) can be plugged in later; the packet format stays the same.
-- Merging without my click.
+- Calling Claude through the Claude apps or Claude CLI. Autopilot reaches models only through
+  the OpenCode CLI.
+- Using `claude-fable-*` models.
 - Writing docs, trackers or memory updates with AI after a merge.
 - Supporting other people, other machines, or repositories I don't own.
 
@@ -82,10 +101,9 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - Workers never merge, approve, force-push, or push to `main`.
 - At most 3 automatic fix attempts for CI failures and 3 review rounds per PR before GitKeeper
   stops and asks me.
-- When automatic worker launch arrives, every shell command still needs my approval and every
-  patch still passes the scope check.
+- Autopilot can be paused at any time; while paused, nothing calls a model or merges.
 
 ## Open questions
 
-1. The exact verdict format I ask Claude to end its review with, so GitKeeper can read it reliably.
-2. When to switch the worker hand-off from "copy the prompt" to "launch automatically".
+1. The exact text OpenCode prints when a model's quota or rate limit is hit. Autopilot reads
+   it from a configurable list until a real sample is recorded.

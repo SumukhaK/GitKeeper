@@ -83,9 +83,33 @@ R19 closes [#70](https://github.com/SumukhaK/GitKeeper/issues/70) and the v2 bug
 [#39](https://github.com/SumukhaK/GitKeeper/issues/39) and
 [#40](https://github.com/SumukhaK/GitKeeper/issues/40).
 
+## Phase 6: Autopilot (decided 2026-12-01)
+
+GitKeeper runs review and fixes itself through the OpenCode CLI (`docs/TECHNICAL.md` §15).
+A1, A2, A3 and A6 can start at once; A1 must run on the owner's machine because it calls
+real models.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| A1 Record real OpenCode output (runs OpenCode on the owner's machine) | [#118](https://github.com/SumukhaK/GitKeeper/issues/118) | — | autopilot |
+| A2 Move owner actions into `relay/actions.py` | [#119](https://github.com/SumukhaK/GitKeeper/issues/119) | — | relay |
+| A3 `[autopilot]` config | [#120](https://github.com/SumukhaK/GitKeeper/issues/120) | — | relay |
+| A4 OpenCode runner and output parser | [#121](https://github.com/SumukhaK/GitKeeper/issues/121) | A1 | autopilot |
+| A5 Model ladders and Pause in the store | [#122](https://github.com/SumukhaK/GitKeeper/issues/122) | A3 | relay |
+| A6 Per-PR git worktrees | [#123](https://github.com/SumukhaK/GitKeeper/issues/123) | — | autopilot |
+| A7 Autopilot review run | [#124](https://github.com/SumukhaK/GitKeeper/issues/124) | A2, A4, A5 | autopilot |
+| A8 Autopilot fix run | [#125](https://github.com/SumukhaK/GitKeeper/issues/125) | A2, A4, A5, A6 | autopilot |
+| A9 Driver, auto-merge and wiring | [#126](https://github.com/SumukhaK/GitKeeper/issues/126) | A3, A7, A8 | autopilot |
+| A10 Status line and Pause switch in the UI | [#127](https://github.com/SumukhaK/GitKeeper/issues/127) | A9 | ui |
+
+**Autopilot is done when** a real PR goes from opened to merged with no owner action:
+Opus (or Sonnet) reviews, a fixer model pushes the requested changes, the re-review
+approves, and GitKeeper merges, with every step visible as a PR comment.
+
 ## Order at a glance
 
 - **Critical path:** R1 → R7 → R8 → R12 → R15a → R15 → R16, then R17 → R18 → R19.
-- **Status (2026-12-01):** every task R1–R19 is merged. What's left is the end-to-end test in "v1 is done when".
+- **Status (2026-12-01):** every task R1–R19 is merged. Next: the manual end-to-end test, then Phase 6.
+- **Autopilot path:** A1 → A4 → A7 → A9 → A10 (A2, A3, A5, A6 alongside).
 - **In parallel once R1 merges:** R2, R3, R4, R5, R6, R10, and R11 (after R3).
 - **UI** starts when its inputs are in: R13 after R4, R5, R6, R9 and R11; then R14.
