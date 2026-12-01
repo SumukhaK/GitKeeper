@@ -10,6 +10,7 @@
 - `src/gitkeeper/queue/github.py`: `class GitHubControlPlane`, `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`
 - `src/gitkeeper/relay/actions.py`: `class RelayActions`
+- `src/gitkeeper/relay/autopilot.py`: `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def data_dir`, `def store_path`, `def load_config`
