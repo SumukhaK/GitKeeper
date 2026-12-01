@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import (
     RunResult,
     build_argv,
@@ -14,16 +15,7 @@ from gitkeeper.relay.opencode import (
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "opencode"
-LIMIT_PATTERNS = (
-    "rate limit",
-    "quota",
-    "429",
-    "insufficient",
-    "usage limit",
-    "model not found",
-    "deprecated",
-    "410",
-)
+LIMIT_PATTERNS = AutopilotConfig().limit_patterns
 GO_ERROR = "410 Model hy4-flash-free has been deprecated. Use hy4-flash instead."
 
 
@@ -136,21 +128,17 @@ def test_parse_events_matches_limit_patterns_case_insensitively_and_in_stderr():
     assert result.error_kind == "limit"
 
 
-def test_parse_events_ignores_unknown_event_types():
+def test_parse_events_ignores_unknown_types_and_malformed_lines():
     events = "\n".join(
         [
             json.dumps({"type": "brand_new", "part": {"text": "noise"}}),
+            "not json",
             event_lines("success.jsonl").strip(),
             json.dumps({"type": "another_unknown"}),
         ]
     )
     result = parse_events(events, "", 0, LIMIT_PATTERNS)
     assert result == RunResult("PONG", "none", "")
-
-
-def test_parse_events_ignores_malformed_lines_when_a_text_event_exists():
-    events = "not json\n" + event_lines("success.jsonl").strip()
-    assert parse_events(events, "", 0, LIMIT_PATTERNS) == RunResult("PONG", "none", "")
 
 
 def test_parse_events_nonzero_exit_without_an_error_event_is_other():
