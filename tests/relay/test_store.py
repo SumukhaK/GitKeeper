@@ -286,6 +286,22 @@ def test_settings_round_trip_and_default_for_a_missing_key(tmp_path) -> None:
         store.close()
 
 
+def test_count_events_matches_repository_number_kind_and_detail(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert store.count_events("o/r", 1, "fix_no_push", "abc changes_requested") == 0
+        store.record_event("o/r", 1, "fix_no_push", "abc changes_requested")
+        store.record_event("o/r", 1, "fix_no_push", "abc changes_requested")
+        store.record_event("o/r", 1, "fix_no_push", "def changes_requested")
+        store.record_event("o/r", 1, "other_kind", "abc changes_requested")
+        store.record_event("o/r", 2, "fix_no_push", "abc changes_requested")
+        store.record_event("o/x", 1, "fix_no_push", "abc changes_requested")
+        assert store.count_events("o/r", 1, "fix_no_push", "abc changes_requested") == 2
+        assert store.count_events("o/r", 1, "fix_no_push", "def changes_requested") == 1
+    finally:
+        store.close()
+
+
 def test_reopening_retains_resting_models_and_settings(tmp_path) -> None:
     path = tmp_path / "relay.sqlite3"
     now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)

@@ -198,6 +198,16 @@ def test_all_models_resting_waits_without_side_effects(env):
     assert env.store.get(REPO, 18).phase is Phase.changes_requested
 
 
+def test_waiting_reports_the_worker_models_resume_time_not_other_models(env):
+    env.store.rest_model("opencode-go/kimi-k3.1-pro", NOW + timedelta(minutes=5))
+    env.store.rest_model(FLASH, NOW + timedelta(minutes=30))
+    env.store.rest_model(PRO, NOW + timedelta(minutes=60))
+
+    status = run(env, FakeRunner())
+
+    assert status == f"waiting: all worker models resting until {NOW + timedelta(minutes=30):%H:%M}"
+
+
 def test_every_model_limited_waits(env):
     status = run(env, FakeRunner(LIMIT, LIMIT))
 
