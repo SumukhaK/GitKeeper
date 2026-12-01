@@ -1,0 +1,171 @@
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.autopilot_review import review_once
+from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.github_reads import PrDetails
+from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.store import RelayStore
+
+REPO = "SumukhaK/Setu-mobile"
+HEAD = "a" * 40
+NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
+OPUS, SONNET = "opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"
+APPROVE = "Looks good.\n\nVERDICT: APPROVE"
+CHANGES = "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nStop the host when the screen is cleared."
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.comments = []
+
+    def get_pr_details(self, repository, number):
+        return PrDetails(number, "AT-06 hosting screen", "Body", "https://x/18", HEAD,
+                         "feature/at-06", repository, "SumukhaK", False, True, False, None)
+
+    def get_check_state(self, repository, number, head_sha, required):
+        results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.success) for c in required)
+        return CheckState(head_sha, tuple(required), results)
+
+    def get_pr_diff(self, repository, number):
+        return "diff --git a/x b/x\n+x\n"
+
+    def post_pr_comment(self, repository, number, body):
+        self.comments.append(body)
+        return "url"
+
+
+class FakeRunner:
+    def __init__(self, *results):
+        self.results = list(results)
+        self.calls = []
+
+    def __call__(self, argv, *, timeout_s, limit_patterns):
+        self.calls.append(argv)
+        return self.results.pop(0)
+
+
+def ok(text):
+    return RunResult(text, "none", "")
+
+
+LIMIT = RunResult("", "limit", "429 rate limit")
+
+
+@pytest.fixture
+def env(tmp_path):
+    store = RelayStore(tmp_path / "data" / "relay.sqlite3")
+    store.put(PrRecord(REPO, 18, HEAD, Phase.review_needed, 0, 0, None, None))
+    github = FakeGitHub()
+    actions = RelayActions(github, store, {REPO: {"review": "Review it.", "changes": "Fix: {worker_prompt}"}},
+                           {REPO: ("Android CI",)})
+    return SimpleNamespace(store=store, github=github, actions=actions, root=tmp_path / "review")
+
+
+def run(env, runner, config=AutopilotConfig(enabled=True)):
+    return review_once(env.actions, env.store, REPO, 18, config=config, runner=runner,
+                       now=NOW, folder_root=env.root)
+
+
+def test_addendum_makes_the_reviewer_the_owner():
+    text = autopilot_review_addendum()
+    assert "For the owner" in text
+    assert "decide" in text.lower()
+
+
+def test_approve_path_posts_headed_review_and_records_verdict(env):
+    runner = FakeRunner(ok(APPROVE))
+    status = run(env, runner)
+    assert status == "approved by claude-opus-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
+    assert env.github.comments == [f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n{APPROVE}"]
+
+
+def test_changes_path_stores_worker_prompt(env):
+    status = run(env, FakeRunner(ok(CHANGES)))
+    assert status == "changes requested by claude-opus-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert "Stop the host" in env.store.get_prompt(REPO, 18)
+
+
+def test_run_uses_read_only_agent_with_packet_and_addendum(env):
+    runner = FakeRunner(ok(APPROVE))
+    run(env, runner)
+    argv = runner.calls[0]
+    assert argv[argv.index("-m") + 1] == OPUS
+    assert argv[argv.index("--agent") + 1] == "gitkeeper-review"
+    assert "--auto" not in argv
+    folder = argv[argv.index("--dir") + 1]
+    packet = argv[argv.index("-f") + 1]
+    assert packet.endswith("packet.md") and packet.startswith(folder)
+    assert "Review it." in open(packet, encoding="utf-8").read()
+    assert autopilot_review_addendum() in argv[-1]
+
+
+def test_opencode_json_denies_everything_but_read_glob_grep(env):
+    runner = FakeRunner(ok(APPROVE))
+    run(env, runner)
+    folder = runner.calls[0][runner.calls[0].index("--dir") + 1]
+    config = json.loads(open(f"{folder}/opencode.json", encoding="utf-8").read())
+    permission = config["agent"]["gitkeeper-review"]["permission"]
+    for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
+        assert permission[denied] == {"*": "deny"}
+    for allowed in ("read", "glob", "grep"):
+        assert permission[allowed] == {"*": "allow"}
+
+
+def test_opus_limit_rests_it_and_sonnet_reviews_in_the_same_call(env):
+    runner = FakeRunner(LIMIT, ok(APPROVE))
+    status = run(env, runner)
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, SONNET]
+    assert status == "approved by claude-sonnet-5-5"
+    assert env.store.resting_models(NOW) == {OPUS: NOW + timedelta(minutes=60)}
+    assert SONNET in env.github.comments[0]
+
+
+def test_all_models_resting_waits_without_calling(env):
+    until = NOW + timedelta(minutes=30)
+    env.store.rest_model(OPUS, until)
+    env.store.rest_model(SONNET, until)
+    runner = FakeRunner()
+    status = run(env, runner)
+    assert runner.calls == []
+    assert status == f"waiting: all review models resting until {until:%H:%M}"
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
+
+
+def test_both_models_limited_waits(env):
+    status = run(env, FakeRunner(LIMIT, LIMIT))
+    assert status.startswith("waiting: all review models resting until")
+    assert env.github.comments == []
+
+
+def test_unreadable_verdict_retries_same_model_then_blocks(env):
+    runner = FakeRunner(ok("No verdict here."), ok("Still none."))
+    status = run(env, runner)
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS]
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.blocked
+    assert record.blocked_reason == "review_unreadable"
+    assert status == "blocked: review_unreadable"
+    assert env.github.comments == []
+
+
+def test_unreadable_then_readable_records_second_reply(env):
+    status = run(env, FakeRunner(ok("No verdict."), ok(APPROVE)))
+    assert status == "approved by claude-opus-5-5"
+
+
+def test_other_error_does_not_switch_model(env):
+    runner = FakeRunner(RunResult("", "other", "timeout"))
+    status = run(env, runner)
+    assert len(runner.calls) == 1
+    assert status == "review failed on claude-opus-5-5: timeout"
+    assert env.store.resting_models(NOW) == {}
