@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay.state import Phase
@@ -101,6 +102,18 @@ def test_pet_opens_handscroll_with_keyboard():
 
     assert window.property("panelVisible") is True
     engine.deleteLater()
+
+
+def test_pet_keeps_its_own_space_in_the_home_layout():
+    application, engine, window, _, _ = load_main_window()
+    application.processEvents()
+    fox = window.findChild(QQuickItem, "foxPetButton")
+    assert (fox.width(), fox.height()) == (104, 104)
+    fox_box = fox.mapRectToScene(fox.boundingRect())
+    texts = [item for item in fox.parentItem().childItems() if item is not fox]
+    assert texts
+    for text in texts:
+        assert not fox_box.intersects(text.mapRectToScene(text.boundingRect()))
 
 
 @pytest.mark.parametrize("motion_preference", ["reduced", "disabled"])

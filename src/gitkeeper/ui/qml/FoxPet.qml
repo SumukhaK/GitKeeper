@@ -5,8 +5,8 @@ Button {
     id: root
 
     objectName: "foxPetButton"
-    width: 104
-    height: 104
+    implicitWidth: 104
+    implicitHeight: 104
     text: ""
     activeFocusOnTab: true
     focusPolicy: Qt.StrongFocus
