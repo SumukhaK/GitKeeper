@@ -15,7 +15,11 @@ from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.state import Phase, PrRecord
 
-_FIX_PHASES = (Phase.changes_requested, Phase.ci_failed)
+_ORDER = (
+    (Phase.review_needed, "review"),
+    (Phase.changes_requested, "fix"),
+    (Phase.ci_failed, "fix"),
+)
 
 
 class Autopilot:
@@ -47,19 +51,22 @@ class Autopilot:
             return "autopilot off"
         if ladder.is_paused(self.store):
             return "autopilot paused"
-        records = sorted(self.store.list_active(), key=lambda record: record.number)
+        chosen = self._next_action(sorted(self.store.list_active(), key=lambda r: r.number))
+        if chosen is None:
+            return "idle: nothing to do"
+        kind, record = chosen
+        return self._merge(record) if kind == "merge" else self._run(record, kind, now)
+
+    def _next_action(self, records: list[PrRecord]) -> tuple[str, PrRecord] | None:
         if self.config.autopilot.merge == "auto":
             for record in records:
                 if self._mergeable(record):
-                    return self._merge(record)
-        for record in records:
-            if record.phase is Phase.review_needed:
-                return self._run(record, "review", now)
-        for phase in _FIX_PHASES:
+                    return "merge", record
+        for phase, kind in _ORDER:
             for record in records:
                 if record.phase is phase:
-                    return self._run(record, "fix", now)
-        return "idle: nothing to do"
+                    return kind, record
+        return None
 
     def _mergeable(self, record: PrRecord) -> bool:
         if record.phase is not Phase.ready_to_merge or record.head_sha != record.reviewed_sha:
