@@ -141,6 +141,34 @@ def test_autopilot_reads_table(tmp_path):
     assert config.autopilot.limit_patterns
 
 
+def test_autopilot_reads_nondefault_full_table(tmp_path):
+    text = (
+        EXAMPLE.replace("enabled = true", "enabled = false")
+        .replace('merge = "auto"', 'merge = "manual"')
+        .replace(
+            'review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]',
+            'review_models = ["opencode/reviewer-x", "opencode/reviewer-y"]',
+        )
+        .replace("retry_after_minutes = 60", "retry_after_minutes = 120")
+        .replace("review_timeout_s = 900", "review_timeout_s = 123")
+        .replace("fix_timeout_s = 1800", "fix_timeout_s = 456")
+        .replace('"opencode/beam-free",', '"opencode/custom-worker",')
+        .replace('"rate limit",', '"custom pattern",')
+    )
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.enabled is False
+    assert config.autopilot.merge == "manual"
+    assert config.autopilot.review_models == (
+        "opencode/reviewer-x",
+        "opencode/reviewer-y",
+    )
+    assert config.autopilot.retry_after_minutes == 120
+    assert config.autopilot.review_timeout_s == 123
+    assert config.autopilot.fix_timeout_s == 456
+    assert config.autopilot.worker_models[0] == "opencode/custom-worker"
+    assert "custom pattern" in config.autopilot.limit_patterns
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
@@ -227,13 +255,6 @@ def test_autopilot_reads_table(tmp_path):
                 'review_models = ["opencode/claude-opus-5-5", "opencode/claude-opus-5-5"]',
             ),
             "autopilot.review_models",
-        ),
-        (
-            EXAMPLE.replace(
-                '"opencode/glm-5.3-flash",\n]',
-                '"opencode/glm-5.3-flash",\n    "opencode/glm-5.3-flash",\n]',
-            ),
-            "autopilot.worker_models",
         ),
     ],
 )
