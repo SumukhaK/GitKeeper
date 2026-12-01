@@ -262,7 +262,7 @@ def test_rest_model_upserts_and_resting_models_drop_a_model_after_its_until(tmp_
 def test_rest_model_stores_the_until_as_utc(tmp_path) -> None:
     path = tmp_path / "relay.sqlite3"
     now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
-    until = datetime(2026, 12, 2, 14, 0, tzinfo=timezone(timedelta(hours=2)))
+    until = datetime(2026, 12, 2, 16, 0, tzinfo=timezone(timedelta(hours=2)))
     store = RelayStore(path)
     try:
         store.rest_model("a/model", until)

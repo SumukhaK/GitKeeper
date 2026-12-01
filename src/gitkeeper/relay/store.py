@@ -23,6 +23,12 @@ CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+CREATE TABLE IF NOT EXISTS model_rest (
+    model TEXT PRIMARY KEY, until TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
 """
 
 _RECORD_COLUMNS = (
@@ -48,11 +54,11 @@ class RelayStore:
                 ).fetchone()
             ):
                 raise SchemaMismatch()
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise SchemaMismatch()
             self._db.execute("PRAGMA journal_mode = WAL")
             self._db.executescript(_SCHEMA)
-            self._db.execute("PRAGMA user_version = 1")
+            self._db.execute("PRAGMA user_version = 2")
             self._db.commit()
         except Exception:
             self._db.close()
@@ -144,6 +150,31 @@ class RelayStore:
         if row is None:
             return {"review_rounds": 0, "ci_attempts": 0}
         return {"review_rounds": row["review_rounds"], "ci_attempts": row["ci_attempts"]}
+
+    def rest_model(self, model: str, until: datetime) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO model_rest VALUES (?, ?) "
+                "ON CONFLICT(model) DO UPDATE SET until = excluded.until",
+                (model, until.astimezone(timezone.utc).isoformat()),
+            )
+
+    def resting_models(self, now: datetime) -> dict[str, datetime]:
+        rows = self._db.execute("SELECT model, until FROM model_rest").fetchall()
+        parsed = {row["model"]: datetime.fromisoformat(row["until"]) for row in rows}
+        return {model: until for model, until in parsed.items() if until > now}
+
+    def get_setting(self, key: str, default: str) -> str:
+        row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return default if row is None else row["value"]
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO settings VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
 
     def close(self) -> None:
         self._db.close()
