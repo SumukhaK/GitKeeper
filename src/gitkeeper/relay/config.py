@@ -99,7 +99,7 @@ def _names(value: object) -> bool:
 
 
 def _is_model(name: str) -> bool:
-    if "/" not in name:
+    if name.count("/") != 1:
         return False
     provider, _, model = name.partition("/")
     return bool(provider) and bool(model)
@@ -181,9 +181,9 @@ def _require_bool(value: object, label: str) -> bool:
 
 
 def _require_choice(value: object, choices: tuple[str, ...], message: str) -> str:
-    if value not in choices:
+    if not isinstance(value, str) or value not in choices:
         raise ConfigError(message)
-    return value  # type: ignore[return-value]
+    return value
 
 
 def _require_models(value: object, label: str) -> None:
