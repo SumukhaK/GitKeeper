@@ -3,8 +3,7 @@
 Every public operation issues the minimum HTTP requests the endpoint requires
 and raises only the fixed queue error categories. Backoff belongs to the
 poller, so nothing is retried or logged here, and no response detail, URL, or
-credential ever reaches an error message. Worker-label writes converge to a
-desired state instead of blindly mutating; relay writes validate their inputs
+credential ever reaches an error message. Relay writes validate their inputs
 and response shapes at the boundary.
 """
 
@@ -30,15 +29,12 @@ from gitkeeper.queue.errors import (
     MergeRefused,
     PullRequestNotFound,
 )
-from gitkeeper.queue.models import (
+from gitkeeper.queue.checks import (
     CheckConclusion,
     CheckResult,
     CheckState,
-    PilotConfig,
     PullRequestSnapshot,
-    WorkerLabel,
 )
-from gitkeeper.queue.readiness_adapter import parse_pilot_config
 from gitkeeper.relay.github_reads import GitHubReads
 
 _ACCEPT = "application/vnd.github+json"
@@ -53,9 +49,6 @@ _CONCLUSIONS = {
     "timed_out": CheckConclusion.timed_out,
     "action_required": CheckConclusion.action_required,
 }
-_WORKER_LABEL_NAMES = frozenset(label.value for label in WorkerLabel)
-
-
 class GitHubControlPlane(Protocol):
     """GitHub surface consumed by the queue poller.
 
@@ -78,17 +71,6 @@ class GitHubControlPlane(Protocol):
         head_sha: str,
         required_check_ids: tuple[str, ...],
     ) -> CheckState: ...
-
-    def get_default_branch_config(self, repository: str) -> PilotConfig: ...
-
-    def get_worker_labels(
-        self, repository: str, pr_number: int
-    ) -> tuple[WorkerLabel, ...]: ...
-
-    def set_worker_label(
-        self, repository: str, pr_number: int, label: WorkerLabel | None
-    ) -> None: ...
-
 
 @dataclass(frozen=True)
 class _CheckRun:
@@ -224,30 +206,6 @@ class GitHubRestClient(GitHubReads):
         except (TypeError, ValueError):
             raise GitHubResponseError() from None
 
-    def get_default_branch_config(self, repository: str) -> PilotConfig:
-        owner, name = _repository_parts(repository)
-        metadata, _ = self._get(f"{self._api_url}/repos/{owner}/{name}")
-        if not isinstance(metadata, Mapping):
-            raise GitHubResponseError()
-        default_branch = metadata.get("default_branch")
-        if not isinstance(default_branch, str) or not default_branch.strip():
-            raise GitHubResponseError()
-        ref, _ = self._get(
-            f"{self._api_url}/repos/{owner}/{name}/git/ref/heads/"
-            f"{quote(default_branch, safe='/')}"
-        )
-        commit_sha = _ref_commit_sha(ref)
-        contents, _ = self._get(
-            f"{self._api_url}/repos/{owner}/{name}/contents/"
-            f".github/gitkeeper.json?ref={commit_sha}"
-        )
-        try:
-            return parse_pilot_config(
-                _contents_json(contents), default_branch, commit_sha
-            )
-        except (TypeError, ValueError):
-            raise GitHubResponseError() from None
-
     def post_pr_comment(self, repository: str, pr_number: int, body: str) -> str:
         if not isinstance(body, str) or not 1 <= len(body) <= 60_000:
             raise ValueError("A comment body must contain 1 to 60,000 characters.")
@@ -271,73 +229,6 @@ class GitHubRestClient(GitHubReads):
             merge_refused=True,
         )
         return _requested_sha(_response_string(_decode_json(raw), "sha"))
-
-    def get_worker_labels(
-        self, repository: str, pr_number: int
-    ) -> tuple[WorkerLabel, ...]:
-        return self._worker_label_entries(repository, pr_number)
-
-    def set_worker_label(
-        self, repository: str, pr_number: int, label: WorkerLabel | None
-    ) -> None:
-        if label is not None and not isinstance(label, WorkerLabel):
-            raise GitHubResponseError()
-        current = self._worker_label_entries(repository, pr_number)
-        desired: tuple[WorkerLabel, ...] = () if label is None else (label,)
-        if current == desired:
-            return
-        # More than one GitKeeper label has no defined convergence target.
-        if len(current) > 1:
-            raise GitHubResponseError()
-        owner, name = _repository_parts(repository)
-        number = _pr_number(pr_number)
-        labels_url = (
-            f"{self._api_url}/repos/{owner}/{name}/issues/{number}/labels"
-        )
-        for conflicting in current:
-            # Labels are per-PR queue projections, so delete the assignment on
-            # this issue rather than the repository-wide label definition URL.
-            self._write(
-                f"{labels_url}/{quote(conflicting.value, safe='')}",
-                method="DELETE",
-            )
-        if label is not None:
-            self._write(
-                labels_url,
-                method="POST",
-                payload={"labels": [label.value]},
-            )
-        final = self._worker_label_entries(repository, pr_number)
-        if final != desired:
-            raise GitHubResponseError()
-
-    def _worker_label_entries(
-        self, repository: object, pr_number: object
-    ) -> tuple[WorkerLabel, ...]:
-        owner, name = _repository_parts(repository)
-        number = _pr_number(pr_number)
-        url: str | None = (
-            f"{self._api_url}/repos/{owner}/{name}/issues/{number}"
-            "/labels?per_page=100"
-        )
-        visited: set[str] = set()
-        entries: list[WorkerLabel] = []
-        seen: set[WorkerLabel] = set()
-        while url is not None:
-            _guard_page(url, visited)
-            payload, headers = self._get(url)
-            if not isinstance(payload, list):
-                raise GitHubResponseError()
-            for item in payload:
-                label = _worker_label_entry(item)
-                if label is None:
-                    continue
-                if label in seen:
-                    raise GitHubResponseError()
-                seen.add(label)
-                entries.append(label)
-            url = _next_link(_header(headers, "Link"))
-        return tuple(entries)
 
     def _get(
         self, url: str, *, not_found_is_missing: bool = False
@@ -533,18 +424,6 @@ def _response_string(payload: object, field: str) -> str:
     return value
 
 
-def _worker_label_entry(item: object) -> WorkerLabel | None:
-    """Return a GitKeeper label, or ``None`` when the label is unrelated."""
-    if not isinstance(item, Mapping):
-        raise GitHubResponseError()
-    name = item.get("name")
-    if not isinstance(name, str):
-        raise GitHubResponseError()
-    if name not in _WORKER_LABEL_NAMES:
-        return None
-    return WorkerLabel(name)
-
-
 def _repository_parts(repository: object) -> tuple[str, str]:
     if not isinstance(repository, str):
         raise GitHubResponseError()
@@ -665,39 +544,3 @@ def _check_run(item: object) -> _CheckRun:
         conclusion=conclusion,
         suite_id=suite_id,
     )
-
-
-def _ref_commit_sha(payload: object) -> str:
-    if not isinstance(payload, Mapping):
-        raise GitHubResponseError()
-    target = payload.get("object")
-    if not isinstance(target, Mapping):
-        raise GitHubResponseError()
-    if "type" in target and target["type"] != "commit":
-        raise GitHubResponseError()
-    sha = target.get("sha")
-    if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
-        raise GitHubResponseError()
-    return sha
-
-
-def _contents_json(payload: object) -> object:
-    if not isinstance(payload, Mapping):
-        raise GitHubResponseError()
-    if payload.get("encoding") != "base64":
-        raise GitHubResponseError()
-    content = payload.get("content")
-    if not isinstance(content, str):
-        raise GitHubResponseError()
-    try:
-        decoded = base64.b64decode("".join(content.split()), validate=True)
-    except (binascii.Error, ValueError):
-        raise GitHubResponseError() from None
-    try:
-        text = decoded.decode("utf-8")
-    except UnicodeDecodeError:
-        raise GitHubResponseError() from None
-    try:
-        return json.loads(text)
-    except (TypeError, ValueError):
-        raise GitHubResponseError() from None

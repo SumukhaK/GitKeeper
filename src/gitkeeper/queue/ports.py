@@ -12,7 +12,8 @@ from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from gitkeeper.host_mode.readiness import PullRequestFacts, WorkerConfiguration
-from gitkeeper.queue.models import CheckState, ClaimResult, QueueKey, RepairReason
+from gitkeeper.queue.checks import CheckState
+from gitkeeper.queue.models import ClaimResult, QueueKey, RepairReason
 
 _MAX_FEEDBACK_CHARACTERS = 16_384
 

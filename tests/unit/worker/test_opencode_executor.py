@@ -29,11 +29,13 @@ from gitkeeper.host_mode.readiness import (
 )
 from gitkeeper.policy.models import ModelLadder
 from gitkeeper.queue.errors import ErrorCategory, ModelUnavailable
-from gitkeeper.queue.models import (
-    AttemptOutcome,
+from gitkeeper.queue.checks import (
     CheckConclusion,
     CheckResult,
     CheckState,
+)
+from gitkeeper.queue.models import (
+    AttemptOutcome,
     ClaimResult,
     InvocationAttempt,
     InvocationKind,
