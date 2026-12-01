@@ -9,6 +9,7 @@ from gitkeeper.relay.state import (
     PrFacts,
     PrRecord,
     advance,
+    block,
     owner_reset,
     packet_copied,
     verdict_recorded,
@@ -234,6 +235,20 @@ def test_verdict_rejects_other_phases(phase: Phase) -> None:
 def test_owner_reset_rejects_other_phases(phase: Phase) -> None:
     with pytest.raises(ValueError):
         owner_reset(record(phase))
+
+
+def test_block_transitions_non_done_phase() -> None:
+    for phase in Phase:
+        if phase is Phase.done:
+            continue
+        result = block(record(phase), "manual")
+        assert result.phase is Phase.blocked
+        assert result.blocked_reason == "manual"
+
+
+def test_block_done_raises() -> None:
+    with pytest.raises(ValueError):
+        block(record(Phase.done), "manual")
 
 
 def test_done_is_terminal_until_a_new_record_is_created() -> None:

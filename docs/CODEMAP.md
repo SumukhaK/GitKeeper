@@ -9,12 +9,13 @@
 - `src/gitkeeper/queue/errors.py`: `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class MergeRefused`, `class StaleHead`
 - `src/gitkeeper/queue/github.py`: `class GitHubControlPlane`, `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`
+- `src/gitkeeper/relay/actions.py`: `class RelayActions`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class Config`, `def data_dir`, `def store_path`, `def load_config`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `class RelayPoller`
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`
-- `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`
+- `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
 - `src/gitkeeper/relay/token.py`: `def gh_token_provider`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
