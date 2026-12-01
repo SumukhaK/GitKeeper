@@ -99,17 +99,17 @@ class Autopilot:
         return merged
 
     def _run(self, record: PrRecord, kind: str, now: datetime) -> str:
+        common = {"config": self.config, "runner": self.runner, "now": now}
+        repository, number = record.repository, record.number
         try:
             if kind == "review":
                 status = self.review(
                     self.actions,
                     self.store,
-                    record.repository,
-                    record.number,
-                    config=self.config,
-                    runner=self.runner,
-                    now=now,
+                    repository,
+                    number,
                     folder_root=self.review_root,
+                    **common,
                 )
             else:
                 status = self.fix(
@@ -117,11 +117,9 @@ class Autopilot:
                     self.store,
                     self.workspace,
                     self.github,
-                    record.repository,
-                    record.number,
-                    config=self.config,
-                    runner=self.runner,
-                    now=now,
+                    repository,
+                    number,
+                    **common,
                 )
         except QueueError as error:
             return f"#{record.number}: {kind} failed: {error}"

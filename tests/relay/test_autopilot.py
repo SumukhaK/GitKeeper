@@ -94,18 +94,18 @@ def pilot(store, cfg=None, *, github=None, actions=None, calls=None):
     ), calls
 
 
-def test_disabled_does_nothing(store):
+@pytest.mark.parametrize(
+    ("cfg", "paused", "status"),
+    [
+        (config(enabled=False), False, "autopilot off"),
+        (config(), True, "autopilot paused"),
+    ],
+)
+def test_off_or_paused_does_nothing(store, cfg, paused, status):
     put(store, 1, Phase.review_needed)
-    autopilot, calls = pilot(store, config(enabled=False))
-    assert autopilot.step(NOW) == "autopilot off"
-    assert calls == []
-
-
-def test_paused_does_nothing(store):
-    put(store, 1, Phase.review_needed)
-    set_paused(store, True)
-    autopilot, calls = pilot(store)
-    assert autopilot.step(NOW) == "autopilot paused"
+    set_paused(store, paused)
+    autopilot, calls = pilot(store, cfg)
+    assert autopilot.step(NOW) == status
     assert calls == []
 
 
@@ -145,28 +145,22 @@ def test_oldest_pr_first_within_a_phase(store):
     assert calls == [("review", 5)]
 
 
-def test_manual_merge_never_merges_and_moves_on(store):
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
+@pytest.mark.parametrize(
+    ("cfg", "head", "conclusion", "status"),
+    [
+        (config(merge="manual"), SHA, CheckConclusion.success, "#3: done"),
+        (config(), "b" * 40, CheckConclusion.success, "#3: done"),
+        (config(), SHA, CheckConclusion.failure, "#3: done"),
+    ],
+)
+def test_never_merges_when_manual_moved_or_failing_and_moves_on(
+    store, cfg, head, conclusion, status
+):
+    put(store, 4, Phase.ready_to_merge, head=head, reviewed=SHA)
     put(store, 3, Phase.review_needed)
     actions = FakeActions()
-    autopilot, calls = pilot(store, config(merge="manual"), actions=actions)
-    assert autopilot.step(NOW) == "#3: done"
-    assert actions.merged == []
-
-
-def test_head_different_from_reviewed_sha_never_merges(store):
-    put(store, 4, Phase.ready_to_merge, head="b" * 40, reviewed=SHA)
-    actions = FakeActions()
-    autopilot, _ = pilot(store, actions=actions)
-    assert autopilot.step(NOW) == "idle: nothing to do"
-    assert actions.merged == []
-
-
-def test_failing_checks_never_merge(store):
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    actions = FakeActions()
-    autopilot, _ = pilot(store, github=FakeGitHub(CheckConclusion.failure), actions=actions)
-    assert autopilot.step(NOW) == "idle: nothing to do"
+    autopilot, _ = pilot(store, cfg, github=FakeGitHub(conclusion), actions=actions)
+    assert autopilot.step(NOW) == status
     assert actions.merged == []
 
 
