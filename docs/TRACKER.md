@@ -103,7 +103,7 @@ real models.
 | A10 Status line and Pause switch in the UI | [#127](https://github.com/SumukhaK/GitKeeper/issues/127) | A9 | ui |
 
 **Autopilot is done when** a real PR goes from opened to merged with no owner action:
-Opus (or Sonnet) reviews, a fixer model pushes the requested changes, the re-review
+a Go model reviews, a fixer model pushes the requested changes, the re-review
 approves, and GitKeeper merges, with every step visible as a PR comment.
 
 ## Order at a glance

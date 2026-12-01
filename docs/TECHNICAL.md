@@ -318,23 +318,30 @@ Pushing uses the owner's git credentials (`gh auth setup-git`), the same as a ma
 [autopilot]
 enabled = true
 merge = "auto"
-review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]
-worker_models = ["opencode/beam-free", "opencode/deepseek-v4.1-flash-free",
-                 "opencode/deepseek-v4.1-flash", "opencode/deepseek-v4-pro",
-                 "opencode/glm-5.3", "opencode/glm-5.3-flash"]
+review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]
+worker_models = ["opencode-go/deepseek-v4.1-flash", "opencode-go/deepseek-v4-pro",
+                 "opencode-go/glm-5.3", "opencode-go/glm-5.3-flash"]
 retry_after_minutes = 60
 limit_patterns = ["rate limit", "quota", "429", "insufficient", "usage limit",
-                  "model not found", "deprecated", "410"]
+                  "model not found", "deprecated", "410", "402"]
 ```
 
+**Every default model is on the OpenCode Go provider (`opencode-go/…`)**, so it bills to the
+owner's Go subscription. The `opencode/…` provider is pay-per-token OpenCode credits. With an
+empty balance it answers `402 Insufficient balance … OpenCode Go covers only requests to the
+OpenCode Go provider` (recorded 2026-12-02), which matches `insufficient`/`402`, so such a
+model just rests. Claude Opus/Sonnet/Fable are not on Go, so they are not in the defaults.
+The full Go model list is in the README.
+
 The config rejects any `claude-fable` model. `limit_patterns` are case-insensitive
-substrings. One real sample so far (OpenCode Go, 2026-12-01): `410 Model hy4-flash-free has
-been deprecated. Use hy4-flash instead.` The rest are a starting guess until more are recorded.
+substrings. Real samples so far: `410 Model hy4-flash-free has been deprecated. Use hy4-flash
+instead.` (2026-12-01) and the `402 Insufficient balance` above. The rest are a starting
+guess until more are recorded.
 
 ### UI
 
 The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
-"reviewing #18 with claude-opus-5-5"), and any resting models with their resume times. A
+"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. A
 Pause switch stops every model call and merge; it is stored, so it survives a restart.
 
 ## 16. Decisions
@@ -354,8 +361,12 @@ Pause switch stops every model call and merge; it is stored, so it survives a re
    config; Setu-mobile PR #19 was cut down to its Android CI job.
 7. **v2 is retired, not parked** (2026-11-30). Dead code that workers must be told to avoid
    is a trap; git history keeps it.
-8. **Autopilot through OpenCode only** (2026-12-01). Review moved to Opus/Sonnet in OpenCode,
-   so it no longer spends the owner's Claude plan; that removes the reason for hand-pasting.
+8. **Autopilot through OpenCode only** (2026-12-01). Review moved into OpenCode, so it no
+   longer spends the owner's Claude plan; that removes the reason for hand-pasting.
    Owner choices: auto-merge, fixers on OpenCode's own permissions, reviewer decides owner
    items, switch models only on quota or rate limits. The caps, one-call-at-a-time, Pause
    and the PR audit comments are the brakes.
+9. **Go models only** (2026-12-02). Opus/Sonnet turned out to be pay-per-token (`opencode/`),
+   not part of the Go plan. The owner chose Go models for both ladders: review
+   kimi-k3.1-pro → deepseek-v4-pro; fixes deepseek-v4.1-flash → deepseek-v4-pro → glm-5.3
+   → glm-5.3-flash.

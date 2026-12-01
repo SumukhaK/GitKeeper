@@ -19,14 +19,12 @@ repositories = ["SumukhaK/Setu-mobile"]
 [autopilot]
 enabled = true
 merge = "auto"
-review_models = ["opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"]
+review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]
 worker_models = [
-    "opencode/beam-free",
-    "opencode/deepseek-v4.1-flash-free",
-    "opencode/deepseek-v4.1-flash",
-    "opencode/deepseek-v4-pro",
-    "opencode/glm-5.3",
-    "opencode/glm-5.3-flash",
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/deepseek-v4-pro",
+    "opencode-go/glm-5.3",
+    "opencode-go/glm-5.3-flash",
 ]
 retry_after_minutes = 60
 limit_patterns = [
@@ -38,6 +36,7 @@ limit_patterns = [
     "model not found",
     "deprecated",
     "410",
+    "402",
 ]
 review_timeout_s = 900
 fix_timeout_s = 1800
@@ -55,16 +54,14 @@ class AutopilotConfig:
     enabled: bool = False
     merge: str = "auto"
     review_models: tuple[str, ...] = (
-        "opencode/claude-opus-5-5",
-        "opencode/claude-sonnet-5-5",
+        "opencode-go/kimi-k3.1-pro",
+        "opencode-go/deepseek-v4-pro",
     )
     worker_models: tuple[str, ...] = (
-        "opencode/beam-free",
-        "opencode/deepseek-v4.1-flash-free",
-        "opencode/deepseek-v4.1-flash",
-        "opencode/deepseek-v4-pro",
-        "opencode/glm-5.3",
-        "opencode/glm-5.3-flash",
+        "opencode-go/deepseek-v4.1-flash",
+        "opencode-go/deepseek-v4-pro",
+        "opencode-go/glm-5.3",
+        "opencode-go/glm-5.3-flash",
     )
     retry_after_minutes: int = 60
     limit_patterns: tuple[str, ...] = (
@@ -76,6 +73,7 @@ class AutopilotConfig:
         "model not found",
         "deprecated",
         "410",
+        "402",
     )
     review_timeout_s: int = 900
     fix_timeout_s: int = 1800
