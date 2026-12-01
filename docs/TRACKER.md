@@ -57,7 +57,9 @@ dependencies are merged.
 | --- | --- | --- | --- |
 | R13 Reviews view model | [#66](https://github.com/SumukhaK/GitKeeper/issues/66) | R4, R5, R6, R9, R11 | ui |
 | R14 Reviews page and pet badge | [#67](https://github.com/SumukhaK/GitKeeper/issues/67) | R13 | ui |
+| R15a Local config loader | [#100](https://github.com/SumukhaK/GitKeeper/issues/100) | R12 | relay |
 | R15 Composition and `python -m gitkeeper` | [#68](https://github.com/SumukhaK/GitKeeper/issues/68) | R12, R14 | ui |
+| R15b Per-repository prompt templates | [#111](https://github.com/SumukhaK/GitKeeper/issues/111) | R15 | relay |
 | R16 Remove remote config publication | [#69](https://github.com/SumukhaK/GitKeeper/issues/69) | R15 | cleanup |
 
 **v1 is done when** `py -m gitkeeper` shows Setu-mobile's open PRs, a review round trip
@@ -67,7 +69,7 @@ PRD's success criteria hold.
 ## Phase 5: Retire v2 (decided 2026-11-30)
 
 v2 (automatic worker launch) is retired for good; GitKeeper is the review relay. The
-dormant code is removed in three steps. Files a PR deletes outright don't count toward the
+code was removed in three steps. Files a PR deletes outright don't count toward the
 size limit (#103).
 
 | Phase | Issue | Depends on | Lane |
@@ -83,6 +85,7 @@ R19 closes [#70](https://github.com/SumukhaK/GitKeeper/issues/70) and the v2 bug
 
 ## Order at a glance
 
-- **Critical path:** R1 → R7 → R8 → R12 → R15 → R16, then R17 → R18 → R19.
+- **Critical path:** R1 → R7 → R8 → R12 → R15a → R15 → R16, then R17 → R18 → R19.
+- **Status (2026-12-01):** every task R1–R19 is merged. What's left is the end-to-end test in "v1 is done when".
 - **In parallel once R1 merges:** R2, R3, R4, R5, R6, R10, and R11 (after R3).
 - **UI** starts when its inputs are in: R13 after R4, R5, R6, R9 and R11; then R14.
