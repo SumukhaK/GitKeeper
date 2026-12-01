@@ -44,7 +44,7 @@ Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
 
 
-def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None):
+def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, autopilot=False):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
     relay = Mock()
@@ -74,9 +74,13 @@ def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None):
     relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
     relay.get_check_annotations.side_effect = lambda repo, run_id: ("AssertionError: expected fox",)
     relay.fail = lambda name, error: setattr(getattr(relay, name), "side_effect", error)
+    relay.settings = {}
+    relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
+    relay.set_setting.side_effect = lambda key, value: relay.settings.__setitem__(key, value)
+    relay.resting_models.return_value = {}
     templates = TEMPLATES if templates is None else templates
     checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
-    return relay, ReviewsViewModel(relay, relay, templates, checks)
+    return relay, ReviewsViewModel(relay, relay, templates, checks, autopilot_enabled=autopilot)
 
 
 def call(view_model, method, text=CHANGES):
@@ -264,3 +268,37 @@ def test_review_packet_uses_repository_specific_template():
 
     assert "REPO B" in result
     assert "REPO A" not in result
+
+
+def test_autopilot_disabled_shows_off_and_nothing_else():
+    _, view_model = make()
+    view_model.refresh()
+    assert view_model.autopilotEnabled is False
+    assert view_model.autopilotStatus == "autopilot off"
+    assert view_model.restingModels == ""
+
+
+def test_autopilot_status_follows_the_posted_step_status():
+    _, view_model = make(autopilot=True)
+    view_model.autopilot_status_posted.emit("#18: approved by kimi-k3.1-pro")
+    assert view_model.autopilotStatus == "#18: approved by kimi-k3.1-pro"
+
+
+def test_pause_persists_through_the_store():
+    relay, view_model = make(autopilot=True)
+    assert view_model.autopilotPaused is False
+    assert view_model.setAutopilotPaused(True) is True
+    assert relay.settings == {"autopilot_paused": "true"}
+    assert view_model.autopilotPaused is True
+    view_model.setAutopilotPaused(False)
+    assert view_model.autopilotPaused is False
+
+
+def test_resting_models_list_short_names_and_local_resume_times():
+    from datetime import datetime, timezone
+
+    relay, view_model = make(autopilot=True)
+    until = datetime(2026, 12, 2, 10, 30, tzinfo=timezone.utc)
+    relay.resting_models.return_value = {"opencode-go/kimi-k3.1-pro": until}
+    view_model.refresh()
+    assert view_model.restingModels == f"kimi-k3.1-pro until {until.astimezone():%H:%M}"
