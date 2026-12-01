@@ -171,7 +171,7 @@ def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatc
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
     with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
-        autopilot = app._autopilot_factory(store)
+        autopilot = app.autopilot_factory(store)
     assert isinstance(autopilot, Autopilot)
     assert autopilot.actions.store is store
     assert autopilot.config is config

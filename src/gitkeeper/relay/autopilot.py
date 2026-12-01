@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,8 @@ from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.state import Phase, PrRecord
 
+# Errors that become a status line instead of ending the relay thread.
+_HANDLED = (QueueError, sqlite3.Error)
 _ORDER = (
     (Phase.review_needed, "review"),
     (Phase.changes_requested, "fix"),
@@ -49,11 +52,11 @@ class Autopilot:
     def step(self, now: datetime) -> str:
         if not self.config.autopilot.enabled:
             return "autopilot off"
-        if ladder.is_paused(self.store):
-            return "autopilot paused"
         try:
+            if ladder.is_paused(self.store):
+                return "autopilot paused"
             chosen = self._next_action(sorted(self.store.list_active(), key=lambda r: r.number))
-        except QueueError as error:
+        except _HANDLED as error:
             return f"autopilot error: {error}"
         if chosen is None:
             return "idle: nothing to do"
@@ -85,7 +88,7 @@ class Autopilot:
     def _merge(self, record: PrRecord) -> str:
         try:
             self.actions.merge(record.repository, record.number)
-        except QueueError as error:
+        except _HANDLED as error:
             return f"#{record.number}: merge failed: {error}"
         merged = f"merged #{record.number} at {record.reviewed_sha[:7]}"
         try:
@@ -94,7 +97,7 @@ class Autopilot:
                 record.number,
                 f"Merged by GitKeeper autopilot at {record.reviewed_sha}",
             )
-        except QueueError as error:
+        except _HANDLED as error:
             return f"{merged} (comment failed: {error})"
         return merged
 
@@ -121,6 +124,6 @@ class Autopilot:
                     number,
                     **common,
                 )
-        except QueueError as error:
+        except _HANDLED as error:
             return f"#{record.number}: {kind} failed: {error}"
         return f"#{record.number}: {status}"

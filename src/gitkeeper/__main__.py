@@ -65,7 +65,7 @@ class Composition:
     _config: Config = field(repr=False)
     _database: Path = field(repr=False)
     _clock: Any = field(default=None, repr=False)
-    _autopilot_factory: Callable[[RelayStore], Any] | None = field(default=None, repr=False)
+    autopilot_factory: Callable[[RelayStore], Any] | None = field(default=None, repr=False)
     _stop: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
@@ -89,7 +89,7 @@ class Composition:
             if not self._config.autopilot.enabled:
                 self.poller.run_until(self._stop)
                 return
-            autopilot = self._autopilot_factory(worker_store)
+            autopilot = self.autopilot_factory(worker_store)
             wait = self._clock.wait if self._clock else self._stop.wait
             while not self._stop.is_set():
                 result = self.poller.poll_once()
@@ -145,9 +145,8 @@ def compose(
         actions = RelayActions(github, worker_store, templates, config.required_checks)
         return Autopilot(actions, worker_store, Workspace(), github, config)
 
-    composition = Composition(github, store, poller, reviews, config, database, clock)
-    composition._autopilot_factory = autopilot_factory or default_autopilot
-    return composition
+    factory = autopilot_factory or default_autopilot
+    return Composition(github, store, poller, reviews, config, database, clock, factory)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
