@@ -21,6 +21,7 @@
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
 - `src/gitkeeper/relay/token.py`: `def gh_token_provider`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
+- `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`
 - `src/gitkeeper/ui/app.py`: `def main`
 - `src/gitkeeper/ui/errors.py`: `class QueueServiceError`, `class TelemetryServiceError`
