@@ -116,35 +116,43 @@ def parse_events(
     return RunResult(text, "none", "")
 
 
+def _popen_run(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
+    process = subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        shell=False,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            capture_output=True,
+            shell=False,
+        )
+        raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
 def run_opencode(
     argv: Sequence[str],
     *,
     timeout_s: int,
-    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
 ) -> RunResult:
     try:
-        completed = run(
+        completed = (_popen_run if run is None else run)(
             list(argv),
             capture_output=True,
             text=True,
             shell=False,
             timeout=timeout_s,
         )
-    except subprocess.TimeoutExpired as expired:
-        process = getattr(run, "process", None)
-        pid = getattr(process, "pid", None)
-        if pid is not None:
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(pid)],
-                capture_output=True,
-                shell=False,
-            )
-        return RunResult(
-            _coerce_text(expired.stdout),
-            "other",
-            "\n".join(filter(None, ("timeout", _coerce_text(expired.stderr)))),
-        )
+    except subprocess.TimeoutExpired:
+        return RunResult("", "other", "timeout")
     return parse_events(
         _coerce_text(completed.stdout),
         _coerce_text(completed.stderr),
