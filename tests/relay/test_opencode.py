@@ -115,9 +115,10 @@ def test_parse_events_denied_edit_fixture_final_text_says_file_contains_hi():
     assert result.error_kind == "none"
 
 
-def test_parse_events_unknown_model_fixture_is_an_other_error():
-    result = parse_events(event_lines("unknown_model.jsonl"), "", 1, LIMIT_PATTERNS)
-    assert result.error_kind == "other"
+def test_parse_events_unknown_model_fixture_is_a_limit_when_configured():
+    patterns = (*LIMIT_PATTERNS, "unexpected server error")
+    result = parse_events(event_lines("unknown_model.jsonl"), "", 1, patterns)
+    assert result.error_kind == "limit"
     assert "server error" in result.raw_error
 
 
@@ -182,9 +183,10 @@ def test_run_opencode_injects_run_and_parses_its_output():
 def test_run_opencode_timeout_kills_process_tree_on_windows(monkeypatch):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = 4242
-    expired = subprocess.TimeoutExpired(["opencode"], 5)
-    expired.stdout, expired.stderr = b"", b""
-    fake = FakeRun(raises=expired)
+    fake = FakeRun(
+        raises=subprocess.TimeoutExpired(["opencode"], 5, output=b"", stderr=b""),
+    )
+    fake.process = process
     kills = []
 
     def fake_kill(argv, **kwargs):
@@ -198,9 +200,7 @@ def test_run_opencode_timeout_kills_process_tree_on_windows(monkeypatch):
 
 
 def test_run_opencode_timeout_without_a_pid_returns_other():
-    expired = subprocess.TimeoutExpired(["opencode"], 5)
-    expired.stdout, expired.stderr = b"", b""
-    fake = FakeRun(raises=expired)
+    fake = FakeRun(raises=subprocess.TimeoutExpired(["opencode"], 5))
     result = run_opencode(["opencode", "run"], timeout_s=5, run=fake)
     assert result == RunResult("", "other", "timeout")
 
