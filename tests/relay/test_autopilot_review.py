@@ -98,7 +98,7 @@ CONFIG = Config(
     owner="SumukhaK",
     repositories=(REPO,),
     required_checks={REPO: ("Android CI",)},
-    autopilot=AutopilotConfig(enabled=True),
+    autopilot=AutopilotConfig(enabled=True, review_models=(OPUS, SONNET)),
 )
 
 
@@ -157,9 +157,9 @@ def test_opencode_json_denies_everything_but_read_glob_grep(env):
     config = json.loads((Path(folder) / "opencode.json").read_text(encoding="utf-8"))
     permission = config["agent"]["gitkeeper-review"]["permission"]
     for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
-        assert permission[denied] == {"*": "deny"}
+        assert permission[denied] == "deny"
     for allowed in ("read", "glob", "grep"):
-        assert permission[allowed] == {"*": "allow"}
+        assert permission[allowed] == "allow"
 
 
 def test_opus_limit_rests_it_and_sonnet_reviews_in_the_same_call(env):

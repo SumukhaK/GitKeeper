@@ -20,8 +20,8 @@ _ALLOW = ("read", "glob", "grep")
 
 
 def review_agent_config() -> dict:
-    permission = {name: {"*": "deny"} for name in _DENY}
-    permission.update({name: {"*": "allow"} for name in _ALLOW})
+    permission = dict.fromkeys(_DENY, "deny")
+    permission.update(dict.fromkeys(_ALLOW, "allow"))
     return {
         "$schema": "https://opencode.ai/config.json",
         "agent": {
