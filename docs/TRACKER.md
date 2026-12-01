@@ -101,6 +101,8 @@ real models.
 | A8 Autopilot fix run | [#125](https://github.com/SumukhaK/GitKeeper/issues/125) | A2, A4, A5, A6 | autopilot |
 | A9 Driver, auto-merge and wiring | [#126](https://github.com/SumukhaK/GitKeeper/issues/126) | A3, A7, A8 | autopilot |
 | A10 Status line and Pause switch in the UI | [#127](https://github.com/SumukhaK/GitKeeper/issues/127) | A9 | ui |
+| A11 Model catalog and saved ladders | [#144](https://github.com/SumukhaK/GitKeeper/issues/144) | A7, A8 | relay |
+| A12 Model settings on the Settings page | [#145](https://github.com/SumukhaK/GitKeeper/issues/145) | A10, A11 | ui |
 
 **Autopilot is done when** a real PR goes from opened to merged with no owner action:
 a Go model reviews, a fixer model pushes the requested changes, the re-review
