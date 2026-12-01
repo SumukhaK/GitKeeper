@@ -134,6 +134,14 @@ class RelayStore:
                 (repo, number, at.astimezone(timezone.utc).isoformat(), kind, detail),
             )
 
+    def count_events(self, repo: str, number: int, kind: str, detail: str) -> int:
+        row = self._db.execute(
+            "SELECT COUNT(*) FROM events"
+            " WHERE repository = ? AND number = ? AND kind = ? AND detail = ?",
+            (repo, number, kind, detail),
+        ).fetchone()
+        return int(row[0])
+
     def list_active(self) -> list[PrRecord]:
         rows = self._db.execute(
             f"SELECT {_RECORD_COLUMNS} FROM pull_requests "

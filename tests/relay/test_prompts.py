@@ -4,6 +4,7 @@ import pytest
 
 from gitkeeper.relay.prompts import (
     CiFailure,
+    autopilot_push_addendum,
     changes_prompt,
     ci_fix_prompt,
     task_prompt,
@@ -257,3 +258,18 @@ def test_ci_fix_prompt_rejects_missing_failure_fields(
 ) -> None:
     with pytest.raises(ValueError):
         CiFailure(check_name, annotations, summary)
+
+
+def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
+    text = autopilot_push_addendum("feature/at-06-hosting-screen")
+
+    assert "git push origin HEAD:feature/at-06-hosting-screen" in text
+    assert "never push to another branch" in text
+    assert "never force-push" in text
+    assert "never merge" in text
+
+
+@pytest.mark.parametrize("branch", ["", "   ", None])
+def test_autopilot_push_addendum_rejects_missing_branch(branch: object) -> None:
+    with pytest.raises(ValueError, match="branch"):
+        autopilot_push_addendum(branch)
