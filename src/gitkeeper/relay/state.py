@@ -135,3 +135,9 @@ def owner_reset(record: PrRecord) -> PrRecord:
         reviewed_sha=None,
         blocked_reason=None,
     )
+
+
+def block(record: PrRecord, reason: str) -> PrRecord:
+    if record.phase is Phase.done:
+        raise ValueError(f"block is not allowed from {record.phase.value}")
+    return replace(record, phase=Phase.blocked, blocked_reason=reason)
