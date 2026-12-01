@@ -1,0 +1,155 @@
+1
+00:00:00,050 --> 00:00:06,120
+This is GitKeeper, a desktop companion that runs the pull request loop for my own projects.
+
+2
+00:00:07,120 --> 00:00:12,062
+First the app as it works today, then the autopilot we have just designed.
+
+3
+00:00:12,712 --> 00:00:15,830
+Every pull request goes round the same loop.
+
+4
+00:00:16,230 --> 00:00:23,236
+A worker opens it, CI runs, a reviewer reads it, the worker fixes what was asked, and it merges.
+
+5
+00:00:23,636 --> 00:00:27,114
+GitKeeper does the plumbing between those steps.
+
+6
+00:00:27,764 --> 00:00:29,826
+You set it up once.
+
+7
+00:00:30,226 --> 00:00:36,296
+A small config file names you, the repositories to watch, and the checks that must pass in each.
+
+8
+00:00:36,696 --> 00:00:39,550
+Then run py dash m gitkeeper.
+
+9
+00:00:40,200 --> 00:00:42,142
+The fox is the app.
+
+10
+00:00:42,542 --> 00:00:46,308
+A red badge on it means a pull request is waiting for you.
+
+11
+00:00:46,958 --> 00:00:49,884
+Select the fox to open the handscroll.
+
+12
+00:00:50,284 --> 00:00:55,106
+The Reviews tab lists every open pull request it watches, with its phase.
+
+13
+00:00:55,506 --> 00:01:01,624
+Here, a Setu mobile feature waits for review, and a GitKeeper task has failed CI.
+
+14
+00:01:02,274 --> 00:01:11,896
+Copy review packet puts everything a reviewer needs on the clipboard: the review instructions, the linked issue, the pull request description, the CI results and the diff.
+
+15
+00:01:12,546 --> 00:01:15,520
+The reviewer's reply ends with a verdict.
+
+16
+00:01:15,920 --> 00:01:18,750
+Paste it and select Record verdict.
+
+17
+00:01:19,150 --> 00:01:25,532
+GitKeeper posts the review on the pull request and turns the requested changes into a ready worker prompt.
+
+18
+00:01:26,182 --> 00:01:32,276
+When the worker pushes a fix, the new commit voids the old verdict and the pull request comes back for review.
+
+19
+00:01:32,676 --> 00:01:36,610
+This time the reviewer approves, and it is ready to merge.
+
+20
+00:01:37,260 --> 00:01:41,770
+Merge asks for confirmation and shows the exact commit that was reviewed.
+
+21
+00:01:42,170 --> 00:01:46,488
+GitHub only accepts the merge if the branch still points at that commit.
+
+22
+00:01:47,138 --> 00:01:55,536
+For a CI failure, Copy CI-fix prompt gathers the failing checks and their error lines into a prompt for the worker, marked as attempt one of three.
+
+23
+00:01:56,186 --> 00:02:04,128
+If CI still fails after three attempts, or a review asks for changes three times, the pull request is blocked and waits for you.
+
+24
+00:02:04,528 --> 00:02:07,238
+Reset starts its counters again.
+
+25
+00:02:07,888 --> 00:02:11,990
+Settings has one option today: how much the fox moves.
+
+26
+00:02:12,640 --> 00:02:14,462
+Now the plan.
+
+27
+00:02:14,862 --> 00:02:20,068
+Autopilot runs this whole loop by itself, through the OpenCode command line.
+
+28
+00:02:20,468 --> 00:02:24,882
+It is designed and split into ten tasks, but not built yet.
+
+29
+00:02:25,532 --> 00:02:35,322
+When a pull request needs review, GitKeeper runs Claude Opus five point five headless in OpenCode, as a read-only agent that can't edit files or run commands.
+
+30
+00:02:35,722 --> 00:02:39,968
+If Opus hits its limit, Sonnet five point five takes over.
+
+31
+00:02:40,368 --> 00:02:42,670
+Fable is never used.
+
+32
+00:02:43,320 --> 00:02:50,878
+If changes are requested, the worker prompt goes to the fixer ladder: beam free, then the DeepSeek models, then GLM.
+
+33
+00:02:51,278 --> 00:02:55,908
+The fixer works in its own checkout of the branch and pushes the fix itself.
+
+34
+00:02:56,308 --> 00:03:02,546
+GitKeeper moves down the ladder only when a model reports a quota, rate limit or retired model.
+
+35
+00:03:03,196 --> 00:03:06,650
+The new commit goes through CI and back to the reviewer.
+
+36
+00:03:07,050 --> 00:03:13,072
+On approval with every check green, GitKeeper merges by itself, pinned to the reviewed commit.
+
+37
+00:03:13,722 --> 00:03:23,176
+The brakes stay on: the three-attempt caps, one model call at a time, a pause switch, and a comment on the pull request for every review, fix and merge.
+
+38
+00:03:23,826 --> 00:03:28,288
+Autopilot is being built now, in tasks A1 to A10.
+
+39
+00:03:28,688 --> 00:03:33,174
+This walkthrough will be recorded again on the real screens once they land.
