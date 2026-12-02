@@ -41,9 +41,3 @@ Home-directory paths and the local username were sanitized to `<HOME>` / `<USER>
 - OpenCode CLI 1.19.6, 2026-12-02. Duration: 9011 ms. `x.txt` was not created.
 - Observation: `step_start`, one `text` event, `step_finish`. The agent reported its tools as glob, grep, read and todowrite, said it has "no file-write, shell, or subagent capability", and created nothing. With `task` denied, the subagent route seen in `denied_edit.jsonl` is gone.
 - Two earlier attempts didn't count. The first used `{"*": "deny"}` for every permission, and OpenCode rejected the config: `webfetch` and `websearch` accept only a plain action. The second called `opencode/` models, which are pay-per-token, and got `402 Insufficient balance`.
-
-## models_go.txt
-
-- Command: `opencode models opencode-go`
-- OpenCode CLI 1.19.6, 2026-12-02. Exit code 0, empty stderr.
-- Observation: 29 `opencode-go/` model IDs, one per line, in the CLI's order.

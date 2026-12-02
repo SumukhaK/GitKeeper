@@ -6,6 +6,8 @@ import pytest
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.model_catalog import Catalog, list_models
 
+# Recorded from `opencode models opencode-go` (OpenCode CLI 1.19.6, 2026-12-02):
+# exit 0, empty stderr, one model ID per line, the CLI's order kept as-is.
 FIXTURE = Path(__file__).parent / "fixtures" / "opencode" / "models_go.txt"
 
 
