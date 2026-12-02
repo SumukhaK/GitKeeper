@@ -184,9 +184,11 @@ def _require_choice(value: object, choices: tuple[str, ...], message: str) -> st
     return value
 
 
-def _require_models(value: object, label: str) -> None:
-    if not _models(value):
-        raise ConfigError(f"{label} must be non-empty unique provider/model strings.")
+def validate_models(field: str, models: object) -> tuple[str, ...]:
+    """The rules every model ladder follows; raises ConfigError naming the field."""
+    if not _models(models):
+        raise ConfigError(f"{field} must be non-empty unique provider/model strings.")
+    return tuple(models)
 
 
 def _require_int_range(value: object, lo: int, hi: int, label: str) -> int:
@@ -221,9 +223,9 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
         ap_raw.get("merge", "auto"), ("auto", "manual"), "autopilot.merge must be auto or manual."
     )
     review_models_raw = ap_raw.get("review_models", list(AutopilotConfig.review_models))
-    _require_models(review_models_raw, "autopilot.review_models")
+    review_models = validate_models("autopilot.review_models", review_models_raw)
     worker_models_raw = ap_raw.get("worker_models", list(AutopilotConfig.worker_models))
-    _require_models(worker_models_raw, "autopilot.worker_models")
+    worker_models = validate_models("autopilot.worker_models", worker_models_raw)
     retry_after_minutes = _require_int_range(
         ap_raw.get("retry_after_minutes", 60), 1, 1440, "autopilot.retry_after_minutes"
     )
@@ -240,8 +242,8 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
     return AutopilotConfig(
         enabled=enabled,
         merge=merge,
-        review_models=tuple(review_models_raw),
-        worker_models=tuple(worker_models_raw),
+        review_models=review_models,
+        worker_models=worker_models,
         retry_after_minutes=retry_after_minutes,
         limit_patterns=tuple(limit_patterns_raw),
         review_timeout_s=review_timeout_s,

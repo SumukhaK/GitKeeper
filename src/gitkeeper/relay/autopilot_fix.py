@@ -35,8 +35,9 @@ def fix_once(
     now: datetime,
 ) -> str:
     autopilot = config.autopilot
-    if ladder.next_model(autopilot.worker_models, store.resting_models(now), now) is None:
-        return _waiting(store, autopilot.worker_models, now)
+    models = ladder.worker_models(config, store)
+    if ladder.next_model(models, store.resting_models(now), now) is None:
+        return _waiting(store, models, now)
 
     record = store.get(repository, number)
     if record.phase is Phase.changes_requested:
@@ -49,9 +50,7 @@ def fix_once(
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
-    while (
-        model := ladder.next_model(autopilot.worker_models, store.resting_models(now), now)
-    ) is not None:
+    while (model := ladder.next_model(models, store.resting_models(now), now)) is not None:
         argv = build_argv(model, message, directory=str(worktree), auto=True)
         result = runner(
             argv, timeout_s=autopilot.fix_timeout_s, limit_patterns=autopilot.limit_patterns
@@ -61,7 +60,7 @@ def fix_once(
             continue
         break
     if model is None:
-        return _waiting(store, autopilot.worker_models, now)
+        return _waiting(store, models, now)
 
     new_head = github.get_pr_details(repository, number).head_sha
     if new_head != pr.head_sha:
