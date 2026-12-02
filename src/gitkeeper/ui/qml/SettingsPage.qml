@@ -128,6 +128,7 @@ Item {
                 }
                 ComboBox {
                     objectName: "settingsReviewAdd"
+                    implicitContentWidthPolicy: ComboBox.WidestText
                     property string accessibleLabel: "Add a review model"
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
@@ -193,6 +194,7 @@ Item {
                 }
                 ComboBox {
                     objectName: "settingsWorkerAdd"
+                    implicitContentWidthPolicy: ComboBox.WidestText
                     property string accessibleLabel: "Add a worker model"
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []

@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -505,4 +505,16 @@ def test_settings_page_scrolls_inside_the_panel():
     assert scroll.property("clip") is True
     assert scroll.property("contentHeight") > scroll.property("height")
     assert scroll.property("height") <= scroll.parentItem().property("height")
+    engine.deleteLater()
+
+
+def test_add_model_pickers_fit_the_widest_model_name():
+    application, engine, window, _ = open_settings()
+
+    for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
+        picker = find_control(window, object_name)
+        names = picker.property("model")
+        assert names, object_name
+        widest = max(QFontMetricsF(picker.property("font")).horizontalAdvance(n) for n in names)
+        assert picker.property("implicitWidth") >= widest, object_name
     engine.deleteLater()
