@@ -1,10 +1,11 @@
 import sqlite3
+from datetime import datetime, timezone
 from functools import wraps
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import state
+from gitkeeper.relay import ladder, state
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.verdict import VerdictError
 
@@ -36,14 +37,22 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    autopilot_status_posted = Signal(str)
 
-    def __init__(self, github, store, templates, required_checks) -> None:
+    def __init__(
+        self, github, store, templates, required_checks, *, autopilot_enabled=False
+    ) -> None:
         super().__init__()
         self._actions = RelayActions(github, store, templates, required_checks)
         self._github = self._actions.github
         self._store = self._actions.store
         self._items = []
         self._error = ""
+        self._autopilot_enabled = autopilot_enabled
+        self._autopilot_status = "autopilot starting" if autopilot_enabled else "autopilot off"
+        self._resting = ""
+        self._paused = False
+        self.autopilot_status_posted.connect(self._show_autopilot_status)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
     review_waiting = Property(
@@ -52,6 +61,22 @@ class ReviewsViewModel(QObject):
         notify=changed,
     )
     error_message = Property(str, lambda self: self._error, notify=changed)
+    autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
+    autopilotStatus = Property(str, lambda self: self._autopilot_status, notify=changed)
+    autopilotPaused = Property(bool, lambda self: self._paused, notify=changed)
+    restingModels = Property(str, lambda self: self._resting, notify=changed)
+
+    @Slot(str)
+    def _show_autopilot_status(self, status: str) -> None:
+        self._autopilot_status = status
+        self.changed.emit()
+
+    @_safe
+    @Slot(bool, result=bool)
+    def setAutopilotPaused(self, paused: bool) -> bool:
+        ladder.set_paused(self._store, paused)
+        self._paused = paused
+        return True
 
     @_safe
     @Slot(result=bool)
@@ -71,6 +96,13 @@ class ReviewsViewModel(QObject):
             }
             for record in self._store.list_active()
         ]
+        if self._autopilot_enabled:
+            self._paused = ladder.is_paused(self._store)
+            resting = self._store.resting_models(datetime.now(timezone.utc))
+            self._resting = ", ".join(
+                f"{model.split('/', 1)[-1]} until {until.astimezone():%H:%M}"
+                for model, until in sorted(resting.items())
+            )
         return True
 
     @_safe

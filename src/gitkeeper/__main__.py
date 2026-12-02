@@ -94,6 +94,7 @@ class Composition:
             while not self._stop.is_set():
                 result = self.poller.poll_once()
                 self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
+                self.reviews.autopilot_status_posted.emit(self.autopilot_status)
                 self.refresh()
                 if wait(self._stop, result.delay):
                     break
@@ -127,7 +128,13 @@ def compose(
     if database is None:
         database = getattr(store, "path", None) or store_path()
     database = Path(database)
-    reviews = ReviewsViewModel(github, store, templates, config.required_checks)
+    reviews = ReviewsViewModel(
+        github,
+        store,
+        templates,
+        config.required_checks,
+        autopilot_enabled=config.autopilot.enabled,
+    )
 
     def changed(_: Any) -> None:
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)

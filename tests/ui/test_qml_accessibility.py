@@ -31,6 +31,7 @@ def load_main_window(
     review_phase=Phase.done,
     reviews_available=True,
     review_worker_prompt=None,
+    autopilot=False,
 ):
     application = QGuiApplication.instance() or QGuiApplication([])
     settings_view_model = SettingsViewModel()
@@ -39,7 +40,9 @@ def load_main_window(
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     reviews_view_model = None
     if reviews_available:
-        _, reviews_view_model = make_reviews(review_phase, worker_prompt=review_worker_prompt)
+        _, reviews_view_model = make_reviews(
+            review_phase, worker_prompt=review_worker_prompt, autopilot=autopilot
+        )
         reviews_view_model.refresh()
         context.setContextProperty("appReviewsViewModel", reviews_view_model)
     qml_path = os.path.join(
@@ -287,6 +290,27 @@ def test_review_waiting_badge_is_named_and_visible_with_motion_restricted(motion
     assert badge.property("visible") is True
     assert badge.property("accessibleLabel") == "Review waiting"
     assert window.findChild(QObject, "foxPetButton").property("activeFocusOnTab") is True
+
+
+def test_autopilot_line_is_hidden_when_autopilot_is_off():
+    _, _, window, _ = open_reviews()
+    assert find_control(window, "autopilotBar").property("visible") is False
+
+
+def test_autopilot_line_shows_status_and_pause_switch_with_text_state():
+    application, _, window, reviews = open_reviews(autopilot=True)
+    reviews.autopilot_status_posted.emit("#56: approved by kimi-k3.1-pro")
+    application.processEvents()
+    assert find_control(window, "autopilotBar").property("visible") is True
+    status = find_control(window, "autopilotStatusText")
+    assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
+    switch = find_control(window, "autopilotPauseSwitch")
+    assert switch.property("text") == "Pause autopilot"
+    QMetaObject.invokeMethod(switch, "click")
+    application.processEvents()
+    assert reviews.autopilotPaused is True
+    assert status.property("text").startswith("Autopilot: paused")
+    assert switch.property("text") == "Resume autopilot"
 
 
 def test_reviews_empty_state_and_absent_model_are_safe():
