@@ -5,6 +5,7 @@ import pytest
 
 from gitkeeper.relay.config import AutopilotConfig, Config, ConfigError
 from gitkeeper.relay.ladder import (
+    has_saved_ladders,
     is_paused,
     next_model,
     on_result,
@@ -166,5 +167,17 @@ def test_a_corrupt_or_invalid_stored_value_falls_back_to_the_config_ladders(tmp_
         store.set_setting("autopilot_ladders", raw)
         assert review_models(LADDER_CONFIG, store) == (KIMI,)
         assert worker_models(LADDER_CONFIG, store) == (FLASH, PRO)
+    finally:
+        store.close()
+
+
+def test_has_saved_ladders_reports_whether_a_valid_pair_is_saved(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert has_saved_ladders(store) is False
+        save_ladders(store, (PRO,), (PRO, KIMI), GO_PLAN)
+        assert has_saved_ladders(store) is True
+        store.set_setting("autopilot_ladders", "{not json")
+        assert has_saved_ladders(store) is False
     finally:
         store.close()

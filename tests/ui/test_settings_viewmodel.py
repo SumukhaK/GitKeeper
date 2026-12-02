@@ -312,3 +312,33 @@ def test_catalog_loader_reports_a_missing_opencode_binary():
     while len(calls) < 2:
         assert time.monotonic() < deadline, "catalog did not load again"
         QTest.qWait(10)
+
+
+def test_motion_only_instance_is_inert():
+    view_model = SettingsViewModel()
+    assert view_model.autopilotEnabled is False
+
+    view_model.save()
+    view_model.resetToConfig()
+    assert view_model.validationError == ""
+
+
+def test_catalog_recovers_from_a_non_oserror_failure():
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if len(calls) == 1:
+            raise ValueError("catalog exploded")
+        return subprocess.CompletedProcess(argv, 0, GO_KIMI + "\n" + GO_GLM + "\n", "")
+
+    view_model = SettingsViewModel(FakeStore(), make_config(), run=run)
+    load_catalog(view_model)
+
+    assert view_model.catalogError == "catalog exploded"
+
+    view_model.refreshCatalog()
+    deadline = time.monotonic() + 5
+    while not view_model.catalogModels:
+        assert time.monotonic() < deadline, "catalog did not reload"
+        QTest.qWait(10)
