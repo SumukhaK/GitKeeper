@@ -302,3 +302,13 @@ def test_resting_models_list_short_names_and_local_resume_times():
     relay.resting_models.return_value = {"opencode-go/kimi-k3.1-pro": until}
     view_model.refresh()
     assert view_model.restingModels == f"kimi-k3.1-pro until {until.astimezone():%H:%M}"
+
+
+def test_paused_is_cached_so_a_storage_error_never_reaches_qml():
+    relay, view_model = make(autopilot=True)
+    view_model.setAutopilotPaused(True)
+    relay.get_setting.side_effect = sqlite3.OperationalError("database is locked")
+    assert view_model.autopilotPaused is True
+    assert view_model.refresh() is False
+    assert view_model.error_message == "The request could not be completed."
+    assert view_model.autopilotPaused is True
