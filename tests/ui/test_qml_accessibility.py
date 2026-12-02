@@ -199,6 +199,21 @@ def test_reviews_page_is_first_and_exposes_named_pr_controls():
     assert find_control(window, "reviewsItem56").property("width") > 0
 
 
+def test_reviews_row_shows_the_last_autopilot_model_when_set():
+    application, _, window, reviews = open_reviews()
+    line = find_control(window, "reviewsLastModel56")
+    assert line is not None
+    assert line.property("visible") is False
+
+    reviews._store.last_model.return_value = "opencode-go/kimi-k3.1-pro"
+    assert reviews.refresh() is True
+    application.processEvents()
+
+    line = find_control(window, "reviewsLastModel56")
+    assert line.property("text") == "Last autopilot model: kimi-k3.1-pro"
+    assert line.property("visible") is True
+
+
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     application, _, window, _ = open_reviews()
     click(window, "reviewPacket56Button")

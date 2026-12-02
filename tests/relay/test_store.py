@@ -286,6 +286,27 @@ def test_settings_round_trip_and_default_for_a_missing_key(tmp_path) -> None:
         store.close()
 
 
+def test_last_model_round_trips_per_repository_and_number_and_survives_reopen(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    store = RelayStore(path)
+    try:
+        assert store.last_model(REPO, 56) == ""
+        store.set_last_model(REPO, 56, "opencode-go/kimi-k3.1-pro")
+        store.set_last_model("owner/other", 56, "opencode/claude-opus-5-5")
+        assert store.last_model(REPO, 56) == "opencode-go/kimi-k3.1-pro"
+        assert store.last_model("owner/other", 56) == "opencode/claude-opus-5-5"
+    finally:
+        store.close()
+
+    reopened = RelayStore(path)
+    try:
+        assert reopened.last_model(REPO, 56) == "opencode-go/kimi-k3.1-pro"
+        assert reopened.last_model("owner/other", 56) == "opencode/claude-opus-5-5"
+        assert reopened.last_model(REPO, 57) == ""
+    finally:
+        reopened.close()
+
+
 def test_count_events_matches_repository_number_kind_and_detail(tmp_path) -> None:
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:

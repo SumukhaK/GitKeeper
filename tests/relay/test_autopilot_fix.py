@@ -185,6 +185,27 @@ def test_first_model_limit_rests_it_and_the_second_pushes(env):
     assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=60)}
 
 
+def test_a_fix_run_records_the_model_that_ran(env):
+    status = run(env, FakeRunner(pushed(env)))
+
+    assert status == "pushed by deepseek-v4.1-flash"
+    assert env.store.last_model(REPO, 18) == FLASH
+
+
+def test_the_model_that_pushes_is_the_last_model(env):
+    status = run(env, FakeRunner(LIMIT, pushed(env)))
+
+    assert status == "pushed by deepseek-v4-pro"
+    assert env.store.last_model(REPO, 18) == PRO
+
+
+def test_a_no_push_run_still_records_the_model_that_ran(env):
+    status = run(env, FakeRunner(ok("Nothing pushed.")))
+
+    assert status == "no push by deepseek-v4.1-flash"
+    assert env.store.last_model(REPO, 18) == FLASH
+
+
 def test_all_models_resting_waits_without_side_effects(env):
     until = NOW + timedelta(minutes=30)
     env.store.rest_model(FLASH, until)
@@ -194,7 +215,7 @@ def test_all_models_resting_waits_without_side_effects(env):
     status = run(env, runner)
 
     assert runner.calls == []
-    assert status == f"waiting: all worker models resting until {until:%H:%M}"
+    assert status == f"waiting: all worker models resting until {until.astimezone():%H:%M}"
     assert env.workspace.calls == []
     assert env.github.comments == []
     assert env.store.get(REPO, 18).phase is Phase.changes_requested
@@ -206,8 +227,9 @@ def test_waiting_reports_the_worker_models_resume_time_not_other_models(env):
     env.store.rest_model(PRO, NOW + timedelta(minutes=60))
 
     status = run(env, FakeRunner())
+    until = NOW + timedelta(minutes=30)
 
-    assert status == f"waiting: all worker models resting until {NOW + timedelta(minutes=30):%H:%M}"
+    assert status == f"waiting: all worker models resting until {until.astimezone():%H:%M}"
 
 
 def test_every_model_limited_waits(env):
