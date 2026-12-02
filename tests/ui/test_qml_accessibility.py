@@ -15,6 +15,16 @@ from gitkeeper.relay.state import Phase
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
+from tests.ui.test_settings_viewmodel import (
+    GO_DEEP,
+    GO_GLM,
+    GO_KIMI,
+    FakeStore,
+    failing_run,
+    fake_run,
+    load_catalog,
+    make_config,
+)
 
 
 def find_visual_child(root, object_name):
@@ -32,9 +42,18 @@ def load_main_window(
     reviews_available=True,
     review_worker_prompt=None,
     autopilot=False,
+    settings_config=None,
+    catalog_error="",
+    catalog_calls=None,
 ):
     application = QGuiApplication.instance() or QGuiApplication([])
-    settings_view_model = SettingsViewModel()
+    config = settings_config or make_config(enabled=True)
+    if catalog_error:
+        run = failing_run(catalog_error, calls=catalog_calls)
+    else:
+        run = fake_run(calls=catalog_calls)
+    settings_view_model = SettingsViewModel(FakeStore(), config, run=run)
+    load_catalog(settings_view_model)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
@@ -326,7 +345,7 @@ def test_reviews_empty_state_and_absent_model_are_safe():
 def test_remote_text_components_use_plain_text_format():
     qml_directory = Path(__file__).parents[2] / "src" / "gitkeeper" / "ui" / "qml"
 
-    for component in ("ReviewsPage.qml",):
+    for component in ("ReviewsPage.qml", "SettingsPage.qml"):
         component_path = qml_directory / component
         assert component_path.is_file(), f"Missing QML component: {component}"
         source = component_path.read_text(encoding="utf-8")
@@ -343,4 +362,131 @@ def test_settings_page_motion_preference(motion_preference):
     combo = window.findChild(QObject, "settingsMotionPreference")
     assert combo is not None
     assert combo.property("visible") is True
+    engine.deleteLater()
+
+
+def open_settings(**kwargs):
+    application, engine, window, settings_view_model, _ = load_main_window(**kwargs)
+    window.findChild(QObject, "foxPetButton").click()
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+    return application, engine, window, settings_view_model
+
+
+def test_autopilot_models_section_lists_the_ladders_with_named_controls():
+    application, engine, window, _ = open_settings()
+
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
+    assert find_control(window, "settingsLadderSource").property("text") == "Ladders: config.toml"
+    rows = ("settingsReviewModel0", "settingsReviewModel1", "settingsWorkerModel0")
+    for object_name in rows:
+        assert find_control(window, object_name) is not None, object_name
+    buttons = (
+        "settingsReviewMoveUp0",
+        "settingsReviewMoveDown0",
+        "settingsReviewRemove0",
+        "settingsReviewMoveUp1",
+        "settingsReviewMoveDown1",
+        "settingsReviewRemove1",
+        "settingsWorkerMoveUp0",
+        "settingsWorkerMoveDown0",
+        "settingsWorkerRemove0",
+        "settingsReviewAdd",
+        "settingsWorkerAdd",
+        "settingsRefreshCatalog",
+        "settingsSaveLadders",
+        "settingsResetLadders",
+    )
+    for object_name in buttons:
+        control = find_control(window, object_name)
+        assert control is not None, object_name
+        assert control.property("accessibleLabel"), object_name
+    assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
+    engine.deleteLater()
+
+
+def test_autopilot_models_section_is_hidden_when_autopilot_is_disabled():
+    application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
+
+    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    engine.deleteLater()
+
+
+def test_not_in_plan_models_are_marked_in_text():
+    config = make_config(review=(GO_KIMI, "opencode-go/rogue"))
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
+    rogue = find_control(window, "settingsReviewNotInPlan1")
+    assert rogue.property("visible") is True
+    assert rogue.property("text") == "not in your Go plan"
+    engine.deleteLater()
+
+
+def test_add_model_pickers_list_only_the_go_catalog():
+    application, engine, window, _ = open_settings()
+
+    for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
+        picker = find_control(window, object_name)
+        assert picker.property("model") == [GO_KIMI, GO_GLM, GO_DEEP], object_name
+        assert picker.property("accessibleLabel"), object_name
+    engine.deleteLater()
+
+
+def test_row_buttons_and_page_controls_drive_the_view_model():
+    application, engine, window, settings = open_settings()
+    before = [row["id"] for row in settings.reviewModels]
+
+    click(window, "settingsReviewMoveUp1")
+    assert [row["id"] for row in settings.reviewModels] == [before[1], before[0]]
+
+    click(window, "settingsReviewRemove0")
+    assert [row["id"] for row in settings.reviewModels] == [before[0]]
+
+    click(window, "settingsResetLadders")
+    assert [row["id"] for row in settings.reviewModels] == before
+
+    click(window, "settingsSaveLadders")
+    assert settings.ladderSource == "set in the app"
+    assert (
+        find_control(window, "settingsLadderSource").property("text") == "Ladders: set in the app"
+    )
+    engine.deleteLater()
+
+
+def test_refresh_button_reloads_the_catalog():
+    calls = []
+    application, engine, window, _ = open_settings(catalog_calls=calls)
+
+    assert len(calls) == 1
+
+    click(window, "settingsRefreshCatalog")
+    for _ in range(500):
+        if len(calls) >= 2:
+            break
+        QTest.qWait(10)
+    assert len(calls) == 2
+    engine.deleteLater()
+
+
+def test_catalog_error_names_the_fix_for_an_empty_go_plan():
+    application, engine, window, _ = open_settings(catalog_error="opencode: not logged in")
+
+    error = find_control(window, "settingsCatalogError")
+    assert error.property("visible") is True
+    assert "opencode auth login" in error.property("text")
+    assert find_control(window, "settingsReviewAdd").property("visible") is False
+    engine.deleteLater()
+
+
+def test_validation_error_is_shown_after_a_failed_save():
+    application, engine, window, settings = open_settings()
+
+    settings.addModel("review", "opencode-go/rogue")
+    settings.save()
+    application.processEvents()
+
+    error = find_control(window, "settingsValidationError")
+    assert error.property("visible") is True
+    assert "not in your Go plan" in error.property("text")
     engine.deleteLater()

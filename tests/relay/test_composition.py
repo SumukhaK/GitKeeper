@@ -225,12 +225,18 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
 
     assert main([]) == 17
     composition.start.assert_called_once_with()
-    app_main.assert_called_once_with(argv=[], reviews_view_model=composition.reviews)
+    composition.settings.refreshCatalog.assert_called_once_with()
+    app_main.assert_called_once_with(
+        argv=[],
+        reviews_view_model=composition.reviews,
+        settings_view_model=composition.settings,
+    )
     composition.close.assert_called_once_with()
 
 
 def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
     reviews = object()
+    settings = object()
     engine = Mock()
     engine.rootObjects.return_value = [object()]
     application = Mock()
@@ -238,11 +244,33 @@ def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
     for name, value in {
         "QGuiApplication": application,
         "QQmlApplicationEngine": engine,
-        "SettingsViewModel": object(),
     }.items():
         monkeypatch.setattr(ui_app, name, Mock(return_value=value))
     monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
 
-    assert ui_app.main(argv=[], reviews_view_model=reviews) == 23
+    assert ui_app.main(argv=[], reviews_view_model=reviews, settings_view_model=settings) == 23
     context = engine.rootContext.return_value
     context.setContextProperty.assert_any_call("appReviewsViewModel", reviews)
+    context.setContextProperty.assert_any_call("appSettingsViewModel", settings)
+
+
+def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalog(relay):
+    config, store = relay
+    catalog_run = object()
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            catalog_run=catalog_run,
+        )
+    ) as composed:
+        assert composed.settings._store is store
+        assert composed.settings._config is config
+        assert composed.settings._run is catalog_run
+        assert composed.settings.autopilotEnabled is config.autopilot.enabled
+        assert [row["id"] for row in composed.settings.reviewModels] == list(
+            config.autopilot.review_models
+        )
