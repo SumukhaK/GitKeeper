@@ -495,3 +495,14 @@ def test_validation_error_is_shown_after_a_failed_save():
     assert error.property("visible") is True
     assert "not in your Go plan" in error.property("text")
     engine.deleteLater()
+
+
+def test_settings_page_scrolls_inside_the_panel():
+    application, engine, window, _ = open_settings()
+
+    scroll = find_control(window, "settingsScroll")
+    assert scroll is not None
+    assert scroll.property("clip") is True
+    assert scroll.property("contentHeight") > scroll.property("height")
+    assert scroll.property("height") <= scroll.parentItem().property("height")
+    engine.deleteLater()
