@@ -401,6 +401,11 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel"), object_name
+    for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
+        add_label = find_control(window, object_name)
+        assert add_label is not None, object_name
+        assert add_label.property("visible") is True, object_name
+        assert add_label.property("text") == "Add model", object_name
     assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
     engine.deleteLater()
 

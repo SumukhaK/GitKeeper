@@ -108,6 +108,12 @@ Item {
                     }
                 }
             }
+            Label {
+                objectName: "settingsReviewAddLabel"
+                text: "Add model"
+                visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
+                Accessible.name: text
+            }
             ComboBox {
                 objectName: "settingsReviewAdd"
                 property string accessibleLabel: "Add a review model"
@@ -166,6 +172,12 @@ Item {
                         onClicked: root.settingsViewModel.removeModel("worker", index)
                     }
                 }
+            }
+            Label {
+                objectName: "settingsWorkerAddLabel"
+                text: "Add model"
+                visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
+                Accessible.name: text
             }
             ComboBox {
                 objectName: "settingsWorkerAdd"
