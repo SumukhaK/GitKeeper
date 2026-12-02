@@ -46,6 +46,10 @@ def worker_models(config: Config, store: RelayStore) -> tuple[str, ...]:
     return _saved_ladders(store).get("worker", config.autopilot.worker_models)
 
 
+def has_saved_ladders(store: RelayStore) -> bool:
+    return bool(_saved_ladders(store))
+
+
 def _saved_ladders(store: RelayStore) -> dict[str, tuple[str, ...]]:
     """The saved ladders; a corrupt or unexpected value saves none of them."""
     try:
