@@ -297,21 +297,24 @@ def test_catalog_loader_reports_a_missing_opencode_binary():
 
     def run(argv, **kwargs):
         calls.append(list(argv))
-        raise FileNotFoundError("opencode")
+        raise FileNotFoundError("opencode" if len(calls) == 1 else "opencode reload")
 
     view_model = SettingsViewModel(FakeStore(), make_config(), run=run)
 
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
-    assert "opencode" in view_model.catalogError
+    assert view_model.catalogError == "opencode"
     assert view_model.catalogModels == []
 
     view_model.refreshCatalog()
     deadline = time.monotonic() + 5
-    while len(calls) < 2:
+    while view_model.catalogError != "opencode reload":
         assert time.monotonic() < deadline, "catalog did not load again"
         QTest.qWait(10)
+
+    assert len(calls) == 2
+    assert view_model.catalogModels == []
 
 
 def test_motion_only_instance_is_inert():
