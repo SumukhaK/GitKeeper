@@ -2,7 +2,18 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from gitkeeper.relay.ladder import is_paused, next_model, on_result, set_paused
+from gitkeeper.relay.config import AutopilotConfig, Config, ConfigError
+from gitkeeper.relay.ladder import (
+    is_paused,
+    next_model,
+    on_result,
+    reset_ladders,
+    review_models,
+    save_ladders,
+    set_paused,
+    worker_models,
+)
+from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 
@@ -79,3 +90,70 @@ def test_pause_is_off_by_default_and_survives_a_restart(tmp_path) -> None:
         assert is_paused(reopened) is False
     finally:
         reopened.close()
+
+
+KIMI, FLASH, PRO = (
+    "opencode-go/kimi-k3.1-pro",
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/deepseek-v4-pro",
+)
+LADDER_CONFIG = Config(
+    owner="o",
+    repositories=("o/r",),
+    required_checks={"o/r": ("ci",)},
+    autopilot=AutopilotConfig(review_models=(KIMI,), worker_models=(FLASH, PRO)),
+)
+GO_PLAN = Catalog(models=(KIMI, FLASH, PRO))
+
+
+def test_ladders_default_to_the_config_lists(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert review_models(LADDER_CONFIG, store) == (KIMI,)
+        assert worker_models(LADDER_CONFIG, store) == (FLASH, PRO)
+    finally:
+        store.close()
+
+
+def test_save_ladders_stores_both_lists_as_json(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        save_ladders(store, (PRO,), (PRO, KIMI), GO_PLAN)
+        assert store.get_setting("review_models", "") == '["opencode-go/deepseek-v4-pro"]'
+        assert review_models(LADDER_CONFIG, store) == (PRO,)
+        assert worker_models(LADDER_CONFIG, store) == (PRO, KIMI)
+    finally:
+        store.close()
+
+
+def test_save_ladders_rejects_a_model_outside_the_go_plan_without_writing(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        with pytest.raises(ConfigError, match="not in your Go plan"):
+            save_ladders(store, (KIMI,), (FLASH, "opencode-go/gpt-6-luna"), GO_PLAN)
+        assert store.get_setting("review_models", "") == ""
+        assert store.get_setting("worker_models", "") == ""
+    finally:
+        store.close()
+
+
+def test_save_ladders_rejects_an_invalid_list_without_writing(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        with pytest.raises(ConfigError, match="worker_models"):
+            save_ladders(store, (KIMI,), (FLASH, FLASH), GO_PLAN)
+        assert store.get_setting("review_models", "") == ""
+        assert store.get_setting("worker_models", "") == ""
+    finally:
+        store.close()
+
+
+def test_reset_ladders_returns_the_config_lists(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        save_ladders(store, (PRO,), (KIMI,), GO_PLAN)
+        reset_ladders(store)
+        assert review_models(LADDER_CONFIG, store) == (KIMI,)
+        assert worker_models(LADDER_CONFIG, store) == (FLASH, PRO)
+    finally:
+        store.close()

@@ -10,6 +10,8 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_fix import fix_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
+from gitkeeper.relay.ladder import save_ladders
+from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase, PrRecord
@@ -263,3 +265,13 @@ def test_wrong_phase_is_refused_without_a_run(env):
     assert runner.calls == []
     assert env.workspace.calls == []
     assert env.github.comments == []
+
+
+def test_a_saved_worker_ladder_is_used_on_the_next_run(env):
+    save_ladders(env.store, (PRO, FLASH), (PRO,), Catalog(models=(PRO, FLASH)))
+    runner = FakeRunner(pushed(env))
+    status = run(env, runner)
+
+    assert status == "pushed by deepseek-v4-pro"
+    argv = runner.calls[0]
+    assert argv[argv.index("-m") + 1] == PRO

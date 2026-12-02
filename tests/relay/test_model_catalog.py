@@ -1,0 +1,72 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.model_catalog import Catalog, list_models
+
+FIXTURE = Path(__file__).parent / "fixtures" / "opencode" / "models_go.txt"
+
+
+class FakeRun:
+    def __init__(self, stdout="", stderr="", exit_code=0, error=None):
+        self.argv = None
+        self.timeout = None
+        self.completed = subprocess.CompletedProcess([], exit_code, stdout, stderr)
+        self.error = error
+
+    def __call__(self, argv, **kwargs):
+        self.argv = argv
+        self.timeout = kwargs["timeout"]
+        if self.error is not None:
+            raise self.error
+        return self.completed
+
+
+def test_runs_the_argument_list_with_the_timeout() -> None:
+    run = FakeRun(stdout="opencode-go/a-x\n")
+    list_models(run=run, timeout_s=7)
+    assert run.argv == ["opencode", "models", "opencode-go"]
+    assert isinstance(run.argv, list)
+    assert run.timeout == 7
+
+
+def test_the_recorded_go_plan_fixture_becomes_the_catalog() -> None:
+    catalog = list_models(run=FakeRun(stdout=FIXTURE.read_text(encoding="utf-8")))
+    assert catalog.error == ""
+    assert catalog.models[0] == "opencode-go/beam-contributor"
+    assert catalog.models[-1] == "opencode-go/step-5"
+    assert len(catalog.models) == 29
+    for model in AutopilotConfig.review_models + AutopilotConfig.worker_models:
+        assert model in catalog.models
+
+
+def test_drops_non_go_and_claude_fable_lines_keeping_cli_order() -> None:
+    stdout = (
+        "Available models\n\n"
+        "opencode-go/b-x\n"
+        "opencode/claude-opus-5-5\n"
+        "opencode-go/claude-fable-x\n"
+        "opencode-go/a-x\n"
+        "opencode-go/\n"
+    )
+    catalog = list_models(run=FakeRun(stdout=stdout))
+    assert catalog.models == ("opencode-go/b-x", "opencode-go/a-x")
+
+
+@pytest.mark.parametrize(
+    "stderr,expected",
+    [
+        ("You are not logged in to OpenCode Go.", "You are not logged in to OpenCode Go."),
+        ("", "exit code 2"),
+    ],
+)
+def test_a_failed_run_returns_no_models_and_the_error_text(stderr, expected) -> None:
+    catalog = list_models(run=FakeRun(stdout="opencode-go/a-x\n", stderr=stderr, exit_code=2))
+    assert catalog == Catalog((), expected)
+
+
+def test_a_timeout_returns_no_models_and_the_timeout_error() -> None:
+    catalog = list_models(run=FakeRun(error=subprocess.TimeoutExpired("opencode", 30)))
+    assert catalog == Catalog((), "timeout")
