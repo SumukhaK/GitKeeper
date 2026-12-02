@@ -25,6 +25,7 @@ from gitkeeper.relay.workspace import Workspace
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 
 _PROMPTS = ("review", "changes", "task")
 
@@ -62,6 +63,7 @@ class Composition:
     store: RelayStore
     poller: RelayPoller
     reviews: ReviewsViewModel
+    settings: SettingsViewModel
     _config: Config = field(repr=False)
     _database: Path = field(repr=False)
     _clock: Any = field(default=None, repr=False)
@@ -118,6 +120,7 @@ def compose(
     clock: Any = None,
     database: Path | None = None,
     autopilot_factory: Callable[[RelayStore], Any] | None = None,
+    catalog_run: Callable[..., Any] | None = None,
 ) -> Composition:
     clock = clock or SimpleNamespace(monotonic=time.monotonic, wait=threading.Event.wait)
     github = github or GitHubRestClient("https://api.github.com", gh_token_provider())
@@ -135,6 +138,7 @@ def compose(
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
     )
+    settings = SettingsViewModel(store, config, run=catalog_run)
 
     def changed(_: Any) -> None:
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -153,7 +157,7 @@ def compose(
         return Autopilot(actions, worker_store, Workspace(), github, config)
 
     factory = autopilot_factory or default_autopilot
-    return Composition(github, store, poller, reviews, config, database, clock, factory)
+    return Composition(github, store, poller, reviews, settings, config, database, clock, factory)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -164,7 +168,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         composition.start()
-        return ui_app.main(argv=argv, reviews_view_model=composition.reviews)
+        composition.settings.refreshCatalog()
+        return ui_app.main(
+            argv=argv,
+            reviews_view_model=composition.reviews,
+            settings_view_model=composition.settings,
+        )
     finally:
         composition.close()
 

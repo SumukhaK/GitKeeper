@@ -23,5 +23,183 @@ Item {
             Accessible.name: "Motion preference"
             onActivated: root.settingsViewModel.set_motion_preference(currentText)
         }
+
+        ColumnLayout {
+            id: autopilotModels
+            objectName: "settingsAutopilotModels"
+            visible: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
+            Layout.fillWidth: true
+            spacing: 6
+
+            Label {
+                text: "Autopilot models"
+                font.weight: Font.DemiBold
+                Accessible.name: text
+            }
+            Label {
+                objectName: "settingsLadderSource"
+                text: "Ladders: " + (root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
+                textFormat: Text.PlainText
+                Accessible.name: text
+            }
+            Label {
+                objectName: "settingsCatalogError"
+                visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
+                text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
+                    + "  Run `opencode auth login`, then Refresh, to load your Go plan."
+                textFormat: Text.PlainText
+                Accessible.name: text
+            }
+            Label {
+                objectName: "settingsValidationError"
+                visible: root.settingsViewModel && root.settingsViewModel.validationError !== ""
+                text: root.settingsViewModel ? root.settingsViewModel.validationError : ""
+                textFormat: Text.PlainText
+                Accessible.name: text
+            }
+
+            Label {
+                text: "Review models"
+                font.weight: Font.DemiBold
+                Accessible.name: text
+            }
+            Repeater {
+                model: root.settingsViewModel ? root.settingsViewModel.reviewModels : []
+                delegate: RowLayout {
+                    objectName: "settingsReviewModel" + index
+                    property string accessibleLabel: "Review models model " + modelData.id
+                    spacing: 4
+
+                    Label {
+                        text: modelData.id
+                        textFormat: Text.PlainText
+                        Accessible.name: text
+                    }
+                    Label {
+                        objectName: "settingsReviewNotInPlan" + index
+                        text: "not in your Go plan"
+                        visible: !modelData.inGoPlan
+                        color: "#a33a2c"
+                        Accessible.name: text
+                    }
+                    Button {
+                        objectName: "settingsReviewMoveUp" + index
+                        text: "Move up"
+                        property string accessibleLabel: "Review models move up " + modelData.id
+                        enabled: index > 0
+                        Accessible.name: accessibleLabel
+                        onClicked: root.settingsViewModel.moveModel("review", index, -1)
+                    }
+                    Button {
+                        objectName: "settingsReviewMoveDown" + index
+                        text: "Move down"
+                        property string accessibleLabel: "Review models move down " + modelData.id
+                        enabled: index
+                            < (root.settingsViewModel ? root.settingsViewModel.reviewModels.length - 1 : 0)
+                        Accessible.name: accessibleLabel
+                        onClicked: root.settingsViewModel.moveModel("review", index, 1)
+                    }
+                    Button {
+                        objectName: "settingsReviewRemove" + index
+                        text: "Remove"
+                        property string accessibleLabel: "Review models remove " + modelData.id
+                        Accessible.name: accessibleLabel
+                        onClicked: root.settingsViewModel.removeModel("review", index)
+                    }
+                }
+            }
+            ComboBox {
+                objectName: "settingsReviewAdd"
+                property string accessibleLabel: "Add a review model"
+                visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
+                model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
+                Accessible.name: accessibleLabel
+                onActivated: root.settingsViewModel.addModel("review", currentText)
+            }
+
+            Label {
+                text: "Fix models"
+                font.weight: Font.DemiBold
+                Accessible.name: text
+            }
+            Repeater {
+                model: root.settingsViewModel ? root.settingsViewModel.workerModels : []
+                delegate: RowLayout {
+                    objectName: "settingsWorkerModel" + index
+                    property string accessibleLabel: "Fix models model " + modelData.id
+                    spacing: 4
+
+                    Label {
+                        text: modelData.id
+                        textFormat: Text.PlainText
+                        Accessible.name: text
+                    }
+                    Label {
+                        objectName: "settingsWorkerNotInPlan" + index
+                        text: "not in your Go plan"
+                        visible: !modelData.inGoPlan
+                        color: "#a33a2c"
+                        Accessible.name: text
+                    }
+                    Button {
+                        objectName: "settingsWorkerMoveUp" + index
+                        text: "Move up"
+                        property string accessibleLabel: "Fix models move up " + modelData.id
+                        enabled: index > 0
+                        Accessible.name: accessibleLabel
+                        onClicked: root.settingsViewModel.moveModel("worker", index, -1)
+                    }
+                    Button {
+                        objectName: "settingsWorkerMoveDown" + index
+                        text: "Move down"
+                        property string accessibleLabel: "Fix models move down " + modelData.id
+                        enabled: index
+                            < (root.settingsViewModel ? root.settingsViewModel.workerModels.length - 1 : 0)
+                        Accessible.name: accessibleLabel
+                        onClicked: root.settingsViewModel.moveModel("worker", index, 1)
+                    }
+                    Button {
+                        objectName: "settingsWorkerRemove" + index
+                        text: "Remove"
+                        property string accessibleLabel: "Fix models remove " + modelData.id
+                        Accessible.name: accessibleLabel
+                        onClicked: root.settingsViewModel.removeModel("worker", index)
+                    }
+                }
+            }
+            ComboBox {
+                objectName: "settingsWorkerAdd"
+                property string accessibleLabel: "Add a worker model"
+                visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
+                model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
+                Accessible.name: accessibleLabel
+                onActivated: root.settingsViewModel.addModel("worker", currentText)
+            }
+
+            RowLayout {
+                spacing: 6
+                Button {
+                    objectName: "settingsRefreshCatalog"
+                    text: "Refresh"
+                    property string accessibleLabel: "Refresh the OpenCode Go model list"
+                    Accessible.name: accessibleLabel
+                    onClicked: root.settingsViewModel.refreshCatalog()
+                }
+                Button {
+                    objectName: "settingsSaveLadders"
+                    text: "Save"
+                    property string accessibleLabel: "Save the model ladders"
+                    Accessible.name: accessibleLabel
+                    onClicked: root.settingsViewModel.save()
+                }
+                Button {
+                    objectName: "settingsResetLadders"
+                    text: "Reset to config file"
+                    property string accessibleLabel: "Reset the model ladders to the config file"
+                    Accessible.name: accessibleLabel
+                    onClicked: root.settingsViewModel.resetToConfig()
+                }
+            }
+        }
     }
 }
