@@ -8,6 +8,7 @@ from gitkeeper.relay.config import (
     data_dir,
     load_config,
     store_path,
+    validate_models,
 )
 
 REPO = "SumukhaK/Setu-mobile"
@@ -280,3 +281,25 @@ def test_autopilot_rejects_empty_worker_models(tmp_path):
     )
     with pytest.raises(ConfigError, match="autopilot.worker_models"):
         load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_validate_models_returns_the_models_as_a_tuple_in_order():
+    assert validate_models("autopilot.review_models", ["a/b", "c/d"]) == ("a/b", "c/d")
+
+
+@pytest.mark.parametrize(
+    "models",
+    [
+        [],
+        ["a/b", "a/b"],
+        ["a/b/c"],
+        ["a/"],
+        ["/b"],
+        [" a/b"],
+        ["opencode-go/claude-fable-x"],
+        "a/b",
+    ],
+)
+def test_validate_models_rejects_lists_that_break_the_rules(models):
+    with pytest.raises(ConfigError, match="non-empty unique provider/model strings"):
+        validate_models("autopilot.review_models", models)

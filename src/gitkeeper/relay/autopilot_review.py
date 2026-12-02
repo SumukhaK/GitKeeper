@@ -50,8 +50,9 @@ def review_once(
     folder_root: Path,
 ) -> str:
     autopilot = config.autopilot
-    if ladder.next_model(autopilot.review_models, store.resting_models(now), now) is None:
-        return _waiting(store, autopilot.review_models, now)
+    models = ladder.review_models(config, store)
+    if ladder.next_model(models, store.resting_models(now), now) is None:
+        return _waiting(store, models, now)
 
     head_sha = store.get(repository, number).head_sha
     folder_root.mkdir(parents=True, exist_ok=True)
@@ -62,9 +63,7 @@ def review_once(
         json.dumps(review_agent_config(), indent=2), encoding="utf-8"
     )
 
-    while (
-        model := ladder.next_model(autopilot.review_models, store.resting_models(now), now)
-    ) is not None:
+    while (model := ladder.next_model(models, store.resting_models(now), now)) is not None:
         argv = build_argv(
             model,
             autopilot_review_addendum(),
@@ -92,7 +91,7 @@ def review_once(
         else:
             actions.block(repository, number, "review_unreadable")
             return "blocked: review_unreadable"
-    return _waiting(store, autopilot.review_models, now)
+    return _waiting(store, models, now)
 
 
 def _waiting(store, models, now: datetime) -> str:

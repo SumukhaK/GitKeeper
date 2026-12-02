@@ -10,6 +10,8 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
+from gitkeeper.relay.ladder import save_ladders
+from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.state import Phase, PrRecord
@@ -218,3 +220,13 @@ def test_waiting_reports_the_review_models_resume_time_not_other_models(env):
     env.store.rest_model(SONNET, NOW + timedelta(minutes=45))
     status = run(env, FakeRunner())
     assert status == f"waiting: all review models resting until {NOW + timedelta(minutes=30):%H:%M}"
+
+
+def test_a_saved_review_ladder_is_used_on_the_next_run(env):
+    kimi = "opencode-go/kimi-k3.1-pro"
+    save_ladders(env.store, (kimi,), (OPUS,), Catalog(models=(kimi, OPUS)))
+    runner = FakeRunner(ok(APPROVE))
+    status = run(env, runner)
+    assert status == "approved by kimi-k3.1-pro"
+    argv = runner.calls[0]
+    assert argv[argv.index("-m") + 1] == kimi
