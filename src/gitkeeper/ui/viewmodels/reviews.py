@@ -51,6 +51,7 @@ class ReviewsViewModel(QObject):
         self._autopilot_enabled = autopilot_enabled
         self._autopilot_status = "autopilot starting" if autopilot_enabled else "autopilot off"
         self._resting = ""
+        self._paused = False
         self.autopilot_status_posted.connect(self._show_autopilot_status)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
@@ -62,11 +63,7 @@ class ReviewsViewModel(QObject):
     error_message = Property(str, lambda self: self._error, notify=changed)
     autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
     autopilotStatus = Property(str, lambda self: self._autopilot_status, notify=changed)
-    autopilotPaused = Property(
-        bool,
-        lambda self: self._autopilot_enabled and ladder.is_paused(self._store),
-        notify=changed,
-    )
+    autopilotPaused = Property(bool, lambda self: self._paused, notify=changed)
     restingModels = Property(str, lambda self: self._resting, notify=changed)
 
     @Slot(str)
@@ -78,6 +75,7 @@ class ReviewsViewModel(QObject):
     @Slot(bool, result=bool)
     def setAutopilotPaused(self, paused: bool) -> bool:
         ladder.set_paused(self._store, paused)
+        self._paused = paused
         return True
 
     @_safe
@@ -99,6 +97,7 @@ class ReviewsViewModel(QObject):
             for record in self._store.list_active()
         ]
         if self._autopilot_enabled:
+            self._paused = ladder.is_paused(self._store)
             resting = self._store.resting_models(datetime.now(timezone.utc))
             self._resting = ", ".join(
                 f"{model.split('/', 1)[-1]} until {until.astimezone():%H:%M}"
