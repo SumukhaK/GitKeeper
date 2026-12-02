@@ -39,18 +39,28 @@ def set_paused(store: RelayStore, paused: bool) -> None:
 
 
 def review_models(config: Config, store: RelayStore) -> tuple[str, ...]:
-    return _saved(store, "review_models", config.autopilot.review_models)
+    return _saved_ladders(store).get("review", config.autopilot.review_models)
 
 
 def worker_models(config: Config, store: RelayStore) -> tuple[str, ...]:
-    return _saved(store, "worker_models", config.autopilot.worker_models)
+    return _saved_ladders(store).get("worker", config.autopilot.worker_models)
 
 
-def _saved(store: RelayStore, key: str, fallback: tuple[str, ...]) -> tuple[str, ...]:
-    raw = store.get_setting(key, "")
-    if not raw:
-        return fallback
-    return tuple(json.loads(raw))
+def _saved_ladders(store: RelayStore) -> dict[str, tuple[str, ...]]:
+    """The saved ladders; a corrupt or unexpected value saves none of them."""
+    try:
+        value = json.loads(store.get_setting("autopilot_ladders", ""))
+    except ValueError:
+        return {}
+    if not isinstance(value, dict):
+        return {}
+    try:
+        return {
+            "review": validate_models("review", value.get("review")),
+            "worker": validate_models("worker", value.get("worker")),
+        }
+    except ConfigError:
+        return {}
 
 
 def save_ladders(
@@ -59,13 +69,15 @@ def save_ladders(
     worker: Sequence[str],
     catalog: Catalog,
 ) -> None:
-    """Store both ladders; nothing is written unless both lists are valid Go-plan models."""
+    """Store both ladders in one write; nothing is written unless both lists are valid."""
     review_validated = validate_models("review_models", list(review))
     worker_validated = validate_models("worker_models", list(worker))
     _check_plan("review_models", review_validated, catalog)
     _check_plan("worker_models", worker_validated, catalog)
-    store.set_setting("review_models", json.dumps(list(review_validated)))
-    store.set_setting("worker_models", json.dumps(list(worker_validated)))
+    store.set_setting(
+        "autopilot_ladders",
+        json.dumps({"review": list(review_validated), "worker": list(worker_validated)}),
+    )
 
 
 def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
@@ -75,5 +87,4 @@ def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
 
 
 def reset_ladders(store: RelayStore) -> None:
-    store.set_setting("review_models", "")
-    store.set_setting("worker_models", "")
+    store.set_setting("autopilot_ladders", "")

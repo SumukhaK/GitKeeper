@@ -116,7 +116,7 @@ def parse_events(
     return RunResult(text, "none", "")
 
 
-def _popen_run(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
+def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
     process = subprocess.Popen(
         argv,
         stdout=subprocess.PIPE,
@@ -144,7 +144,7 @@ def run_opencode(
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
 ) -> RunResult:
     try:
-        completed = (_popen_run if run is None else run)(
+        completed = (run_process if run is None else run)(
             list(argv),
             capture_output=True,
             text=True,

@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from gitkeeper.relay.opencode import _popen_run
+from gitkeeper.relay.opencode import run_process
 
 DEFAULT_TIMEOUT_S = 30
 _PREFIX = "opencode-go/"
@@ -25,7 +25,7 @@ def list_models(
 ) -> Catalog:
     """The Go plan's model IDs in CLI order; on failure, no models and the error text."""
     try:
-        completed = (_popen_run if run is None else run)(
+        completed = (run_process if run is None else run)(
             ["opencode", "models", "opencode-go"],
             capture_output=True,
             text=True,
