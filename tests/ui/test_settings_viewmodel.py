@@ -1,10 +1,74 @@
 import inspect
+import json
+import subprocess
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
 
 from gitkeeper.ui import app
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
+
+GO_KIMI = "opencode-go/kimi-k3.1-pro"
+GO_DEEP = "opencode-go/deepseek-v4-pro"
+GO_GLM = "opencode-go/glm-5.3"
+
+
+class FakeStore:
+    def __init__(self):
+        self.settings = {}
+
+    def get_setting(self, key, default=""):
+        return self.settings.get(key, default)
+
+    def set_setting(self, key, value):
+        self.settings[key] = value
+
+
+def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
+    return SimpleNamespace(
+        autopilot=SimpleNamespace(enabled=enabled, review_models=review, worker_models=worker)
+    )
+
+
+def fake_run(calls=None, threads=None):
+    stdout = GO_KIMI + "\n" + GO_GLM + "\n" + GO_DEEP + "\n"
+
+    def run(argv, **kwargs):
+        if calls is not None:
+            calls.append(list(argv))
+        if threads is not None:
+            threads.append(threading.current_thread().name)
+        return subprocess.CompletedProcess(argv, 0, stdout, "")
+
+    return run
+
+
+def failing_run(stderr, calls=None):
+    def run(argv, **kwargs):
+        if calls is not None:
+            calls.append(list(argv))
+        return subprocess.CompletedProcess(argv, 1, "", stderr)
+
+    return run
+
+
+def wait_catalog(view_model):
+    deadline = time.monotonic() + 5
+    while not (view_model.catalogModels or view_model.catalogError):
+        assert time.monotonic() < deadline, "catalog did not load"
+        QTest.qWait(10)
+
+
+def load_catalog(view_model):
+    if QGuiApplication.instance() is None:
+        QGuiApplication([])
+    view_model.refreshCatalog()
+    wait_catalog(view_model)
 
 
 def test_config_publication_modules_are_removed():
@@ -71,3 +135,180 @@ def test_motion_preference_can_be_disabled_locally():
     view_model.set_motion_preference("disabled")
 
     assert view_model.motion_preference == "disabled"
+
+
+def test_ladders_start_from_the_config_and_autopilot_follows_it():
+    view_model = SettingsViewModel(FakeStore(), make_config())
+
+    assert view_model.ladderSource == "config.toml"
+    assert view_model.autopilotEnabled is True
+    assert SettingsViewModel(FakeStore(), make_config(enabled=False)).autopilotEnabled is False
+    assert view_model.reviewModels == [
+        {"id": GO_KIMI, "inGoPlan": False},
+        {"id": GO_DEEP, "inGoPlan": False},
+    ]
+    assert view_model.workerModels == [{"id": GO_GLM, "inGoPlan": False}]
+
+
+def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
+    store = FakeStore()
+    store.set_setting("autopilot_ladders", json.dumps({"review": [GO_GLM], "worker": [GO_KIMI]}))
+    view_model = SettingsViewModel(store, make_config())
+
+    assert view_model.ladderSource == "set in the app"
+    assert view_model.reviewModels == [{"id": GO_GLM, "inGoPlan": False}]
+    assert view_model.workerModels == [{"id": GO_KIMI, "inGoPlan": False}]
+
+
+def test_edits_stay_local_until_save():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config())
+
+    view_model.addModel("review", GO_GLM)
+    view_model.moveModel("review", 2, -1)
+    view_model.moveModel("review", 0, 1)
+    assert [row["id"] for row in view_model.reviewModels] == [GO_GLM, GO_KIMI, GO_DEEP]
+
+    view_model.moveModel("review", 0, -1)
+    view_model.moveModel("review", 2, 1)
+    view_model.removeModel("review", 9)
+    view_model.addModel("fixes", GO_KIMI)
+    assert [row["id"] for row in view_model.reviewModels] == [GO_GLM, GO_KIMI, GO_DEEP]
+
+    view_model.removeModel("worker", 0)
+    assert view_model.workerModels == []
+    assert "autopilot_ladders" not in store.settings
+
+
+def test_save_persists_both_ladders_and_marks_them_set_in_the_app():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+
+    assert view_model.catalogModels == [GO_KIMI, GO_GLM, GO_DEEP]
+    assert view_model.reviewModels[0]["inGoPlan"] is True
+
+    view_model.addModel("worker", GO_KIMI)
+    view_model.save()
+
+    assert store.get_setting("autopilot_ladders", "") == json.dumps(
+        {"review": [GO_KIMI, GO_DEEP], "worker": [GO_GLM, GO_KIMI]}
+    )
+    assert view_model.ladderSource == "set in the app"
+    assert view_model.validationError == ""
+
+
+def test_save_shows_the_not_in_plan_error_and_saves_nothing():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+
+    view_model.addModel("review", "opencode-go/rogue")
+    view_model.save()
+
+    assert view_model.validationError == (
+        "review_models has opencode-go/rogue, which is not in your Go plan."
+    )
+    assert "autopilot_ladders" not in store.settings
+
+
+def test_save_fails_closed_until_the_catalog_loads():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config())
+
+    view_model.save()
+
+    assert view_model.validationError == (
+        "review_models has opencode-go/kimi-k3.1-pro, which is not in your Go plan."
+    )
+    assert "autopilot_ladders" not in store.settings
+
+
+def test_save_rejects_duplicates_and_empty_ladders_with_text():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+
+    view_model.addModel("review", GO_KIMI)
+    view_model.save()
+    assert view_model.validationError == (
+        "review_models must be non-empty unique provider/model strings."
+    )
+    assert "autopilot_ladders" not in store.settings
+
+    view_model.removeModel("review", 2)
+    view_model.removeModel("worker", 0)
+    view_model.save()
+    assert view_model.validationError == (
+        "worker_models must be non-empty unique provider/model strings."
+    )
+    assert "autopilot_ladders" not in store.settings
+
+
+def test_reset_to_config_undoes_saved_and_unsaved_ladders():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+    view_model.save()
+    view_model.addModel("review", "opencode-go/rogue")
+    view_model.save()
+
+    assert view_model.validationError != ""
+
+    view_model.resetToConfig()
+
+    assert store.get_setting("autopilot_ladders", "") == ""
+    assert view_model.ladderSource == "config.toml"
+    assert view_model.validationError == ""
+    assert [row["id"] for row in view_model.reviewModels] == [GO_KIMI, GO_DEEP]
+    assert [row["id"] for row in view_model.workerModels] == [GO_GLM]
+
+
+def test_refresh_loads_once_and_runs_off_the_ui_thread():
+    calls = []
+    threads = []
+    view_model = SettingsViewModel(FakeStore(), make_config(), run=fake_run(calls, threads))
+
+    assert calls == []
+
+    view_model.refreshCatalog()
+    view_model.refreshCatalog()
+    wait_catalog(view_model)
+
+    assert len(calls) == 1
+    assert threads[0] != threading.current_thread().name
+    assert view_model.catalogError == ""
+
+
+def test_catalog_failure_keeps_the_ladders_editable():
+    store = FakeStore()
+    store.set_setting("autopilot_ladders", json.dumps({"review": [GO_KIMI], "worker": [GO_GLM]}))
+    view_model = SettingsViewModel(store, make_config(), run=failing_run("opencode: not logged in"))
+    load_catalog(view_model)
+
+    assert view_model.catalogModels == []
+    assert view_model.catalogError == "opencode: not logged in"
+    assert view_model.ladderSource == "set in the app"
+    assert view_model.reviewModels == [{"id": GO_KIMI, "inGoPlan": False}]
+
+
+def test_catalog_loader_reports_a_missing_opencode_binary():
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(list(argv))
+        raise FileNotFoundError("opencode")
+
+    view_model = SettingsViewModel(FakeStore(), make_config(), run=run)
+
+    view_model.refreshCatalog()
+    wait_catalog(view_model)
+
+    assert "opencode" in view_model.catalogError
+    assert view_model.catalogModels == []
+
+    view_model.refreshCatalog()
+    deadline = time.monotonic() + 5
+    while len(calls) < 2:
+        assert time.monotonic() < deadline, "catalog did not load again"
+        QTest.qWait(10)
