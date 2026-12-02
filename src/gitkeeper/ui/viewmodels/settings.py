@@ -1,26 +1,9 @@
-import json
 import threading
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from gitkeeper.relay import ladder, model_catalog
-from gitkeeper.relay.config import ConfigError, validate_models
-
-
-def _has_saved_ladders(store) -> bool:
-    # True when the store holds saved ladders A11's read path would use.
-    try:
-        saved = json.loads(store.get_setting("autopilot_ladders", ""))
-    except ValueError:
-        return False
-    if not isinstance(saved, dict):
-        return False
-    try:
-        validate_models("review", saved.get("review"))
-        validate_models("worker", saved.get("worker"))
-    except ConfigError:
-        return False
-    return True
+from gitkeeper.relay.config import ConfigError
 
 
 class SettingsViewModel(QObject):
@@ -44,7 +27,9 @@ class SettingsViewModel(QObject):
         else:
             self._review = list(ladder.review_models(config, store))
             self._worker = list(ladder.worker_models(config, store))
-            self._ladder_source = "set in the app" if _has_saved_ladders(store) else "config.toml"
+            self._ladder_source = (
+                "set in the app" if ladder.has_saved_ladders(store) else "config.toml"
+            )
         self._catalog: list[str] = []
         self._catalog_error = ""
         self._catalog_loading = False
@@ -61,7 +46,10 @@ class SettingsViewModel(QObject):
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
-    autopilotEnabled = Property(bool, lambda self: self._config.autopilot.enabled, notify=changed)
+
+    @Property(bool, notify=changed)
+    def autopilotEnabled(self) -> bool:
+        return self._config.autopilot.enabled if self._config is not None else False
 
     def _rows(self, models):
         return [{"id": model, "inGoPlan": model in self._catalog} for model in models]
@@ -114,7 +102,7 @@ class SettingsViewModel(QObject):
     def _load_catalog(self) -> None:
         try:
             catalog = model_catalog.list_models(run=self._run)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             self._catalog_loaded.emit([], str(error))
             return
         self._catalog_loaded.emit(list(catalog.models), catalog.error)
@@ -127,6 +115,8 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def save(self) -> None:
+        if self._config is None:
+            return
         self._validation_error = ""
         try:
             catalog = model_catalog.Catalog(tuple(self._catalog))
@@ -139,6 +129,8 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def resetToConfig(self) -> None:
+        if self._config is None:
+            return
         ladder.reset_ladders(self._store)
         self._review = list(self._config.autopilot.review_models)
         self._worker = list(self._config.autopilot.worker_models)
