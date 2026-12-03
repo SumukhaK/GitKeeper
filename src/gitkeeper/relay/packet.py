@@ -1,5 +1,6 @@
 """Build a deterministic review packet from already-fetched GitHub data."""
 
+import re
 from dataclasses import dataclass
 
 
@@ -43,6 +44,12 @@ def _truncate_diff(diff: str, max_chars: int, url: str) -> tuple[str, str | None
     return shown, notice
 
 
+def _fence_for(text: str) -> str:
+    """A backtick fence longer than any backtick run in text, so no line inside can close it."""
+    longest = max((len(run) for run in re.findall(r"`{3,}", text)), default=2)
+    return "`" * (longest + 1)
+
+
 def build_review_packet(
     *,
     review_prompt: str,
@@ -60,7 +67,8 @@ def build_review_packet(
         f"- {name}: {conclusion}" for name, conclusion in checks
     )
     shown_diff, truncation_notice = _truncate_diff(diff, max_diff_chars, pr.url)
-    diff_text = f"## Diff\n```diff\n{shown_diff}\n```"
+    fence = _fence_for(shown_diff)
+    diff_text = f"## Diff\n{fence}diff\n{shown_diff}\n{fence}"
     if truncation_notice is not None:
         diff_text += f"\n{truncation_notice}"
     packet = "\n\n".join((issue_text, pr_text, checks_text, diff_text))
