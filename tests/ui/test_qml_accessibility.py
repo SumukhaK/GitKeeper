@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -197,6 +197,21 @@ def test_reviews_page_is_first_and_exposes_named_pr_controls():
     assert find_control(window, "reviewsRepository56").property("text").startswith(REPO)
     assert find_control(window, "reviewsTitle56").property("text") == "Add fox pet"
     assert find_control(window, "reviewsItem56").property("width") > 0
+
+
+def test_reviews_row_shows_the_last_autopilot_model_when_set():
+    application, _, window, reviews = open_reviews()
+    line = find_control(window, "reviewsLastModel56")
+    assert line is not None
+    assert line.property("visible") is False
+
+    reviews._store.last_model.return_value = "opencode-go/kimi-k3.1-pro"
+    assert reviews.refresh() is True
+    application.processEvents()
+
+    line = find_control(window, "reviewsLastModel56")
+    assert line.property("text") == "Last autopilot model: kimi-k3.1-pro"
+    assert line.property("visible") is True
 
 
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
@@ -494,4 +509,27 @@ def test_validation_error_is_shown_after_a_failed_save():
     error = find_control(window, "settingsValidationError")
     assert error.property("visible") is True
     assert "not in your Go plan" in error.property("text")
+    engine.deleteLater()
+
+
+def test_settings_page_scrolls_inside_the_panel():
+    application, engine, window, _ = open_settings()
+
+    scroll = find_control(window, "settingsScroll")
+    assert scroll is not None
+    assert scroll.property("clip") is True
+    assert scroll.property("contentHeight") > scroll.property("height")
+    assert scroll.property("height") <= scroll.parentItem().property("height")
+    engine.deleteLater()
+
+
+def test_add_model_pickers_fit_the_widest_model_name():
+    application, engine, window, _ = open_settings()
+
+    for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
+        picker = find_control(window, object_name)
+        names = picker.property("model")
+        assert names, object_name
+        widest = max(QFontMetricsF(picker.property("font")).horizontalAdvance(n) for n in names)
+        assert picker.property("implicitWidth") >= widest, object_name
     engine.deleteLater()

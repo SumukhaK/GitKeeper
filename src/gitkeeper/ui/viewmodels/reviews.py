@@ -93,6 +93,9 @@ class ReviewsViewModel(QObject):
                 "head_sha": record.head_sha,
                 "reviewed_sha": record.reviewed_sha,
                 "worker_prompt": self._store.get_prompt(record.repository, record.number) or "",
+                "last_model": self._store.last_model(record.repository, record.number).split(
+                    "/", 1
+                )[-1],
             }
             for record in self._store.list_active()
         ]

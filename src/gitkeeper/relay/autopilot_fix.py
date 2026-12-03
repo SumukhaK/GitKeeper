@@ -19,7 +19,7 @@ def _short(model: str) -> str:
 def _waiting(store, models, now: datetime) -> str:
     resting = store.resting_models(now)
     until = min(resting[model] for model in models if model in resting)
-    return f"waiting: all worker models resting until {until:%H:%M}"
+    return f"waiting: all worker models resting until {until.astimezone():%H:%M}"
 
 
 def fix_once(
@@ -58,6 +58,7 @@ def fix_once(
         if result.error_kind == "limit":
             ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
             continue
+        store.set_last_model(repository, number, model)
         break
     if model is None:
         return _waiting(store, models, now)

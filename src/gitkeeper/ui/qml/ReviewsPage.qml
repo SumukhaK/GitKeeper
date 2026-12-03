@@ -109,6 +109,12 @@ Item {
                     objectName: "reviewsTitle" + item.pr_number; Layout.fillWidth: true
                     text: item.title; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 15; font.weight: Font.DemiBold
                 }
+                Text {
+                    objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
+                    visible: item.last_model !== ""
+                    text: "Last autopilot model: " + item.last_model
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+                }
                 TextArea {
                     id: verdictInput
                     objectName: "reviewVerdict" + item.pr_number + "Input"; Layout.fillWidth: true

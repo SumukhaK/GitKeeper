@@ -183,6 +183,16 @@ def test_merge_that_succeeds_with_a_failed_comment_says_merged(store):
     assert status.startswith(f"merged #4 at {SHA[:7]} (comment failed:")
 
 
+def test_merging_does_not_change_the_recorded_last_model(store):
+    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
+    store.set_last_model(REPO, 4, "opencode-go/kimi-k3.1-pro")
+    autopilot, calls = pilot(store)
+
+    assert autopilot.step(NOW) == f"merged #4 at {SHA[:7]}"
+    assert store.last_model(REPO, 4) == "opencode-go/kimi-k3.1-pro"
+    assert calls == []
+
+
 @pytest.mark.parametrize("method", ["is_paused_setting", "list_active"])
 def test_storage_error_is_reported_not_raised(store, monkeypatch, method):
     def broken(*args):

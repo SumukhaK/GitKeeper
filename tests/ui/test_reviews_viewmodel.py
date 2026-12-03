@@ -78,6 +78,7 @@ def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, a
     relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
     relay.set_setting.side_effect = lambda key, value: relay.settings.__setitem__(key, value)
     relay.resting_models.return_value = {}
+    relay.last_model.return_value = ""
     templates = TEMPLATES if templates is None else templates
     checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
     return relay, ReviewsViewModel(relay, relay, templates, checks, autopilot_enabled=autopilot)
@@ -111,6 +112,7 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
         HEAD,
         HEAD if phase is Phase.ready_to_merge else None,
         "",
+        "",
     )
     assert view_model.review_waiting is (phase in (R, A))
 
@@ -119,6 +121,13 @@ def test_refresh_includes_the_stored_worker_prompt():
     _, view_model = make(Phase.changes_requested, worker_prompt="Fix the stored request.")
     assert view_model.refresh() is True
     assert view_model.items[0]["worker_prompt"] == "Fix the stored request."
+
+
+def test_refresh_carries_the_last_autopilot_model_short_name():
+    relay, view_model = make()
+    relay.last_model.return_value = "opencode-go/kimi-k3.1-pro"
+    assert view_model.refresh() is True
+    assert view_model.items[0]["last_model"] == "kimi-k3.1-pro"
 
 
 @pytest.mark.parametrize("method", ["list_active", "get_pr_details"])

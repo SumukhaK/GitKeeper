@@ -173,6 +173,25 @@ def test_opus_limit_rests_it_and_sonnet_reviews_in_the_same_call(env):
     assert SONNET in env.github.comments[0]
 
 
+def test_a_review_run_records_the_model_that_ran(env):
+    status = run(env, FakeRunner(ok(APPROVE)))
+    assert status == "approved by claude-opus-5-5"
+    assert env.store.last_model(REPO, 18) == OPUS
+
+
+def test_a_limited_model_does_not_become_the_last_model(env):
+    status = run(env, FakeRunner(LIMIT, ok(CHANGES)))
+    assert status == "changes requested by claude-sonnet-5-5"
+    assert env.store.last_model(REPO, 18) == SONNET
+
+
+def test_a_failed_review_run_still_records_the_model_that_ran(env):
+    runner = FakeRunner(RunResult("", "other", "timeout"))
+    status = run(env, runner)
+    assert status == "review failed on claude-opus-5-5: timeout"
+    assert env.store.last_model(REPO, 18) == OPUS
+
+
 def test_all_models_resting_waits_without_calling(env):
     until = NOW + timedelta(minutes=30)
     env.store.rest_model(OPUS, until)
@@ -180,7 +199,7 @@ def test_all_models_resting_waits_without_calling(env):
     runner = FakeRunner()
     status = run(env, runner)
     assert runner.calls == []
-    assert status == f"waiting: all review models resting until {until:%H:%M}"
+    assert status == f"waiting: all review models resting until {until.astimezone():%H:%M}"
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
@@ -219,7 +238,8 @@ def test_waiting_reports_the_review_models_resume_time_not_other_models(env):
     env.store.rest_model(OPUS, NOW + timedelta(minutes=30))
     env.store.rest_model(SONNET, NOW + timedelta(minutes=45))
     status = run(env, FakeRunner())
-    assert status == f"waiting: all review models resting until {NOW + timedelta(minutes=30):%H:%M}"
+    until = NOW + timedelta(minutes=30)
+    assert status == f"waiting: all review models resting until {until.astimezone():%H:%M}"
 
 
 def test_a_saved_review_ladder_is_used_on_the_next_run(env):

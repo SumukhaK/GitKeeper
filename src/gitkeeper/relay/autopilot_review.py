@@ -78,6 +78,7 @@ def review_once(
             if result.error_kind == "limit":
                 ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
                 break
+            store.set_last_model(repository, number, model)
             if result.error_kind != "none":
                 return f"review failed on {_short(model)}: {result.raw_error}"
             try:
@@ -97,4 +98,4 @@ def review_once(
 def _waiting(store, models, now: datetime) -> str:
     resting = store.resting_models(now)
     until = min(resting[model] for model in models if model in resting)
-    return f"waiting: all review models resting until {until:%H:%M}"
+    return f"waiting: all review models resting until {until.astimezone():%H:%M}"

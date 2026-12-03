@@ -184,5 +184,11 @@ class RelayStore:
                 (key, value),
             )
 
+    def set_last_model(self, repo: str, number: int, model: str) -> None:
+        self.set_setting(f"last_model/{repo}#{number}", model)
+
+    def last_model(self, repo: str, number: int) -> str:
+        return self.get_setting(f"last_model/{repo}#{number}", "")
+
     def close(self) -> None:
         self._db.close()
