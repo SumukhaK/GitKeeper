@@ -172,3 +172,7 @@ tools/        PR guard and code-map generator used by CI
 
 An earlier design (v2: GitKeeper launching workers itself) was retired on 2026-11-30 and its
 code removed; see [`docs/TECHNICAL.md`](docs/TECHNICAL.md) §14.
+
+## License
+
+[MIT](LICENSE) © 2026 Sumukha Aithal K
