@@ -1,7 +1,7 @@
 # GitKeeper
 
-**A desktop companion that runs the pull-request review relay between your AI reviewer and
-your AI workers, so you only read and decide.**
+**A desktop companion that runs the pull-request loop between your AI reviewer and your AI
+workers. Do it by hand, or turn on autopilot and let OpenCode review, fix and merge, headless.**
 
 I build with one strong model as reviewer (Claude) and cheaper agents as workers (OpenCode,
 Copilot). Reviewing is valuable; carrying text back and forth between them on every round
@@ -17,19 +17,24 @@ GitKeeper is the companion to
 that defines the rules, prompts and verdict format this relay depends on.
 
 > **Status: pre-alpha.** The scope was reset on 2026-11-26 around the review relay
-> ([PRD](docs/PRD.md)). v1 was built from small tasks in the [tracker](docs/TRACKER.md); all of them are merged.
-> Run it with `py -m gitkeeper`; the end-to-end test on a real PR is next.
+> ([PRD](docs/PRD.md)). The v1 relay (R1–R19) and autopilot (A1–A13) were built from small
+> tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
+> on a real PR is next.
 
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](docs/demo-video/demo.mp4)
 
-**▶ [Watch the 3½-minute walkthrough](docs/demo-video/demo.mp4)** (1 December 2026): narrated,
-with subtitles. It shows the app as it works today on a full review round, then the planned
-**autopilot**, in which GitKeeper runs review and fixes itself through the OpenCode CLI.
-The video still shows the first plan's models (Opus and Sonnet); the models now chosen are
-under [Autopilot models](#autopilot-models). Scenes and how it was made:
+**▶ [Watch the 3-minute walkthrough](docs/demo-video/demo.mp4)** (3 December 2026), narrated
+and subtitled. The real app runs the real autopilot code on Setu-mobile #18:
+- the review ladder skips a model at its limit;
+- a read-only agent reviews;
+- the fix ladder pushes to the same branch;
+- the re-review approves;
+- the PR auto-merges on the reviewed commit.
+
+It also covers Settings (model ladders), Pause and the manual relay. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
 
-## How a review round works
+## How a review round works (autopilot off)
 
 1. A worker opens a PR that links its issue. GitKeeper notices it.
 2. CI runs. If it fails, GitKeeper prepares a fix prompt with the failing checks and their
@@ -43,16 +48,35 @@ under [Autopilot models](#autopilot-models). Scenes and how it was made:
 6. **Approved:** "ready to merge". **You** click Merge; it's pinned to the reviewed commit.
 7. After the merge, GitKeeper shows the next open task with its prompt, and goes quiet.
 
-## What stays human
+## Autopilot (on)
 
-- **Judgement.** GitKeeper never calls a model. You choose when your reviewer's usage is spent.
-- **The merge.** Nothing merges without your click, and never a commit that wasn't reviewed.
+Set `enabled = true` under `[autopilot]` in `config.toml`. GitKeeper then runs the same round
+itself through the OpenCode CLI. Merges, reviews and fixes run in that order, oldest PR first:
+
+1. **Review.** A model from the review ladder reads the review packet as the read-only agent
+   `gitkeeper-review`, which can read files but can't edit them, run commands or browse.
+   The verdict is recorded on the PR.
+2. **Fix.** On changes requested or failed CI, a model from the fix ladder works in its own git
+   worktree and pushes to the PR's branch. The new commit goes through CI and review again.
+3. **Merge.** An approved PR merges once every required check is green, pinned to the
+   reviewed commit.
+
+Every step posts a PR comment naming the model and the commit. The Reviews tab shows what
+autopilot is doing, which models are resting and until when, and the last model on each PR.
+**Pause autopilot** stops it from starting anything new.
+
+## What stays yours
+
+- **The switch.** Autopilot is off by default. With it off, GitKeeper never calls a model and
+  nothing merges without your click.
+- **The limits.** 3 CI fixes and 3 review rounds; a fix that pushes nothing twice blocks the PR.
+  A blocked PR waits for you, and Reset starts it again.
+- **Only reviewed code merges.** A merge is always pinned to the commit that was reviewed.
 - **Your PRs only.** Only PRs you authored, from branches in the same repo, in repos you list.
 
 ## Autopilot models
 
-Autopilot (planned, [tracker](docs/TRACKER.md) Phase 6) calls models only through the OpenCode
-CLI, and only on the **OpenCode Go** provider, so everything bills to the Go subscription. Log
+Autopilot calls models only through the OpenCode CLI, and only on the **OpenCode Go** provider, so everything bills to the Go subscription. Log
 the CLI in once with `opencode auth login` → **OpenCode Go**. The `opencode/…` provider is
 pay-per-token credits and answers `402 Insufficient balance` without them.
 
@@ -62,7 +86,9 @@ pay-per-token credits and answers `402 Insufficient balance` without them.
 | Fixes | `deepseek-v4.1-flash` → `deepseek-v4-pro` → `glm-5.3` → `glm-5.3-flash` |
 
 GitKeeper moves down a ladder only when a model reports a quota, rate limit, missing credit or
-retired model. Change either ladder in `[autopilot]` in `config.toml`.
+retired model; that model then rests for `retry_after_minutes` (60). Change either ladder in
+**Settings → Autopilot models**, which offers only the models your Go plan lists. Or set them in
+`[autopilot]` in `config.toml`; **Reset to config file** goes back to that.
 
 <details>
 <summary>Every model in the OpenCode Go plan (<code>opencode models opencode-go</code>, CLI 1.19.6, 2 Dec 2026)</summary>
@@ -93,11 +119,34 @@ opencode-go/iceman-contributor-free
 | --- | --- |
 | [`docs/PRD.md`](docs/PRD.md) | What GitKeeper does and doesn't do (one page, non-technical) |
 | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | Architecture, state machine, packet and verdict formats, GitHub API, storage |
-| [`docs/TRACKER.md`](docs/TRACKER.md) | The v1 tasks in order; each links an issue with a ready worker prompt |
+| [`docs/TRACKER.md`](docs/TRACKER.md) | The v1 and autopilot tasks in order; each links an issue with a ready worker prompt |
+
+## Tech stack
+
+Version numbers are the ones CI and the walkthrough recording ran with on 3 December 2026.
+`pyproject.toml` sets minimums only, so newer versions install too.
+
+| Layer | What | Version |
+| --- | --- | --- |
+| Language | Python (CI runs 3.12; needs 3.11+ for `tomllib`) | 3.12 / ≥ 3.11 |
+| Desktop UI | PySide6 (Qt for Python), Qt Quick / QML, Qt Quick Controls "Basic" style | PySide6 6.12.0, Qt 6.12.0 |
+| GitHub | GitHub REST API over `urllib` (standard library), token from the GitHub CLI `gh auth token` | gh 2.89 |
+| Storage | SQLite through the standard `sqlite3` module (relay state, events, settings, resting models) | SQLite 3.53 |
+| Config | TOML through the standard `tomllib` | — |
+| Models | OpenCode CLI (`opencode run`, `opencode models`) on the **OpenCode Go** plan only | CLI 1.19.6 |
+| Git | `git worktree` for each autopilot fix | git 2.43 |
+| Tests | pytest, pytest-qt, pytest-cov | pytest 9.1.1, pytest-qt 4.5.0 |
+| Lint and format | Ruff (E, W, F, I, B, UP, SIM, C90, ERA, TID, BLE; line length 100) | ruff 0.17.6 |
+| Guardrails | `tools/pr_guard.py` (size, scope, branch), `tools/codemap.py`, jscpd for copy-paste | jscpd 4 (Node 20) |
+| CI | GitHub Actions: `actions/checkout@v4`, `setup-python@v5`, `setup-node@v4` on ubuntu-latest | — |
+| Walkthrough video | Pillow for cards, `edge-tts` (en-GB-RyanNeural) for narration, ffmpeg for H.264/AAC | Pillow 12.3.0, edge-tts 7.4.2, ffmpeg 6.1 |
+
+There are no runtime dependencies beyond PySide6: the relay, the GitHub client and the
+autopilot use only the standard library.
 
 ## Development
 
-Requires Python 3.10+ and, for the desktop UI, PySide6. Developed on Windows.
+Requires Python 3.11+ and, for the desktop UI, PySide6. Developed on Windows.
 
 ```powershell
 py -m pip install -e ".[test,ui]"
@@ -112,11 +161,13 @@ and stop.
 
 ```
 src/gitkeeper/
-  relay/      state machine, verdicts, packets, prompts, config, store, poller
+  relay/      state machine, verdicts, packets, prompts, config, store, poller,
+              autopilot (driver, review and fix runs, model ladders, worktrees, OpenCode runner)
   queue/      GitHub REST client, check and PR snapshot models, error types
   ui/         fox pet, handscroll panel, view models (QML + PySide6)
 tests/        mirrors src/
-docs/         PRD, technical design, tracker
+docs/         PRD, technical design, tracker, demo video
+tools/        PR guard and code-map generator used by CI
 ```
 
 An earlier design (v2: GitKeeper launching workers itself) was retired on 2026-11-30 and its

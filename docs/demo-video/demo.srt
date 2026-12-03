@@ -1,155 +1,151 @@
 1
-00:00:00,050 --> 00:00:06,120
-This is GitKeeper, a desktop companion that runs the pull request loop for my own projects.
+00:00:00,050 --> 00:00:04,848
+This is GitKeeper, a desktop companion for my pull requests.
 
 2
-00:00:07,120 --> 00:00:12,062
-First the app as it works today, then the autopilot we have just designed.
+00:00:05,848 --> 00:00:13,214
+With autopilot on, OpenCode reviews them, fixes them and merges them, with nobody copying text between models.
 
 3
-00:00:12,712 --> 00:00:15,830
-Every pull request goes round the same loop.
+00:00:13,864 --> 00:00:17,462
+A worker opens a pull request and CI runs.
 
 4
-00:00:16,230 --> 00:00:23,236
-A worker opens it, CI runs, a reviewer reads it, the worker fixes what was asked, and it merges.
+00:00:17,862 --> 00:00:21,412
+When the checks are green, a review model reads it.
 
 5
-00:00:23,636 --> 00:00:27,114
-GitKeeper does the plumbing between those steps.
+00:00:21,812 --> 00:00:28,674
+If it asks for changes, a fix model pushes to the same branch, CI runs again, and the review repeats.
 
 6
-00:00:27,764 --> 00:00:29,826
-You set it up once.
+00:00:29,074 --> 00:00:34,232
+Once it is approved, GitKeeper merges exactly the commit that was reviewed.
 
 7
-00:00:30,226 --> 00:00:36,296
-A small config file names you, the repositories to watch, and the checks that must pass in each.
+00:00:34,882 --> 00:00:36,944
+You set it up once.
 
 8
-00:00:36,696 --> 00:00:39,550
-Then run py dash m gitkeeper.
+00:00:37,344 --> 00:00:43,630
+The config file names you, the repositories and their required checks, and turns autopilot on.
 
 9
-00:00:40,200 --> 00:00:42,142
-The fox is the app.
+00:00:44,030 --> 00:00:49,668
+Log the OpenCode CLI in to OpenCode Go, so every model call bills to the Go plan.
 
 10
-00:00:42,542 --> 00:00:46,308
-A red badge on it means a pull request is waiting for you.
+00:00:50,068 --> 00:00:52,922
+Then run py dash m gitkeeper.
 
 11
-00:00:46,958 --> 00:00:49,884
-Select the fox to open the handscroll.
+00:00:53,572 --> 00:00:55,514
+The fox is the app.
 
 12
-00:00:50,284 --> 00:00:55,106
-The Reviews tab lists every open pull request it watches, with its phase.
+00:00:55,914 --> 00:00:58,624
+Select it to open the handscroll.
 
 13
-00:00:55,506 --> 00:01:01,624
-Here, a Setu mobile feature waits for review, and a GitKeeper task has failed CI.
+00:00:59,274 --> 00:01:02,128
+Settings holds the two model ladders.
 
 14
-00:01:02,274 --> 00:01:11,896
-Copy review packet puts everything a reviewer needs on the clipboard: the review instructions, the linked issue, the pull request description, the CI results and the diff.
+00:01:02,528 --> 00:01:06,894
+Review models are tried top to bottom, and so are fix models.
 
 15
-00:01:12,546 --> 00:01:15,520
-The reviewer's reply ends with a verdict.
+00:01:07,294 --> 00:01:12,404
+Move a model, remove it, or add one from the models your Go plan actually offers.
 
 16
-00:01:15,920 --> 00:01:18,750
-Paste it and select Record verdict.
+00:01:12,804 --> 00:01:15,370
+Save keeps your ladders in the app.
 
 17
-00:01:19,150 --> 00:01:25,532
-GitKeeper posts the review on the pull request and turns the requested changes into a ready worker prompt.
+00:01:15,770 --> 00:01:18,696
+Reset goes back to the config file.
 
 18
-00:01:26,182 --> 00:01:32,276
-When the worker pushes a fix, the new commit voids the old verdict and the pull request comes back for review.
+00:01:19,346 --> 00:01:23,760
+Reviews shows what autopilot is doing, with a switch to pause it.
 
 19
-00:01:32,676 --> 00:01:36,610
-This time the reviewer approves, and it is ready to merge.
+00:01:24,160 --> 00:01:29,342
+Here, a Setu mobile pull request has passed CI and is waiting for review.
 
 20
-00:01:37,260 --> 00:01:41,770
-Merge asks for confirmation and shows the exact commit that was reviewed.
+00:01:29,992 --> 00:01:36,854
+Kimi, first on the review ladder, hit its usage limit, so it rests for an hour, shown in your local time.
 
 21
-00:01:42,170 --> 00:01:46,488
-GitHub only accepts the merge if the branch still points at that commit.
+00:01:37,254 --> 00:01:43,348
+Deepseek v4 pro reviewed instead, as a read-only agent, and asked for two changes.
 
 22
-00:01:47,138 --> 00:01:55,536
-For a CI failure, Copy CI-fix prompt gathers the failing checks and their error lines into a prompt for the worker, marked as attempt one of three.
+00:01:43,748 --> 00:01:47,010
+Each row names the last model that worked on it.
 
 23
-00:01:56,186 --> 00:02:04,128
-If CI still fails after three attempts, or a review asks for changes three times, the pull request is blocked and waits for you.
+00:01:47,660 --> 00:01:55,866
+Deepseek v4.1 flash, first on the fix ladder, made the changes in its own git worktree and pushed to the same branch.
 
 24
-00:02:04,528 --> 00:02:07,238
-Reset starts its counters again.
+00:01:56,516 --> 00:01:59,106
+CI passed on the new commit.
 
 25
-00:02:07,888 --> 00:02:11,990
-Settings has one option today: how much the fox moves.
+00:01:59,506 --> 00:02:04,064
+The review ran again on that commit and approved it, so it is ready to merge.
 
 26
-00:02:12,640 --> 00:02:14,462
-Now the plan.
+00:02:04,714 --> 00:02:09,824
+Autopilot merged it, pinned to the reviewed commit, and the list is empty again.
 
 27
-00:02:14,862 --> 00:02:20,068
-Autopilot runs this whole loop by itself, through the OpenCode command line.
+00:02:10,474 --> 00:02:16,592
+On GitHub, every step leaves a comment naming the model and the commit, so the pull request tells the whole story.
 
 28
-00:02:20,468 --> 00:02:24,882
-It is designed and split into ten tasks, but not built yet.
+00:02:17,242 --> 00:02:20,912
+Pause stops autopilot from starting anything new.
 
 29
-00:02:25,532 --> 00:02:35,322
-When a pull request needs review, GitKeeper runs Claude Opus five point five headless in OpenCode, as a read-only agent that can't edit files or run commands.
+00:02:21,312 --> 00:02:23,686
+Turn it back on to resume.
 
 30
-00:02:35,722 --> 00:02:39,968
-If Opus hits its limit, Sonnet five point five takes over.
+00:02:24,336 --> 00:02:26,806
+A few rules keep this safe.
 
 31
-00:02:40,368 --> 00:02:42,670
-Fable is never used.
+00:02:27,206 --> 00:02:30,972
+The reviewer cannot edit, run commands or browse.
 
 32
-00:02:43,320 --> 00:02:50,878
-If changes are requested, the worker prompt goes to the fixer ladder: beam free, then the DeepSeek models, then GLM.
+00:02:31,372 --> 00:02:35,330
+Merges need the reviewed commit and every required check green.
 
 33
-00:02:51,278 --> 00:02:55,908
-The fixer works in its own checkout of the branch and pushes the fix itself.
+00:02:35,730 --> 00:02:41,632
+After three CI fixes or three review rounds, the pull request is blocked and waits for you.
 
 34
-00:02:56,308 --> 00:03:02,546
-GitKeeper moves down the ladder only when a model reports a quota, rate limit or retired model.
+00:02:42,032 --> 00:02:47,382
+A model is skipped only when it reports a limit, missing credit, or that it was retired.
 
 35
-00:03:03,196 --> 00:03:06,650
-The new commit goes through CI and back to the reviewer.
+00:02:48,032 --> 00:02:52,254
+Turn autopilot off and GitKeeper is the manual relay.
 
 36
-00:03:07,050 --> 00:03:13,072
-On approval with every check green, GitKeeper merges by itself, pinned to the reviewed commit.
+00:02:52,654 --> 00:02:58,460
+Copy the review packet for any reviewer, paste the verdict back, and merge with a confirmation.
 
 37
-00:03:13,722 --> 00:03:23,176
-The brakes stay on: the three-attempt caps, one model call at a time, a pause switch, and a comment on the pull request for every review, fix and merge.
+00:02:59,110 --> 00:03:01,412
+That is GitKeeper.
 
 38
-00:03:23,826 --> 00:03:28,288
-Autopilot is being built now, in tasks A1 to A10.
-
-39
-00:03:28,688 --> 00:03:33,174
-This walkthrough will be recorded again on the real screens once they land.
+00:03:01,812 --> 00:03:05,194
+The code and every task that built it are on GitHub.
