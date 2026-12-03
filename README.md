@@ -128,11 +128,11 @@ Version numbers are the ones CI and the walkthrough recording ran with on 3 Dece
 
 | Layer | What | Version |
 | --- | --- | --- |
-| Language | Python (CI runs 3.12; needs 3.11+ for `tomllib`) | 3.12 / ≥ 3.11 |
+| Language | Python (CI runs 3.12; 3.10 checked by hand) | 3.12 / ≥ 3.10 |
 | Desktop UI | PySide6 (Qt for Python), Qt Quick / QML, Qt Quick Controls "Basic" style | PySide6 6.12.0, Qt 6.12.0 |
 | GitHub | GitHub REST API over `urllib` (standard library), token from the GitHub CLI `gh auth token` | gh 2.89 |
 | Storage | SQLite through the standard `sqlite3` module (relay state, events, settings, resting models) | SQLite 3.53 |
-| Config | TOML through the standard `tomllib` | — |
+| Config | TOML through the standard `tomllib` (`tomli` on Python 3.10) | tomli ≥ 2.0 on 3.10 |
 | Models | OpenCode CLI (`opencode run`, `opencode models`) on the **OpenCode Go** plan only | CLI 1.19.6 |
 | Git | `git worktree` for each autopilot fix | git 2.43 |
 | Tests | pytest, pytest-qt, pytest-cov | pytest 9.1.1, pytest-qt 4.5.0 |
@@ -141,12 +141,12 @@ Version numbers are the ones CI and the walkthrough recording ran with on 3 Dece
 | CI | GitHub Actions: `actions/checkout@v4`, `setup-python@v5`, `setup-node@v4` on ubuntu-latest | — |
 | Walkthrough video | Pillow for cards, `edge-tts` (en-GB-RyanNeural) for narration, ffmpeg for H.264/AAC | Pillow 12.3.0, edge-tts 7.4.2, ffmpeg 6.1 |
 
-There are no runtime dependencies beyond PySide6: the relay, the GitHub client and the
+There are no runtime dependencies beyond PySide6 (and `tomli` on Python 3.10): the relay, the GitHub client and the
 autopilot use only the standard library.
 
 ## Development
 
-Requires Python 3.11+ and, for the desktop UI, PySide6. Developed on Windows.
+Requires Python 3.10+ and, for the desktop UI, PySide6. Developed on Windows.
 
 ```powershell
 py -m pip install -e ".[test,ui]"
