@@ -141,3 +141,25 @@ def test_pr_and_issue_records_are_frozen() -> None:
         issue.title = "Changed"
     with pytest.raises(FrozenInstanceError):
         kwargs_issue.number = 99
+
+
+def _diff_section(packet: str) -> str:
+    return packet[packet.index("## Diff\n") + len("## Diff\n") :]
+
+
+@pytest.mark.parametrize(
+    ("diff", "fence"),
+    [
+        ("@@ -1,4 +1,4 @@\n # Title\n ```\n-old\n+new\n ```", "````"),
+        ("@@ -1 +1 @@\n-````text\n+````md", "`````"),
+        ("diff --git a/src/packet.py b/src/packet.py\n+packet = True", "```"),
+    ],
+    ids=["context-fence", "four-backtick-run", "no-backticks"],
+)
+def test_diff_fence_is_longer_than_any_backtick_run_in_the_diff(diff: str, fence: str) -> None:
+    kwargs = _kwargs()
+    kwargs["diff"] = diff
+
+    section = _diff_section(build_review_packet(**kwargs))
+
+    assert section == f"{fence}diff\n{diff}\n{fence}"
