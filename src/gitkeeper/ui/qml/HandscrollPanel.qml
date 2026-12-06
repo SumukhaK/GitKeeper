@@ -6,68 +6,158 @@ Rectangle {
     id: root
 
     objectName: "handscrollPanel"
-    width: 820
-    height: 500
-    radius: 8
+    anchors.fill: parent
+    color: theme.canvas
     visible: panelVisible
     z: 10
-    color: theme.canvas
-    border.color: theme.hairline
-    border.width: 2
     property bool panelVisible: false
     property var settingsViewModel
+    readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
+    readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     signal closeRequested()
 
     Theme { id: theme }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 10
+        spacing: 0
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.topMargin: 14
+            Layout.bottomMargin: 13
+            spacing: 10
+
+            Rectangle {
+                width: 20
+                height: 18
+                radius: 7
+                color: theme.accent
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    Rectangle {
+                        width: 2.5
+                        height: 3.5
+                        radius: 1.5
+                        color: theme.accentInk
+                    }
+
+                    Rectangle {
+                        width: 2.5
+                        height: 3.5
+                        radius: 1.5
+                        color: theme.accentInk
+                    }
+                }
+            }
+
+            Text {
+                objectName: "panelBrandText"
+                text: "GitKeeper"
+                color: theme.text
+                font.family: theme.mono
+                font.pixelSize: 12
+                font.letterSpacing: 2.2
+                font.capitalization: Font.AllUppercase
+            }
+
+            Text {
+                objectName: "panelRepository"
+                visible: root.queueCount > 0
+                text: root.queueCount > 0 ? root.reviewsModel.items[0].repository : ""
+                color: theme.dim
+                font.family: theme.mono
+                font.pixelSize: 11
+                elide: Text.ElideRight
+                Layout.maximumWidth: 280
+                Accessible.name: text
+            }
+
+            Item { Layout.fillWidth: true }
+
+            GkButton {
+                objectName: "handscrollCloseButton"
+                text: "Close"
+                Accessible.name: "Close handscroll"
+                tone: "ghost"
+                compact: true
+                onClicked: root.closeRequested()
+            }
+        }
 
         Rectangle {
             Layout.fillWidth: true
-            height: 10
-            radius: 5
+            implicitHeight: 1
             color: theme.hairline
         }
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            spacing: 24
 
-            Text {
-                Layout.fillWidth: true
-                text: "GitKeeper - 開発の巻物"
-                color: theme.text
-                font.pixelSize: 22
-                font.weight: Font.DemiBold
+            Column {
+                spacing: 0
+
+                GkButton {
+                    id: reviewsTab
+                    objectName: "reviewsTabButton"
+                    text: "Reviews"
+                    property string accessibleLabel: "Show reviews"
+                    Accessible.name: accessibleLabel
+                    tone: "tab"
+                    font.pixelSize: 12
+                    font.weight: Font.Normal
+                    badge: root.queueCount > 0 ? String(root.queueCount) : ""
+                    readonly property bool current: pageStack.currentIndex === 0
+                    foreground: current ? theme.text : theme.muted
+                    onClicked: pageStack.currentIndex = 0
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 2
+                    color: reviewsTab.current ? theme.accent : "transparent"
+                }
             }
 
-            GkButton {
-                tone: "ghost"
-                objectName: "handscrollCloseButton"
-                text: "Close"
-                Accessible.name: "Close handscroll"
-                onClicked: root.closeRequested()
+            Column {
+                spacing: 0
+
+                GkButton {
+                    id: settingsTab
+                    objectName: "settingsTabButton"
+                    text: "Settings"
+                    property string accessibleLabel: "Show settings"
+                    Accessible.name: accessibleLabel
+                    tone: "tab"
+                    font.pixelSize: 12
+                    font.weight: Font.Normal
+                    readonly property bool current: pageStack.currentIndex === 1
+                    foreground: current ? theme.text : theme.muted
+                    onClicked: pageStack.currentIndex = 1
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 2
+                    color: settingsTab.current ? theme.accent : "transparent"
+                }
             }
+
+            Item { Layout.fillWidth: true }
         }
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 8
-
-            GkButton {
-                objectName: "reviewsTabButton"; text: "Reviews"; property string accessibleLabel: "Show reviews"
-                Accessible.name: accessibleLabel; onClicked: pageStack.currentIndex = 0
-            }
-
-            GkButton {
-                objectName: "settingsTabButton"
-                text: "Settings"
-                property string accessibleLabel: "Show settings"
-                Accessible.name: accessibleLabel
-                onClicked: pageStack.currentIndex = 1
-            }
+            implicitHeight: 1
+            color: theme.hairline
         }
 
         StackLayout {
@@ -75,6 +165,10 @@ Rectangle {
             objectName: "handscrollPages"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.topMargin: 16
+            Layout.bottomMargin: 16
 
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
@@ -87,9 +181,41 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 10
-            radius: 5
+            implicitHeight: 1
             color: theme.hairline
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.topMargin: 9
+            Layout.bottomMargin: 9
+            spacing: 10
+
+            Text {
+                objectName: "panelAutopilotStatus"
+                text: root.reviewsModel ? root.reviewsModel.autopilotStatus : ""
+                color: theme.dim
+                font.family: theme.mono
+                font.pixelSize: 10
+                font.letterSpacing: 0.4
+                Accessible.name: text
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Text {
+                objectName: "panelQueueCount"
+                text: root.queueCount === 0
+                    ? "queue empty"
+                    : root.queueCount === 1 ? "1 review" : root.queueCount + " reviews"
+                color: theme.dim
+                font.family: theme.mono
+                font.pixelSize: 10
+                font.letterSpacing: 0.4
+                Accessible.name: text
+            }
         }
     }
 }
