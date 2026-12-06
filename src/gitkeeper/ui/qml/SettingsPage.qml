@@ -34,17 +34,12 @@ Item {
                 font.pixelSize: 12
                 Accessible.name: text
             }
-            ComboBox {
+            GkComboBox {
                 id: motionPreference
                 objectName: "settingsMotionPreference"
                 Layout.fillWidth: true
                 model: ["system", "reduced", "disabled"]
                 Accessible.name: "Motion preference"
-                palette.button: theme.raised; palette.buttonText: theme.text
-                palette.text: theme.text; palette.mid: theme.buttonLine
-                palette.base: theme.inset; palette.window: theme.surface
-                palette.windowText: theme.text; palette.highlight: theme.accent
-                palette.highlightedText: theme.accentInk
                 onActivated: root.settingsViewModel.set_motion_preference(currentText)
             }
 
@@ -164,18 +159,13 @@ Item {
                     font.pixelSize: 11
                     Accessible.name: text
                 }
-                ComboBox {
+                GkComboBox {
                     objectName: "settingsReviewAdd"
                     implicitContentWidthPolicy: ComboBox.WidestText
                     property string accessibleLabel: "Add a review model"
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
                     Accessible.name: accessibleLabel
-                    palette.button: theme.raised; palette.buttonText: theme.text
-                    palette.text: theme.text; palette.mid: theme.buttonLine
-                    palette.base: theme.inset; palette.window: theme.surface
-                    palette.windowText: theme.text; palette.highlight: theme.accent
-                    palette.highlightedText: theme.accentInk
                     onActivated: root.settingsViewModel.addModel("review", currentText)
                 }
 
@@ -252,18 +242,13 @@ Item {
                     font.pixelSize: 11
                     Accessible.name: text
                 }
-                ComboBox {
+                GkComboBox {
                     objectName: "settingsWorkerAdd"
                     implicitContentWidthPolicy: ComboBox.WidestText
                     property string accessibleLabel: "Add a worker model"
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
                     Accessible.name: accessibleLabel
-                    palette.button: theme.raised; palette.buttonText: theme.text
-                    palette.text: theme.text; palette.mid: theme.buttonLine
-                    palette.base: theme.inset; palette.window: theme.surface
-                    palette.windowText: theme.text; palette.highlight: theme.accent
-                    palette.highlightedText: theme.accentInk
                     onActivated: root.settingsViewModel.addModel("worker", currentText)
                 }
 
