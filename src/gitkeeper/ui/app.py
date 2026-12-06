@@ -8,6 +8,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
+from gitkeeper.ui.icon import window_icon
+
 
 def main(
     argv: Sequence[str] | None = None,
@@ -16,6 +18,7 @@ def main(
 ) -> int:
     QQuickStyle.setStyle("Basic")
     application = QGuiApplication(list(argv) if argv is not None else sys.argv)
+    application.setWindowIcon(window_icon())
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
