@@ -432,6 +432,28 @@ def test_settings_dropdown_rows_stay_readable_on_the_dark_popup():
     engine.deleteLater()
 
 
+def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
+    application, engine, window, _ = open_settings()
+
+    for object_name in ("settingsMotionPreference", "settingsReviewAdd", "settingsWorkerAdd"):
+        combo = window.findChild(QObject, object_name)
+        assert combo is not None, object_name
+        background = combo.property("background")
+
+        fill = QColor(combo.property("controlFill"))
+        assert fill == QColor("#17171A"), object_name
+        assert QColor(background.property("color")) == fill, object_name
+        assert background.property("radius") == 6, object_name
+        assert QColor(combo.property("chevronInk")) == QColor("#9C9CA3"), object_name
+        assert combo.property("indicator").property("source") is None, object_name
+        assert combo.property("implicitHeight") == 40, object_name
+
+    motion = window.findChild(QObject, "settingsMotionPreference")
+    assert motion.property("implicitWidth") == 140
+    application.processEvents()
+    engine.deleteLater()
+
+
 def open_settings(**kwargs):
     application, engine, window, settings_view_model, _ = load_main_window(**kwargs)
     window.findChild(QObject, "foxPetButton").click()
