@@ -6,6 +6,8 @@ Item {
     id: root
     property var settingsViewModel: null
 
+    Theme { id: theme }
+
     Flickable {
         id: settingsScroll
         objectName: "settingsScroll"
@@ -24,10 +26,15 @@ Item {
             spacing: 10
 
             Label {
+                color: theme.text
                 text: "Motion preference"
                 Accessible.name: text
             }
             ComboBox {
+                palette.button: theme.raised; palette.buttonText: theme.text
+                palette.text: theme.text; palette.mid: theme.buttonLine
+                palette.base: theme.inset; palette.window: theme.surface
+                palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
                 id: motionPreference
                 objectName: "settingsMotionPreference"
                 Layout.fillWidth: true
@@ -44,17 +51,20 @@ Item {
                 spacing: 6
 
                 Label {
+                    color: theme.text
                     text: "Autopilot models"
                     font.weight: Font.DemiBold
                     Accessible.name: text
                 }
                 Label {
+                    color: theme.text
                     objectName: "settingsLadderSource"
                     text: "Ladders: " + (root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
                     textFormat: Text.PlainText
                     Accessible.name: text
                 }
                 Label {
+                    color: theme.text
                     objectName: "settingsCatalogError"
                     visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
                     text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
@@ -63,6 +73,7 @@ Item {
                     Accessible.name: text
                 }
                 Label {
+                    color: theme.text
                     objectName: "settingsValidationError"
                     visible: root.settingsViewModel && root.settingsViewModel.validationError !== ""
                     text: root.settingsViewModel ? root.settingsViewModel.validationError : ""
@@ -71,6 +82,7 @@ Item {
                 }
 
                 Label {
+                    color: theme.text
                     text: "Review models"
                     font.weight: Font.DemiBold
                     Accessible.name: text
@@ -83,6 +95,7 @@ Item {
                         spacing: 4
 
                         Label {
+                            color: theme.text
                             text: modelData.id
                             textFormat: Text.PlainText
                             Accessible.name: text
@@ -91,10 +104,10 @@ Item {
                             objectName: "settingsReviewNotInPlan" + index
                             text: "not in your Go plan"
                             visible: !modelData.inGoPlan
-                            color: "#a33a2c"
+                            color: theme.fail
                             Accessible.name: text
                         }
-                        Button {
+                        GkButton {
                             objectName: "settingsReviewMoveUp" + index
                             text: "Move up"
                             property string accessibleLabel: "Review models move up " + modelData.id
@@ -102,7 +115,7 @@ Item {
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.moveModel("review", index, -1)
                         }
-                        Button {
+                        GkButton {
                             objectName: "settingsReviewMoveDown" + index
                             text: "Move down"
                             property string accessibleLabel: "Review models move down " + modelData.id
@@ -111,7 +124,7 @@ Item {
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.moveModel("review", index, 1)
                         }
-                        Button {
+                        GkButton {
                             objectName: "settingsReviewRemove" + index
                             text: "Remove"
                             property string accessibleLabel: "Review models remove " + modelData.id
@@ -121,12 +134,17 @@ Item {
                     }
                 }
                 Label {
+                    color: theme.text
                     objectName: "settingsReviewAddLabel"
                     text: "Add model"
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     Accessible.name: text
                 }
                 ComboBox {
+                    palette.button: theme.raised; palette.buttonText: theme.text
+                    palette.text: theme.text; palette.mid: theme.buttonLine
+                    palette.base: theme.inset; palette.window: theme.surface
+                    palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
                     objectName: "settingsReviewAdd"
                     implicitContentWidthPolicy: ComboBox.WidestText
                     property string accessibleLabel: "Add a review model"
@@ -137,6 +155,7 @@ Item {
                 }
 
                 Label {
+                    color: theme.text
                     text: "Fix models"
                     font.weight: Font.DemiBold
                     Accessible.name: text
@@ -149,6 +168,7 @@ Item {
                         spacing: 4
 
                         Label {
+                            color: theme.text
                             text: modelData.id
                             textFormat: Text.PlainText
                             Accessible.name: text
@@ -157,10 +177,10 @@ Item {
                             objectName: "settingsWorkerNotInPlan" + index
                             text: "not in your Go plan"
                             visible: !modelData.inGoPlan
-                            color: "#a33a2c"
+                            color: theme.fail
                             Accessible.name: text
                         }
-                        Button {
+                        GkButton {
                             objectName: "settingsWorkerMoveUp" + index
                             text: "Move up"
                             property string accessibleLabel: "Fix models move up " + modelData.id
@@ -168,7 +188,7 @@ Item {
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.moveModel("worker", index, -1)
                         }
-                        Button {
+                        GkButton {
                             objectName: "settingsWorkerMoveDown" + index
                             text: "Move down"
                             property string accessibleLabel: "Fix models move down " + modelData.id
@@ -177,7 +197,7 @@ Item {
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.moveModel("worker", index, 1)
                         }
-                        Button {
+                        GkButton {
                             objectName: "settingsWorkerRemove" + index
                             text: "Remove"
                             property string accessibleLabel: "Fix models remove " + modelData.id
@@ -187,12 +207,17 @@ Item {
                     }
                 }
                 Label {
+                    color: theme.text
                     objectName: "settingsWorkerAddLabel"
                     text: "Add model"
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     Accessible.name: text
                 }
                 ComboBox {
+                    palette.button: theme.raised; palette.buttonText: theme.text
+                    palette.text: theme.text; palette.mid: theme.buttonLine
+                    palette.base: theme.inset; palette.window: theme.surface
+                    palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
                     objectName: "settingsWorkerAdd"
                     implicitContentWidthPolicy: ComboBox.WidestText
                     property string accessibleLabel: "Add a worker model"
@@ -204,21 +229,21 @@ Item {
 
                 RowLayout {
                     spacing: 6
-                    Button {
+                    GkButton {
                         objectName: "settingsRefreshCatalog"
                         text: "Refresh"
                         property string accessibleLabel: "Refresh the OpenCode Go model list"
                         Accessible.name: accessibleLabel
                         onClicked: root.settingsViewModel.refreshCatalog()
                     }
-                    Button {
+                    GkButton {
                         objectName: "settingsSaveLadders"
                         text: "Save"
                         property string accessibleLabel: "Save the model ladders"
                         Accessible.name: accessibleLabel
                         onClicked: root.settingsViewModel.save()
                     }
-                    Button {
+                    GkButton {
                         objectName: "settingsResetLadders"
                         text: "Reset to config file"
                         property string accessibleLabel: "Reset the model ladders to the config file"

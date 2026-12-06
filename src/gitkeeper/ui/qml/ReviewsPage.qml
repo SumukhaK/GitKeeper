@@ -7,6 +7,8 @@ Item {
     property var reviewsViewModel
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
 
+    Theme { id: theme }
+
     TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
     function itemKey(item) { return item.repository + "#" + item.pr_number }
     function allows(item, action) { return item.allowed_actions.indexOf(action) !== -1 }
@@ -51,13 +53,16 @@ Item {
                 objectName: "autopilotStatusText"
                 Layout.fillWidth: true
                 text: reviewsViewModel ? "Autopilot: " + (autopilotBar.paused ? "paused" : "on") + " · " + reviewsViewModel.autopilotStatus : ""
-                textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
+                textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text; color: theme.text
             }
             Switch {
                 objectName: "autopilotPauseSwitch"
                 checked: autopilotBar.paused
                 text: checked ? "Resume autopilot" : "Pause autopilot"
                 Accessible.name: text
+                palette.button: theme.raised; palette.buttonText: theme.text
+                palette.window: theme.canvas; palette.windowText: theme.text
+                palette.mid: theme.buttonLine; palette.highlight: theme.accent
                 onToggled: reviewsViewModel.setAutopilotPaused(checked)
             }
         }
@@ -66,6 +71,7 @@ Item {
             Layout.fillWidth: true
             visible: !!reviewsViewModel && reviewsViewModel.restingModels !== ""
             text: reviewsViewModel ? "Resting: " + reviewsViewModel.restingModels : ""
+            color: theme.dim
             textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
         }
     }
@@ -75,6 +81,7 @@ Item {
         visible: !reviewsViewModel || reviewsViewModel.error_message !== "" || reviewsViewModel.items.length === 0
         objectName: !reviewsViewModel ? "reviewsUnavailableText" : reviewsViewModel.error_message !== "" ? "reviewsErrorText" : "reviewsEmptyText"
         text: !reviewsViewModel ? "Reviews are unavailable in this application session." : reviewsViewModel.error_message || "No reviews waiting."
+        color: theme.muted
         textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
     }
 
@@ -89,7 +96,7 @@ Item {
             readonly property string prompt: root.workerPrompts[key] || item.worker_prompt || ""; readonly property string notice: root.copyFeedback[key] || ""
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: 6
-            color: "#f7eddb"; border.color: "#b59b79"; Accessible.name: accessibleLabel
+            color: theme.surface; border.color: theme.hairline; Accessible.name: accessibleLabel
 
             ColumnLayout {
                 id: content
@@ -98,11 +105,11 @@ Item {
                     Layout.fillWidth: true
                     Text {
                         objectName: "reviewsRepository" + item.pr_number; text: item.repository + " - PR #" + item.pr_number
-                        textFormat: Text.PlainText; color: "#66564a"
+                        textFormat: Text.PlainText; color: theme.dim
                     }
                     Text {
                         objectName: "reviewsPhase" + item.pr_number
-                        text: item.phase; textFormat: Text.PlainText; Accessible.name: text
+                        text: item.phase; textFormat: Text.PlainText; color: theme.accent; Accessible.name: text
                     }
                 }
                 Text {
@@ -122,6 +129,9 @@ Item {
                     placeholderText: "Paste CHANGES_REQUESTED feedback"
                     property string accessibleLabel: "Review verdict for PR #" + item.pr_number
                     Accessible.name: accessibleLabel
+                    palette.base: theme.inset; palette.text: theme.text
+                    palette.button: theme.inset; palette.buttonText: theme.text
+                    palette.mid: theme.hairlineSoft; palette.placeholderText: theme.dim
                 }
                 Text {
                     objectName: "reviewWorkerPrompt" + item.pr_number + "Text"; Layout.fillWidth: true
@@ -141,7 +151,8 @@ Item {
                             ["reviewReset", "Reset", root.allows(item, "reset")]
                         ]
                         model: actions
-                        delegate: Button {
+                        delegate: GkButton {
+                            tone: modelData[0] === "reviewMerge" ? "merge" : "secondary"
                             objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]; text: modelData[1]
                             enabled: modelData[0] !== "reviewVerdictRecord" || verdictInput.text.trim() !== ""
                             Accessible.name: text + " for PR #" + item.pr_number
@@ -157,7 +168,7 @@ Item {
                     }
                     Text {
                         objectName: "reviewCopyFeedback" + item.pr_number
-                        visible: notice !== ""; text: notice; textFormat: Text.PlainText; color: "#41665d"; Accessible.name: text
+                        visible: notice !== ""; text: notice; textFormat: Text.PlainText; color: theme.pass; Accessible.name: text
                     }
                 }
             }
@@ -167,17 +178,22 @@ Item {
     Dialog {
         id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: "Confirm merge"
         width: 480; standardButtons: Dialog.NoButton
+        palette.window: theme.surface; palette.windowText: theme.text
+        palette.text: theme.text; palette.button: theme.raised
+        palette.buttonText: theme.text; palette.mid: theme.buttonLine
+        palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
         contentItem: Text {
             objectName: "reviewMergeHeadShaText"
             text: root.mergeItem ? "PR #" + root.mergeItem.pr_number + " reviewed head SHA: " + root.mergeItem.reviewed_sha + ". Merge revalidates the reviewed head SHA before GitHub accepts it." : "No pull request selected."
-            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            textFormat: Text.PlainText; wrapMode: Text.Wrap; color: theme.text
         }
         footer: RowLayout {
-            Button {
+            GkButton {
                 objectName: "reviewMergeCancel" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
                 text: "Cancel"; Accessible.name: "Cancel merge"; onClicked: mergeDialog.close()
             }
-            Button {
+            GkButton {
+                tone: "merge"
                 objectName: "reviewMergeConfirm" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
                 text: "Confirm merge"; Accessible.name: "Confirm merge"
                 enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")

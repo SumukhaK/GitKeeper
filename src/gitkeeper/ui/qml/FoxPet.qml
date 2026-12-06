@@ -16,17 +16,19 @@ Button {
     Accessible.description: "Original nine-tailed fox-spirit companion"
     Accessible.role: Accessible.Button
 
+    Theme { id: theme }
+
     Rectangle {
         objectName: "reviewWaitingBadge"; property string accessibleLabel: "Review waiting"
         visible: !!appReviewsViewModel && appReviewsViewModel.review_waiting
         width: 14; height: 14; radius: 7; anchors.right: parent.right; anchors.top: parent.top
-        color: "#a94e37"; Accessible.name: accessibleLabel
+        color: theme.fail; Accessible.name: accessibleLabel
     }
 
     background: Rectangle {
         radius: 12
-        color: root.down ? "#ddc9aa" : "#eadfc9"
-        border.color: "#8e684d"
+        color: root.down ? theme.hover : theme.canvas
+        border.color: theme.hairline
         border.width: 1
     }
 
@@ -43,8 +45,8 @@ Button {
                 y: 10 + Math.abs(index - 4)
                 rotation: (index - 4) * 7
                 transformOrigin: Item.Bottom
-                color: index % 2 === 0 ? "#a94e37" : "#c56a45"
-                border.color: "#75412f"
+                color: index % 2 === 0 ? "#E85A1F" : theme.accent
+                border.color: theme.canvas
                 border.width: 1
             }
         }
@@ -57,7 +59,7 @@ Button {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 15
             color: "#f7e8ce"
-            border.color: "#75412f"
+            border.color: theme.canvas
             border.width: 1
 
             Rectangle {
@@ -67,7 +69,7 @@ Button {
                 x: 2
                 y: -7
                 rotation: -24
-                color: "#a94e37"
+                color: theme.accent
             }
 
             Rectangle {
@@ -78,7 +80,7 @@ Button {
                 anchors.rightMargin: 2
                 y: -7
                 rotation: 24
-                color: "#a94e37"
+                color: theme.accent
             }
 
             Row {
@@ -90,14 +92,14 @@ Button {
                     width: 4
                     height: 5
                     radius: 2
-                    color: "#392820"
+                    color: theme.canvas
                 }
 
                 Rectangle {
                     width: 4
                     height: 5
                     radius: 2
-                    color: "#392820"
+                    color: theme.canvas
                 }
             }
 
@@ -108,7 +110,7 @@ Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 8
-                color: "#a94e37"
+                color: theme.accent
             }
         }
     }

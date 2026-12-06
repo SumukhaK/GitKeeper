@@ -11,12 +11,14 @@ Rectangle {
     radius: 8
     visible: panelVisible
     z: 10
-    color: "#eee2ca"
-    border.color: "#755740"
+    color: theme.canvas
+    border.color: theme.hairline
     border.width: 2
     property bool panelVisible: false
     property var settingsViewModel
     signal closeRequested()
+
+    Theme { id: theme }
 
     ColumnLayout {
         anchors.fill: parent
@@ -27,7 +29,7 @@ Rectangle {
             Layout.fillWidth: true
             height: 10
             radius: 5
-            color: "#79563d"
+            color: theme.hairline
         }
 
         RowLayout {
@@ -36,12 +38,13 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: "GitKeeper - 開発の巻物"
-                color: "#392820"
+                color: theme.text
                 font.pixelSize: 22
                 font.weight: Font.DemiBold
             }
 
-            Button {
+            GkButton {
+                tone: "ghost"
                 objectName: "handscrollCloseButton"
                 text: "Close"
                 Accessible.name: "Close handscroll"
@@ -53,12 +56,12 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 8
 
-            Button {
+            GkButton {
                 objectName: "reviewsTabButton"; text: "Reviews"; property string accessibleLabel: "Show reviews"
                 Accessible.name: accessibleLabel; onClicked: pageStack.currentIndex = 0
             }
 
-            Button {
+            GkButton {
                 objectName: "settingsTabButton"
                 text: "Settings"
                 property string accessibleLabel: "Show settings"
@@ -86,7 +89,7 @@ Rectangle {
             Layout.fillWidth: true
             height: 10
             radius: 5
-            color: "#79563d"
+            color: theme.hairline
         }
     }
 }

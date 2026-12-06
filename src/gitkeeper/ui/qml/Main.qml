@@ -12,9 +12,11 @@ ApplicationWindow {
     minimumHeight: 500
     visible: true
     title: "GitKeeper"
-    color: "#f4eddd"
+    color: theme.canvas
     property bool panelVisible: false
     property string motionPreference: "reduced"
+
+    Theme { id: theme }
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -23,7 +25,7 @@ ApplicationWindow {
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: "GitKeeper"
-            color: "#392820"
+            color: theme.text
             font.pixelSize: 28
             font.weight: Font.DemiBold
         }
@@ -31,7 +33,7 @@ ApplicationWindow {
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: "Your local PR companion"
-            color: "#66564a"
+            color: theme.muted
             font.pixelSize: 15
         }
 
@@ -44,7 +46,7 @@ ApplicationWindow {
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: "Select the fox to open the handscroll"
-            color: "#66564a"
+            color: theme.muted
             font.pixelSize: 13
         }
     }
