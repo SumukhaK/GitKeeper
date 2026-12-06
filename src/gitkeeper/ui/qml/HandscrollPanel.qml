@@ -30,30 +30,8 @@ Rectangle {
             Layout.bottomMargin: 13
             spacing: 10
 
-            Rectangle {
-                width: 20
-                height: 18
-                radius: 7
-                color: theme.accent
-
-                Row {
-                    anchors.centerIn: parent
-                    spacing: 4
-
-                    Rectangle {
-                        width: 2.5
-                        height: 3.5
-                        radius: 1.5
-                        color: theme.accentInk
-                    }
-
-                    Rectangle {
-                        width: 2.5
-                        height: 3.5
-                        radius: 1.5
-                        color: theme.accentInk
-                    }
-                }
+            FoxMark {
+                objectName: "foxLogoMark"
             }
 
             Text {
