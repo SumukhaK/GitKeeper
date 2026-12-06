@@ -22,3 +22,18 @@ def test_deletions_inside_kept_files_still_count():
     changes = [pr_guard.Change("src/kept.py", 10, 450)]
     problems = pr_guard.check_size(changes, CONFIG, frozenset())
     assert problems and "460 changed lines" in problems[0]
+
+
+def test_develop_is_a_valid_head_branch():
+    assert pr_guard.check_branch("develop", CONFIG) == []
+
+
+def test_develop_integration_prs_skip_the_size_limit():
+    changes = [pr_guard.Change(f"src/file_{i}.py", 300, 0) for i in range(20)]
+    assert pr_guard.check_size(changes, CONFIG, branch="develop") == []
+
+
+def test_feature_branches_still_hit_the_size_limit():
+    changes = [pr_guard.Change("src/big.py", 500, 0)]
+    problems = pr_guard.check_size(changes, CONFIG, branch="feature/big")
+    assert problems and "500 changed lines" in problems[0]
