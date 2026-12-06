@@ -3,10 +3,13 @@
 # This file can only change on an upkeep/ branch (it is in protected_globs).
 
 [pr]
-branch_pattern = "^(feature|bugfix|upkeep)/[a-z0-9][a-z0-9._-]*$"
+branch_pattern = "^(feature|bugfix|upkeep)/[a-z0-9][a-z0-9._-]*$|^develop$"
 # Surgical changes: small enough that a reviewer can actually read it.
 max_changed_lines = 400
 max_changed_files = 12
+# Integration branches aggregate slices that already passed the per-PR limits,
+# so the size guardrail does not apply to their release pull request.
+integration_branches = ["develop"]
 # Generated or bulky files that do not count toward the size limit.
 size_ignore_globs = [
   "docs/CODEMAP.md",
