@@ -138,6 +138,23 @@ def test_pet_keeps_its_own_space_in_the_home_layout():
         assert not fox_box.intersects(text.mapRectToScene(text.boundingRect()))
 
 
+def test_panel_header_carries_the_fox_logo_beside_the_wordmark():
+    _, _, window, _ = open_reviews()
+
+    mark = window.findChild(QQuickItem, "foxLogoMark")
+    assert mark is not None, "the panel header has no fox mark"
+    assert mark.property("visible") is True
+    assert abs(mark.width() - mark.height()) <= 1, "the mark must stay square"
+    assert 20 <= mark.width() <= 26, "the mark is sized for the 20 px header"
+
+    brand = find_control(window, "panelBrandText")
+    mark_box = mark.mapRectToScene(mark.boundingRect())
+    brand_box = brand.mapRectToScene(brand.boundingRect())
+    assert mark_box.right() <= brand_box.left(), "the mark overlaps the wordmark"
+    offset = abs(mark_box.center().y() - brand_box.center().y())
+    assert offset <= 4, "the mark is not on the wordmark's line"
+
+
 @pytest.mark.parametrize("motion_preference", ["reduced", "disabled"])
 def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     application, engine, window, settings_view_model, *_ = load_main_window()
