@@ -15,6 +15,9 @@ Item {
 
     Shape {
         anchors.fill: parent
+        // CPU triangulation only: the curve renderer needs tessellation shaders, which
+        // the headless test runner cannot set up.
+        preferredRendererType: Shape.GeometryRenderer
         transform: Scale { xScale: root.width / 100; yScale: root.height / 100 }
 
         ShapePath {
