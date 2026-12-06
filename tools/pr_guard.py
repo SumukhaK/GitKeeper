@@ -41,6 +41,7 @@ class Config:
     test_globs: tuple[str, ...]
     protected_globs: tuple[str, ...]
     guardrail_branch_prefix: str
+    integration_branches: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ def load_config(path: Path) -> Config:
         test_globs=tuple(tests["test_globs"]),
         protected_globs=tuple(pr.get("protected_globs", ())),
         guardrail_branch_prefix=pr.get("guardrail_branch_prefix", "upkeep/"),
+        integration_branches=tuple(pr.get("integration_branches", ())),
     )
 
 
@@ -108,13 +110,18 @@ def check_branch(branch: str, config: Config) -> list[str]:
         return []
     return [
         f"Branch '{branch}' does not match {config.branch_pattern}. "
-        "Use feature/<task>, bugfix/<task> or upkeep/<task>."
+        "Use develop, feature/<task>, bugfix/<task> or upkeep/<task>."
     ]
 
 
 def check_size(
-    changes: list[Change], config: Config, removed: frozenset[str] = frozenset()
+    changes: list[Change],
+    config: Config,
+    removed: frozenset[str] = frozenset(),
+    branch: str = "",
 ) -> list[str]:
+    if branch in config.integration_branches:
+        return []
     # Whole-file deletions don't count: a removed file can't hide new logic.
     counted = [
         c
@@ -196,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
 
     problems = [
         *check_branch(args.branch, config),
-        *check_size(changes, config, removed),
+        *check_size(changes, config, removed, branch=args.branch),
         *check_tests(paths, body, config),
         *check_issue_link(body),
         *check_verification(body),
