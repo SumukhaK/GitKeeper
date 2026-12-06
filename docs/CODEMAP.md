@@ -29,6 +29,7 @@
 - `src/gitkeeper/ui/__init__.py`
 - `src/gitkeeper/ui/app.py`: `def main`
 - `src/gitkeeper/ui/errors.py`: `class QueueServiceError`, `class TelemetryServiceError`
+- `src/gitkeeper/ui/icon.py`: `def mark_path`, `def pixmap`, `def window_icon`
 - `src/gitkeeper/ui/services/__init__.py`
 - `src/gitkeeper/ui/viewmodels/__init__.py`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: `class ReviewsViewModel`
