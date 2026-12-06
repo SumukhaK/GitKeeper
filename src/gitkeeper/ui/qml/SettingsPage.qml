@@ -23,7 +23,7 @@ Item {
             x: 12
             y: 12
             width: settingsScroll.width - 24
-            spacing: 10
+            spacing: 14
 
             Label {
                 color: theme.text
@@ -48,7 +48,7 @@ Item {
                 objectName: "settingsAutopilotModels"
                 visible: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 10
 
                 Label {
                     color: theme.text
