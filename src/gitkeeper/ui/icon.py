@@ -24,9 +24,7 @@ def mark_path(size: int) -> QPainterPath:
         path.lineTo(QPointF(x * scale, y * scale))
     path.closeSubpath()
     for x, y in EYES:
-        path.addEllipse(
-            QPointF(x * scale, y * scale), EYE_RADIUS * scale, EYE_RADIUS * scale
-        )
+        path.addEllipse(QPointF(x * scale, y * scale), EYE_RADIUS * scale, EYE_RADIUS * scale)
     path.setFillRule(Qt.FillRule.OddEvenFill)
     return path
 
