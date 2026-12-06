@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 
 ComboBox {
     id: control
@@ -22,6 +23,50 @@ ComboBox {
     readonly property color optionText: theme.text
     readonly property color optionHighlightFill: theme.accent
     readonly property color optionHighlightText: theme.accentInk
+    readonly property color controlFill: theme.raised
+    readonly property color controlHoverFill: theme.hover
+    readonly property color controlLine: theme.buttonLine
+    readonly property color chevronInk: theme.mutedSoft
+
+    background: Rectangle {
+        implicitWidth: 140
+        implicitHeight: 40
+
+        radius: theme.radiusSmall
+        color: control.down || control.hovered ? control.controlHoverFill : control.controlFill
+        border.color: control.controlLine
+        border.width: 1
+    }
+
+    indicator: Item {
+        // Basic's indicator footprint, so the closed control keeps its implicit size.
+        implicitWidth: 40
+        implicitHeight: 28
+
+        x: control.mirrored ? control.padding : control.width - width - control.padding
+        y: control.topPadding + (control.availableHeight - height) / 2
+        opacity: control.enabled ? 1 : 0.3
+
+        Shape {
+            anchors.centerIn: parent
+            width: 12
+            height: 12
+            preferredRendererType: Shape.GeometryRenderer
+
+            ShapePath {
+                strokeColor: control.chevronInk
+                strokeWidth: 1.5
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                startX: 2
+                startY: 4.5
+
+                PathLine { x: 6; y: 8.5 }
+                PathLine { x: 10; y: 4.5 }
+            }
+        }
+    }
 
     delegate: ItemDelegate {
         id: item
