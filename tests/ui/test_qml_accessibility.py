@@ -12,6 +12,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay.state import Phase
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
@@ -52,6 +53,7 @@ def load_main_window(
     catalog_calls=None,
     connection_check=None,
     setup_view_model=None,
+    translator=None,
 ):
     application = QGuiApplication.instance() or QGuiApplication([])
     config = settings_config or make_config(enabled=True)
@@ -69,6 +71,7 @@ def load_main_window(
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
+    context.setContextProperty("i18n", translator or Translator())
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(
