@@ -54,9 +54,9 @@ language. It is a display setting — nothing in your repos, PRs or prompts is t
 
 The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
 English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
-headings from it, and a key a translation leaves out falls back to English. Text the Python view
-models build themselves is still English for now — the first-run setup screen, the Home status,
-stage and activity log, and some error and notice lines.
+headings from it, and a key a translation leaves out falls back to English. Two places are not
+wired up yet: the first-run setup screen draws its own text in QML, and the Home status, stage
+and activity log with some error and notice lines come from the Python view models.
 
 ## How a review round works (autopilot off)
 
