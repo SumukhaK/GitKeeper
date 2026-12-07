@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject
 
 from gitkeeper.ui.i18n import LANGUAGES, Translator
 from tests.ui.test_qml_accessibility import load_main_window
+from tests.ui.test_settings_viewmodel import FakeStore
 
 ENGLISH_TAGLINE = "Your local PR companion"
 
@@ -39,6 +40,21 @@ def test_unknown_language_falls_back_to_english():
     translator = Translator()
     translator.set_language("xx")
     assert translator.language == "en"
+
+
+@pytest.mark.parametrize(("saved", "expected"), [("fr", "fr"), ("xx", "en")])
+def test_the_saved_language_is_restored_at_startup(saved, expected):
+    store = FakeStore()
+    store.set_setting("language", saved)
+    assert Translator(store=store).language == expected
+
+
+def test_choosing_a_language_saves_it_for_the_next_start():
+    store = FakeStore()
+    translator = Translator(store=store)
+    translator.select_language(3)
+    assert store.get_setting("language", "") == "de"
+    assert Translator(store=store).language == "de"
 
 
 def test_the_picker_lists_each_language_in_its_own_words():
