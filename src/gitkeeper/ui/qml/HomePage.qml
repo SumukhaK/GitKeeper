@@ -9,6 +9,7 @@ Item {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
+    readonly property var t: i18n.strings
     Theme { id: theme }
 
     function tone(value) {
@@ -47,9 +48,12 @@ Item {
             Layout.fillWidth: true
             Repeater {
                 model: [
-                    { name: "homeStart", label: "Start", action: "start", tone: "primary" },
-                    { name: "homeStop", label: "Stop", action: "stop", tone: "secondary" },
-                    { name: "homeAuth", label: "Auth", action: "checkAuth", tone: "ghost" }
+                    { name: "homeStart", label: t["home.start"], action: "start",
+                        tone: "primary" },
+                    { name: "homeStop", label: t["home.stop"], action: "stop",
+                        tone: "secondary" },
+                    { name: "homeAuth", label: t["home.auth"], action: "checkAuth",
+                        tone: "ghost" }
                 ]
                 delegate: GkButton {
                     objectName: modelData.name; text: modelData.label; tone: modelData.tone
@@ -63,20 +67,27 @@ Item {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true; elide: Text.ElideRight
-                text: root.homeViewModel ? [(root.homeViewModel.authStatus === "signed_in" ? "Signed in" : root.homeViewModel.authStatus === "signed_out" ? "Not signed in" : "Auth not checked yet."), root.homeViewModel.currentPr, "queue " + root.homeViewModel.queue, root.homeViewModel.elapsed].filter(function(part) { return part !== "" }).join(" · ") : ""
+                text: root.homeViewModel ? [
+                    root.homeViewModel.authStatus === "signed_in" ? t["home.signedIn"]
+                        : root.homeViewModel.authStatus === "signed_out" ? t["home.signedOut"]
+                        : t["home.authUnchecked"],
+                    root.homeViewModel.currentPr,
+                    t["home.queue"].replace("{n}", root.homeViewModel.queue),
+                    root.homeViewModel.elapsed
+                ].filter(function(part) { return part !== "" }).join(" · ") : ""
                 color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
                 font.family: theme.mono; font.pixelSize: 10
             }
             GkButton {
                 objectName: "homeAutoFollow"; tone: "ghost"; compact: true
-                text: root.homeViewModel?.autoFollow ? "Auto-follow on" : "Auto-follow off"
+                text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
                 Accessible.name: "Toggle auto-follow"; onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
             }
         }
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.homeViewModel?.authFallback ?? false
-            Label { text: "Sign-in commands"; color: theme.text; font.pixelSize: 12 }
+            Label { text: t["home.signInCommands"]; color: theme.text; font.pixelSize: 12 }
             TextArea {
                 objectName: "homeAuthCommands"
                 property string accessibleLabel: "Sign-in commands"
@@ -87,12 +98,12 @@ Item {
                 background: Rectangle { color: theme.inset; radius: theme.radiusSmall }
             }
             GkButton {
-                objectName: "homeOpenTerminal"; text: "Open terminal"; tone: "secondary"
+                objectName: "homeOpenTerminal"; text: t["home.openTerminal"]; tone: "secondary"
                 property string accessibleLabel: "Open a terminal for sign-in"
                 Accessible.name: accessibleLabel; compact: true
                 onClicked: root.homeViewModel.openTerminal()
             }
-            Label { text: "Third retry (runs locally)"; color: theme.muted; font.pixelSize: 11 }
+            Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 11 }
             TextField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
@@ -103,7 +114,7 @@ Item {
                 font.family: theme.mono; font.pixelSize: 11
             }
             GkButton {
-                objectName: "homeRetryAuth"; text: "Run retry"; tone: "primary"
+                objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"
                 property string accessibleLabel: "Run the third auth retry"
                 Accessible.name: accessibleLabel; compact: true
                 onClicked: root.homeViewModel.retryAuth(retryCommand.text)
@@ -125,7 +136,7 @@ Item {
             }
             Text {
                 objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
-                visible: activity.count === 0; text: "No activity yet."; font.pixelSize: 11
+                visible: activity.count === 0; text: t["home.noActivity"]; font.pixelSize: 11
             }
         }
     }

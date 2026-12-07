@@ -15,6 +15,7 @@ ApplicationWindow {
     color: theme.canvas
     property bool panelVisible: false
     property string motionPreference: "reduced"
+    readonly property var t: i18n.strings
 
     Theme { id: theme }
 
@@ -41,7 +42,7 @@ ApplicationWindow {
         Text {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 10
-            text: "Your local PR companion"
+            text: t["app.tagline"]
             color: theme.muted
             font.pixelSize: 13
         }
@@ -73,13 +74,14 @@ ApplicationWindow {
                     objectName: "idleStatusText"
                     text: {
                         if (typeof appReviewsViewModel === "undefined" || !appReviewsViewModel) {
-                            return "reviews unavailable"
+                            return t["reviews.unavailable"]
                         }
                         var waiting = appReviewsViewModel.items.length
                         if (waiting === 0) {
-                            return "no reviews waiting"
+                            return t["reviews.none"]
                         }
-                        return waiting + (waiting === 1 ? " review waiting" : " reviews waiting")
+                        return (waiting === 1 ? t["reviews.one"] : t["reviews.many"])
+                            .replace("{n}", waiting)
                     }
                     color: theme.muted
                     font.family: theme.mono
@@ -92,7 +94,7 @@ ApplicationWindow {
         Text {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 16
-            text: "Click the fox to open the panel"
+            text: t["home.hint"]
             color: theme.dim
             font.pixelSize: 12
         }

@@ -62,3 +62,16 @@ def test_switching_language_retranslates_the_open_window():
     assert idle.property("text") == "no hay revisiones pendientes"
     assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
     engine.deleteLater()
+
+
+def test_activating_the_picker_switches_the_language():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    picker = window.findChild(QObject, "settingsLanguage")
+    picker.setProperty("currentIndex", 3)
+    picker.activated.emit(3)
+    application.processEvents()
+
+    assert translator.language == "de"
+    assert window.findChild(QObject, "settingsTabButton").property("text") == "Einstellungen"
+    engine.deleteLater()

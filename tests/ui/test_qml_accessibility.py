@@ -71,7 +71,7 @@ def load_main_window(
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
-    context.setContextProperty("i18n", translator or Translator())
+    context.setContextProperty("i18n", translator or Translator(parent=engine))
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(

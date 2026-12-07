@@ -6,6 +6,7 @@ Item {
     id: root
     property var settingsViewModel: null
     property bool active: false
+    readonly property var t: i18n.strings
     onActiveChanged: if (active && root.settingsViewModel) root.settingsViewModel.refreshConnections()
 
     Theme { id: theme }
@@ -45,6 +46,22 @@ Item {
             y: 2
             width: settingsScroll.width - 12
             spacing: 14
+
+            Label {
+                text: t["settings.language"]
+                color: theme.muted
+                font.pixelSize: 12
+                Accessible.name: text
+            }
+            GkComboBox {
+                id: languagePicker
+                objectName: "settingsLanguage"
+                Layout.fillWidth: true
+                model: i18n.languageLabels
+                currentIndex: i18n.languageIndex
+                Accessible.name: t["settings.language"]
+                onActivated: i18n.select_language(currentIndex)
+            }
 
             ColumnLayout {
                 id: repositories
