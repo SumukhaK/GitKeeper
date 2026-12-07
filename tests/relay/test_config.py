@@ -7,6 +7,8 @@ from gitkeeper.relay.config import (
     ConfigError,
     data_dir,
     load_config,
+    parse_repository_input,
+    save_repositories,
     set_autopilot_enabled,
     store_path,
     validate_models,
@@ -316,6 +318,51 @@ def test_config_path_is_the_data_directory_file(tmp_path, monkeypatch):
     from gitkeeper.relay.config import config_path
 
     assert config_path(windows=True) == tmp_path / "local" / "GitKeeper" / "config.toml"
+
+
+@pytest.mark.parametrize(
+    ("text", "pr"),
+    [
+        ("SumukhaK/GitKeeper", None),
+        ("https://github.com/SumukhaK/GitKeeper.git/tree/main", None),
+        ("https://github.com/SumukhaK/GitKeeper/pull/123/files?diff=split", 123),
+    ],
+)
+def test_parse_repository_input_normalizes(text, pr):
+    parsed = parse_repository_input(text)
+    assert (parsed.repository, parsed.pr_number) == ("SumukhaK/GitKeeper", pr)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "SumukhaK", "https://gitlab.com/o/r", "https://github.com/o/r/issues/1", "bad_owner/repo"],
+)
+def test_parse_repository_input_rejects(text):
+    with pytest.raises(ConfigError):
+        parse_repository_input(text)
+
+
+def test_save_repositories_preserves_comments_and_validates(tmp_path):
+    path = write_config(
+        tmp_path / "config.toml",
+        EXAMPLE.replace('owner = "SumukhaK"', 'owner = "SumukhaK"  # me')
+        .replace(
+            '"SumukhaK/Setu-mobile" = ["build", "test"]',
+            '# inside checks\n"SumukhaK/Setu-mobile" = ["build", "test"]  # keep-checks',
+        )
+        .replace("\n[autopilot]", "\n# between-tables\n[autopilot]"),
+    )
+    save_repositories(
+        path,
+        ["SumukhaK/GitKeeper", "other/repo"],
+        {"SumukhaK/GitKeeper": ("unit-tests",), "other/repo": ("build", "test")},
+    )
+    text = path.read_text(encoding="utf-8")
+    for comment in ("# me", "# inside checks", "# keep-checks", "# between-tables"):
+        assert comment in text, comment
+    assert load_config(path).required_checks["other/repo"] == ("build", "test")
+    with pytest.raises(ConfigError, match="required_checks"):
+        save_repositories(path, ["SumukhaK/GitKeeper"], {})
 
 
 def test_validate_models_returns_the_models_as_a_tuple_in_order():

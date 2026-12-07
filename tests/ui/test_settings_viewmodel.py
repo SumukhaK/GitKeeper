@@ -32,7 +32,9 @@ class FakeStore:
 
 def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
     return SimpleNamespace(
-        autopilot=SimpleNamespace(enabled=enabled, review_models=review, worker_models=worker)
+        autopilot=SimpleNamespace(enabled=enabled, review_models=review, worker_models=worker),
+        repositories=("SumukhaK/Setu-mobile",),
+        required_checks={"SumukhaK/Setu-mobile": ("build", "test")},
     )
 
 
@@ -425,6 +427,49 @@ def test_motion_only_instance_is_inert():
     view_model.save()
     view_model.resetToConfig()
     assert view_model.validationError == ""
+
+
+class FakeGithub:
+    def __init__(self, open_=True, checks=("build", "test")):
+        self.open, self.checks = open_, checks
+
+    def get_pr_details(self, repository, number):
+        return SimpleNamespace(is_open=self.open, head_sha="a" * 40)
+
+    def get_check_names(self, repository, head_sha):
+        return self.checks
+
+
+def test_repositories_edit_the_config_and_focus_prs(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    store = FakeStore()
+    view_model = SettingsViewModel(store, load_config(path), config_path=path, github=FakeGithub())
+    view_model.addRepository("https://github.com/other/repo/pull/9", "")
+    assert store.settings["focus_pr"] == "other/repo#9"
+    assert [(r["name"], r["checks"]) for r in view_model.repositories] == [
+        ("SumukhaK/Setu-mobile", "build, test"),
+        ("other/repo", "build, test"),
+    ]
+    assert "Restart GitKeeper" in view_model.repositoryNotice
+    view_model.removeRepository("SumukhaK/Setu-mobile")
+    assert load_config(path).repositories == ("other/repo",)
+
+
+def test_closed_pr_and_invalid_input(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    store = FakeStore()
+    view_model = SettingsViewModel(
+        store, load_config(path), config_path=path, github=FakeGithub(open_=False)
+    )
+    view_model.addRepository("https://github.com/other/repo/pull/9", "lint")
+    assert "focus_pr" not in store.settings
+    assert "closed or merged" in view_model.repositoryNotice
+
+    view_model.addRepository("https://gitlab.com/o/r", "build")
+    assert view_model.repositoryError
+    assert load_config(path).repositories == ("SumukhaK/Setu-mobile", "other/repo")
 
 
 def test_catalog_recovers_from_a_non_oserror_failure():

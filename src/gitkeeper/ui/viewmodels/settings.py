@@ -1,11 +1,15 @@
+import re
 import threading
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog
 from gitkeeper.relay.config import (
     ConfigError,
+    parse_repository_input,
+    save_repositories,
     set_autopilot_enabled,
 )
 from gitkeeper.relay.config import (
@@ -22,13 +26,16 @@ class SettingsViewModel(QObject):
     _update_checked = Signal(object)
     _update_applied = Signal(object)
 
-    def __init__(self, store=None, config=None, run=None, updates=None, config_path=None) -> None:
+    def __init__(
+        self, store=None, config=None, run=None, updates=None, config_path=None, github=None
+    ) -> None:
         super().__init__()
         if (store is None) != (config is None):
             raise TypeError("SettingsViewModel takes store and config together, or neither")
         self._store = store
         self._config = config
         self._run = run
+        self._github = github
         self._config_path = (
             None
             if config is None
@@ -37,6 +44,10 @@ class SettingsViewModel(QObject):
             else default_config_path()
         )
         self._autopilot_enabled = config.autopilot.enabled if config is not None else False
+        self._repositories = list(config.repositories) if config is not None else []
+        checks = config.required_checks if config is not None else {}
+        self._checks = {repo: list(names) for repo, names in checks.items()}
+        self._repository_error = self._repository_notice = ""
         self._autopilot_pending = False
         self._autopilot_error = ""
         self._updates = updates
@@ -92,6 +103,15 @@ class SettingsViewModel(QObject):
 
     autopilotPending = Property(bool, lambda self: self._autopilot_pending, notify=changed)
     autopilotError = Property(str, lambda self: self._autopilot_error, notify=changed)
+    repositories = Property(
+        "QVariantList",
+        lambda self: [
+            {"name": r, "checks": ", ".join(self._checks[r])} for r in self._repositories
+        ],
+        notify=changed,
+    )
+    repositoryError = Property(str, lambda self: self._repository_error, notify=changed)
+    repositoryNotice = Property(str, lambda self: self._repository_notice, notify=changed)
 
     @Slot(bool)
     def setAutopilotEnabled(self, enabled: bool) -> None:
@@ -106,6 +126,78 @@ class SettingsViewModel(QObject):
             self._autopilot_enabled = enabled
             self._autopilot_pending = enabled != self._config.autopilot.enabled
         self.changed.emit()
+
+    def _repository_message(self, error="", notice=""):
+        self._repository_error, self._repository_notice = error, notice
+        self.changed.emit()
+
+    def _write_repositories(self, repositories, checks) -> bool:
+        try:
+            save_repositories(self._config_path, repositories, checks)
+        except (OSError, ConfigError) as error:
+            self._repository_error = str(error)
+            self.changed.emit()
+            return False
+        return True
+
+    def _pr_focus(self, repository: str, pr: int, names):
+        if self._github is None:
+            raise ConfigError("Pull request details are unavailable.")
+        details = self._github.get_pr_details(repository, pr)
+        if details.is_open and not names:
+            names = tuple(self._github.get_check_names(repository, details.head_sha))
+        notice = (
+            f"Focused PR #{pr}."
+            if details.is_open
+            else f"PR #{pr} is closed or merged; the repository is added without focus."
+        )
+        return names, notice
+
+    @Slot(str, str)
+    def addRepository(self, text: str, checks: str) -> None:
+        if self._config is None or self._config_path is None:
+            return
+        try:
+            parsed = parse_repository_input(text)
+            names = tuple(part.strip() for part in re.split(r"[,\n]", checks) if part.strip())
+            notice = ""
+            if parsed.pr_number is not None:
+                names, notice = self._pr_focus(parsed.repository, parsed.pr_number, names)
+        except (ConfigError, QueueError) as error:
+            self._repository_message(error=str(error))
+            return
+        if parsed.repository not in self._repositories and not names:
+            self._repository_message(error="Enter at least one required check.")
+            return
+        repositories = list(self._repositories)
+        if parsed.repository not in repositories:
+            repositories.append(parsed.repository)
+        checks_by_repo = {repo: tuple(names) for repo, names in self._checks.items()}
+        if names:
+            checks_by_repo[parsed.repository] = names
+        if not self._write_repositories(repositories, checks_by_repo):
+            return
+        self._repositories, self._checks = (
+            repositories,
+            {r: list(n) for r, n in checks_by_repo.items()},
+        )
+        if notice.startswith("Focused"):
+            self._store.set_setting("focus_pr", f"{parsed.repository}#{parsed.pr_number}")
+        self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
+
+    @Slot(str)
+    def removeRepository(self, name: str) -> None:
+        if self._config is None or name not in self._repositories:
+            return
+        if len(self._repositories) == 1:
+            self._repository_message(error="At least one repository is required.")
+            return
+        repositories = [repo for repo in self._repositories if repo != name]
+        checks = {repo: tuple(names) for repo, names in self._checks.items() if repo != name}
+        if not self._write_repositories(repositories, checks):
+            return
+        self._repositories, self._checks = repositories, {r: list(n) for r, n in checks.items()}
+        self._repository_message(notice=f"Removed {name}. Restart GitKeeper to apply.")
 
     def _rows(self, models):
         return [{"id": model, "inGoPlan": model in self._catalog} for model in models]

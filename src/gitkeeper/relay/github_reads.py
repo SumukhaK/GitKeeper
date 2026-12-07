@@ -79,6 +79,22 @@ class GitHubReads:
             raise GitHubResponseError()
         return tuple(annotation_text(item) for item in payload[:50])
 
+    def get_check_names(self, repository: str, head_sha: str) -> tuple[str, ...]:
+        if _SHA_PATTERN.fullmatch(head_sha) is None:
+            raise GitHubResponseError()
+        payload, _ = self._get(
+            f"{self._repository_url(repository)}/commits/{head_sha}/check-runs?per_page=100"
+        )
+        if not isinstance(payload, Mapping) or not isinstance(payload.get("check_runs"), list):
+            raise GitHubResponseError()
+        names = [
+            item.get("name") if isinstance(item, Mapping) else None
+            for item in payload["check_runs"]
+        ]
+        if not all(isinstance(name, str) and name for name in names):
+            raise GitHubResponseError()
+        return tuple(dict.fromkeys(names))
+
     def get_prompt_templates(self, repository: str) -> dict[str, str]:
         sha = self._default_branch_sha(repository)
         if sha is None:
