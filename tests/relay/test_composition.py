@@ -230,6 +230,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         argv=[],
         reviews_view_model=composition.reviews,
         settings_view_model=composition.settings,
+        home_view_model=composition.home,
     )
     composition.close.assert_called_once_with()
 
