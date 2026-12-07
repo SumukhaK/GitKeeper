@@ -18,7 +18,7 @@ from gitkeeper.queue.errors import QueueError
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
-from gitkeeper.relay.config import Config, ConfigError, load_config, store_path
+from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
@@ -27,7 +27,7 @@ from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
-from gitkeeper.ui.viewmodels.settings import SettingsViewModel
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 _PROMPTS = ("review", "changes", "task")
 
@@ -186,7 +186,10 @@ def compose(
 
 def main(argv: Sequence[str] | None = None) -> int:
     try:
-        composition = compose(load_config(), database=store_path())
+        path = config_path()
+        if not path.exists():
+            return ui_app.main(argv=argv, setup_view_model=SetupViewModel(path))
+        composition = compose(load_config(path), database=store_path())
     except (ConfigError, QueueError, OSError, ValueError) as error:
         print(f"GitKeeper could not start: {error}", file=sys.stderr)
         return 2

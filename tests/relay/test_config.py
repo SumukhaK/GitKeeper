@@ -5,6 +5,7 @@ import pytest
 from gitkeeper.relay.config import (
     EXAMPLE,
     ConfigError,
+    create_config,
     data_dir,
     load_config,
     parse_repository_input,
@@ -363,6 +364,25 @@ def test_save_repositories_preserves_comments_and_validates(tmp_path):
     assert load_config(path).required_checks["other/repo"] == ("build", "test")
     with pytest.raises(ConfigError, match="required_checks"):
         save_repositories(path, ["SumukhaK/GitKeeper"], {})
+
+
+def test_create_config_writes_a_valid_autopilot_config(tmp_path):
+    path = tmp_path / "GitKeeper" / "config.toml"
+    create_config(
+        path, "SumukhaK", ["SumukhaK/GitKeeper"], {"SumukhaK/GitKeeper": ("build", "test")}
+    )
+    config = load_config(path)
+    assert config.owner == "SumukhaK"
+    assert config.repositories == ("SumukhaK/GitKeeper",)
+    assert config.required_checks == {"SumukhaK/GitKeeper": ("build", "test")}
+    assert config.autopilot.enabled is True
+
+
+def test_create_config_rejects_invalid_values_without_leaving_a_file(tmp_path):
+    path = tmp_path / "config.toml"
+    with pytest.raises(ConfigError):
+        create_config(path, "bad_owner", ["a/b"], {"a/b": ("build",)})
+    assert not path.exists()
 
 
 def test_validate_models_returns_the_models_as_a_tuple_in_order():

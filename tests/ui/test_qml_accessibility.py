@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest
 
 from gitkeeper.relay.state import Phase
 from gitkeeper.ui.viewmodels.home import HomeViewModel
-from gitkeeper.ui.viewmodels.settings import SettingsViewModel
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_settings_viewmodel import (
@@ -38,6 +38,10 @@ def find_visual_child(root, object_name):
     return None
 
 
+def connection_status():
+    return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+
 def load_main_window(
     review_phase=Phase.done,
     reviews_available=True,
@@ -46,6 +50,8 @@ def load_main_window(
     settings_config=None,
     catalog_error="",
     catalog_calls=None,
+    connection_check=None,
+    setup_view_model=None,
 ):
     application = QGuiApplication.instance() or QGuiApplication([])
     config = settings_config or make_config(enabled=True)
@@ -53,13 +59,16 @@ def load_main_window(
         run = failing_run(catalog_error, calls=catalog_calls)
     else:
         run = fake_run(calls=catalog_calls)
-    settings_view_model = SettingsViewModel(FakeStore(), config, run=run)
+    settings_view_model = SettingsViewModel(
+        FakeStore(), config, run=run, connection_check=connection_check or connection_status
+    )
     load_catalog(settings_view_model)
     home_view_model = HomeViewModel(auth_check=lambda: "")
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
+    context.setContextProperty("appSetupViewModel", setup_view_model)
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(
@@ -660,6 +669,34 @@ def test_validation_error_is_shown_after_a_failed_save():
     error = find_control(window, "settingsValidationError")
     assert error.property("visible") is True
     assert "not in your Go plan" in error.property("text")
+    engine.deleteLater()
+
+
+def test_setup_screen_has_named_controls(tmp_path):
+    setup = SetupViewModel(tmp_path / "config.toml")
+    application, engine, window, *_ = load_main_window(setup_view_model=setup)
+    assert find_control(window, "setupPage").property("visible") is True
+    for name in ("setupOwnerInput", "setupRepositoryInput", "setupChecksInput", "setupSave"):
+        assert find_control(window, name) is not None, name
+    engine.deleteLater()
+
+
+def test_connections_refresh_only_when_settings_opens():
+    calls = []
+    status = {"github": "signed in", "account": "SumukhaK", "opencode": "signed in", "error": ""}
+
+    def check():
+        calls.append(1)
+        return status
+
+    application, engine, window, *_ = load_main_window(connection_check=check)
+    assert calls == []
+    window.findChild(QObject, "foxPetButton").click()
+    window.findChild(QObject, "settingsTabButton").click()
+    assert len(calls) == 1
+    assert "signed in" in find_control(window, "settingsGithubStatus").property("text")
+    for name in ("settingsRefreshConnections", "settingsSignIn"):
+        assert find_control(window, name) is not None, name
     engine.deleteLater()
 
 

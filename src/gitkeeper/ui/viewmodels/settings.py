@@ -8,6 +8,7 @@ from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog
 from gitkeeper.relay.config import (
     ConfigError,
+    create_config,
     parse_repository_input,
     save_repositories,
     set_autopilot_enabled,
@@ -15,7 +16,30 @@ from gitkeeper.relay.config import (
 from gitkeeper.relay.config import (
     config_path as default_config_path,
 )
+from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
+from gitkeeper.ui.viewmodels.home import default_open_terminal
+
+_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+
+
+def default_connection_status() -> dict[str, str]:
+    try:
+        gh_token_provider()()
+    except (OSError, QueueError) as error:
+        return {
+            "github": "not signed in",
+            "account": "",
+            "opencode": "unknown",
+            "error": str(error),
+        }
+    try:
+        catalog = model_catalog.list_models()
+        opencode = "signed in" if catalog.models else "not signed in"
+        error = catalog.error
+    except (OSError, ValueError) as caught:
+        opencode, error = "not signed in", str(caught)
+    return {"github": "signed in", "account": "", "opencode": opencode, "error": error}
 
 
 class SettingsViewModel(QObject):
@@ -27,7 +51,15 @@ class SettingsViewModel(QObject):
     _update_applied = Signal(object)
 
     def __init__(
-        self, store=None, config=None, run=None, updates=None, config_path=None, github=None
+        self,
+        store=None,
+        config=None,
+        run=None,
+        updates=None,
+        config_path=None,
+        github=None,
+        connection_check=None,
+        open_terminal=None,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -48,6 +80,10 @@ class SettingsViewModel(QObject):
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
         self._repository_error = self._repository_notice = ""
+        self._connection_check = connection_check or default_connection_status
+        self._open_terminal = open_terminal
+        self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
+        self._connections_error = self._sign_in_notice = ""
         self._autopilot_pending = False
         self._autopilot_error = ""
         self._updates = updates
@@ -112,6 +148,9 @@ class SettingsViewModel(QObject):
     )
     repositoryError = Property(str, lambda self: self._repository_error, notify=changed)
     repositoryNotice = Property(str, lambda self: self._repository_notice, notify=changed)
+    connections = Property("QVariantMap", lambda self: self._connections, notify=changed)
+    connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
+    signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
 
     @Slot(bool)
     def setAutopilotEnabled(self, enabled: bool) -> None:
@@ -230,6 +269,26 @@ class SettingsViewModel(QObject):
         target.pop(index)
         self.changed.emit()
 
+    @Slot()
+    def refreshConnections(self) -> None:
+        try:
+            status = dict(self._connection_check())
+        except (OSError, QueueError, ValueError) as error:
+            self._connections_error = str(error)
+        else:
+            if not status.get("account") and self._config is not None:
+                status["account"] = getattr(self._config, "owner", "")
+            self._connections, self._connections_error = status, ""
+        self.changed.emit()
+
+    @Slot()
+    def signIn(self) -> None:
+        try:
+            self._sign_in_notice = (self._open_terminal or default_open_terminal)(_COMMANDS)
+        except OSError as error:
+            self._sign_in_notice = f"Could not open a terminal: {error}"
+        self.changed.emit()
+
     @Slot(str, int, int)
     def moveModel(self, ladder_name: str, index: int, delta: int) -> None:
         target = self._ladder(ladder_name)
@@ -338,4 +397,42 @@ class SettingsViewModel(QObject):
         self._worker = list(self._config.autopilot.worker_models)
         self._ladder_source = "config.toml"
         self._validation_error = ""
+        self.changed.emit()
+
+
+class SetupViewModel(QObject):
+    """First-run setup: write the first config from three fields."""
+
+    changed = Signal()
+
+    def __init__(self, config_path) -> None:
+        super().__init__()
+        self._path = Path(config_path)
+        self._owner = self._repository = self._checks = ""
+        self._error = ""
+        self._saved = False
+
+    owner = Property(str, lambda self: self._owner, notify=changed)
+    repository = Property(str, lambda self: self._repository, notify=changed)
+    checks = Property(str, lambda self: self._checks, notify=changed)
+    error = Property(str, lambda self: self._error, notify=changed)
+    saved = Property(bool, lambda self: self._saved, notify=changed)
+
+    @Slot(str, str)
+    def setField(self, name: str, value: str) -> None:
+        if name in ("owner", "repository", "checks"):
+            setattr(self, "_" + name, value)
+            self.changed.emit()
+
+    @Slot()
+    def save(self) -> None:
+        try:
+            parsed = parse_repository_input(self._repository)
+            names = tuple(part.strip() for part in re.split(r"[,\n]", self._checks) if part.strip())
+            create_config(self._path, self._owner, [parsed.repository], {parsed.repository: names})
+        except (ConfigError, OSError) as error:
+            self._error = str(error)
+        else:
+            self._error = ""
+            self._saved = True
         self.changed.emit()

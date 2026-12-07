@@ -251,9 +251,12 @@ def test_bundled_prompt_copies_are_available():
     assert "<ISSUE_BODY" in templates["task"]
 
 
-def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkeypatch):
+def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkeypatch, tmp_path):
     import gitkeeper.__main__ as entrypoint
 
+    path = tmp_path / "config.toml"
+    path.write_text("", encoding="utf-8")
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
     composition = Mock(reviews=object())
     app_main = Mock(return_value=17)
     monkeypatch.setattr(entrypoint, "load_config", Mock(return_value=object()))
@@ -270,6 +273,23 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         home_view_model=composition.home,
     )
     composition.close.assert_called_once_with()
+
+
+def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tmp_path):
+    import gitkeeper.__main__ as entrypoint
+
+    path = tmp_path / "config.toml"
+    app_main = Mock(return_value=17)
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(ui_app, "main", app_main)
+    setup = Mock()
+    monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
+
+    assert main([]) == 17
+    assert app_main.call_args.kwargs == {"argv": [], "setup_view_model": setup}
+
+    path.write_text("not = [valid", encoding="utf-8")
+    assert main([]) == 2
 
 
 def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
