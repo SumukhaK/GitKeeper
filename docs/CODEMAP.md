@@ -24,6 +24,7 @@
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
 - `src/gitkeeper/relay/token.py`: `def gh_token_provider`
+- `src/gitkeeper/relay/update_check.py`: `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`

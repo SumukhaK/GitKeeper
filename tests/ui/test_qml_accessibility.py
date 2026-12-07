@@ -597,6 +597,18 @@ def test_settings_page_scrolls_inside_the_panel():
     engine.deleteLater()
 
 
+def test_settings_update_section_is_named_and_unavailable_without_a_checker():
+    application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
+
+    assert find_control(window, "settingsUpdates").property("visible") is True
+    check = find_control(window, "settingsCheckUpdates")
+    assert check.property("text") == "Check for updates"
+    assert check.property("enabled") is False
+    assert "unavailable" in find_control(window, "settingsUpdateStatus").property("text").lower()
+    assert find_control(window, "settingsUpdateNow").property("visible") is False
+    engine.deleteLater()
+
+
 def test_add_model_pickers_fit_the_widest_model_name():
     application, engine, window, _ = open_settings()
 

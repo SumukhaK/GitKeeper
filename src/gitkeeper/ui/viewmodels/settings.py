@@ -4,6 +4,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from gitkeeper.relay import ladder, model_catalog
 from gitkeeper.relay.config import ConfigError
+from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 
 
 class SettingsViewModel(QObject):
@@ -11,14 +12,24 @@ class SettingsViewModel(QObject):
 
     changed = Signal()
     _catalog_loaded = Signal(object, str)
+    _update_checked = Signal(object)
+    _update_applied = Signal(object)
 
-    def __init__(self, store=None, config=None, run=None) -> None:
+    def __init__(self, store=None, config=None, run=None, updates=None) -> None:
         super().__init__()
         if (store is None) != (config is None):
             raise TypeError("SettingsViewModel takes store and config together, or neither")
         self._store = store
         self._config = config
         self._run = run
+        self._updates = updates
+        self._update_state = "unavailable" if updates is None else "idle"
+        self._update_message = (
+            "Update check unavailable in this build." if updates is None else "Not checked yet."
+        )
+        self._update_detail = ""
+        self._update_busy = False
+        self._update_available = False
         self._motion_preference = ""
         if config is None:
             self._review = []
@@ -35,6 +46,8 @@ class SettingsViewModel(QObject):
         self._catalog_loading = False
         self._validation_error = ""
         self._catalog_loaded.connect(self._apply_catalog)
+        self._update_checked.connect(self._apply_update_status)
+        self._update_applied.connect(self._apply_update_result)
 
     @Property(str, notify=changed)
     def motion_preference(self) -> str:
@@ -46,6 +59,11 @@ class SettingsViewModel(QObject):
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
+    updateState = Property(str, lambda self: self._update_state, notify=changed)
+    updateMessage = Property(str, lambda self: self._update_message, notify=changed)
+    updateDetail = Property(str, lambda self: self._update_detail, notify=changed)
+    updateBusy = Property(bool, lambda self: self._update_busy, notify=changed)
+    updateAvailable = Property(bool, lambda self: self._update_available, notify=changed)
 
     @Property(bool, notify=changed)
     def autopilotEnabled(self) -> bool:
@@ -111,6 +129,59 @@ class SettingsViewModel(QObject):
         self._catalog_loading = False
         self._catalog = list(models)
         self._catalog_error = error
+        self.changed.emit()
+
+    @Slot()
+    def checkForUpdates(self) -> None:
+        if self._updates is None or self._update_busy:
+            return
+        self._update_busy = True
+        self._update_available = False
+        self._update_state = "checking"
+        self._update_message = "Checking for updates…"
+        self.changed.emit()
+        threading.Thread(
+            target=self._check_updates, name="gitkeeper-update-check", daemon=True
+        ).start()
+
+    def _check_updates(self) -> None:
+        try:
+            status = self._updates.check()
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            status = UpdateStatus("error", f"Could not check for updates: {error}")
+        self._update_checked.emit(status)
+
+    def _apply_update_status(self, status: UpdateStatus) -> None:
+        self._update_busy = False
+        self._update_state = status.state
+        self._update_message = status.message
+        self._update_detail = status.detail
+        self._update_available = status.state == "behind"
+        self.changed.emit()
+
+    @Slot()
+    def applyUpdate(self) -> None:
+        if self._updates is None or not self._update_available or self._update_busy:
+            return
+        self._update_busy = True
+        self._update_state = "updating"
+        self._update_message = "Updating…"
+        self.changed.emit()
+        threading.Thread(target=self._apply_update, name="gitkeeper-update", daemon=True).start()
+
+    def _apply_update(self) -> None:
+        try:
+            result = self._updates.update()
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            result = UpdateResult("error", f"Could not update: {error}")
+        self._update_applied.emit(result)
+
+    def _apply_update_result(self, result: UpdateResult) -> None:
+        self._update_busy = False
+        self._update_state = result.state
+        self._update_message = result.message
+        self._update_detail = result.detail or self._update_detail
+        self._update_available = False
         self.changed.emit()
 
     @Slot()
