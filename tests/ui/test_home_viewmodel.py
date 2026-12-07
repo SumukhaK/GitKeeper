@@ -118,6 +118,19 @@ def test_elapsed_freezes_on_stop():
     assert home.elapsed == "00:10"
 
 
+def test_elapsed_freezes_while_auth_is_needed():
+    times, results = [NOW], iter(["", "missing"])
+    home = HomeViewModel(auth_check=lambda: next(results), now=lambda: times[0])
+    home.start()
+    times[0] = NOW + timedelta(seconds=10)
+    home.tick()
+    home.start()
+    times[0] = NOW + timedelta(seconds=40)
+    home.tick()
+    assert home.state == "auth_needed"
+    assert home.elapsed == "00:10"
+
+
 def test_auth_action_and_start_report_inline():
     home = make("gh: not logged in")
     home.checkAuth()

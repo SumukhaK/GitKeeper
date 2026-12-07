@@ -142,6 +142,7 @@ class HomeViewModel(QObject):
         if self._sign_in():
             if self._stop_runtime is not None:
                 self._stop_runtime()
+            self._started_at = None
             if self._pause(True):
                 self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
@@ -158,8 +159,8 @@ class HomeViewModel(QObject):
     def stop(self) -> None:
         if self._stop_runtime is not None:
             self._stop_runtime()
+        self._started_at = None
         if self._pause(True):
-            self._started_at = None
             self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
             self.append("INFO", "Autopilot paused.")
         self.tick()
