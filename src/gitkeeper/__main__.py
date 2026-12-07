@@ -139,7 +139,9 @@ def compose(
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
     )
-    settings = SettingsViewModel(store, config, run=catalog_run, updates=UpdateChecker())
+    settings = SettingsViewModel(
+        store, config, run=catalog_run, updates=UpdateChecker(), github=github
+    )
 
     def changed(_: Any) -> None:
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)

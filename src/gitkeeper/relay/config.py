@@ -5,8 +5,10 @@ from __future__ import annotations
 import os
 import re
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -169,6 +171,87 @@ def set_autopilot_enabled(path: str | Path, enabled: bool) -> None:
         lines.insert(section + 1, f"enabled = {value}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     load_config(path)
+
+
+@dataclass(frozen=True)
+class RepositoryInput:
+    repository: str
+    pr_number: int | None = None
+
+
+def _parse_repository_url(value: str) -> tuple[str, str, int | None]:
+    parsed = urlsplit(value)
+    host = parsed.netloc.lower()
+    if parsed.scheme != "https" or host not in ("github.com", "www.github.com"):
+        raise ConfigError("Only github.com repository or pull request URLs are accepted.")
+    parts = [part for part in parsed.path.split("/") if part]
+    if len(parts) < 2:
+        raise ConfigError("The URL must name a repository: https://github.com/owner/repo")
+    owner, name, rest = parts[0], parts[1], parts[2:]
+    if not rest or rest[0] == "tree":
+        return owner, name, None
+    if rest[0] != "pull":
+        raise ConfigError("Only repository, tree or pull request URLs are accepted.")
+    if len(rest) < 2 or not rest[1].isdigit() or int(rest[1]) < 1:
+        raise ConfigError("The pull request number is missing or invalid.")
+    return owner, name, int(rest[1])
+
+
+def parse_repository_input(text: str) -> RepositoryInput:
+    value = text.strip()
+    if not value:
+        raise ConfigError("Enter a repository such as owner/repo or a GitHub URL.")
+    if "://" in value:
+        owner, name, pr_number = _parse_repository_url(value)
+    else:
+        owner, _, name = value.partition("/")
+        if not owner or not name or "/" in name:
+            raise ConfigError("Enter owner/repo.")
+        pr_number = None
+    if name.endswith(".git"):
+        name = name[:-4]
+    repository = f"{owner}/{name}"
+    if not _repository(repository):
+        raise ConfigError(f"{repository} is not a valid GitHub owner/repository.")
+    return RepositoryInput(repository, pr_number)
+
+
+def _toml_array(values: Sequence[str]) -> str:
+    quoted = ('"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"' for value in values)
+    return "[" + ", ".join(quoted) + "]"
+
+
+def _replace_repositories(head: str, repositories: Sequence[str]) -> str:
+    return re.sub(
+        r"(?m)^repositories\s*=\s*\[[^\]]*\]",
+        f"repositories = {_toml_array(repositories)}",
+        head,
+        count=1,
+    )
+
+
+def save_repositories(
+    path: str | Path,
+    repositories: Sequence[str],
+    required_checks: dict[str, Sequence[str]],
+) -> None:
+    path = Path(path)
+    original = path.read_text(encoding="utf-8")
+    table = re.search(r"(?m)^\[required_checks[^\n]*\n", original)
+    if table is None or set(required_checks) != set(repositories):
+        raise ConfigError("required_checks must contain non-empty names for every repository.")
+    head = _replace_repositories(original[: table.start()], repositories)
+    _, _, tail = original[table.end() :].partition("\n[")
+    checks = "\n".join(f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories)
+    updated = f"{head.rstrip()}\n\n[required_checks]\n{checks}\n"
+    if tail:
+        updated += f"\n[{tail}"
+    path.write_text(updated, encoding="utf-8")
+    try:
+        load_config(path)
+    except ConfigError:
+        path.write_text(original, encoding="utf-8")
+        raise
 
 
 def load_config(path: str | Path | None = None) -> Config:

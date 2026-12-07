@@ -499,6 +499,22 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     engine.deleteLater()
 
 
+def test_repositories_section_lists_and_names_its_controls():
+    application, engine, window, _ = open_settings()
+    assert find_control(window, "settingsRepositories").property("visible") is True
+    assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
+    for name in (
+        "settingsRepositorySwitch0",
+        "settingsRepositoryRemove0",
+        "settingsRepositoryInput",
+        "settingsRepositoryChecksInput",
+        "settingsRepositoryAdd",
+    ):
+        control = find_control(window, name)
+        assert control is not None and control.property("accessibleLabel"), name
+    engine.deleteLater()
+
+
 def test_autopilot_models_section_is_hidden_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 

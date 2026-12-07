@@ -8,6 +8,15 @@ Item {
 
     Theme { id: theme }
 
+    component GkField: TextField {
+        id: field; Layout.fillWidth: true; color: theme.text; placeholderTextColor: theme.dim
+        font.pixelSize: 12; leftPadding: 11; rightPadding: 11; topPadding: 8; bottomPadding: 8
+        background: Rectangle {
+            radius: theme.radiusSmall; color: theme.inset; border.width: 1
+            border.color: field.activeFocus ? theme.accent : theme.hairlineSoft
+        }
+    }
+
     function updateColor(state) {
         if (state === "current" || state === "updated") return theme.pass
         if (state === "behind") return theme.accent
@@ -34,6 +43,78 @@ Item {
             y: 2
             width: settingsScroll.width - 12
             spacing: 14
+
+            ColumnLayout {
+                id: repositories
+                objectName: "settingsRepositories"
+                Layout.fillWidth: true
+                spacing: 6
+
+                Label {
+                    text: "Repositories"
+                    color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
+                }
+                Repeater {
+                    model: root.settingsViewModel ? root.settingsViewModel.repositories : []
+                    delegate: ColumnLayout {
+                        Layout.fillWidth: true
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                objectName: "settingsRepositoryName" + index
+                                text: modelData.name + (modelData.active ? " · active" : "")
+                                    + "  [" + modelData.checks + "]"
+                                elide: Text.ElideRight; color: theme.textStrong; font.pixelSize: 12
+                            }
+                            GkButton {
+                                objectName: "settingsRepositorySwitch" + index
+                                text: "Switch"; tone: "secondary"; compact: true
+                                property string accessibleLabel: "Switch to " + modelData.name
+                                Accessible.name: accessibleLabel; enabled: !modelData.active
+                                onClicked: root.settingsViewModel.switchRepository(modelData.name)
+                            }
+                            GkButton {
+                                objectName: "settingsRepositoryRemove" + index
+                                text: "Remove"; tone: "secondary"; compact: true
+                                property string accessibleLabel: "Remove " + modelData.name
+                                Accessible.name: accessibleLabel
+                                onClicked: root.settingsViewModel.removeRepository(modelData.name)
+                            }
+                        }
+                    }
+                }
+                GkField {
+                    id: repositoryInput; objectName: "settingsRepositoryInput"
+                    property string accessibleLabel: "Repository or pull request URL"
+                    Accessible.name: accessibleLabel
+                    placeholderText: "owner/repo or https://github.com/owner/repo"
+                }
+                GkField {
+                    id: repositoryChecks; objectName: "settingsRepositoryChecksInput"
+                    property string accessibleLabel: "Required check names"
+                    Accessible.name: accessibleLabel
+                    placeholderText: "build, test"
+                }
+                GkButton {
+                    objectName: "settingsRepositoryAdd"
+                    text: "Add repository"
+                    property string accessibleLabel: "Add the repository"
+                    Accessible.name: accessibleLabel
+                    tone: "primary"; compact: true
+                    onClicked: root.settingsViewModel.addRepository(
+                        repositoryInput.text, repositoryChecks.text)
+                }
+                Label {
+                    objectName: "settingsRepositoryMessage"; visible: text !== ""
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 10
+                    text: root.settingsViewModel
+                        ? (root.settingsViewModel.repositoryError
+                            || root.settingsViewModel.repositoryNotice) : ""
+                    color: root.settingsViewModel && root.settingsViewModel.repositoryError !== ""
+                        ? theme.fail : theme.pass
+                }
+            }
 
             Label {
                 text: "Motion preference"
