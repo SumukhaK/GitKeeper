@@ -15,10 +15,8 @@ Rectangle {
     component Field: TextField {
         Layout.fillWidth: true
         color: theme.text; placeholderTextColor: theme.dim; font.pixelSize: 12
-        background: Rectangle {
-            radius: theme.radiusSmall; color: theme.inset; border.width: 1
-            border.color: parent.activeFocus ? theme.accent : theme.hairlineSoft
-        }
+        background: Rectangle { radius: theme.radiusSmall; color: theme.inset; border.width: 1
+            border.color: parent.activeFocus ? theme.accent : theme.hairlineSoft }
     }
 
     ColumnLayout {
@@ -45,7 +43,7 @@ Rectangle {
             onTextChanged: root.setupViewModel.setField("checks", text)
         }
         GkButton {
-            objectName: "setupSave"; text: "Save and continue"; tone: "primary"; compact: true
+            objectName: "setupSave"; text: "Save and restart"; tone: "primary"; compact: true
             property string accessibleLabel: "Save the first configuration"
             Accessible.name: accessibleLabel
             onClicked: root.setupViewModel.save()

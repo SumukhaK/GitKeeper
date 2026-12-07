@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property var settingsViewModel: null
+    property bool active: false
+    onActiveChanged: if (active && root.settingsViewModel) root.settingsViewModel.refreshConnections()
 
     Theme { id: theme }
 
@@ -121,7 +123,6 @@ Item {
                 id: connections
                 objectName: "settingsConnections"
                 Layout.fillWidth: true; spacing: 6
-                Component.onCompleted: if (root.settingsViewModel) root.settingsViewModel.refreshConnections()
 
                 Label {
                     text: "Connections"; Accessible.name: text

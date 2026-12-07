@@ -186,6 +186,7 @@ Rectangle {
 
             SettingsPage {
                 settingsViewModel: root.settingsViewModel
+                active: root.panelVisible && pageStack.currentIndex === 2
             }
         }
 

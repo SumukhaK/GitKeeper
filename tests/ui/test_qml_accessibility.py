@@ -681,11 +681,19 @@ def test_setup_screen_has_named_controls(tmp_path):
     engine.deleteLater()
 
 
-def test_connections_section_has_named_controls():
+def test_connections_refresh_only_when_settings_opens():
+    calls = []
     status = {"github": "signed in", "account": "SumukhaK", "opencode": "signed in", "error": ""}
-    application, engine, window, settings = open_settings(connection_check=lambda: status)
-    settings.refreshConnections()
-    application.processEvents()
+
+    def check():
+        calls.append(1)
+        return status
+
+    application, engine, window, *_ = load_main_window(connection_check=check)
+    assert calls == []
+    window.findChild(QObject, "foxPetButton").click()
+    window.findChild(QObject, "settingsTabButton").click()
+    assert len(calls) == 1
     assert "signed in" in find_control(window, "settingsGithubStatus").property("text")
     for name in ("settingsRefreshConnections", "settingsSignIn"):
         assert find_control(window, name) is not None, name
