@@ -21,9 +21,9 @@ that defines the rules, prompts and verdict format this relay depends on.
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://github.com/user-attachments/assets/87abdffe-d2bd-485f-92d7-36cab8841329)
 
-**▶ [Watch the 3-minute walkthrough](docs/demo-video/demo.mp4)** (3 December 2026), narrated
+**▶ [Watch the 3-minute walkthrough](https://github.com/user-attachments/assets/87abdffe-d2bd-485f-92d7-36cab8841329)** (3 December 2026), narrated
 and subtitled. The real app runs the real autopilot code on Setu-mobile #18:
 - the review ladder skips a model at its limit;
 - a read-only agent reviews;
