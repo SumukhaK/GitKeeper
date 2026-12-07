@@ -21,9 +21,9 @@ that defines the rules, prompts and verdict format this relay depends on.
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@main/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 100-second walkthrough](docs/demo-video/demo.mp4)** (v0.1.3, December 2026), narrated
+**▶ [Watch the 106-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@main/docs/demo-video/demo.mp4)** (v0.1.3, December 2026), narrated
 and captioned. The real black-UI app, showing the Home update:
 - first-run setup and the Connections sign-in status;
 - Start/Stop without a restart and the live activity log;

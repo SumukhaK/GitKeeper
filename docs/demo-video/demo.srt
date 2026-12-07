@@ -3,37 +3,41 @@
 GitKeeper is the local companion for your pull-request loop. This is the Home update: setup, connections, live autopilot, and a nine-tailed kitsune.
 
 2
-00:00:11,016 --> 00:00:20,232
-Click the fox. GitKeeper opens on Home. When no pull requests are waiting, the kitsune curls up asleep.
+00:00:11,016 --> 00:00:17,664
+GitKeeper starts as a small fox on your desktop. Click the fox to open the panel.
 
 3
-00:00:20,232 --> 00:00:29,088
-On first launch, setup asks for your GitHub owner, one repository, and the checks that must pass. Save and restart.
+00:00:17,664 --> 00:00:25,704
+Home opens first. When no pull requests are waiting, the kitsune curls up asleep and the status stays honest.
 
 4
-00:00:29,088 --> 00:00:38,688
-Settings manages the repositories GitKeeper watches. Add an owner slash repo, a repository URL, or a PR URL.
+00:00:25,704 --> 00:00:34,560
+On first launch, setup asks for your GitHub owner, one repository, and the checks that must pass. Save and restart.
 
 5
-00:00:38,688 --> 00:00:47,856
-Connections shows GitHub CLI and OpenCode status. Sign in opens Windows Terminal with the exact commands, or copies them.
+00:00:34,560 --> 00:00:44,160
+Settings manages the repositories GitKeeper watches. Add an owner slash repo, a repository URL, or a PR URL.
 
 6
-00:00:47,856 --> 00:01:01,848
-Press Start. GitKeeper checks authentication, then runs the autopilot loop without a restart. The log shows each stage. Stop lets the current action finish and starts nothing new.
+00:00:44,160 --> 00:00:53,328
+Connections shows GitHub CLI and OpenCode status. Sign in opens Windows Terminal with the exact commands, or copies them.
 
 7
-00:01:01,848 --> 00:01:13,488
-If authentication fails twice, Home shows the sign-in commands, an Open terminal action, and a third-retry field. The command runs locally, and its output is logged.
+00:00:53,328 --> 00:01:07,320
+Press Start. GitKeeper checks authentication, then runs the autopilot loop without a restart. The log shows each stage. Stop lets the current action finish and starts nothing new.
 
 8
-00:01:13,488 --> 00:01:22,896
-Reviews keeps the detail. A PR URL becomes the focus PR and is handled first; the rest of the repository stays watched.
+00:01:07,320 --> 00:01:18,960
+If authentication fails twice, Home shows the sign-in commands, an Open terminal action, and a third-retry field. The command runs locally, and its output is logged.
 
 9
-00:01:22,896 --> 00:01:33,624
-When a pull request merges, the kitsune celebrates. The safety rules are unchanged: reviewed commits, three review rounds, and three CI fixes.
+00:01:18,960 --> 00:01:28,368
+Reviews keeps the detail. A PR URL becomes the focus PR and is handled first; the rest of the repository stays watched.
 
 10
-00:01:33,624 --> 00:01:40,598
+00:01:28,368 --> 00:01:39,096
+When a pull request merges, the kitsune celebrates. The safety rules are unchanged: reviewed commits, three review rounds, and three CI fixes.
+
+11
+00:01:39,096 --> 00:01:46,070
 GitKeeper v0.1.3. Your local PR companion.
