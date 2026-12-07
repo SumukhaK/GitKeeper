@@ -8,7 +8,7 @@ import re
 import subprocess
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 TIMEOUT_S = 20
@@ -22,6 +22,8 @@ class UpdateStatus:
     detail: str = ""
     behind: int = 0
     url: str = ""
+    key: str = ""
+    values: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,8 @@ class UpdateResult:
     state: str
     message: str
     detail: str = ""
+    key: str = ""
+    values: dict = field(default_factory=dict)
 
 
 class UpdateChecker:
@@ -74,7 +78,11 @@ class UpdateChecker:
             return self._error(str(error))
         if not release:
             return UpdateStatus(
-                "current", f"No release published yet (v{self._version}).", f"v{self._version}"
+                "current",
+                f"No release published yet (v{self._version}).",
+                f"v{self._version}",
+                key="update.noRelease",
+                values={"version": self._version},
             )
         tag = str(release.get("tag_name") or "").strip()
         url = str(release.get("html_url") or "").strip()
@@ -82,10 +90,20 @@ class UpdateChecker:
             return self._error("The latest release has no tag.")
         if _newer(tag, self._version):
             return UpdateStatus(
-                "behind", f"{tag} is available.", f"v{self._version} -> {tag}", 1, url
+                "behind",
+                f"{tag} is available.",
+                f"v{self._version} -> {tag}",
+                1,
+                url,
+                key="update.releaseAvailable",
+                values={"tag": tag},
             )
         return UpdateStatus(
-            "current", f"Up to date (v{self._version}).", f"v{self._version} · latest {tag}"
+            "current",
+            f"Up to date (v{self._version}).",
+            f"v{self._version} · latest {tag}",
+            key="update.packagedCurrent",
+            values={"version": self._version},
         )
 
     def _check_source(self) -> UpdateStatus:
@@ -94,7 +112,9 @@ class UpdateChecker:
             if dirty.returncode != 0:
                 return self._error(dirty.stderr.strip() or "git status failed")
             if dirty.stdout.strip():
-                return UpdateStatus("dirty", "Local changes — update manually.")
+                return UpdateStatus(
+                    "dirty", "Local changes — update manually.", key="update.dirty"
+                )
 
             fetched = self._git("fetch", "--quiet", "origin")
             if fetched.returncode != 0:
@@ -103,7 +123,9 @@ class UpdateChecker:
             branch = self._git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
             upstream = self._git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
             if upstream.returncode != 0:
-                return UpdateStatus("error", "This checkout has no upstream branch.")
+                return UpdateStatus(
+                    "error", "This checkout has no upstream branch.", key="update.noUpstream"
+                )
             upstream_name = upstream.stdout.strip()
             current = self._short("HEAD")
             latest = self._short(upstream_name)
@@ -111,7 +133,13 @@ class UpdateChecker:
             ahead, behind = (int(value) for value in counts.stdout.split())
             detail = f"{branch} @ {current} · {upstream_name} @ {latest}"
             if behind == 0 and ahead == 0:
-                return UpdateStatus("current", f"Up to date with {upstream_name}.", detail)
+                return UpdateStatus(
+                    "current",
+                    f"Up to date with {upstream_name}.",
+                    detail,
+                    key="update.current",
+                    values={"upstream": upstream_name},
+                )
             if behind:
                 noun = "commit" if behind == 1 else "commits"
                 return UpdateStatus(
@@ -119,37 +147,72 @@ class UpdateChecker:
                     f"{behind} {noun} behind {upstream_name}. Update, then restart.",
                     detail,
                     behind,
+                    key="update.behindOne" if behind == 1 else "update.behindMany",
+                    values={"n": behind, "upstream": upstream_name},
                 )
-            return UpdateStatus("ahead", f"Local build is ahead of {upstream_name}.", detail)
+            return UpdateStatus(
+                "ahead",
+                f"Local build is ahead of {upstream_name}.",
+                detail,
+                key="update.ahead",
+                values={"upstream": upstream_name},
+            )
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             return self._error(str(error))
 
     def update(self) -> UpdateResult:
         if self.mode == "packaged":
             return UpdateResult(
-                "error", "Download the release from GitHub; this build cannot update itself."
+                "error",
+                "Download the release from GitHub; this build cannot update itself.",
+                key="update.download",
             )
         try:
             dirty = self._git("status", "--porcelain", "--untracked-files=no")
             if dirty.returncode != 0:
-                return UpdateResult("error", f"Could not update: {dirty.stderr.strip()}")
+                return UpdateResult(
+                    "error",
+                    f"Could not update: {dirty.stderr.strip()}",
+                    key="update.updateFailed",
+                    values={"error": dirty.stderr.strip()},
+                )
             if dirty.stdout.strip():
-                return UpdateResult("dirty", "Local changes — update manually.")
+                return UpdateResult(
+                    "dirty", "Local changes — update manually.", key="update.dirty"
+                )
             pulled = self._git("pull", "--ff-only", "--quiet", timeout=60)
             if pulled.returncode != 0:
+                error = pulled.stderr.strip() or "git pull failed"
                 return UpdateResult(
-                    "error", f"Could not update: {pulled.stderr.strip() or 'git pull failed'}"
+                    "error",
+                    f"Could not update: {error}",
+                    key="update.updateFailed",
+                    values={"error": error},
                 )
             new = self._short("HEAD")
             return UpdateResult(
-                "updated", f"Updated to {new} — restart GitKeeper.", f"Now at {new}."
+                "updated",
+                f"Updated to {new} — restart GitKeeper.",
+                f"Now at {new}.",
+                key="update.updated",
+                values={"sha": new},
             )
         except (OSError, subprocess.SubprocessError, ValueError) as error:
-            return UpdateResult("error", f"Could not update: {error}")
+            return UpdateResult(
+                "error",
+                f"Could not update: {error}",
+                key="update.updateFailed",
+                values={"error": error},
+            )
 
     @staticmethod
     def _error(message: str) -> UpdateStatus:
-        return UpdateStatus("error", f"Could not check for updates: {message}")
+        return UpdateStatus(
+            "error",
+            f"Could not check for updates: {message}",
+            key="update.checkFailed",
+            values={"error": message},
+        )
 
 
 def _newer(tag: str, version: str) -> bool:

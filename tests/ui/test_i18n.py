@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
@@ -142,7 +143,12 @@ def test_phase_chips_follow_the_chosen_language():
 
 def test_update_messages_follow_the_language():
     translator = Translator()
-    settings = SettingsViewModel(FakeStore(), make_config(), translator=translator)
+    settings = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        updates=SimpleNamespace(check=lambda: None, update=lambda: None),
+        translator=translator,
+    )
     assert settings.updateMessage == "Not checked yet."
 
     translator.select_language(1)
