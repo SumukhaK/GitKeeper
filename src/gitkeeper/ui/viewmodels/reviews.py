@@ -18,6 +18,15 @@ _ACTIONS = {
 }
 
 
+_STATUS_KEYS = {
+    "autopilot off": "autopilot.off",
+    "autopilot paused": "autopilot.paused",
+    "autopilot stopped": "autopilot.stopped",
+    "autopilot starting": "autopilot.starting",
+    "idle: nothing to do": "autopilot.idle",
+}
+
+
 def _safe(method):
     @wraps(method)
     def call(self, *args):
@@ -40,7 +49,14 @@ class ReviewsViewModel(QObject):
     autopilot_status_posted = Signal(str)
 
     def __init__(
-        self, github, store, templates, required_checks, *, autopilot_enabled=False
+        self,
+        github,
+        store,
+        templates,
+        required_checks,
+        *,
+        autopilot_enabled=False,
+        translator=None,
     ) -> None:
         super().__init__()
         self._actions = RelayActions(github, store, templates, required_checks)
@@ -54,6 +70,9 @@ class ReviewsViewModel(QObject):
         self._paused = False
         self._focus_pr = ""
         self._focus_notice = ""
+        self._translator = translator
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
         self.autopilot_status_posted.connect(self._show_autopilot_status)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
@@ -64,7 +83,12 @@ class ReviewsViewModel(QObject):
     )
     error_message = Property(str, lambda self: self._error, notify=changed)
     autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
-    autopilotStatus = Property(str, lambda self: self._autopilot_status, notify=changed)
+    @Property(str, notify=changed)
+    def autopilotStatus(self) -> str:
+        key = _STATUS_KEYS.get(self._autopilot_status)
+        if key is None or self._translator is None:
+            return self._autopilot_status
+        return self._translator.text(key)
     autopilotPaused = Property(bool, lambda self: self._paused, notify=changed)
     restingModels = Property(str, lambda self: self._resting, notify=changed)
     focusPr = Property(str, lambda self: self._focus_pr, notify=changed)

@@ -22,6 +22,12 @@ from gitkeeper.ui.viewmodels.home import default_open_terminal
 
 _COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
 
+_STATE_KEYS = {
+    "signed in": "state.signedIn",
+    "not signed in": "state.signedOut",
+    "unknown": "state.unknown",
+}
+
 
 def default_connection_status() -> dict[str, str]:
     try:
@@ -60,6 +66,7 @@ class SettingsViewModel(QObject):
         github=None,
         connection_check=None,
         open_terminal=None,
+        translator=None,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -82,6 +89,9 @@ class SettingsViewModel(QObject):
         self._repository_error = self._repository_notice = ""
         self._connection_check = connection_check or default_connection_status
         self._open_terminal = open_terminal
+        self._translator = translator
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_error = self._sign_in_notice = ""
         self._autopilot_pending = False
@@ -148,7 +158,20 @@ class SettingsViewModel(QObject):
     )
     repositoryError = Property(str, lambda self: self._repository_error, notify=changed)
     repositoryNotice = Property(str, lambda self: self._repository_notice, notify=changed)
-    connections = Property("QVariantMap", lambda self: self._connections, notify=changed)
+    @Property("QVariantMap", notify=changed)
+    def connections(self) -> dict:
+        return {
+            "github": self._state_text(self._connections["github"]),
+            "account": self._connections["account"],
+            "opencode": self._state_text(self._connections["opencode"]),
+            "error": self._connections["error"],
+        }
+
+    def _state_text(self, value: str) -> str:
+        key = _STATE_KEYS.get(value)
+        if key is None or self._translator is None:
+            return value
+        return self._translator.text(key)
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
 
