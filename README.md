@@ -21,6 +21,19 @@ that defines the rules, prompts and verdict format this relay depends on.
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
 
+<p align="center">
+  <img src="docs/kitsune-icon.png" alt="Original nine-tailed fox head app icon for GitKeeper in the app's dark theme" width="96">
+  <br><strong>GITKEEPER</strong>
+</p>
+
+### Planned Home scoreboard — concept, not shipped
+
+<p align="center">
+  <a href="docs/home-quota-concept.png"><img src="docs/home-quota-concept.png" alt="Concept mockup of GitKeeper Home: kitsune hero with a Re-review 2 / 3 chip, activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
+</p>
+
+*The planned Home scoreboard (a concept mockup, not shipped): the existing kitsune and status, a text `Re-review 2 / 3` chip, and an OpenCode Go quota panel beside the activity log. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds). All shown numbers are representative.*
+
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
 
 **▶ [Watch the 106-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)** (v0.1.3, December 2026), narrated
