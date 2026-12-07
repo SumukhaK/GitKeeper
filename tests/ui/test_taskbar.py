@@ -17,13 +17,11 @@ def application():
 def test_the_pngs_carry_the_app_mark():
     application()
 
-    data = taskbar.png(window_icon(), 32)
+    image = QImage.fromData(taskbar.png(window_icon(), 32))
 
-    image = QImage.fromData(data)
     assert (image.width(), image.height()) == (32, 32)
-    assert any(
-        image.pixelColor(x, y) == QColor("#FF6B2C") for x in range(32) for y in range(32)
-    ), "the mark did not reach the class icon"
+    colours = {image.pixelColor(x, y).name() for x in range(32) for y in range(32)}
+    assert QColor("#FF6B2C").name() in colours, "the mark did not reach the class icon"
 
 
 def test_the_window_class_gets_the_app_icon(monkeypatch):
@@ -36,10 +34,10 @@ def test_the_window_class_gets_the_app_icon(monkeypatch):
         return next(created)
 
     def set_class(hwnd, index, hicon):
-        calls.append(("set", hwnd, index, hicon))
+        calls.append(("set", hwnd.value, index, hicon.value))
 
     user32 = SimpleNamespace(CreateIconFromResourceEx=create, SetClassLongPtrW=set_class)
-    monkeypatch.setattr(taskbar, "ctypes", SimpleNamespace(windll=SimpleNamespace(user32=user32)))
+    monkeypatch.setattr(taskbar.ctypes, "windll", SimpleNamespace(user32=user32), raising=False)
     monkeypatch.setattr(taskbar.sys, "platform", "win32")
 
     taskbar.apply(SimpleNamespace(winId=lambda: 44), window_icon())
@@ -57,7 +55,7 @@ def test_other_platforms_leave_the_class_alone(monkeypatch):
         def __getattr__(self, name):
             raise AssertionError(f"touched ctypes.{name} off Windows")
 
-    monkeypatch.setattr(taskbar, "ctypes", Forbidden())
+    monkeypatch.setattr(taskbar.ctypes, "windll", Forbidden(), raising=False)
     monkeypatch.setattr(taskbar.sys, "platform", "linux")
 
     taskbar.apply(SimpleNamespace(winId=lambda: 1), window_icon())

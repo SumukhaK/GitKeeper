@@ -9,6 +9,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.ui import taskbar
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.icon import window_icon
 from gitkeeper.ui.tray import TrayIcon
@@ -32,7 +33,8 @@ def main(
     _set_windows_app_id()
     QQuickStyle.setStyle("Basic")
     application = QApplication(list(argv) if argv is not None else sys.argv)
-    application.setWindowIcon(window_icon())
+    icon = window_icon()
+    application.setWindowIcon(icon)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
@@ -46,6 +48,8 @@ def main(
     engine.load(QUrl.fromLocalFile(str(qml_path)))
     if not engine.rootObjects():
         return 1
-    tray = TrayIcon(engine.rootObjects()[0], translator)
+    window = engine.rootObjects()[0]
+    taskbar.apply(window, icon)
+    tray = TrayIcon(window, translator)
     tray.show()
     return application.exec()

@@ -308,6 +308,7 @@ def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
     icon = Mock()
     monkeypatch.setattr(ui_app, "window_icon", icon)
     monkeypatch.setattr(ui_app, "TrayIcon", Mock())
+    monkeypatch.setattr(ui_app, "taskbar", Mock())
     monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
 
     assert ui_app.main(argv=[], reviews_view_model=reviews, settings_view_model=settings) == 23

@@ -78,8 +78,10 @@ def test_the_window_gets_a_tray_icon(monkeypatch):
     tray = Mock()
     factory = Mock(return_value=tray)
     monkeypatch.setattr(ui_app, "TrayIcon", factory)
+    monkeypatch.setattr(ui_app, "taskbar", Mock())
 
     assert ui_app.main(argv=[], store=None) == 0
 
     factory.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
+    ui_app.taskbar.apply.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
     tray.show.assert_called_once_with()
