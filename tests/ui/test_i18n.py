@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtCore import QObject
 
 from gitkeeper.ui.i18n import LANGUAGES, Translator
-from tests.ui.test_qml_accessibility import load_main_window
+from tests.ui.test_qml_accessibility import find_control, load_main_window
 from tests.ui.test_settings_viewmodel import FakeStore
 
 ENGLISH_TAGLINE = "Your local PR companion"
@@ -66,6 +66,18 @@ def test_switching_language_retranslates_the_open_window():
     idle = window.findChild(QObject, "idleStatusText")
     assert idle.property("text") == "no hay revisiones pendientes"
     assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
+    engine.deleteLater()
+
+
+def test_settings_page_follows_the_chosen_language():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
+    assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
+    assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
     engine.deleteLater()
 
 
