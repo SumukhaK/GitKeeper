@@ -3,10 +3,37 @@ import subprocess
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
+
 from gitkeeper.ui.viewmodels import home as home_module
-from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
 NOW = datetime(2026, 12, 7, 10, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("state", "stage", "queue", "pose"),
+    [
+        ("idle", "", 0, "sleep"),
+        ("idle", "", 2, "sit"),
+        ("authenticating", "", 0, "tilt"),
+        ("working", "Autopilot resumed", 0, "stretch"),
+        ("working", "#57: reviewing", 0, "scroll"),
+        ("working", "#57: fix run", 0, "wrench"),
+        ("working", "#57: CI failed", 0, "gear"),
+        ("working", "review models resting", 0, "clock"),
+        ("working", "#57: merged at abc", 0, "leap"),
+        ("error", "database is locked", 0, "droop"),
+        ("working", "#57: blocked: ci_infrastructure", 0, "droop"),
+        ("paused", "", 0, "sleepy"),
+        ("paused", "#57: merged", 0, "sleepy"),
+        ("paused", "#57: done", 0, "sleepy"),
+        ("paused", "review models resting", 0, "sleepy"),
+        ("working", "#57: done", 0, "sleep"),
+    ],
+)
+def test_mascot_pose_maps_every_state(state, stage, queue, pose):
+    assert mascot_pose(state, stage, queue) == pose
 
 
 class FakeStore:

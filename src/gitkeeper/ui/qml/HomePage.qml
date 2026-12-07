@@ -6,6 +6,7 @@ Item {
     id: root
     objectName: "homePage"
     property var homeViewModel: null
+    property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
     Theme { id: theme }
@@ -25,6 +26,13 @@ Item {
         anchors.fill: parent
         RowLayout {
             Layout.fillWidth: true
+            KitsuneChibi {
+                objectName: "homeKitsune"
+                width: 84; height: 84
+                pose: root.homeViewModel ? root.homeViewModel.mascotPose : "sleep"
+                motionEnabled: root.motionEnabled
+                active: root.active
+            }
             Rectangle {
                 width: 9; height: 9; radius: 4.5
                 color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted

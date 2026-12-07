@@ -43,6 +43,30 @@ def default_run_command(command: str, timeout: int):
     return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
 
 
+def mascot_pose(state: str, stage: str, queue: int) -> str:
+    """Map the Home state and autopilot stage to one kitsune pose."""
+    text = stage.lower()
+    if "blocked" in text or "error" in text or state == "error":
+        return "droop"
+    if state in ("authenticating", "auth_needed") or "auth" in text:
+        return "tilt"
+    if state in ("paused", "stopped"):
+        return "sleepy"
+    for words, pose in (
+        (("merged",), "leap"),
+        (("done",), "sleep"),
+        (("rest", "waiting"), "clock"),
+        (("review",), "scroll"),
+        (("fix", "changes requested"), "wrench"),
+        (("ci", "check", "build"), "gear"),
+    ):
+        if any(word in text for word in words):
+            return pose
+    if "resumed" in text or "starting" in text:
+        return "stretch"
+    return "sleep" if state == "idle" and queue == 0 else "sit"
+
+
 class HomeViewModel(QObject):
     changed = Signal()
 
@@ -86,6 +110,9 @@ class HomeViewModel(QObject):
     authStatus = Property(str, lambda self: self._auth, notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
     authCommands = Property(str, lambda self: _AUTH_COMMANDS, notify=changed)
+    mascotPose = Property(
+        str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
+    )
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
