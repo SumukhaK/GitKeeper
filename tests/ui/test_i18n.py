@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject
 
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui.i18n import LANGUAGES, Translator
-from gitkeeper.ui.viewmodels.settings import SettingsViewModel
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.relay.test_update_check import Git as FakeGit
 from tests.relay.test_update_check import checker as make_checker
 from tests.ui.test_qml_accessibility import (
@@ -89,6 +89,21 @@ def test_settings_page_follows_the_chosen_language():
     assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
     assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
     assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
+    engine.deleteLater()
+
+
+def test_setup_page_follows_the_chosen_language(tmp_path):
+    translator = Translator()
+    setup = SetupViewModel(tmp_path / "config.toml")
+    application, engine, window, *_ = load_main_window(
+        setup_view_model=setup, translator=translator
+    )
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "setupTitle").property("text") == "Configura GitKeeper"
+    assert find_control(window, "setupOwnerLabel").property("text") == "Propietario"
+    assert find_control(window, "setupSave").property("text") == "Guardar y reiniciar"
     engine.deleteLater()
 
 
