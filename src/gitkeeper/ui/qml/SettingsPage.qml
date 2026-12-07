@@ -8,6 +8,13 @@ Item {
 
     Theme { id: theme }
 
+    function updateColor(state) {
+        if (state === "current" || state === "updated") return theme.pass
+        if (state === "behind") return theme.accent
+        if (state === "dirty" || state === "error") return theme.fail
+        return theme.muted
+    }
+
     Flickable {
         id: settingsScroll
         objectName: "settingsScroll"
@@ -41,6 +48,69 @@ Item {
                 model: ["system", "reduced", "disabled"]
                 Accessible.name: "Motion preference"
                 onActivated: root.settingsViewModel.set_motion_preference(currentText)
+            }
+
+            ColumnLayout {
+                id: updates
+                objectName: "settingsUpdates"
+                Layout.fillWidth: true
+                spacing: 6
+
+                Label {
+                    text: "Updates"
+                    color: theme.text
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    Accessible.name: text
+                }
+                Label {
+                    objectName: "settingsUpdateDetail"
+                    text: root.settingsViewModel ? root.settingsViewModel.updateDetail : ""
+                    visible: text !== ""
+                    textFormat: Text.PlainText
+                    color: theme.dim
+                    font.family: theme.mono
+                    font.pixelSize: 10
+                    Accessible.name: text
+                }
+                Label {
+                    objectName: "settingsUpdateStatus"
+                    text: root.settingsViewModel ? root.settingsViewModel.updateMessage : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    color: root.settingsViewModel
+                        ? root.updateColor(root.settingsViewModel.updateState)
+                        : theme.muted
+                    font.pixelSize: 11
+                    Accessible.name: text
+                }
+                RowLayout {
+                    spacing: 6
+                    GkButton {
+                        objectName: "settingsCheckUpdates"
+                        text: "Check for updates"
+                        property string accessibleLabel: "Check for updates"
+                        Accessible.name: accessibleLabel
+                        tone: "secondary"
+                        compact: true
+                        enabled: root.settingsViewModel && !root.settingsViewModel.updateBusy
+                            && root.settingsViewModel.updateState !== "unavailable"
+                        onClicked: root.settingsViewModel.checkForUpdates()
+                    }
+                    GkButton {
+                        objectName: "settingsUpdateNow"
+                        text: "Update now"
+                        property string accessibleLabel: "Update GitKeeper now"
+                        Accessible.name: accessibleLabel
+                        tone: "primary"
+                        compact: true
+                        visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
+                            && root.settingsViewModel.updateState !== "updating"
+                        enabled: root.settingsViewModel && !root.settingsViewModel.updateBusy
+                        onClicked: root.settingsViewModel.applyUpdate()
+                    }
+                }
             }
 
             ColumnLayout {

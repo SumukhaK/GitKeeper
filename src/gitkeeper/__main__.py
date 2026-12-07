@@ -21,6 +21,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui import app as ui_app
@@ -138,7 +139,7 @@ def compose(
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
     )
-    settings = SettingsViewModel(store, config, run=catalog_run)
+    settings = SettingsViewModel(store, config, run=catalog_run, updates=UpdateChecker())
 
     def changed(_: Any) -> None:
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
