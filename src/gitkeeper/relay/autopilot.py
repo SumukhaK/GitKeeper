@@ -38,19 +38,24 @@ class Autopilot:
         review: Callable[..., str] = review_once,
         fix: Callable[..., str] = fix_once,
         review_root: Path | None = None,
+        runtime=None,
     ) -> None:
         self.actions = actions
         self.store = store
         self.workspace = workspace
         self.github = github
         self.config = config
+        self.runtime = runtime
         self.runner = runner
         self.review = review
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
 
     def step(self, now: datetime) -> str:
-        if not self.config.autopilot.enabled:
+        if self.runtime is not None:
+            if not self.runtime.is_set():
+                return "autopilot stopped"
+        elif not self.config.autopilot.enabled:
             return "autopilot off"
         try:
             if ladder.is_paused(self.store):

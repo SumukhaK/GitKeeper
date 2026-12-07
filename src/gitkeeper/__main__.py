@@ -72,6 +72,8 @@ class Composition:
     _clock: Any = field(default=None, repr=False)
     autopilot_factory: Callable[[RelayStore], Any] | None = field(default=None, repr=False)
     _stop: threading.Event = field(default_factory=threading.Event, repr=False)
+    runtime: threading.Event = field(default_factory=threading.Event, repr=False)
+    wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
 
@@ -91,18 +93,18 @@ class Composition:
             self.poller = RelayPoller(
                 self.github, worker_store, self._config, self._clock, self.refresh
             )
-            if not self._config.autopilot.enabled:
-                self.poller.run_until(self._stop)
-                return
-            autopilot = self.autopilot_factory(worker_store)
-            wait = self._clock.wait if self._clock else self._stop.wait
+            autopilot = None
+            wait = self._clock.wait if self._clock else self.wake.wait
             while not self._stop.is_set():
+                self.wake.clear()
                 result = self.poller.poll_once()
-                self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
-                self.reviews.autopilot_status_posted.emit(self.autopilot_status)
+                if self.runtime.is_set():
+                    if autopilot is None:
+                        autopilot = self.autopilot_factory(worker_store)
+                    self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
+                    self.reviews.autopilot_status_posted.emit(self.autopilot_status)
                 self.refresh()
-                if wait(self._stop, result.delay):
-                    break
+                wait(self.wake, result.delay)
         finally:
             worker_store.close()
 
@@ -110,6 +112,7 @@ class Composition:
         if self._stop.is_set():
             return
         self._stop.set()
+        self.wake.set()
         if self._thread is not None:
             self._thread.join()
         self.store.close()
@@ -144,7 +147,18 @@ def compose(
     settings = SettingsViewModel(
         store, config, run=catalog_run, updates=UpdateChecker(), github=github
     )
-    home = HomeViewModel(store)
+    runtime, wake = threading.Event(), threading.Event()
+    if config.autopilot.enabled:
+        runtime.set()
+
+    def start_runtime() -> None:
+        runtime.set()
+        wake.set()
+
+    def stop_runtime() -> None:
+        runtime.clear()
+
+    home = HomeViewModel(store, start_runtime=start_runtime, stop_runtime=stop_runtime)
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
 
     def changed(_: Any) -> None:
@@ -161,11 +175,12 @@ def compose(
 
     def default_autopilot(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(github, worker_store, templates, config.required_checks)
-        return Autopilot(actions, worker_store, Workspace(), github, config)
+        return Autopilot(actions, worker_store, Workspace(), github, config, runtime=runtime)
 
     factory = autopilot_factory or default_autopilot
     return Composition(
-        github, store, poller, reviews, settings, home, config, database, clock, factory
+        github, store, poller, reviews, settings, home, config, database, clock, factory,
+        runtime=runtime, wake=wake,
     )
 
 

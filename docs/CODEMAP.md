@@ -33,6 +33,6 @@
 - `src/gitkeeper/ui/icon.py`: `def mark_path`, `def pixmap`, `def window_icon`
 - `src/gitkeeper/ui/services/__init__.py`
 - `src/gitkeeper/ui/viewmodels/__init__.py`
-- `src/gitkeeper/ui/viewmodels/home.py`: `def default_auth_check`, `class HomeViewModel`
+- `src/gitkeeper/ui/viewmodels/home.py`: `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: `class ReviewsViewModel`
 - `src/gitkeeper/ui/viewmodels/settings.py`: `class SettingsViewModel`

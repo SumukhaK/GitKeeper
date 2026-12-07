@@ -65,6 +65,43 @@ Item {
                 Accessible.name: "Toggle auto-follow"; onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
             }
         }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.homeViewModel?.authFallback ?? false
+            Label { text: "Sign-in commands"; color: theme.text; font.pixelSize: 12 }
+            TextArea {
+                objectName: "homeAuthCommands"
+                property string accessibleLabel: "Sign-in commands"
+                Accessible.name: accessibleLabel
+                readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
+                Layout.fillWidth: true; Layout.preferredHeight: 64
+                color: theme.text; font.family: theme.mono; font.pixelSize: 11
+                background: Rectangle { color: theme.inset; radius: theme.radiusSmall }
+            }
+            GkButton {
+                objectName: "homeOpenTerminal"; text: "Open terminal"; tone: "secondary"
+                property string accessibleLabel: "Open a terminal for sign-in"
+                Accessible.name: accessibleLabel; compact: true
+                onClicked: root.homeViewModel.openTerminal()
+            }
+            Label { text: "Third retry (runs locally)"; color: theme.muted; font.pixelSize: 11 }
+            TextField {
+                id: retryCommand
+                objectName: "homeRetryCommandInput"
+                property string accessibleLabel: "Command for the third retry"
+                Accessible.name: accessibleLabel
+                Layout.fillWidth: true; placeholderText: "gh auth login"
+                color: theme.text; placeholderTextColor: theme.dim
+                font.family: theme.mono; font.pixelSize: 11
+            }
+            GkButton {
+                objectName: "homeRetryAuth"; text: "Run retry"; tone: "primary"
+                property string accessibleLabel: "Run the third auth retry"
+                Accessible.name: accessibleLabel; compact: true
+                onClicked: root.homeViewModel.retryAuth(retryCommand.text)
+            }
+        }
+
         ListView {
             id: activity
             objectName: "homeActivity"
