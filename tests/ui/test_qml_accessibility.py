@@ -597,6 +597,16 @@ def test_settings_page_scrolls_inside_the_panel():
     engine.deleteLater()
 
 
+def test_settings_autopilot_switch_is_named_and_reflects_the_config():
+    application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
+
+    assert find_control(window, "settingsAutopilot").property("visible") is True
+    assert find_control(window, "settingsAutopilotSwitch").property("checked") is False
+    assert find_control(window, "settingsAutopilotState").property("text") == "Off"
+    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    engine.deleteLater()
+
+
 def test_settings_update_section_is_named_and_unavailable_without_a_checker():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 

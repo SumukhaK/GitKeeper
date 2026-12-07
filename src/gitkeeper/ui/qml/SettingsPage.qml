@@ -126,6 +126,69 @@ Item {
             }
 
             ColumnLayout {
+                id: autopilot
+                objectName: "settingsAutopilot"
+                Layout.fillWidth: true
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Label {
+                        text: "Autopilot"
+                        color: theme.text
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        Accessible.name: text
+                    }
+                    Item { Layout.fillWidth: true }
+                    Label {
+                        objectName: "settingsAutopilotState"
+                        text: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
+                            ? "On" : "Off"
+                        color: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
+                            ? theme.pass : theme.muted
+                        font.pixelSize: 11
+                        Accessible.name: text
+                    }
+                    Switch {
+                        objectName: "settingsAutopilotSwitch"
+                        checked: root.settingsViewModel
+                            ? root.settingsViewModel.autopilotEnabled : false
+                        Accessible.name: "Autopilot"
+                        palette.highlight: theme.accent
+                        palette.text: theme.text
+                        onToggled: {
+                            if (root.settingsViewModel) {
+                                root.settingsViewModel.setAutopilotEnabled(checked)
+                            }
+                        }
+                    }
+                }
+                Label {
+                    objectName: "settingsAutopilotPending"
+                    visible: root.settingsViewModel && root.settingsViewModel.autopilotPending
+                    text: "Restart GitKeeper to apply."
+                    color: theme.accent
+                    font.pixelSize: 10
+                    Accessible.name: text
+                }
+                Label {
+                    objectName: "settingsAutopilotError"
+                    visible: root.settingsViewModel
+                        && root.settingsViewModel.autopilotError !== ""
+                    text: root.settingsViewModel ? root.settingsViewModel.autopilotError : ""
+                    textFormat: Text.PlainText
+                    color: theme.fail
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    Accessible.name: text
+                }
+            }
+
+            ColumnLayout {
                 id: autopilotModels
                 objectName: "settingsAutopilotModels"
                 visible: root.settingsViewModel && root.settingsViewModel.autopilotEnabled

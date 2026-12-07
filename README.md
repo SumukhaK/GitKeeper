@@ -167,6 +167,9 @@ and can fast-forward a clean tree; it never forces and never restarts itself. A 
 without `.git` checks the latest GitHub Release and opens its release page instead. No path
 installs or restarts an update without the user.
 
+Settings → Autopilot toggles `[autopilot].enabled` in the config; restart GitKeeper to start or
+stop the loop. The Reviews page Pause switch is the immediate runtime control.
+
 ## Repository layout
 
 ```
