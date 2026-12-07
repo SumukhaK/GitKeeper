@@ -83,12 +83,14 @@ class ReviewsViewModel(QObject):
     )
     error_message = Property(str, lambda self: self._error, notify=changed)
     autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
+
     @Property(str, notify=changed)
     def autopilotStatus(self) -> str:
         key = _STATUS_KEYS.get(self._autopilot_status)
         if key is None or self._translator is None:
             return self._autopilot_status
         return self._translator.text(key)
+
     autopilotPaused = Property(bool, lambda self: self._paused, notify=changed)
     restingModels = Property(str, lambda self: self._resting, notify=changed)
     focusPr = Property(str, lambda self: self._focus_pr, notify=changed)

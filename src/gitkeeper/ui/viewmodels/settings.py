@@ -166,6 +166,7 @@ class SettingsViewModel(QObject):
     )
     repositoryError = Property(str, lambda self: self._repository_error, notify=changed)
     repositoryNotice = Property(str, lambda self: self._repository_notice, notify=changed)
+
     @Property("QVariantMap", notify=changed)
     def connections(self) -> dict:
         return {
@@ -180,6 +181,7 @@ class SettingsViewModel(QObject):
         if key is None or self._translator is None:
             return value
         return self._translator.text(key)
+
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
 

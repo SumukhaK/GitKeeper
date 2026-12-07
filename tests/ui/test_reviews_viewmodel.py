@@ -45,7 +45,12 @@ Checks = namedtuple("Checks", "head_sha results")
 
 
 def make(
-    phase=R, *, templates=None, required_checks=None, worker_prompt=None, autopilot=False,
+    phase=R,
+    *,
+    templates=None,
+    required_checks=None,
+    worker_prompt=None,
+    autopilot=False,
     translator=None,
 ):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
