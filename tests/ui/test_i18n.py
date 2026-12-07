@@ -1,0 +1,108 @@
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+
+import pytest
+from PySide6.QtCore import QObject
+
+from gitkeeper.ui.i18n import LANGUAGES, Translator
+from tests.ui.test_qml_accessibility import find_control, load_main_window, open_reviews
+from tests.ui.test_settings_viewmodel import FakeStore
+
+ENGLISH_TAGLINE = "Your local PR companion"
+
+
+def test_english_is_the_default_and_unknown_codes_fall_back():
+    translator = Translator()
+    assert translator.strings["queue.many"].format(n=2) == "2 reviews"
+    translator.set_language("xx")
+    assert translator.language == "en"
+
+
+@pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
+def test_every_language_defines_and_translates_every_english_string(code):
+    translator = Translator()
+    translator.set_language(code)
+    english = Translator().strings
+    assert set(translator.strings) == set(english)
+    assert all(value.strip() for value in translator.strings.values())
+    assert code == "en" or translator.strings["app.tagline"] != ENGLISH_TAGLINE
+
+
+@pytest.mark.parametrize(("saved", "expected"), [("fr", "fr"), ("xx", "en")])
+def test_the_saved_language_is_restored_at_startup(saved, expected):
+    store = FakeStore()
+    store.set_setting("language", saved)
+    assert Translator(store=store).language == expected
+
+
+def test_a_restarted_window_opens_in_the_saved_language():
+    store = FakeStore()
+    store.set_setting("language", "es")
+    application, engine, window, *_ = load_main_window(translator=Translator(store=store))
+    assert window.findChild(QObject, "settingsTabButton").property("text") == "Ajustes"
+    assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
+    engine.deleteLater()
+
+
+def test_the_picker_lists_each_language_in_its_own_words():
+    translator = Translator()
+    assert translator.languageLabels == ["English", "Español", "Français", "Deutsch", "简体中文"]
+    translator.select_language(2)
+    assert (translator.language, translator.languageIndex) == ("fr", 2)
+
+
+def test_switching_language_retranslates_the_open_window():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    reviews_tab = window.findChild(QObject, "reviewsTabButton")
+    assert reviews_tab.property("text") == "Reviews"
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert reviews_tab.property("text") == "Revisiones"
+    idle = window.findChild(QObject, "idleStatusText")
+    assert idle.property("text") == "no hay revisiones pendientes"
+    assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
+    engine.deleteLater()
+
+
+def test_settings_page_follows_the_chosen_language():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
+    assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
+    assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
+    engine.deleteLater()
+
+
+def test_review_cards_follow_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(translator=translator)
+    translator.select_language(1)
+    application.processEvents()
+
+    packet = find_control(window, "reviewPacket56Button")
+    assert packet.property("text") == "Copiar paquete de revisión"
+    assert find_control(window, "reviewMerge56Button").property("text") == "Fusionar"
+    dialog = window.findChild(QObject, "reviewMergeDialog")
+    assert dialog.property("title") == "Confirmar fusión"
+    engine.deleteLater()
+
+
+def test_activating_the_picker_switches_and_saves_the_language():
+    store = FakeStore()
+    application, engine, window, *_ = load_main_window(translator=Translator(store=store))
+    picker = window.findChild(QObject, "settingsLanguage")
+    picker.setProperty("currentIndex", 3)
+    picker.activated.emit(3)
+    application.processEvents()
+
+    assert window.findChild(QObject, "settingsTabButton").property("text") == "Einstellungen"
+    assert store.get_setting("language", "") == "de"
+    engine.deleteLater()
