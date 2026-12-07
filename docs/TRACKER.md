@@ -117,9 +117,10 @@ take the next open issue; one issue, one branch, one PR.
 
 | Rank | Issue | Title | Depends on | Lane | Why here |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [#250](https://github.com/SumukhaK/GitKeeper/issues/250) | Home: show re-review round count below the kitsune | — | home | Small, independent, visible win. |
-| 2 | [#248](https://github.com/SumukhaK/GitKeeper/issues/248) | Data: OpenCode Go quota and per-model usage source | — | relay | Backend for the requested quota scoreboard. |
-| 3 | [#249](https://github.com/SumukhaK/GitKeeper/issues/249) | Home: live OpenCode quota scoreboard beside the activity log | #248 | home | The user-facing scoreboard; cannot start before its data source. |
+| 1 | [#264](https://github.com/SumukhaK/GitKeeper/issues/264) | GitHub account control: sign in on launch, sign out in Settings | — | home | Owner priority: account visibility and switching before other Home work. |
+| 2 | [#250](https://github.com/SumukhaK/GitKeeper/issues/250) | Home: show re-review round count below the kitsune | — | home | Small, independent, visible win. |
+| 3 | [#248](https://github.com/SumukhaK/GitKeeper/issues/248) | Data: OpenCode Go quota and per-model usage source | — | relay | Backend for the requested quota scoreboard. |
+| 4 | [#249](https://github.com/SumukhaK/GitKeeper/issues/249) | Home: live OpenCode quota scoreboard beside the activity log | #248 | home | The user-facing scoreboard; cannot start before its data source. |
 
 ### Review/promotion queue — do not start a worker on these
 
@@ -138,8 +139,9 @@ aimed at `develop`; review and promote in this order, then close the linked issu
 
 ## Order at a glance
 
-- **Worker critical path:** #250 -> #248 -> #249. Nothing else is ready for a new worker.
-- **Quota lane:** #248 (data) -> #249 (UI). #250 can run first because it is independent.
+- **Worker critical path:** #264 -> #250 -> #248 -> #249.
+- **GitHub account lane:** #264 is first; sign-in on launch, real CLI account and sign-out in Settings.
+- **Quota lane:** #248 (data) -> #249 (UI). #250 can run after #264 because it is independent.
 - **Review lane:** #235 -> #237 -> #239 -> #241 -> #243 -> #245 -> #247; #225/#230/#231 are already in `develop`.
 - **Promotion:** after the review chain is merged into `develop`, promote `develop` to `main` and close the linked issues before opening new worker tasks from that lane.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
