@@ -17,7 +17,7 @@ APP_USER_MODEL_ID = "SumukhaK.GitKeeper"
 
 
 def _set_windows_app_id() -> None:
-    if sys.platform == "win32":
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
 
 
