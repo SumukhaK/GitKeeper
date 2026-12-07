@@ -1,13 +1,13 @@
 """Runtime translations for the GitKeeper interface.
 
-QML reads ``i18n.strings``, a map from key to text, so every label follows
-``i18n.language``. English is the source catalogue: a language that misses a key
-falls back to it instead of showing a blank label.
+QML binds to ``i18n.strings`` and ``i18n.language``, and the choice is kept in the
+store's settings table so the next start opens in the same language.
 """
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 ENGLISH = "en"
+LANGUAGE_SETTING = "language"
 
 LANGUAGES = (
     (ENGLISH, "English"),
@@ -186,9 +186,11 @@ class Translator(QObject):
 
     changed = Signal()
 
-    def __init__(self, language: str = ENGLISH, parent: QObject | None = None) -> None:
+    def __init__(self, store=None, *, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._language = language if language in _CATALOGUES else ENGLISH
+        self._store = store
+        saved = store.get_setting(LANGUAGE_SETTING, ENGLISH) if store is not None else ENGLISH
+        self._language = saved if saved in _CATALOGUES else ENGLISH
         self._labels = [label for _, label in LANGUAGES]
 
     @Property(str, notify=changed)
@@ -202,9 +204,12 @@ class Translator(QObject):
     @Slot(str)
     def set_language(self, code: str) -> None:
         code = code if code in _CATALOGUES else ENGLISH
-        if code != self._language:
-            self._language = code
-            self.changed.emit()
+        if code == self._language:
+            return
+        self._language = code
+        if self._store is not None:
+            self._store.set_setting(LANGUAGE_SETTING, code)
+        self.changed.emit()
 
     @Slot(int)
     def select_language(self, index: int) -> None:

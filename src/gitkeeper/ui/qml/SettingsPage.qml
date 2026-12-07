@@ -54,7 +54,6 @@ Item {
                 Accessible.name: text
             }
             GkComboBox {
-                id: languagePicker
                 objectName: "settingsLanguage"
                 Layout.fillWidth: true
                 model: i18n.languageLabels

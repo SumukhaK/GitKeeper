@@ -26,6 +26,7 @@ def main(
     settings_view_model: Any = None,
     home_view_model: Any = None,
     setup_view_model: Any = None,
+    store: Any = None,
 ) -> int:
     _set_windows_app_id()
     QQuickStyle.setStyle("Basic")
@@ -37,7 +38,7 @@ def main(
     context.setContextProperty("appReviewsViewModel", reviews_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
-    translator = Translator()
+    translator = Translator(store=store)
     context.setContextProperty("i18n", translator)
 
     qml_path = Path(__file__).parent / "qml" / "Main.qml"

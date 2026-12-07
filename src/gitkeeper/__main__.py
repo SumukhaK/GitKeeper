@@ -201,6 +201,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reviews_view_model=composition.reviews,
             settings_view_model=composition.settings,
             home_view_model=composition.home,
+            store=composition.store,
         )
     finally:
         composition.close()
