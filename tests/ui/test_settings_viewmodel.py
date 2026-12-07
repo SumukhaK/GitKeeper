@@ -10,7 +10,9 @@ import pytest
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
+from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
+from gitkeeper.relay.token import GitHubCliMissing
 from gitkeeper.ui import app
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
@@ -531,3 +533,63 @@ def test_catalog_recovers_from_a_non_oserror_failure():
     while not view_model.catalogModels:
         assert time.monotonic() < deadline, "catalog did not reload"
         QTest.qWait(10)
+
+
+def _status(github="signed in", account="Octo-Dev", **errors):
+    return {
+        "github": github,
+        "account": account,
+        "github_error": errors.get("github_error", ""),
+        "opencode": "not signed in",
+        "opencode_error": errors.get("opencode_error", ""),
+        "error": "",
+    }
+
+
+def test_sign_out_uses_the_runner_pauses_runtime_and_refreshes():
+    calls, paused = [], []
+    states = iter([_status(), _status(github="not signed in", account="")])
+    config = make_config()
+    config.owner = "ConfigOwner"
+    view_model = SettingsViewModel(
+        FakeStore(),
+        config,
+        connection_check=lambda: next(states),
+        sign_out=lambda: calls.append("logout"),
+        pause_runtime=lambda: paused.append(True),
+    )
+
+    view_model.refreshConnections()
+    assert (view_model.githubAccount, view_model.configOwner) == ("Octo-Dev", "ConfigOwner")
+
+    view_model.signOut()
+
+    assert calls == ["logout"]
+    assert paused == [True]
+    assert view_model.githubAccount == ""
+    assert "Signed out" in view_model.signOutNotice
+    assert view_model.signOutError == ""
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (GitHubAuthorizationError(), "sign-out failed"),
+        (GitHubCliMissing("GitHub CLI is not installed."), "not installed"),
+    ],
+)
+def test_sign_out_reports_failures_inline_without_claiming_success(error, message):
+    def fail():
+        raise error
+
+    view_model = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        connection_check=lambda: _status(),
+        sign_out=fail,
+    )
+
+    view_model.signOut()
+
+    assert message in view_model.signOutError
+    assert view_model.signOutNotice == ""
