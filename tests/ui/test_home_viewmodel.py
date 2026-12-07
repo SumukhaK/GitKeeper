@@ -91,6 +91,33 @@ def test_third_retry_reports_timeout_and_missing_cli():
     assert any("could not run" in entry["message"] for entry in home.activity)
 
 
+def test_a_failed_restart_stops_the_previous_runtime():
+    runtime, results = [], iter(["", "missing"])
+    home = HomeViewModel(
+        auth_check=lambda: next(results),
+        start_runtime=lambda: runtime.append("start"),
+        stop_runtime=lambda: runtime.append("stop"),
+        now=lambda: NOW,
+    )
+    home.start()
+    assert runtime == ["start"]
+    home.start()
+    assert home.state == "auth_needed"
+    assert runtime == ["start", "stop"]
+
+
+def test_elapsed_freezes_on_stop():
+    times = [NOW]
+    home = make(times=times)
+    home.start()
+    times[0] = NOW + timedelta(seconds=10)
+    home.tick()
+    home.stop()
+    times[0] = NOW + timedelta(seconds=40)
+    home.tick()
+    assert home.elapsed == "00:10"
+
+
 def test_auth_action_and_start_report_inline():
     home = make("gh: not logged in")
     home.checkAuth()
@@ -116,9 +143,18 @@ def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
 def test_default_auth_check_runs_the_token_provider(monkeypatch):
     calls = []
     monkeypatch.setattr(home_module, "gh_token_provider", lambda: lambda: calls.append(1))
-    monkeypatch.setattr(home_module.model_catalog, "list_models", lambda: SimpleNamespace(error=""))
+    monkeypatch.setattr(
+        home_module.model_catalog,
+        "list_models",
+        lambda: SimpleNamespace(error="", models=("opencode-go/x",)),
+    )
     assert home_module.default_auth_check() == ""
     assert calls == [1]
+
+    monkeypatch.setattr(
+        home_module.model_catalog, "list_models", lambda: SimpleNamespace(error="", models=())
+    )
+    assert home_module.default_auth_check() == "No OpenCode Go models are available."
 
     def failing():
         raise OSError("gh missing")

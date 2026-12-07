@@ -25,7 +25,9 @@ def default_auth_check() -> str:
         catalog = model_catalog.list_models()
     except (OSError, QueueError) as error:
         return str(error)
-    return catalog.error
+    if catalog.error:
+        return catalog.error
+    return "" if catalog.models else "No OpenCode Go models are available."
 
 
 def default_open_terminal(commands: str) -> str:
@@ -138,7 +140,10 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "authenticating", "Authenticating", "Checking"
         self.append("INFO", "Checking authentication…")
         if self._sign_in():
-            self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
+            if self._stop_runtime is not None:
+                self._stop_runtime()
+            if self._pause(True):
+                self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
         if not self._pause(False):
             return self.tick()
@@ -154,6 +159,7 @@ class HomeViewModel(QObject):
         if self._stop_runtime is not None:
             self._stop_runtime()
         if self._pause(True):
+            self._started_at = None
             self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
             self.append("INFO", "Autopilot paused.")
         self.tick()
