@@ -503,8 +503,9 @@ def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
     assert find_control(window, "settingsRepositories").property("visible") is True
     assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
+    note = find_control(window, "settingsRepositoryWatchedNote")
+    assert note.property("text") == "All configured repositories are watched."
     for name in (
-        "settingsRepositorySwitch0",
         "settingsRepositoryRemove0",
         "settingsRepositoryInput",
         "settingsRepositoryChecksInput",

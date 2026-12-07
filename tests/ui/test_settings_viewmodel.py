@@ -447,10 +447,9 @@ def test_repositories_edit_the_config_and_focus_prs(tmp_path):
     view_model = SettingsViewModel(store, load_config(path), config_path=path, github=FakeGithub())
     view_model.addRepository("https://github.com/other/repo/pull/9", "")
     assert store.settings["focus_pr"] == "other/repo#9"
-    view_model.switchRepository("other/repo")
-    assert [(r["name"], r["checks"], r["active"]) for r in view_model.repositories] == [
-        ("SumukhaK/Setu-mobile", "build, test", False),
-        ("other/repo", "build, test", True),
+    assert [(r["name"], r["checks"]) for r in view_model.repositories] == [
+        ("SumukhaK/Setu-mobile", "build, test"),
+        ("other/repo", "build, test"),
     ]
     assert "Restart GitKeeper" in view_model.repositoryNotice
     view_model.removeRepository("SumukhaK/Setu-mobile")

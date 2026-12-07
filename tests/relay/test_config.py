@@ -345,9 +345,12 @@ def test_parse_repository_input_rejects(text):
 def test_save_repositories_preserves_comments_and_validates(tmp_path):
     path = write_config(
         tmp_path / "config.toml",
-        EXAMPLE.replace('owner = "SumukhaK"', 'owner = "SumukhaK"  # me').replace(
-            "enabled = true", "enabled = true  # autopilot stays"
-        ),
+        EXAMPLE.replace('owner = "SumukhaK"', 'owner = "SumukhaK"  # me')
+        .replace(
+            '"SumukhaK/Setu-mobile" = ["build", "test"]',
+            '# inside checks\n"SumukhaK/Setu-mobile" = ["build", "test"]  # keep-checks',
+        )
+        .replace("\n[autopilot]", "\n# between-tables\n[autopilot]"),
     )
     save_repositories(
         path,
@@ -355,7 +358,8 @@ def test_save_repositories_preserves_comments_and_validates(tmp_path):
         {"SumukhaK/GitKeeper": ("unit-tests",), "other/repo": ("build", "test")},
     )
     text = path.read_text(encoding="utf-8")
-    assert "# me" in text and "# autopilot stays" in text
+    for comment in ("# me", "# inside checks", "# keep-checks", "# between-tables"):
+        assert comment in text, comment
     assert load_config(path).required_checks["other/repo"] == ("build", "test")
     with pytest.raises(ConfigError, match="required_checks"):
         save_repositories(path, ["SumukhaK/GitKeeper"], {})

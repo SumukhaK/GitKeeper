@@ -221,15 +221,6 @@ def _toml_array(values: Sequence[str]) -> str:
     return "[" + ", ".join(quoted) + "]"
 
 
-def _replace_repositories(head: str, repositories: Sequence[str]) -> str:
-    return re.sub(
-        r"(?m)^repositories\s*=\s*\[[^\]]*\]",
-        f"repositories = {_toml_array(repositories)}",
-        head,
-        count=1,
-    )
-
-
 def save_repositories(
     path: str | Path,
     repositories: Sequence[str],
@@ -237,16 +228,35 @@ def save_repositories(
 ) -> None:
     path = Path(path)
     original = path.read_text(encoding="utf-8")
-    table = re.search(r"(?m)^\[required_checks[^\n]*\n", original)
-    if table is None or set(required_checks) != set(repositories):
+    if set(required_checks) != set(repositories):
         raise ConfigError("required_checks must contain non-empty names for every repository.")
-    head = _replace_repositories(original[: table.start()], repositories)
-    _, _, tail = original[table.end() :].partition("\n[")
-    checks = "\n".join(f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories)
-    updated = f"{head.rstrip()}\n\n[required_checks]\n{checks}\n"
-    if tail:
-        updated += f"\n[{tail}"
-    path.write_text(updated, encoding="utf-8")
+    entries = [f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories]
+    lines = re.sub(
+        r"(?m)^repositories\s*=\s*\[[^\]]*\]",
+        f"repositories = {_toml_array(repositories)}",
+        original,
+        count=1,
+    ).splitlines()
+    out: list[str] = []
+    inside = inserted = False
+    for line in lines:
+        header = line.strip()
+        if header.startswith("["):
+            inside = header == "[required_checks]" or header.startswith("[required_checks.")
+            if inside:
+                if not inserted:
+                    out += ["[required_checks]", *entries]
+                    inserted = True
+                continue
+        if inside and re.match(r"^\s*[^#\s][^=]*=", line):
+            if "#" in line:
+                out.append("#" + line.split("#", 1)[1])
+            continue
+        out.append(line)
+    if not inserted:
+        at = next((n for n, line in enumerate(out) if line.startswith("repositories")), 0) + 1
+        out[at:at] = ["", "[required_checks]", *entries]
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
     try:
         load_config(path)
     except ConfigError:

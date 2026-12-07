@@ -53,6 +53,14 @@ Item {
                 Label {
                     text: "Repositories"
                     color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
+                    Accessible.name: text
+                }
+                Label {
+                    objectName: "settingsRepositoryWatchedNote"
+                    text: "All configured repositories are watched."
+                    textFormat: Text.PlainText
+                    color: theme.muted; font.pixelSize: 11
+                    Accessible.name: text
                 }
                 Repeater {
                     model: root.settingsViewModel ? root.settingsViewModel.repositories : []
@@ -63,16 +71,8 @@ Item {
                             Label {
                                 Layout.fillWidth: true
                                 objectName: "settingsRepositoryName" + index
-                                text: modelData.name + (modelData.active ? " · active" : "")
-                                    + "  [" + modelData.checks + "]"
+                                text: modelData.name + "  [" + modelData.checks + "]"
                                 elide: Text.ElideRight; color: theme.textStrong; font.pixelSize: 12
-                            }
-                            GkButton {
-                                objectName: "settingsRepositorySwitch" + index
-                                text: "Switch"; tone: "secondary"; compact: true
-                                property string accessibleLabel: "Switch to " + modelData.name
-                                Accessible.name: accessibleLabel; enabled: !modelData.active
-                                onClicked: root.settingsViewModel.switchRepository(modelData.name)
                             }
                             GkButton {
                                 objectName: "settingsRepositoryRemove" + index
@@ -113,6 +113,7 @@ Item {
                             || root.settingsViewModel.repositoryNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.repositoryError !== ""
                         ? theme.fail : theme.pass
+                    Accessible.name: text
                 }
             }
 

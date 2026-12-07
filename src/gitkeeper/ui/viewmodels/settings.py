@@ -47,7 +47,6 @@ class SettingsViewModel(QObject):
         self._repositories = list(config.repositories) if config is not None else []
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
-        self._active_repository = self._repositories[0] if self._repositories else ""
         self._repository_error = self._repository_notice = ""
         self._autopilot_pending = False
         self._autopilot_error = ""
@@ -107,12 +106,7 @@ class SettingsViewModel(QObject):
     repositories = Property(
         "QVariantList",
         lambda self: [
-            {
-                "name": r,
-                "checks": ", ".join(self._checks[r]),
-                "active": r == self._active_repository,
-            }
-            for r in self._repositories
+            {"name": r, "checks": ", ".join(self._checks[r])} for r in self._repositories
         ],
         notify=changed,
     )
@@ -189,7 +183,6 @@ class SettingsViewModel(QObject):
         )
         if notice.startswith("Focused"):
             self._store.set_setting("focus_pr", f"{parsed.repository}#{parsed.pr_number}")
-        self._active_repository = parsed.repository
         self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
 
     @Slot(str)
@@ -204,15 +197,7 @@ class SettingsViewModel(QObject):
         if not self._write_repositories(repositories, checks):
             return
         self._repositories, self._checks = repositories, {r: list(n) for r, n in checks.items()}
-        if self._active_repository == name:
-            self._active_repository = self._repositories[0]
         self._repository_message(notice=f"Removed {name}. Restart GitKeeper to apply.")
-
-    @Slot(str)
-    def switchRepository(self, name: str) -> None:
-        if name in self._repositories:
-            self._active_repository = name
-            self.changed.emit()
 
     def _rows(self, models):
         return [{"id": model, "inGoPlan": model in self._catalog} for model in models]
