@@ -10,10 +10,14 @@ from PySide6.QtCore import QObject
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui.i18n import LANGUAGES, Translator
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
-from tests.ui.test_qml_accessibility import connection_status, find_control, load_main_window
-from tests.ui.test_qml_accessibility import open_reviews
 from tests.relay.test_update_check import Git as FakeGit
 from tests.relay.test_update_check import checker as make_checker
+from tests.ui.test_qml_accessibility import (
+    connection_status,
+    find_control,
+    load_main_window,
+    open_reviews,
+)
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_settings_viewmodel import FakeStore, make_config
 
@@ -164,9 +168,7 @@ def test_update_messages_follow_the_language():
             values={"n": 3, "upstream": "origin/main"},
         )
     )
-    assert settings.updateMessage == (
-        "3 commits por detrás de origin/main. Actualiza y reinicia."
-    )
+    assert settings.updateMessage == ("3 commits por detrás de origin/main. Actualiza y reinicia.")
 
 
 def test_english_update_templates_match_the_relay_messages(tmp_path):

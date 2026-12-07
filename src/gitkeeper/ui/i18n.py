@@ -138,9 +138,7 @@ _ENGLISH = {
     "update.checkFailed": "Could not check for updates: {error}",
     "update.updateFailed": "Could not update: {error}",
     "update.updated": "Updated to {sha} — restart GitKeeper.",
-    "update.download": (
-        "Download the release from GitHub; this build cannot update itself."
-    ),
+    "update.download": ("Download the release from GitHub; this build cannot update itself."),
     "settings.language": "Language",
 }
 

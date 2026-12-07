@@ -112,9 +112,7 @@ class UpdateChecker:
             if dirty.returncode != 0:
                 return self._error(dirty.stderr.strip() or "git status failed")
             if dirty.stdout.strip():
-                return UpdateStatus(
-                    "dirty", "Local changes — update manually.", key="update.dirty"
-                )
+                return UpdateStatus("dirty", "Local changes — update manually.", key="update.dirty")
 
             fetched = self._git("fetch", "--quiet", "origin")
             if fetched.returncode != 0:
@@ -177,9 +175,7 @@ class UpdateChecker:
                     values={"error": dirty.stderr.strip()},
                 )
             if dirty.stdout.strip():
-                return UpdateResult(
-                    "dirty", "Local changes — update manually.", key="update.dirty"
-                )
+                return UpdateResult("dirty", "Local changes — update manually.", key="update.dirty")
             pulled = self._git("pull", "--ff-only", "--quiet", timeout=60)
             if pulled.returncode != 0:
                 error = pulled.stderr.strip() or "git pull failed"
