@@ -301,12 +301,14 @@ def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
     application = Mock()
     application.exec.return_value = 23
     for name, value in {
-        "QGuiApplication": application,
+        "QApplication": application,
         "QQmlApplicationEngine": engine,
     }.items():
         monkeypatch.setattr(ui_app, name, Mock(return_value=value))
     icon = Mock()
     monkeypatch.setattr(ui_app, "window_icon", icon)
+    monkeypatch.setattr(ui_app, "TrayIcon", Mock())
+    monkeypatch.setattr(ui_app, "taskbar", Mock())
     monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
 
     assert ui_app.main(argv=[], reviews_view_model=reviews, settings_view_model=settings) == 23

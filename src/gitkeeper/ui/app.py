@@ -5,12 +5,14 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtWidgets import QApplication
 
+from gitkeeper.ui import taskbar
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.icon import window_icon
+from gitkeeper.ui.tray import TrayIcon
 
 APP_USER_MODEL_ID = "SumukhaK.GitKeeper"
 
@@ -30,8 +32,9 @@ def main(
 ) -> int:
     _set_windows_app_id()
     QQuickStyle.setStyle("Basic")
-    application = QGuiApplication(list(argv) if argv is not None else sys.argv)
-    application.setWindowIcon(window_icon())
+    application = QApplication(list(argv) if argv is not None else sys.argv)
+    icon = window_icon()
+    application.setWindowIcon(icon)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
@@ -45,4 +48,8 @@ def main(
     engine.load(QUrl.fromLocalFile(str(qml_path)))
     if not engine.rootObjects():
         return 1
+    window = engine.rootObjects()[0]
+    taskbar.apply(window, icon)
+    tray = TrayIcon(window, translator)
+    tray.show()
     return application.exec()
