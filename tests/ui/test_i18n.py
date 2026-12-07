@@ -8,8 +8,12 @@ from PySide6.QtCore import QObject
 
 from gitkeeper.ui.i18n import LANGUAGES, Translator
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
-from tests.ui.test_qml_accessibility import connection_status, find_control, load_main_window
-from tests.ui.test_qml_accessibility import open_reviews
+from tests.ui.test_qml_accessibility import (
+    connection_status,
+    find_control,
+    load_main_window,
+    open_reviews,
+)
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_settings_viewmodel import FakeStore, make_config
 
