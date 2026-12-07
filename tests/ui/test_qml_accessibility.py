@@ -12,6 +12,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay.state import Phase
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
@@ -54,9 +55,11 @@ def load_main_window(
         run = fake_run(calls=catalog_calls)
     settings_view_model = SettingsViewModel(FakeStore(), config, run=run)
     load_catalog(settings_view_model)
+    home_view_model = HomeViewModel(auth_check=lambda: "")
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
+    context.setContextProperty("appHomeViewModel", home_view_model)
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(
@@ -82,6 +85,7 @@ def load_main_window(
     assert engine.rootObjects(), f"QML window did not load from {qml_path}"
     assert not any("TypeError" in message for message in warnings), warnings
     window = engine.rootObjects()[0]
+    window._home_view_model = home_view_model
     window.show()
     application.processEvents()
     return (
@@ -180,6 +184,8 @@ def find_control(window, object_name):
 def open_reviews(phase=Phase.review_needed, **kwargs):
     application, engine, window, _, reviews = load_main_window(review_phase=phase, **kwargs)
     window.findChild(QObject, "foxPetButton").click()
+    window.findChild(QObject, "reviewsTabButton").click()
+    QTest.qWait(10)
     application.processEvents()
     window._qml_engine = engine
     window._reviews_view_model = reviews
@@ -193,11 +199,28 @@ def click(window, object_name):
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
-def test_reviews_page_is_first_and_exposes_named_pr_controls():
+def test_home_is_first_with_named_controls_log_and_motion_support():
+    application, engine, window, settings, _ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
+    names = ("homeStart", "homeStop", "homeAuth", "homeActivity", "homeStatus")
+    controls = [find_control(window, name) for name in names]
+    assert all(controls) and all(
+        c.property("accessibleLabel") or c.property("text") for c in controls
+    )
+    settings.set_motion_preference("reduced")
+    assert find_control(window, "homeClock").property("running")
+    assert find_control(window, "homePage").property("motionEnabled") is False
+    engine.deleteLater()
+
+
+def test_reviews_page_exposes_named_pr_controls():
     application, _, window, _ = open_reviews()
 
     pages = window.findChild(QObject, "handscrollPages")
-    assert pages.property("currentIndex") == 0
+    assert pages.property("currentIndex") == 1
     assert window.findChild(QObject, "reviewsTabButton").property("text") == "Reviews"
     for object_name in (
         "reviewsItem56",
@@ -379,7 +402,7 @@ def test_autopilot_line_shows_status_and_pause_switch_with_text_state():
 
 def test_reviews_empty_state_and_absent_model_are_safe():
     _, _, window, _ = open_reviews(Phase.done)
-    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
+    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 1
     assert window.findChild(QObject, "reviewsEmptyText").property("text") == "No reviews waiting."
     _, _, window, _ = open_reviews(reviews_available=False)
     assert window.findChild(QObject, "reviewsUnavailableText").property("text") == (

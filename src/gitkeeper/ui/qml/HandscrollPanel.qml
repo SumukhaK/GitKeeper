@@ -13,10 +13,13 @@ Rectangle {
     property bool panelVisible: false
     property var settingsViewModel
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
+    readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     signal closeRequested()
 
     Theme { id: theme }
+
+    onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
 
     ColumnLayout {
         anchors.fill: parent
@@ -82,6 +85,28 @@ Rectangle {
 
             Column {
                 spacing: 0
+                GkButton {
+                    id: homeTab
+                    objectName: "homeTabButton"
+                    text: "Home"
+                    property string accessibleLabel: "Show home"
+                    Accessible.name: accessibleLabel
+                    tone: "tab"
+                    font.pixelSize: 12
+                    font.weight: Font.Normal
+                    readonly property bool current: pageStack.currentIndex === 0
+                    foreground: current ? theme.text : theme.muted
+                    onClicked: pageStack.currentIndex = 0
+                }
+                Rectangle {
+                    width: parent.width
+                    height: 2
+                    color: homeTab.current ? theme.accent : "transparent"
+                }
+            }
+
+            Column {
+                spacing: 0
 
                 GkButton {
                     id: reviewsTab
@@ -93,9 +118,9 @@ Rectangle {
                     font.pixelSize: 12
                     font.weight: Font.Normal
                     badge: root.queueCount > 0 ? String(root.queueCount) : ""
-                    readonly property bool current: pageStack.currentIndex === 0
+                    readonly property bool current: pageStack.currentIndex === 1
                     foreground: current ? theme.text : theme.muted
-                    onClicked: pageStack.currentIndex = 0
+                    onClicked: pageStack.currentIndex = 1
                 }
 
                 Rectangle {
@@ -117,9 +142,9 @@ Rectangle {
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
-                    readonly property bool current: pageStack.currentIndex === 1
+                    readonly property bool current: pageStack.currentIndex === 2
                     foreground: current ? theme.text : theme.muted
-                    onClicked: pageStack.currentIndex = 1
+                    onClicked: pageStack.currentIndex = 2
                 }
 
                 Rectangle {
@@ -147,6 +172,12 @@ Rectangle {
             Layout.rightMargin: 20
             Layout.topMargin: 16
             Layout.bottomMargin: 16
+
+            HomePage {
+                homeViewModel: root.homeModel
+                motionPreference: root.settingsViewModel
+                    ? root.settingsViewModel.motion_preference : ""
+            }
 
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null

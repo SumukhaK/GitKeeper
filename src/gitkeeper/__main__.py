@@ -25,6 +25,7 @@ from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui import app as ui_app
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 
@@ -65,6 +66,7 @@ class Composition:
     poller: RelayPoller
     reviews: ReviewsViewModel
     settings: SettingsViewModel
+    home: HomeViewModel
     _config: Config = field(repr=False)
     _database: Path = field(repr=False)
     _clock: Any = field(default=None, repr=False)
@@ -142,6 +144,8 @@ def compose(
     settings = SettingsViewModel(
         store, config, run=catalog_run, updates=UpdateChecker(), github=github
     )
+    home = HomeViewModel(store)
+    reviews.autopilot_status_posted.connect(home.autopilotStatus)
 
     def changed(_: Any) -> None:
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -160,7 +164,9 @@ def compose(
         return Autopilot(actions, worker_store, Workspace(), github, config)
 
     factory = autopilot_factory or default_autopilot
-    return Composition(github, store, poller, reviews, settings, config, database, clock, factory)
+    return Composition(
+        github, store, poller, reviews, settings, home, config, database, clock, factory
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -176,6 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             argv=argv,
             reviews_view_model=composition.reviews,
             settings_view_model=composition.settings,
+            home_view_model=composition.home,
         )
     finally:
         composition.close()
