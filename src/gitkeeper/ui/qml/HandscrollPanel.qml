@@ -175,6 +175,7 @@ Rectangle {
 
             HomePage {
                 homeViewModel: root.homeModel
+                active: root.panelVisible && pageStack.currentIndex === 0
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
             }

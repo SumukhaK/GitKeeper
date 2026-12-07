@@ -210,9 +210,16 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     assert all(controls) and all(
         c.property("accessibleLabel") or c.property("text") for c in controls
     )
+    kitsune = find_control(window, "homeKitsune")
+    assert kitsune.property("animating") is True
     settings.set_motion_preference("reduced")
     assert find_control(window, "homeClock").property("running")
     assert find_control(window, "homePage").property("motionEnabled") is False
+    assert kitsune.property("animating") is False
+    settings.set_motion_preference("")
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+    assert kitsune.property("animating") is False
     engine.deleteLater()
 
 
