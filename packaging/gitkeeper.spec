@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import PySide6
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 
 root = Path(SPECPATH).parent
 pyside = Path(PySide6.__file__).parent
@@ -11,6 +11,7 @@ datas = [
     (str(pyside / "qml"), "PySide6/qml"),
 ]
 datas += collect_data_files("PySide6", subdir="plugins")
+datas += copy_metadata("gitkeeper")
 
 a = Analysis(
     [str(root / "packaging" / "entry.py")],
@@ -42,6 +43,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=str(root / "packaging" / "gitkeeper.ico"),
 )
 coll = COLLECT(
     exe,

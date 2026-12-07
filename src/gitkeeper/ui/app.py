@@ -1,3 +1,4 @@
+import ctypes
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,12 +11,20 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 from gitkeeper.ui.icon import window_icon
 
+APP_USER_MODEL_ID = "SumukhaK.GitKeeper"
+
+
+def _set_windows_app_id() -> None:
+    if sys.platform == "win32":
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+
 
 def main(
     argv: Sequence[str] | None = None,
     reviews_view_model: Any = None,
     settings_view_model: Any = None,
 ) -> int:
+    _set_windows_app_id()
     QQuickStyle.setStyle("Basic")
     application = QGuiApplication(list(argv) if argv is not None else sys.argv)
     application.setWindowIcon(window_icon())

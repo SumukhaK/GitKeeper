@@ -1,8 +1,9 @@
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QColor, QGuiApplication  # noqa: E402
+from PySide6.QtGui import QColor, QGuiApplication, QIcon  # noqa: E402
 
 from gitkeeper.ui.icon import INK, pixmap, window_icon  # noqa: E402
 
@@ -19,6 +20,16 @@ def test_window_icon_ships_the_sizes_the_taskbar_asks_for():
     assert not icon.isNull()
     sizes = {(size.width(), size.height()) for size in icon.availableSizes()}
     for size in (16, 32, 48, 256):
+        assert (size, size) in sizes, size
+
+
+def test_shipped_windows_icon_has_the_taskbar_sizes():
+    path = Path(__file__).resolve().parents[2] / "packaging" / "gitkeeper.ico"
+    icon = QIcon(str(path))
+
+    assert not icon.isNull()
+    sizes = {(size.width(), size.height()) for size in icon.availableSizes()}
+    for size in (16, 24, 32, 48, 64, 128, 256):
         assert (size, size) in sizes, size
 
 
