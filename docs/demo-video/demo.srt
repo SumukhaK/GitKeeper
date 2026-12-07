@@ -1,167 +1,39 @@
 1
-00:00:00,450 --> 00:00:05,490
-This is GitKeeper, a desktop companion for my pull requests.
+00:00:00,000 --> 00:00:11,016
+GitKeeper is the local companion for your pull-request loop. This is the Home update: setup, connections, live autopilot, and a nine-tailed kitsune.
 
 2
-00:00:05,940 --> 00:00:13,668
-With autopilot on, OpenCode reviews them, fixes them and merges them,
-with nobody copying text between models.
+00:00:11,016 --> 00:00:20,232
+Click the fox. GitKeeper opens on Home. When no pull requests are waiting, the kitsune curls up asleep.
 
 3
-00:00:14,618 --> 00:00:18,410
-A worker opens a pull request and CI runs.
+00:00:20,232 --> 00:00:29,088
+On first launch, setup asks for your GitHub owner, one repository, and the checks that must pass. Save and restart.
 
 4
-00:00:18,860 --> 00:00:22,604
-When the checks are green, a review model reads it.
+00:00:29,088 --> 00:00:38,688
+Settings manages the repositories GitKeeper watches. Add an owner slash repo, a repository URL, or a PR URL.
 
 5
-00:00:23,054 --> 00:00:30,254
-If it asks for changes, a fix model pushes to the same branch, CI runs
-again, and the review repeats.
+00:00:38,688 --> 00:00:47,856
+Connections shows GitHub CLI and OpenCode status. Sign in opens Windows Terminal with the exact commands, or copies them.
 
 6
-00:00:30,704 --> 00:00:36,104
-Once it is approved, GitKeeper merges exactly the commit that was
-reviewed.
+00:00:47,856 --> 00:01:01,848
+Press Start. GitKeeper checks authentication, then runs the autopilot loop without a restart. The log shows each stage. Stop lets the current action finish and starts nothing new.
 
 7
-00:00:37,054 --> 00:00:39,262
-You set it up once.
+00:01:01,848 --> 00:01:13,488
+If authentication fails twice, Home shows the sign-in commands, an Open terminal action, and a third-retry field. The command runs locally, and its output is logged.
 
 8
-00:00:39,712 --> 00:00:46,288
-The config file names you, the repositories and their required checks,
-and turns autopilot on.
+00:01:13,488 --> 00:01:22,896
+Reviews keeps the detail. A PR URL becomes the focus PR and is handled first; the rest of the repository stays watched.
 
 9
-00:00:47,238 --> 00:00:53,142
-Log the OpenCode CLI in to OpenCode Go, so every model call bills to the
-Go plan.
+00:01:22,896 --> 00:01:33,624
+When a pull request merges, the kitsune celebrates. The safety rules are unchanged: reviewed commits, three review rounds, and three CI fixes.
 
 10
-00:00:54,092 --> 00:00:57,116
-Then run py dash m gitkeeper.
-
-11
-00:00:58,066 --> 00:01:00,130
-The fox is the app.
-
-12
-00:01:00,580 --> 00:01:03,076
-Select it to open the panel.
-
-13
-00:01:04,026 --> 00:01:07,026
-Settings holds the two model ladders.
-
-14
-00:01:07,476 --> 00:01:12,060
-Review models are tried top to bottom, and so are fix models.
-
-15
-00:01:12,510 --> 00:01:17,862
-Move a model, remove it, or add one from the models your Go plan
-actually offers.
-
-16
-00:01:18,812 --> 00:01:21,524
-Save keeps your ladders in the app.
-
-17
-00:01:21,974 --> 00:01:25,070
-Reset goes back to the config file.
-
-18
-00:01:26,020 --> 00:01:30,652
-Reviews shows what autopilot is doing, with a switch to pause it.
-
-19
-00:01:31,102 --> 00:01:36,526
-Here, a Setu mobile pull request has passed CI and is waiting for
-review.
-
-20
-00:01:37,476 --> 00:01:44,652
-Kimi, first on the review ladder, hit its usage limit, so it rests for
-an hour, shown in your local time.
-
-21
-00:01:45,102 --> 00:01:51,486
-Deepseek v4 pro reviewed instead, as a read-only agent, and asked for
-two changes.
-
-22
-00:01:51,936 --> 00:01:55,392
-Each row names the last model that worked on it.
-
-23
-00:01:56,342 --> 00:02:04,910
-Deepseek v4.1 flash, first on the fix ladder, made the changes in its
-own git worktree and pushed to the same branch.
-
-24
-00:02:05,360 --> 00:02:08,096
-CI passed on the new commit.
-
-25
-00:02:09,046 --> 00:02:13,822
-The review ran again on that commit and approved it, so it is ready to
-merge.
-
-26
-00:02:14,272 --> 00:02:19,624
-Autopilot merged it, pinned to the reviewed commit, and the list is
-empty again.
-
-27
-00:02:20,574 --> 00:02:27,006
-On GitHub, every step leaves a comment naming the model and the commit,
-so the pull request tells the whole story.
-
-28
-00:02:27,956 --> 00:02:31,820
-Pause stops autopilot from starting anything new.
-
-29
-00:02:32,270 --> 00:02:34,790
-Turn it back on to resume.
-
-30
-00:02:35,740 --> 00:02:38,356
-A few rules keep this safe.
-
-31
-00:02:38,806 --> 00:02:42,766
-The reviewer cannot edit, run commands or browse.
-
-32
-00:02:43,716 --> 00:02:47,868
-Merges need the reviewed commit and every required check green.
-
-33
-00:02:48,818 --> 00:02:55,010
-After three CI fixes or three review rounds, the pull request is blocked
-and waits for you.
-
-34
-00:02:55,460 --> 00:03:01,076
-A model is skipped only when it reports a limit, missing credit, or that
-it was retired.
-
-35
-00:03:02,026 --> 00:03:06,466
-Turn autopilot off and GitKeeper is the manual relay.
-
-36
-00:03:06,916 --> 00:03:13,012
-Copy the review packet for any reviewer, paste the verdict back, and
-merge with a confirmation.
-
-37
-00:03:13,962 --> 00:03:16,386
-That is GitKeeper.
-
-38
-00:03:16,836 --> 00:03:20,388
-The code and every task that built it are on GitHub.
+00:01:33,624 --> 00:01:40,598
+GitKeeper v0.1.3. Your local PR companion.
