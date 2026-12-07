@@ -104,4 +104,9 @@ ApplicationWindow {
         panelVisible: window.panelVisible
         onCloseRequested: window.panelVisible = false
     }
+
+    SetupPage {
+        anchors.fill: parent
+        setupViewModel: typeof appSetupViewModel !== "undefined" ? appSetupViewModel : null
+    }
 }

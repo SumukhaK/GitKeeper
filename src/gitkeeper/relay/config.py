@@ -264,6 +264,47 @@ def save_repositories(
         raise
 
 
+def create_config(
+    path: str | Path,
+    owner: str,
+    repositories: Sequence[str],
+    required_checks: dict[str, Sequence[str]],
+) -> None:
+    """Write a first-run config with autopilot on, leaving no file on error."""
+    path = Path(path)
+    repositories = tuple(repositories)
+    if not isinstance(owner, str) or not _LOGIN.fullmatch(owner):
+        raise ConfigError("owner must be a valid GitHub login.")
+    if set(required_checks) != set(repositories):
+        raise ConfigError("required_checks must contain non-empty names for every repository.")
+    text = (
+        "\n".join(
+            [
+                f'owner = "{owner}"',
+                f"repositories = {_toml_array(repositories)}",
+                "",
+                "[required_checks]",
+                *(f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories),
+                "",
+                "[autopilot]",
+                "enabled = true",
+            ]
+        )
+        + "\n"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = path.read_text(encoding="utf-8") if path.exists() else None
+    path.write_text(text, encoding="utf-8")
+    try:
+        load_config(path)
+    except ConfigError:
+        if existing is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(existing, encoding="utf-8")
+        raise
+
+
 def load_config(path: str | Path | None = None) -> Config:
     path = data_dir() / "config.toml" if path is None else Path(path)
     try:

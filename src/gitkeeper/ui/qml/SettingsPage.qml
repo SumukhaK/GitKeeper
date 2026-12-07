@@ -117,6 +117,58 @@ Item {
                 }
             }
 
+            ColumnLayout {
+                id: connections
+                objectName: "settingsConnections"
+                Layout.fillWidth: true; spacing: 6
+                Component.onCompleted: if (root.settingsViewModel) root.settingsViewModel.refreshConnections()
+
+                Label {
+                    text: "Connections"; Accessible.name: text
+                    color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
+                }
+                Label {
+                    objectName: "settingsGithubStatus"; Accessible.name: text
+                    text: "GitHub: " + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · " + root.settingsViewModel.connections.account : "")
+                    color: theme.muted; font.family: theme.mono; font.pixelSize: 10
+                }
+                Label {
+                    objectName: "settingsOpencodeStatus"; Accessible.name: text
+                    text: "OpenCode: " + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
+                    color: theme.muted; font.family: theme.mono; font.pixelSize: 10
+                }
+                Label {
+                    objectName: "settingsConnectionsError"; Accessible.name: text
+                    visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== ""
+                        || root.settingsViewModel.connections.error !== "")
+                    text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.error) : ""
+                    wrapMode: Text.Wrap; Layout.fillWidth: true
+                    color: theme.fail; font.pixelSize: 10
+                }
+                RowLayout {
+                    spacing: 6
+                    GkButton {
+                        objectName: "settingsRefreshConnections"; text: "Check again"
+                        property string accessibleLabel: "Check the GitHub and OpenCode connections"
+                        Accessible.name: accessibleLabel; tone: "secondary"; compact: true
+                        onClicked: root.settingsViewModel.refreshConnections()
+                    }
+                    GkButton {
+                        objectName: "settingsSignIn"; text: "Sign in"
+                        property string accessibleLabel: "Open a terminal to sign in"
+                        Accessible.name: accessibleLabel; tone: "primary"; compact: true
+                        onClicked: root.settingsViewModel.signIn()
+                    }
+                }
+                Label {
+                    objectName: "settingsSignInNotice"; Accessible.name: text
+                    visible: root.settingsViewModel && root.settingsViewModel.signInNotice !== ""
+                    text: root.settingsViewModel ? root.settingsViewModel.signInNotice : ""
+                    wrapMode: Text.Wrap; Layout.fillWidth: true
+                    color: theme.muted; font.pixelSize: 10
+                }
+            }
+
             Label {
                 text: "Motion preference"
                 color: theme.muted

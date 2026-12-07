@@ -170,6 +170,11 @@ installs or restarts an update without the user.
 Settings → Autopilot toggles `[autopilot].enabled` in the config; restart GitKeeper to start or
 stop the loop. The Reviews page Pause switch is the immediate runtime control.
 
+On first run, if `config.toml` is missing, GitKeeper opens a setup screen for the owner, one
+repository and its required checks; an invalid existing config still reports its error.
+Settings → Connections shows GitHub CLI and OpenCode sign-in state and opens a terminal with
+the sign-in commands.
+
 ## Repository layout
 
 ```
