@@ -45,6 +45,19 @@ shows what autopilot is doing, and Start/Stop control the runtime without a rest
 authentication first; Stop lets the current action finish and starts nothing new. The Reviews
 tab keeps the per-PR detail and Pause switch.
 
+## Languages
+
+The interface ships in English, Español, Français, Deutsch and 简体中文. Pick one in
+**Settings → Language**: it applies as soon as you choose it, and the choice is kept in the local
+store (`relay.sqlite3` under `%LOCALAPPDATA%\GitKeeper`), so the next start opens in the same
+language. It is a display setting — nothing in your repos, PRs or prompts is translated.
+
+The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
+English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
+headings from it, and a key a translation leaves out falls back to English. Text the Python view
+models build themselves is still English for now — the first-run setup screen, the Home status,
+stage and activity log, and some error and notice lines.
+
 ## How a review round works (autopilot off)
 
 1. A worker opens a PR that links its issue. GitKeeper notices it.
