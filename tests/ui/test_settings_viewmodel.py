@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
+from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.ui import app
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 
@@ -383,6 +384,38 @@ def test_packaged_updates_expose_the_release_url():
     assert view_model.updateMode == "packaged"
     assert view_model.updateAvailable is True
     assert view_model.updateUrl.endswith("v0.2.0")
+
+
+def test_autopilot_switch_persists_and_marks_pending(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), make_config(enabled=False), run=fake_run(), config_path=path
+    )
+
+    view_model.setAutopilotEnabled(True)
+    assert view_model.autopilotEnabled is True
+    assert view_model.autopilotPending is True
+    assert view_model.autopilotError == ""
+    assert load_config(path).autopilot.enabled is True
+
+    view_model.setAutopilotEnabled(False)
+    assert view_model.autopilotPending is False
+    assert load_config(path).autopilot.enabled is False
+
+
+def test_autopilot_switch_reports_write_errors(tmp_path):
+    view_model = SettingsViewModel(
+        FakeStore(),
+        make_config(enabled=False),
+        run=fake_run(),
+        config_path=tmp_path / "missing" / "config.toml",
+    )
+
+    view_model.setAutopilotEnabled(True)
+    assert view_model.autopilotEnabled is False
+    assert view_model.autopilotPending is False
+    assert view_model.autopilotError
 
 
 def test_motion_only_instance_is_inert():

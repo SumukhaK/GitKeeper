@@ -1,9 +1,16 @@
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from gitkeeper.relay import ladder, model_catalog
-from gitkeeper.relay.config import ConfigError
+from gitkeeper.relay.config import (
+    ConfigError,
+    set_autopilot_enabled,
+)
+from gitkeeper.relay.config import (
+    config_path as default_config_path,
+)
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 
 
@@ -15,13 +22,23 @@ class SettingsViewModel(QObject):
     _update_checked = Signal(object)
     _update_applied = Signal(object)
 
-    def __init__(self, store=None, config=None, run=None, updates=None) -> None:
+    def __init__(self, store=None, config=None, run=None, updates=None, config_path=None) -> None:
         super().__init__()
         if (store is None) != (config is None):
             raise TypeError("SettingsViewModel takes store and config together, or neither")
         self._store = store
         self._config = config
         self._run = run
+        self._config_path = (
+            None
+            if config is None
+            else Path(config_path)
+            if config_path is not None
+            else default_config_path()
+        )
+        self._autopilot_enabled = config.autopilot.enabled if config is not None else False
+        self._autopilot_pending = False
+        self._autopilot_error = ""
         self._updates = updates
         self._update_state = "unavailable" if updates is None else "idle"
         self._update_message = (
@@ -71,7 +88,24 @@ class SettingsViewModel(QObject):
 
     @Property(bool, notify=changed)
     def autopilotEnabled(self) -> bool:
-        return self._config.autopilot.enabled if self._config is not None else False
+        return self._autopilot_enabled
+
+    autopilotPending = Property(bool, lambda self: self._autopilot_pending, notify=changed)
+    autopilotError = Property(str, lambda self: self._autopilot_error, notify=changed)
+
+    @Slot(bool)
+    def setAutopilotEnabled(self, enabled: bool) -> None:
+        if self._config is None or self._config_path is None:
+            return
+        try:
+            set_autopilot_enabled(self._config_path, enabled)
+        except (OSError, ConfigError) as error:
+            self._autopilot_error = str(error)
+        else:
+            self._autopilot_error = ""
+            self._autopilot_enabled = enabled
+            self._autopilot_pending = enabled != self._config.autopilot.enabled
+        self.changed.emit()
 
     def _rows(self, models):
         return [{"id": model, "inGoPlan": model in self._catalog} for model in models]
