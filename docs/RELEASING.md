@@ -29,9 +29,10 @@ The release workflow builds a portable Windows build and publishes it from a tag
 The build is unsigned. Windows SmartScreen will warn on first launch; publish the
 checksum and, when signing is available, sign the executable before the zip step.
 
-## Configuration and updates
+## First run and updates
 
-Create `%LOCALAPPDATA%\GitKeeper\config.toml` before the first launch (see the README
-example). The packaged build has no `.git`, so Settings -> Updates checks GitHub
-Releases and opens the release page; source checkouts keep the fast-forward flow.
-Neither path restarts the app automatically.
+The first launch opens the setup screen and writes `%LOCALAPPDATA%\GitKeeper\config.toml`.
+Restart after saving; Settings -> Connections shows GitHub CLI / OpenCode status and the
+terminal sign-in action. The packaged build has no `.git`, so Settings -> Updates checks
+GitHub Releases and opens the release page; source checkouts keep the fast-forward flow.
+Neither update path restarts the app automatically.
