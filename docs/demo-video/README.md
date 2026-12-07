@@ -1,10 +1,11 @@
 # Demo video
 
-A 100-second narrated walkthrough of GitKeeper **v0.1.3**, recorded on 7 December 2026.
+A 106-second narrated walkthrough of GitKeeper **v0.1.3**, recorded on 7 December 2026.
 It shows the Home update: first-run setup, connections, live autopilot and the kitsune.
 
-**[Watch the video](demo.mp4)** (MP4, 1080p, about 2.1 MB). Captions are on screen and
-in [`demo.srt`](demo.srt).
+**[Watch the video](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@main/docs/demo-video/demo.mp4)**
+(MP4, 1080p, about 2.2 MB). The playable link uses the jsDelivr mirror; the source file is
+[`demo.mp4`](demo.mp4) in this folder. Captions are on screen and in [`demo.srt`](demo.srt).
 
 Every frame is tagged with what it is:
 
@@ -22,20 +23,21 @@ focus PRs, runtime start/stop, the auth fallback, the kitsune and first-run setu
 | Time | Scene |
 |---|---|
 | 0:00 | Title |
-| 0:11 | Home: idle kitsune |
-| 0:20 | First-run setup |
-| 0:29 | Settings: Repositories |
-| 0:39 | Settings: Connections |
-| 0:48 | Home: Start, live log and Stop |
-| 1:02 | Auth fallback: commands, terminal, third retry |
-| 1:13 | Reviews: focused PR |
-| 1:23 | Merge: kitsune celebration and safety rules |
-| 1:34 | Close |
+| 0:11 | Launch: the fox on the desktop |
+| 0:18 | Home: idle kitsune |
+| 0:26 | First-run setup |
+| 0:35 | Settings: Repositories |
+| 0:44 | Settings: Connections |
+| 0:53 | Home: Start, live log and Stop |
+| 1:07 | Auth fallback: commands, terminal, third retry |
+| 1:19 | Reviews: focused PR |
+| 1:28 | Merge: kitsune celebration and safety rules |
+| 1:39 | Close |
 
 ## How it was made
 
-1. A Python QML harness rendered the black UI at 1280×720 (1.5× scale) in the Home,
-   setup, repositories, connections, auth and focused-review states, with representative
+1. A Python QML harness rendered the black UI at 1280×720 (1.5× scale) in the launch,
+   Home, setup, repositories, connections, auth and focused-review states, with representative
    Setu-mobile #18 data.
 2. Cards and captions were drawn with Pillow using the app's `Theme` colours.
 3. Narration is Microsoft Edge neural TTS (`edge-tts`, voice `en-GB-RyanNeural`), one clip
