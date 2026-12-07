@@ -26,6 +26,9 @@ NOW = datetime(2026, 12, 7, 10, 0, 0)
         ("error", "database is locked", 0, "droop"),
         ("working", "#57: blocked: ci_infrastructure", 0, "droop"),
         ("paused", "", 0, "sleepy"),
+        ("paused", "#57: merged", 0, "sleepy"),
+        ("paused", "#57: done", 0, "sleepy"),
+        ("paused", "review models resting", 0, "sleepy"),
         ("working", "#57: done", 0, "sleep"),
     ],
 )

@@ -50,6 +50,8 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
         return "droop"
     if state in ("authenticating", "auth_needed") or "auth" in text:
         return "tilt"
+    if state in ("paused", "stopped"):
+        return "sleepy"
     for words, pose in (
         (("merged",), "leap"),
         (("done",), "sleep"),
@@ -60,8 +62,6 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
     ):
         if any(word in text for word in words):
             return pose
-    if state in ("paused", "stopped"):
-        return "sleepy"
     if "resumed" in text or "starting" in text:
         return "stretch"
     return "sleep" if state == "idle" and queue == 0 else "sit"
