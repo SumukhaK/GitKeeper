@@ -165,6 +165,43 @@ def test_autopilot_on_steps_after_each_poll_on_the_relay_thread(relay):
     assert steps[0] == ("gitkeeper-relay", timezone.utc)
 
 
+def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(relay):
+    config, store = relay
+    in_flight, release, finished, steps = (
+        threading.Event(),
+        threading.Event(),
+        threading.Event(),
+        [],
+    )
+
+    class FakeAutopilot:
+        def step(self, now):
+            steps.append("start")
+            in_flight.set()
+            release.wait(2)
+            steps.append("finish")
+            finished.set()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: FakeAutopilot(),
+        )
+    ) as app:
+        app.start()
+        app.runtime.set()
+        app.wake.set()
+        assert in_flight.wait(2)
+        app.runtime.clear()
+        release.set()
+        assert finished.wait(2)
+        assert steps == ["start", "finish"]
+
+
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))

@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -77,7 +78,7 @@ def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
 
 
-def pilot(store, cfg=None, *, github=None, actions=None):
+def pilot(store, cfg=None, *, github=None, actions=None, runtime=None):
     calls = []
     return Autopilot(
         actions or FakeActions(),
@@ -85,6 +86,7 @@ def pilot(store, cfg=None, *, github=None, actions=None):
         workspace=object(),
         github=github or FakeGitHub(),
         config=cfg or config(),
+        runtime=runtime,
         review=recorder("review", calls),
         fix=recorder("fix", calls),
     ), calls
@@ -125,6 +127,16 @@ def test_priority_merge_then_review_then_changes_then_ci_one_action_per_step(sto
     store.put(replace(store.get(REPO, 2), phase=Phase.ci_pending))
     assert autopilot.step(NOW) == "#1: done"
     assert calls == [("review", 3), ("fix", 2), ("fix", 1)]
+
+
+def test_runtime_switch_overrides_the_config_and_stops_actions(store):
+    runtime = threading.Event()
+    put(store, 1, Phase.review_needed)
+    autopilot, calls = pilot(store, config(enabled=False), runtime=runtime)
+    assert autopilot.step(NOW) == "autopilot stopped"
+    runtime.set()
+    assert autopilot.step(NOW) == "#1: done"
+    assert calls == [("review", 1)]
 
 
 def test_oldest_pr_first_within_a_phase(store):

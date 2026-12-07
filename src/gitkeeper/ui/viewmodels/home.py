@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import subprocess
 from contextlib import suppress
 from datetime import datetime
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog
 from gitkeeper.relay.token import gh_token_provider
 
 _MAX_ENTRIES = 200
+_AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
 
 
 def default_auth_check() -> str:
@@ -22,17 +25,48 @@ def default_auth_check() -> str:
         catalog = model_catalog.list_models()
     except (OSError, QueueError) as error:
         return str(error)
-    return catalog.error
+    if catalog.error:
+        return catalog.error
+    return "" if catalog.models else "No OpenCode Go models are available."
+
+
+def default_open_terminal(commands: str) -> str:
+    try:
+        subprocess.Popen(["wt.exe", "powershell", "-NoExit", "-Command", commands])
+    except OSError:
+        QGuiApplication.clipboard().setText(commands)
+        return "Windows Terminal not found; the commands are copied to the clipboard."
+    return "Opened Windows Terminal with the sign-in commands."
+
+
+def default_run_command(command: str, timeout: int):
+    return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
 
 
 class HomeViewModel(QObject):
     changed = Signal()
 
-    def __init__(self, store=None, auth_check=None, now=None) -> None:
+    def __init__(
+        self,
+        store=None,
+        auth_check=None,
+        now=None,
+        start_runtime=None,
+        stop_runtime=None,
+        open_terminal=None,
+        run_command=None,
+        retry_timeout=120,
+    ) -> None:
         super().__init__()
         self._store = store
         self._auth_check = auth_check or default_auth_check
         self._now = now or datetime.now
+        self._start_runtime = start_runtime
+        self._stop_runtime = stop_runtime
+        self._open_terminal = open_terminal
+        self._run_command = run_command
+        self._retry_timeout = retry_timeout
+        self._auth_failures = 0
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
         self._started_at, self._elapsed = None, "00:00"
@@ -50,6 +84,8 @@ class HomeViewModel(QObject):
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
+    authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
+    authCommands = Property(str, lambda self: _AUTH_COMMANDS, notify=changed)
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
@@ -88,6 +124,7 @@ class HomeViewModel(QObject):
         self.changed.emit()
         error = self._auth_check()
         self._auth = "signed_out" if error else "signed_in"
+        self._auth_failures = 0 if not error else self._auth_failures + 1
         if error:
             self.append("ERROR", f"Auth failed: {error}")
         return error
@@ -103,10 +140,16 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "authenticating", "Authenticating", "Checking"
         self.append("INFO", "Checking authentication…")
         if self._sign_in():
-            self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
+            if self._stop_runtime is not None:
+                self._stop_runtime()
+            self._started_at = None
+            if self._pause(True):
+                self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
         if not self._pause(False):
             return self.tick()
+        if self._start_runtime is not None:
+            self._start_runtime()
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
         self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
@@ -114,10 +157,42 @@ class HomeViewModel(QObject):
 
     @Slot()
     def stop(self) -> None:
+        if self._stop_runtime is not None:
+            self._stop_runtime()
+        self._started_at = None
         if self._pause(True):
             self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
             self.append("INFO", "Autopilot paused.")
         self.tick()
+
+    @Slot()
+    def openTerminal(self) -> None:
+        opener = self._open_terminal or default_open_terminal
+        try:
+            notice = opener(_AUTH_COMMANDS)
+        except OSError as error:
+            notice = f"Could not open a terminal: {error}"
+        self.append("INFO", notice)
+
+    @Slot(str)
+    def retryAuth(self, command: str) -> None:
+        command = command.strip()
+        if not command:
+            return self.append("ERROR", "Enter a command to run.")
+        self.append("WARN", "This command runs locally on your machine.")
+        try:
+            result = (self._run_command or default_run_command)(command, self._retry_timeout)
+        except subprocess.TimeoutExpired:
+            self.append("ERROR", f"Command timed out after {self._retry_timeout} seconds.")
+        except OSError as error:
+            self.append("ERROR", f"Command could not run: {error}")
+        else:
+            output = ((result.stdout or "") + (result.stderr or "")).strip()
+            self.append(
+                "INFO" if result.returncode == 0 else "WARN",
+                output or f"Exit code {result.returncode}.",
+            )
+        self.checkAuth()
 
     @Slot(str)
     def autopilotStatus(self, status: str) -> None:

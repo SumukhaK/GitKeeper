@@ -216,6 +216,23 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     engine.deleteLater()
 
 
+def test_home_auth_fallback_exposes_commands_terminal_and_retry_controls():
+    application, engine, window, _, _ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    home = window._home_view_model
+    home._auth_check = lambda: "missing"
+    home.checkAuth()
+    home.checkAuth()
+    application.processEvents()
+    names = ("homeAuthCommands", "homeOpenTerminal", "homeRetryCommandInput", "homeRetryAuth")
+    controls = [find_control(window, name) for name in names]
+    assert all(controls) and all(
+        c.property("accessibleLabel") or c.property("text") for c in controls
+    )
+    engine.deleteLater()
+
+
 def test_reviews_page_exposes_named_pr_controls():
     application, _, window, _ = open_reviews()
 
