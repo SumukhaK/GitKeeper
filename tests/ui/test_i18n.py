@@ -7,8 +7,11 @@ import pytest
 from PySide6.QtCore import QObject
 
 from gitkeeper.ui.i18n import LANGUAGES, Translator
-from tests.ui.test_qml_accessibility import find_control, load_main_window, open_reviews
-from tests.ui.test_settings_viewmodel import FakeStore
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel
+from tests.ui.test_qml_accessibility import connection_status, find_control, load_main_window
+from tests.ui.test_qml_accessibility import open_reviews
+from tests.ui.test_reviews_viewmodel import make as make_reviews
+from tests.ui.test_settings_viewmodel import FakeStore, make_config
 
 ENGLISH_TAGLINE = "Your local PR companion"
 
@@ -92,6 +95,45 @@ def test_review_cards_follow_the_chosen_language():
     assert find_control(window, "reviewMerge56Button").property("text") == "Fusionar"
     dialog = window.findChild(QObject, "reviewMergeDialog")
     assert dialog.property("title") == "Confirmar fusión"
+    engine.deleteLater()
+
+
+def test_connection_states_follow_the_language():
+    translator = Translator()
+    settings = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=connection_status, translator=translator
+    )
+    settings.refreshConnections()
+    assert settings.connections["github"] == "signed in"
+    seen = []
+    settings.changed.connect(lambda: seen.append(True))
+
+    translator.select_language(1)
+
+    assert settings.connections["github"] == "sesión iniciada"
+    assert seen
+
+
+def test_autopilot_status_follows_the_language():
+    translator = Translator()
+    _, reviews = make_reviews(translator=translator)
+    assert reviews.autopilotStatus == "autopilot off"
+
+    translator.select_language(1)
+
+    assert reviews.autopilotStatus == "piloto automático desactivado"
+
+
+def test_phase_chips_follow_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(translator=translator)
+    chip = find_control(window, "reviewsPhase56")
+    assert chip.property("text") == "review_needed"
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert chip.property("text") == "revisión necesaria"
     engine.deleteLater()
 
 
