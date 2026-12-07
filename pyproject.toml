@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gitkeeper"
-version = "0.1.1"
+version = "0.1.2"
 description = "Local GitHub pull request repair companion"
 requires-python = ">=3.10"
 dependencies = ['tomli>=2.0; python_version < "3.11"']
