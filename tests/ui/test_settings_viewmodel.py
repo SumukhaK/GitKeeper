@@ -7,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.ui import app
@@ -68,8 +68,8 @@ def wait_catalog(view_model):
 
 
 def load_catalog(view_model):
-    if QGuiApplication.instance() is None:
-        QGuiApplication([])
+    if QApplication.instance() is None:
+        QApplication([])
     view_model.refreshCatalog()
     wait_catalog(view_model)
 

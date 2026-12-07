@@ -107,6 +107,8 @@ _ENGLISH = {
     "reviews.cancel": "Cancel",
     "reviews.mergeConfirm": "Confirm merge",
     "settings.language": "Language",
+    "tray.show": "Show GitKeeper",
+    "tray.quit": "Quit GitKeeper",
 }
 
 _SPANISH = {
@@ -199,6 +201,8 @@ _SPANISH = {
     "reviews.cancel": "Cancelar",
     "reviews.mergeConfirm": "Confirmar fusión",
     "settings.language": "Idioma",
+    "tray.show": "Mostrar GitKeeper",
+    "tray.quit": "Salir de GitKeeper",
 }
 
 _FRENCH = {
@@ -291,6 +295,8 @@ _FRENCH = {
     "reviews.cancel": "Annuler",
     "reviews.mergeConfirm": "Confirmer la fusion",
     "settings.language": "Langue",
+    "tray.show": "Afficher GitKeeper",
+    "tray.quit": "Quitter GitKeeper",
 }
 
 _GERMAN = {
@@ -384,6 +390,8 @@ _GERMAN = {
     "reviews.cancel": "Abbrechen",
     "reviews.mergeConfirm": "Merge bestätigen",
     "settings.language": "Sprache",
+    "tray.show": "GitKeeper anzeigen",
+    "tray.quit": "GitKeeper beenden",
 }
 
 _CHINESE = {
@@ -476,6 +484,8 @@ _CHINESE = {
     "reviews.cancel": "取消",
     "reviews.mergeConfirm": "确认合并",
     "settings.language": "语言",
+    "tray.show": "显示 GitKeeper",
+    "tray.quit": "退出 GitKeeper",
 }
 
 _CATALOGUES = {

@@ -6,10 +6,11 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
+from PySide6.QtGui import QColor, QFontMetricsF
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.state import Phase
 from gitkeeper.ui.i18n import Translator
@@ -55,7 +56,7 @@ def load_main_window(
     setup_view_model=None,
     translator=None,
 ):
-    application = QGuiApplication.instance() or QGuiApplication([])
+    application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
     if catalog_error:
         run = failing_run(catalog_error, calls=catalog_calls)
@@ -208,7 +209,7 @@ def open_reviews(phase=Phase.review_needed, **kwargs):
 
 def click(window, object_name):
     QMetaObject.invokeMethod(find_control(window, object_name), "clicked")
-    application = QGuiApplication.instance()
+    application = QApplication.instance()
     application.processEvents()
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
