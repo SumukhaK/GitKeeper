@@ -59,9 +59,18 @@ jobs:
           Set-Content (Join-Path $cfg "config.toml") $config
           $env:GH_TOKEN | gh auth login --with-token
           $env:QT_QPA_PLATFORM = "offscreen"
-          $p = Start-Process .\dist\GitKeeper\GitKeeper.exe -PassThru
+          $err = Join-Path $env:RUNNER_TEMP "gitkeeper.err.log"
+          $out = Join-Path $env:RUNNER_TEMP "gitkeeper.out.log"
+          $p = Start-Process .\dist\GitKeeper\GitKeeper.exe -PassThru `
+            -RedirectStandardError $err -RedirectStandardOutput $out
           Start-Sleep -Seconds 8
-          if ($p.HasExited) { throw "GitKeeper exited with code $($p.ExitCode)" }
+          $p.Refresh()
+          if ($p.HasExited) {
+            Get-Content $err -ErrorAction SilentlyContinue
+            Get-Content $out -ErrorAction SilentlyContinue
+            throw "GitKeeper exited with code $($p.ExitCode)"
+          }
+          "GitKeeper stayed alive for 8s"
           Stop-Process -Id $p.Id -Force
 
       - uses: actions/upload-artifact@v4
