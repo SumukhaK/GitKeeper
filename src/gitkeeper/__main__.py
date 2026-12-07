@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 import threading
 import time
@@ -14,7 +15,7 @@ from typing import Any
 
 from PySide6.QtCore import QMetaObject, Qt
 
-from gitkeeper.queue.errors import QueueError
+from gitkeeper.queue.errors import QueueError, SchemaMismatch
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
@@ -193,13 +194,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         path = config_path()
         if not path.exists():
-            store = RelayStore(store_path())
+            setup = SetupViewModel(path)
             try:
-                return ui_app.main(
-                    argv=argv, setup_view_model=SetupViewModel(path), store=store
-                )
+                store = RelayStore(store_path())
+            except (sqlite3.Error, SchemaMismatch):
+                store = None
+            try:
+                return ui_app.main(argv=argv, setup_view_model=setup, store=store)
             finally:
-                store.close()
+                if store is not None:
+                    store.close()
         composition = compose(load_config(path), database=store_path())
     except (ConfigError, QueueError, OSError, ValueError) as error:
         print(f"GitKeeper could not start: {error}", file=sys.stderr)
