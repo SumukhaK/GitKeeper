@@ -6,7 +6,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QColor, QIcon  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from gitkeeper.ui.icon import INK, pixmap, window_icon  # noqa: E402
+from gitkeeper.ui.icon import window_icon  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSET = ROOT / "src" / "gitkeeper" / "ui" / "assets" / "kitsune.png"
 
 
 def application():
@@ -24,8 +27,20 @@ def test_window_icon_ships_the_sizes_the_taskbar_asks_for():
         assert (size, size) in sizes, size
 
 
+def test_window_icon_is_the_shipped_kitsune_artwork():
+    application()
+
+    assert ASSET.is_file(), "the kitsune artwork is not shipped with the UI package"
+    image = window_icon().pixmap(256, 256).toImage()
+
+    assert image.pixelColor(128, 105) == QColor("#E8894A"), "the head is not orange"
+    assert image.pixelColor(128, 175) == QColor("#F6E3C5"), "the muzzle is not cream"
+    assert image.pixelColor(107, 127) == QColor("#3A2A22"), "the eye is not dark"
+    assert image.pixelColor(20, 128) == QColor("#111113"), "the plate is not the dark ground"
+
+
 def test_shipped_windows_icon_has_the_taskbar_sizes():
-    path = Path(__file__).resolve().parents[2] / "packaging" / "gitkeeper.ico"
+    path = ROOT / "packaging" / "gitkeeper.ico"
     icon = QIcon(str(path))
 
     assert not icon.isNull()
@@ -34,12 +49,10 @@ def test_shipped_windows_icon_has_the_taskbar_sizes():
         assert (size, size) in sizes, size
 
 
-def test_window_icon_is_the_fox_mark_with_the_eyes_cut_out():
+def test_shipped_windows_icon_is_the_kitsune():
     application()
 
-    image = pixmap(64).toImage()
+    image = QIcon(str(ROOT / "packaging" / "gitkeeper.ico")).pixmap(256, 256).toImage()
 
-    assert image.pixelColor(32, 45) == QColor(INK), "the silhouette is not accent"
-    assert image.pixelColor(0, 0).alpha() == 0, "the ground is not transparent"
-    assert image.pixelColor(22, 29).alpha() == 0, "the left eye is not a hole"
-    assert image.pixelColor(42, 29).alpha() == 0, "the right eye is not a hole"
+    assert image.pixelColor(128, 105) == QColor("#E8894A"), "the exe icon is not the kitsune"
+    assert image.pixelColor(128, 175) == QColor("#F6E3C5"), "the exe icon muzzle is not cream"
