@@ -231,6 +231,19 @@ def test_reviews_row_shows_the_last_autopilot_model_when_set():
     assert line.property("visible") is True
 
 
+def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
+    application, _, window, reviews = open_reviews()
+    reviews._store.focus_pr.return_value = (REPO, 56)
+    assert reviews.refresh() is True
+    application.processEvents()
+    assert find_control(window, "reviewsFocusChip56").property("visible") is True
+
+    reviews._store.focus_pr.return_value = (REPO, 99)
+    assert reviews.refresh() is True
+    application.processEvents()
+    assert "no longer open" in find_control(window, "reviewsFocusNotice").property("text")
+
+
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     application, _, window, _ = open_reviews()
     click(window, "reviewPacket56Button")

@@ -52,6 +52,8 @@ class ReviewsViewModel(QObject):
         self._autopilot_status = "autopilot starting" if autopilot_enabled else "autopilot off"
         self._resting = ""
         self._paused = False
+        self._focus_pr = ""
+        self._focus_notice = ""
         self.autopilot_status_posted.connect(self._show_autopilot_status)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
@@ -65,6 +67,8 @@ class ReviewsViewModel(QObject):
     autopilotStatus = Property(str, lambda self: self._autopilot_status, notify=changed)
     autopilotPaused = Property(bool, lambda self: self._paused, notify=changed)
     restingModels = Property(str, lambda self: self._resting, notify=changed)
+    focusPr = Property(str, lambda self: self._focus_pr, notify=changed)
+    focusNotice = Property(str, lambda self: self._focus_notice, notify=changed)
 
     @Slot(str)
     def _show_autopilot_status(self, status: str) -> None:
@@ -99,6 +103,16 @@ class ReviewsViewModel(QObject):
             }
             for record in self._store.list_active()
         ]
+        focus = self._store.focus_pr()
+        self._focus_pr = "" if focus is None else f"{focus[0]}#{focus[1]}"
+        self._focus_notice = ""
+        if focus is not None and not any(
+            f"{i['repository']}#{i['pr_number']}" == self._focus_pr for i in self._items
+        ):
+            self._store.clear_focus_pr()
+            self._focus_notice = f"Focused PR {self._focus_pr} is no longer open; focus cleared."
+            self._focus_pr = ""
+        self._items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != self._focus_pr)
         if self._autopilot_enabled:
             self._paused = ladder.is_paused(self._store)
             resting = self._store.resting_models(datetime.now(timezone.utc))

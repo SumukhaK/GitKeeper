@@ -339,6 +339,20 @@ def test_reopening_retains_resting_models_and_settings(tmp_path) -> None:
         reopened.close()
 
 
+def test_focus_pr_round_trips_clears_and_rejects_garbage(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert store.focus_pr() is None
+        store.set_focus_pr(REPO, 12)
+        assert store.focus_pr() == (REPO, 12)
+        store.clear_focus_pr()
+        assert store.focus_pr() is None
+        store.set_setting("focus_pr", "not-a-focus")
+        assert store.focus_pr() is None
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize("version", [0, 3])
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
