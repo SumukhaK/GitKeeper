@@ -3,7 +3,7 @@
 A 106-second narrated walkthrough of GitKeeper **v0.1.3**, recorded on 7 December 2026.
 It shows the Home update: first-run setup, connections, live autopilot and the kitsune.
 
-**[Watch the video](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@main/docs/demo-video/demo.mp4)**
+**[Watch the video](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)**
 (MP4, 1080p, about 2.2 MB). The playable link uses the jsDelivr mirror; the source file is
 [`demo.mp4`](demo.mp4) in this folder. Captions are on screen and in [`demo.srt`](demo.srt).
 
