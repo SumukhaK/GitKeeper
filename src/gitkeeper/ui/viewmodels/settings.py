@@ -16,30 +16,11 @@ from gitkeeper.relay.config import (
 from gitkeeper.relay.config import (
     config_path as default_config_path,
 )
-from gitkeeper.relay.token import gh_token_provider
+from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.ui.viewmodels.home import default_open_terminal
 
 _COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
-
-
-def default_connection_status() -> dict[str, str]:
-    try:
-        gh_token_provider()()
-    except (OSError, QueueError) as error:
-        return {
-            "github": "not signed in",
-            "account": "",
-            "opencode": "unknown",
-            "error": str(error),
-        }
-    try:
-        catalog = model_catalog.list_models()
-        opencode = "signed in" if catalog.models else "not signed in"
-        error = catalog.error
-    except (OSError, ValueError) as caught:
-        opencode, error = "not signed in", str(caught)
-    return {"github": "signed in", "account": "", "opencode": opencode, "error": error}
 
 
 class SettingsViewModel(QObject):
@@ -60,6 +41,8 @@ class SettingsViewModel(QObject):
         github=None,
         connection_check=None,
         open_terminal=None,
+        sign_out=None,
+        pause_runtime=None,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -80,10 +63,13 @@ class SettingsViewModel(QObject):
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
         self._repository_error = self._repository_notice = ""
-        self._connection_check = connection_check or default_connection_status
+        self._connection_check = connection_check or connection_status
         self._open_terminal = open_terminal
+        self._sign_out = sign_out
+        self._pause_runtime = pause_runtime
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_error = self._sign_in_notice = ""
+        self._sign_out_notice = self._sign_out_error = ""
         self._autopilot_pending = False
         self._autopilot_error = ""
         self._updates = updates
@@ -151,6 +137,9 @@ class SettingsViewModel(QObject):
     connections = Property("QVariantMap", lambda self: self._connections, notify=changed)
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
+    configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
+    signOutNotice = Property(str, lambda self: self._sign_out_notice, notify=changed)
+    signOutError = Property(str, lambda self: self._sign_out_error, notify=changed)
 
     @Slot(bool)
     def setAutopilotEnabled(self, enabled: bool) -> None:
@@ -276,8 +265,6 @@ class SettingsViewModel(QObject):
         except (OSError, QueueError, ValueError) as error:
             self._connections_error = str(error)
         else:
-            if not status.get("account") and self._config is not None:
-                status["account"] = getattr(self._config, "owner", "")
             self._connections, self._connections_error = status, ""
         self.changed.emit()
 
@@ -288,6 +275,21 @@ class SettingsViewModel(QObject):
         except OSError as error:
             self._sign_in_notice = f"Could not open a terminal: {error}"
         self.changed.emit()
+
+    @Slot()
+    def signOut(self) -> None:
+        self._sign_out_notice = self._sign_out_error = ""
+        if self._pause_runtime is not None:
+            self._pause_runtime()
+        try:
+            (self._sign_out or gh_sign_out)()
+        except GitHubCliMissing as error:
+            self._sign_out_error = str(error)
+        except (QueueError, OSError):
+            self._sign_out_error = "GitHub sign-out failed; check gh auth status."
+        else:
+            self._sign_out_notice = "Signed out of the GitHub CLI."
+        self.refreshConnections()
 
     @Slot(str, int, int)
     def moveModel(self, ladder_name: str, index: int, delta: int) -> None:
