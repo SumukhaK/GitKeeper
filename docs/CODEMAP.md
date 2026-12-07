@@ -36,4 +36,4 @@
 - `src/gitkeeper/ui/viewmodels/__init__.py`
 - `src/gitkeeper/ui/viewmodels/home.py`: `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: `class ReviewsViewModel`
-- `src/gitkeeper/ui/viewmodels/settings.py`: `def default_connection_status`, `class SettingsViewModel`, `class SetupViewModel`
+- `src/gitkeeper/ui/viewmodels/settings.py`: `def translated_error`, `def default_connection_status`, `class SettingsViewModel`, `class SetupViewModel`

@@ -148,6 +148,18 @@ _ENGLISH = {
     "setup.save": "Save and restart",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
+    "config.enterRepository": "Enter a repository such as owner/repo or a GitHub URL.",
+    "config.enterOwnerRepo": "Enter owner/repo.",
+    "config.invalidRepository": "{repository} is not a valid GitHub owner/repository.",
+    "config.githubUrlsOnly": "Only github.com repository or pull request URLs are accepted.",
+    "config.urlNeedsRepository": "The URL must name a repository: https://github.com/owner/repo",
+    "config.urlKinds": "Only repository, tree or pull request URLs are accepted.",
+    "config.prNumber": "The pull request number is missing or invalid.",
+    "config.checksPerRepository": (
+        "required_checks must contain non-empty names for every repository."
+    ),
+    "config.ownerLogin": "owner must be a valid GitHub login.",
+    "config.models": "{field} must be non-empty unique provider/model strings.",
 }
 
 _SPANISH = {
@@ -286,6 +298,20 @@ _SPANISH = {
     "setup.save": "Guardar y reiniciar",
     "setup.saveAccessible": "Guardar la primera configuración",
     "setup.saved": "Guardado. Reinicia GitKeeper para usar la nueva configuración.",
+    "config.enterRepository": "Introduce un repositorio como owner/repo o una URL de GitHub.",
+    "config.enterOwnerRepo": "Introduce owner/repo.",
+    "config.invalidRepository": "{repository} no es un propietario/repositorio de GitHub válido.",
+    "config.githubUrlsOnly": "Solo se aceptan URL de repositorio o PR de github.com.",
+    "config.urlNeedsRepository": (
+        "La URL debe indicar un repositorio: https://github.com/owner/repo"
+    ),
+    "config.urlKinds": "Solo se aceptan URL de repositorio, tree o pull request.",
+    "config.prNumber": "Falta el número de pull request o no es válido.",
+    "config.checksPerRepository": (
+        "required_checks debe contener nombres no vacíos para cada repositorio."
+    ),
+    "config.ownerLogin": "owner debe ser un inicio de sesión de GitHub válido.",
+    "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
 }
 
 _FRENCH = {
@@ -424,6 +450,18 @@ _FRENCH = {
     "setup.save": "Enregistrer et redémarrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
     "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
+    "config.enterRepository": "Saisissez un dépôt comme owner/repo ou une URL GitHub.",
+    "config.enterOwnerRepo": "Saisissez owner/repo.",
+    "config.invalidRepository": "{repository} n'est pas un propriétaire/dépôt GitHub valide.",
+    "config.githubUrlsOnly": "Seules les URL de dépôt ou de PR github.com sont acceptées.",
+    "config.urlNeedsRepository": "L'URL doit indiquer un dépôt : https://github.com/owner/repo",
+    "config.urlKinds": "Seules les URL de dépôt, tree ou pull request sont acceptées.",
+    "config.prNumber": "Le numéro de pull request manque ou n'est pas valide.",
+    "config.checksPerRepository": (
+        "required_checks doit contenir des noms non vides pour chaque dépôt."
+    ),
+    "config.ownerLogin": "owner doit être un identifiant GitHub valide.",
+    "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
 }
 
 _GERMAN = {
@@ -563,6 +601,18 @@ _GERMAN = {
     "setup.save": "Speichern und neu starten",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
     "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
+    "config.enterRepository": "Gib ein Repository wie owner/repo oder eine GitHub-URL ein.",
+    "config.enterOwnerRepo": "Gib owner/repo ein.",
+    "config.invalidRepository": "{repository} ist kein gültiges GitHub-Besitzer/Repository.",
+    "config.githubUrlsOnly": "Nur Repository- oder PR-URLs von github.com werden akzeptiert.",
+    "config.urlNeedsRepository": (
+        "Die URL muss ein Repository nennen: https://github.com/owner/repo"
+    ),
+    "config.urlKinds": "Nur Repository-, tree- oder Pull-Request-URLs werden akzeptiert.",
+    "config.prNumber": "Die Pull-Request-Nummer fehlt oder ist ungültig.",
+    "config.checksPerRepository": "required_checks braucht nicht-leere Namen für jedes Repository.",
+    "config.ownerLogin": "owner muss ein gültiger GitHub-Login sein.",
+    "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
 }
 
 _CHINESE = {
@@ -696,6 +746,16 @@ _CHINESE = {
     "setup.save": "保存并重启",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
+    "config.enterRepository": "请输入 owner/repo 形式的仓库或 GitHub URL。",
+    "config.enterOwnerRepo": "请输入 owner/repo。",
+    "config.invalidRepository": "{repository} 不是有效的 GitHub 所有者/仓库。",
+    "config.githubUrlsOnly": "只接受 github.com 的仓库或 pull request URL。",
+    "config.urlNeedsRepository": "URL 必须指明仓库：https://github.com/owner/repo",
+    "config.urlKinds": "只接受仓库、tree 或 pull request URL。",
+    "config.prNumber": "缺少 pull request 编号或编号无效。",
+    "config.checksPerRepository": "required_checks 必须为每个仓库提供非空名称。",
+    "config.ownerLogin": "owner 必须是有效的 GitHub 登录名。",
+    "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
 }
 
 _CATALOGUES = {
