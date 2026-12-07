@@ -157,6 +157,9 @@ Contributing a task: pick the next issue from the [tracker](docs/TRACKER.md), br
 exactly as the issue says, write the failing tests first, open one PR with verification,
 and stop.
 
+Packaged Windows builds are produced by the release workflow; see
+[docs/RELEASING.md](docs/RELEASING.md).
+
 ## Updates
 
 Settings → Updates checks for updates. A source checkout compares its branch with its upstream
