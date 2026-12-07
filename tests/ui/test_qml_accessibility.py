@@ -606,6 +606,7 @@ def test_settings_update_section_is_named_and_unavailable_without_a_checker():
     assert check.property("enabled") is False
     assert "unavailable" in find_control(window, "settingsUpdateStatus").property("text").lower()
     assert find_control(window, "settingsUpdateNow").property("visible") is False
+    assert find_control(window, "settingsOpenRelease").property("visible") is False
     engine.deleteLater()
 
 

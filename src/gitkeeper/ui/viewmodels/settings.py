@@ -30,6 +30,8 @@ class SettingsViewModel(QObject):
         self._update_detail = ""
         self._update_busy = False
         self._update_available = False
+        self._update_mode = getattr(updates, "mode", "source") if updates else "unavailable"
+        self._update_url = ""
         self._motion_preference = ""
         if config is None:
             self._review = []
@@ -64,6 +66,8 @@ class SettingsViewModel(QObject):
     updateDetail = Property(str, lambda self: self._update_detail, notify=changed)
     updateBusy = Property(bool, lambda self: self._update_busy, notify=changed)
     updateAvailable = Property(bool, lambda self: self._update_available, notify=changed)
+    updateMode = Property(str, lambda self: self._update_mode, notify=changed)
+    updateUrl = Property(str, lambda self: self._update_url, notify=changed)
 
     @Property(bool, notify=changed)
     def autopilotEnabled(self) -> bool:
@@ -156,6 +160,7 @@ class SettingsViewModel(QObject):
         self._update_state = status.state
         self._update_message = status.message
         self._update_detail = status.detail
+        self._update_url = status.url
         self._update_available = status.state == "behind"
         self.changed.emit()
 

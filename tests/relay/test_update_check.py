@@ -84,7 +84,50 @@ def test_update_fast_forwards_only_a_clean_checkout(tmp_path):
     assert pull[4:6] == ["--ff-only", "--quiet"]
 
 
-def test_no_git_checkout_is_unavailable(tmp_path):
-    status = UpdateChecker(root=tmp_path, run=Git()).check()
+def packaged(tmp_path, release, version="0.1.0", run=None):
+    return UpdateChecker(root=tmp_path, run=run or Git(), version=version, release=release)
+
+
+def test_packaged_check_reports_a_newer_release(tmp_path):
+    release = {
+        "tag_name": "v0.2.0",
+        "html_url": "https://github.com/SumukhaK/GitKeeper/releases/tag/v0.2.0",
+    }
+    status = packaged(tmp_path, lambda: release).check()
+    assert status.state == "behind"
+    assert status.behind == 1
+    assert "v0.2.0" in status.message
+    assert status.url.endswith("v0.2.0")
+
+
+def test_packaged_check_is_current(tmp_path):
+    release = {
+        "tag_name": "v0.1.0",
+        "html_url": "https://github.com/SumukhaK/GitKeeper/releases/tag/v0.1.0",
+    }
+    status = packaged(tmp_path, lambda: release).check()
+    assert status.state == "current"
+    assert "v0.1.0" in status.message
+
+
+def test_packaged_check_handles_no_release(tmp_path):
+    status = packaged(tmp_path, lambda: None).check()
+    assert status.state == "current"
+    assert "No release" in status.message
+
+
+def test_packaged_check_reports_a_release_error(tmp_path):
+    def fail():
+        raise OSError("offline")
+
+    status = packaged(tmp_path, fail).check()
     assert status.state == "error"
-    assert "git checkout" in status.message
+    assert "offline" in status.message
+
+
+def test_packaged_builds_do_not_use_git(tmp_path):
+    git = Git()
+    checker = packaged(tmp_path, lambda: None, run=git)
+    assert checker.mode == "packaged"
+    checker.check()
+    assert git.calls == []

@@ -360,6 +360,31 @@ def test_check_and_apply_updates():
     assert "restart" in view_model.updateMessage
 
 
+def test_packaged_updates_expose_the_release_url():
+    from gitkeeper.relay.update_check import UpdateStatus
+
+    class PackagedUpdates:
+        mode = "packaged"
+
+        def check(self):
+            return UpdateStatus(
+                "behind",
+                "v0.2.0 is available.",
+                "v0.1.0 -> v0.2.0",
+                1,
+                "https://github.com/SumukhaK/GitKeeper/releases/tag/v0.2.0",
+            )
+
+    view_model = SettingsViewModel(
+        FakeStore(), make_config(), run=fake_run(), updates=PackagedUpdates()
+    )
+    view_model.checkForUpdates()
+    wait_updates(view_model)
+    assert view_model.updateMode == "packaged"
+    assert view_model.updateAvailable is True
+    assert view_model.updateUrl.endswith("v0.2.0")
+
+
 def test_motion_only_instance_is_inert():
     view_model = SettingsViewModel()
     assert view_model.autopilotEnabled is False

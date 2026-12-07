@@ -157,6 +157,13 @@ Contributing a task: pick the next issue from the [tracker](docs/TRACKER.md), br
 exactly as the issue says, write the failing tests first, open one PR with verification,
 and stop.
 
+## Updates
+
+Settings → Updates checks for updates. A source checkout compares its branch with its upstream
+and can fast-forward a clean tree; it never forces and never restarts itself. A packaged build
+without `.git` checks the latest GitHub Release and opens its release page instead. No path
+installs or restarts an update without the user.
+
 ## Repository layout
 
 ```
