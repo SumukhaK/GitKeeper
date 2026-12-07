@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QFontMetricsF, QGuiApplication
+from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -136,6 +136,23 @@ def test_pet_keeps_its_own_space_in_the_home_layout():
     assert texts
     for text in texts:
         assert not fox_box.intersects(text.mapRectToScene(text.boundingRect()))
+
+
+def test_panel_header_carries_the_fox_logo_beside_the_wordmark():
+    _, _, window, _ = open_reviews()
+
+    mark = window.findChild(QQuickItem, "foxLogoMark")
+    assert mark is not None, "the panel header has no fox mark"
+    assert mark.property("visible") is True
+    assert abs(mark.width() - mark.height()) <= 1, "the mark must stay square"
+    assert 20 <= mark.width() <= 26, "the mark is sized for the 20 px header"
+
+    brand = find_control(window, "panelBrandText")
+    mark_box = mark.mapRectToScene(mark.boundingRect())
+    brand_box = brand.mapRectToScene(brand.boundingRect())
+    assert mark_box.right() <= brand_box.left(), "the mark overlaps the wordmark"
+    offset = abs(mark_box.center().y() - brand_box.center().y())
+    assert offset <= 4, "the mark is not on the wordmark's line"
 
 
 @pytest.mark.parametrize("motion_preference", ["reduced", "disabled"])
@@ -377,6 +394,63 @@ def test_settings_page_motion_preference(motion_preference):
     combo = window.findChild(QObject, "settingsMotionPreference")
     assert combo is not None
     assert combo.property("visible") is True
+    engine.deleteLater()
+
+
+def _relative_luminance(color):
+    channels = [
+        value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+        for value in (color.redF(), color.greenF(), color.blueF())
+    ]
+    red, green, blue = channels
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast(first, second):
+    lighter, darker = sorted(
+        (_relative_luminance(first), _relative_luminance(second)), reverse=True
+    )
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_settings_dropdown_rows_stay_readable_on_the_dark_popup():
+    application, engine, window, _ = open_settings()
+    combo = window.findChild(QObject, "settingsMotionPreference")
+
+    option_text = QColor(combo.property("optionText"))
+    popup_fill = QColor(combo.property("popupFill"))
+    assert _contrast(option_text, popup_fill) >= 4.5
+
+    highlight_text = QColor(combo.property("optionHighlightText"))
+    highlight_fill = QColor(combo.property("optionHighlightFill"))
+    assert _contrast(highlight_text, highlight_fill) >= 4.5
+
+    closed_text = QColor(combo.property("contentItem").property("color"))
+    closed_fill = QColor(combo.property("background").property("color"))
+    assert _contrast(closed_text, closed_fill) >= 4.5
+    application.processEvents()
+    engine.deleteLater()
+
+
+def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
+    application, engine, window, _ = open_settings()
+
+    for object_name in ("settingsMotionPreference", "settingsReviewAdd", "settingsWorkerAdd"):
+        combo = window.findChild(QObject, object_name)
+        assert combo is not None, object_name
+        background = combo.property("background")
+
+        fill = QColor(combo.property("controlFill"))
+        assert fill == QColor("#17171A"), object_name
+        assert QColor(background.property("color")) == fill, object_name
+        assert background.property("radius") == 6, object_name
+        assert QColor(combo.property("chevronInk")) == QColor("#9C9CA3"), object_name
+        assert combo.property("indicator").property("source") is None, object_name
+        assert combo.property("implicitHeight") == 40, object_name
+
+    motion = window.findChild(QObject, "settingsMotionPreference")
+    assert motion.property("implicitWidth") == 140
+    application.processEvents()
     engine.deleteLater()
 
 
