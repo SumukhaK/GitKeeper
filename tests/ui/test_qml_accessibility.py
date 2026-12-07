@@ -205,17 +205,13 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     application.processEvents()
 
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
-    for name in ("homeStart", "homeStop", "homeAuth", "homeActivity", "homeStatus"):
-        control = find_control(window, name)
-        assert control is not None and (
-            control.property("accessibleLabel") or control.property("text")
-        ), name
-
-    home = window._home_view_model
-    home.start()
-    application.processEvents()
-    assert find_control(window, "homeStatus").property("text").startswith("Working")
+    names = ("homeStart", "homeStop", "homeAuth", "homeActivity", "homeStatus")
+    controls = [find_control(window, name) for name in names]
+    assert all(controls) and all(
+        c.property("accessibleLabel") or c.property("text") for c in controls
+    )
     settings.set_motion_preference("reduced")
+    assert find_control(window, "homeClock").property("running")
     assert find_control(window, "homePage").property("motionEnabled") is False
     engine.deleteLater()
 

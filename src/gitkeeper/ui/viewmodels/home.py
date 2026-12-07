@@ -17,9 +17,8 @@ _MAX_ENTRIES = 200
 
 
 def default_auth_check() -> str:
-    """An empty string when GitHub and OpenCode Go are signed in, else the problem."""
     try:
-        gh_token_provider()
+        gh_token_provider()()
         catalog = model_catalog.list_models()
     except (OSError, QueueError) as error:
         return str(error)
@@ -37,9 +36,10 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
         self._started_at, self._elapsed = None, "00:00"
-        self._auth, self._auth_message = "unknown", "Auth not checked yet."
+        self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
+        self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
@@ -50,7 +50,6 @@ class HomeViewModel(QObject):
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
-    authMessage = Property(str, lambda self: self._auth_message, notify=changed)
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
@@ -73,15 +72,24 @@ class HomeViewModel(QObject):
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
         self.changed.emit()
 
+    def _pause(self, paused: bool) -> bool:
+        if self._store is None:
+            return True
+        try:
+            ladder.set_paused(self._store, paused)
+        except (sqlite3.Error, QueueError) as error:
+            self._state, self._status, self._stage = "error", "Error", str(error)
+            self.append("ERROR", f"Could not update autopilot: {error}")
+            return False
+        return True
+
     def _sign_in(self) -> str:
-        self._auth, self._auth_message = "checking", "Checking sign-in…"
+        self._auth = "checking"
         self.changed.emit()
         error = self._auth_check()
+        self._auth = "signed_out" if error else "signed_in"
         if error:
-            self._auth, self._auth_message = "signed_out", "Not signed in"
             self.append("ERROR", f"Auth failed: {error}")
-        else:
-            self._auth, self._auth_message = "signed_in", "Signed in"
         return error
 
     @Slot()
@@ -92,15 +100,13 @@ class HomeViewModel(QObject):
 
     @Slot()
     def start(self) -> None:
-        self._state, self._status = "authenticating", "Authenticating"
-        self._stage = "Checking sign-in"
+        self._state, self._status, self._stage = "authenticating", "Authenticating", "Checking"
         self.append("INFO", "Checking authentication…")
         if self._sign_in():
-            self._state, self._status = "auth_needed", "Auth needed"
-            self._stage = "Sign in to continue"
+            self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
-        if self._store is not None:
-            ladder.set_paused(self._store, False)
+        if not self._pause(False):
+            return self.tick()
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
         self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
@@ -108,10 +114,9 @@ class HomeViewModel(QObject):
 
     @Slot()
     def stop(self) -> None:
-        if self._store is not None:
-            ladder.set_paused(self._store, True)
-        self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
-        self.append("INFO", "Autopilot paused.")
+        if self._pause(True):
+            self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
+            self.append("INFO", "Autopilot paused.")
         self.tick()
 
     @Slot(str)

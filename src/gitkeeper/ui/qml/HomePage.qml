@@ -7,26 +7,22 @@ Item {
     objectName: "homePage"
     property var homeViewModel: null
     property string motionPreference: ""
-    readonly property bool motionEnabled: motionPreference !== "reduced"
-        && motionPreference !== "disabled"
-
+    readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
     Theme { id: theme }
 
     function tone(value) {
-        if (value === "working" || value === "OK") return theme.pass
-        if (value === "auth_needed" || value === "error" || value === "ERROR") return theme.fail
-        return value === "WARN" ? theme.accent : theme.muted
+        var colors = { working: theme.pass, OK: theme.pass, WARN: theme.accent,
+            auth_needed: theme.fail, error: theme.fail, ERROR: theme.fail }
+        return colors[value] || theme.muted
     }
 
     Timer {
-        interval: 1000; repeat: true
-        running: root.motionEnabled && root.homeViewModel?.state === "working"
-        onTriggered: root.homeViewModel.tick()
+        objectName: "homeClock"; interval: 1000; repeat: true; running: root.visible
+        onTriggered: root.homeViewModel?.tick()
     }
 
     ColumnLayout {
         anchors.fill: parent
-
         RowLayout {
             Layout.fillWidth: true
             Rectangle {
@@ -34,13 +30,11 @@ Item {
                 color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
             }
             Label {
-                objectName: "homeStatus"
-                text: (root.homeViewModel ? root.homeViewModel.status : "Idle")
-                    + (root.homeViewModel?.stage ? " · " + root.homeViewModel.stage : "")
-                color: theme.textStrong; font.pixelSize: 18; font.weight: Font.DemiBold
+                objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
+                font.weight: Font.DemiBold
+                text: (root.homeViewModel ? root.homeViewModel.status : "Idle") + (root.homeViewModel?.stage ? " · " + root.homeViewModel.stage : "")
             }
         }
-
         RowLayout {
             Layout.fillWidth: true
             Repeater {
@@ -57,28 +51,20 @@ Item {
                 }
             }
         }
-
         RowLayout {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true; elide: Text.ElideRight
-                text: root.homeViewModel
-                    ? [root.homeViewModel.authMessage, root.homeViewModel.currentPr,
-                        "queue " + root.homeViewModel.queue, root.homeViewModel.elapsed]
-                        .filter(function(part) { return part !== "" }).join(" · ") : ""
+                text: root.homeViewModel ? [(root.homeViewModel.authStatus === "signed_in" ? "Signed in" : root.homeViewModel.authStatus === "signed_out" ? "Not signed in" : "Auth not checked yet."), root.homeViewModel.currentPr, "queue " + root.homeViewModel.queue, root.homeViewModel.elapsed].filter(function(part) { return part !== "" }).join(" · ") : ""
                 color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
                 font.family: theme.mono; font.pixelSize: 10
             }
             GkButton {
-                objectName: "homeAutoFollow"
-                text: (root.homeViewModel ? root.homeViewModel.autoFollow : true)
-                    ? "Auto-follow on" : "Auto-follow off"
-                property string accessibleLabel: "Toggle auto-follow"
-                Accessible.name: accessibleLabel; tone: "ghost"; compact: true
-                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
+                objectName: "homeAutoFollow"; tone: "ghost"; compact: true
+                text: root.homeViewModel?.autoFollow ? "Auto-follow on" : "Auto-follow off"
+                Accessible.name: "Toggle auto-follow"; onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
             }
         }
-
         ListView {
             id: activity
             objectName: "homeActivity"
@@ -93,9 +79,8 @@ Item {
                 color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 11
             }
             Text {
-                objectName: "homeActivityEmpty"; anchors.centerIn: parent
-                visible: activity.count === 0; text: "No activity yet."
-                color: theme.dim; font.pixelSize: 11
+                objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
+                visible: activity.count === 0; text: "No activity yet."; font.pixelSize: 11
             }
         }
     }
