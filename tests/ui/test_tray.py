@@ -5,8 +5,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 from unittest.mock import ANY, Mock
 
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
@@ -14,7 +13,7 @@ from gitkeeper.ui.tray import TrayIcon
 
 
 def application():
-    return QGuiApplication.instance() or QGuiApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 def window(visible=False):
@@ -72,7 +71,7 @@ def test_the_window_gets_a_tray_icon(monkeypatch):
     engine.rootObjects.return_value = [object()]
     running = Mock()
     running.exec.return_value = 0
-    monkeypatch.setattr(ui_app, "QGuiApplication", Mock(return_value=running))
+    monkeypatch.setattr(ui_app, "QApplication", Mock(return_value=running))
     monkeypatch.setattr(ui_app, "QQmlApplicationEngine", Mock(return_value=engine))
     monkeypatch.setattr(ui_app, "window_icon", Mock())
     monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
