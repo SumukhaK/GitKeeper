@@ -1,7 +1,20 @@
-# GitKeeper
+<p align="center">
+  <img src="docs/kitsune-icon.png" alt="GitKeeper original nine-tailed kitsune app icon" width="128">
+</p>
 
-**A desktop companion that runs the pull-request loop between your AI reviewer and your AI
-workers. Do it by hand, or turn on autopilot and let OpenCode review, fix and merge, headless.**
+<h1 align="center">GitKeeper</h1>
+
+---
+
+<p align="center"><strong>A desktop companion that runs the pull-request loop between your AI reviewer and your AI workers. Do it by hand, or turn on autopilot and let OpenCode review, fix and merge, headless.</strong></p>
+
+<p align="center">
+  <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
+  <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
+  <img alt="release: v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-orange">
+  <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
+</p>
 
 I build with one strong model as reviewer (Claude) and cheaper agents as workers (OpenCode,
 Copilot). Reviewing is valuable; carrying text back and forth between them on every round
@@ -20,11 +33,6 @@ that defines the rules, prompts and verdict format this relay depends on.
 > ([PRD](docs/PRD.md)). The v1 relay (R1–R19) and autopilot (A1–A13) were built from small
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
-
-<p align="center">
-  <img src="docs/kitsune-icon.png" alt="Original nine-tailed fox head app icon for GitKeeper in the app's dark theme" width="96">
-  <br><strong>GITKEEPER</strong>
-</p>
 
 ### Planned Home scoreboard — concept, not shipped
 
