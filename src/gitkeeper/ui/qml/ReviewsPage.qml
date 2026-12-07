@@ -6,6 +6,7 @@ Item {
     id: root
     property var reviewsViewModel
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
+    readonly property var t: i18n.strings
 
     Theme { id: theme }
 
@@ -17,7 +18,7 @@ Item {
     }
     function copyText(item, value) {
         copyBuffer.text = value; copyBuffer.selectAll(); copyBuffer.copy()
-        remember("copyFeedback", itemKey(item), "Copied")
+        remember("copyFeedback", itemKey(item), root.t["reviews.copied"])
     }
     function copyPacket(item) {
         var packet = reviewsViewModel.review_packet(item.repository, item.pr_number)
@@ -77,14 +78,16 @@ Item {
             Text {
                 objectName: "autopilotStatusText"
                 Layout.fillWidth: true
-                text: reviewsViewModel ? "Autopilot: " + (autopilotBar.paused ? "paused" : "on") + " · " + reviewsViewModel.autopilotStatus : ""
+                text: reviewsViewModel ? t["reviews.autopilotState"].replace("{state}",
+                    autopilotBar.paused ? t["reviews.statePaused"] : t["reviews.stateOn"])
+                    + " · " + reviewsViewModel.autopilotStatus : ""
                 textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
                 color: theme.text; font.pixelSize: 12
             }
             Switch {
                 objectName: "autopilotPauseSwitch"
                 checked: autopilotBar.paused
-                text: checked ? "Resume autopilot" : "Pause autopilot"
+                text: checked ? t["reviews.resume"] : t["reviews.pause"]
                 Accessible.name: text
                 font.pixelSize: 11
                 palette.window: theme.canvas
@@ -102,7 +105,8 @@ Item {
             objectName: "autopilotRestingText"
             Layout.fillWidth: true
             visible: !!reviewsViewModel && reviewsViewModel.restingModels !== ""
-            text: reviewsViewModel ? "Resting: " + reviewsViewModel.restingModels : ""
+            text: reviewsViewModel
+                ? t["reviews.resting"].replace("{models}", reviewsViewModel.restingModels) : ""
             textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
             color: theme.dim; font.family: theme.mono; font.pixelSize: 10
         }
@@ -117,8 +121,8 @@ Item {
         objectName: !reviewsViewModel ? "reviewsUnavailableText"
             : reviewsViewModel.error_message !== "" ? "reviewsErrorText"
             : reviewsViewModel.focusNotice !== "" ? "reviewsFocusNotice" : "reviewsEmptyText"
-        text: !reviewsViewModel ? "Reviews are unavailable in this application session."
-            : reviewsViewModel.error_message || reviewsViewModel.focusNotice || "No reviews waiting."
+        text: !reviewsViewModel ? t["reviews.sessionUnavailable"]
+            : reviewsViewModel.error_message || reviewsViewModel.focusNotice || t["reviews.empty"]
         textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
         color: reviewsViewModel && reviewsViewModel.error_message !== "" ? theme.fail
             : reviewsViewModel && reviewsViewModel.focusNotice !== "" ? theme.accent : theme.muted
@@ -195,7 +199,7 @@ Item {
                         Text {
                             id: focusChip
                             anchors.centerIn: parent
-                            text: "focus"; Accessible.name: "Focused pull request"
+                            text: t["reviews.focus"]; Accessible.name: "Focused pull request"
                             color: theme.accent
                             font.family: theme.mono; font.pixelSize: 9
                             font.letterSpacing: 1.2
@@ -219,7 +223,7 @@ Item {
                 Text {
                     objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
                     visible: item.last_model !== ""
-                    text: "Last autopilot model: " + item.last_model
+                    text: t["reviews.lastModel"].replace("{model}", item.last_model)
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
                 }
@@ -227,7 +231,7 @@ Item {
                     id: verdictInput
                     objectName: "reviewVerdict" + item.pr_number + "Input"; Layout.fillWidth: true
                     Layout.preferredHeight: 54; visible: root.allows(item, "submit_verdict"); textFormat: TextArea.PlainText
-                    placeholderText: "Paste the reviewer's reply — the VERDICT: line is read"
+                    placeholderText: t["reviews.verdictPlaceholder"]
                     property string accessibleLabel: "Review verdict for PR #" + item.pr_number
                     Accessible.name: accessibleLabel
                     color: theme.text
@@ -256,7 +260,7 @@ Item {
                         width: parent.width - 20
                         spacing: 5
                         Text {
-                            text: "Worker prompt"
+                            text: t["reviews.workerPrompt"]
                             color: theme.dim
                             font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
                             font.capitalization: Font.AllUppercase
@@ -276,12 +280,15 @@ Item {
                     Layout.fillWidth: true; spacing: 8
                     Repeater {
                         readonly property var actions: [
-                            ["reviewPacket", "Copy review packet", root.allows(item, "review_packet")],
-                            ["reviewVerdictRecord", "Record verdict", root.allows(item, "submit_verdict")],
-                            ["reviewCiPrompt", "Copy CI-fix prompt", root.allows(item, "ci_fix_prompt")],
-                            ["reviewWorkerPrompt", "Copy worker prompt", prompt !== ""],
-                            ["reviewMerge", "Merge", root.allows(item, "merge")],
-                            ["reviewReset", "Reset", root.allows(item, "reset")]
+                            ["reviewPacket", t["reviews.action.packet"],
+                                root.allows(item, "review_packet")],
+                            ["reviewVerdictRecord", t["reviews.action.verdict"],
+                                root.allows(item, "submit_verdict")],
+                            ["reviewCiPrompt", t["reviews.action.ciPrompt"],
+                                root.allows(item, "ci_fix_prompt")],
+                            ["reviewWorkerPrompt", t["reviews.action.workerPrompt"], prompt !== ""],
+                            ["reviewMerge", t["reviews.action.merge"], root.allows(item, "merge")],
+                            ["reviewReset", t["reviews.action.reset"], root.allows(item, "reset")]
                         ]
                         model: actions
                         delegate: GkButton {
@@ -311,7 +318,7 @@ Item {
     }
 
     Dialog {
-        id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: "Confirm merge"
+        id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: t["reviews.mergeTitle"]
         width: 480; standardButtons: Dialog.NoButton
         palette.window: theme.surface
         palette.windowText: theme.text
@@ -323,7 +330,10 @@ Item {
         palette.highlightedText: theme.accentInk
         contentItem: Text {
             objectName: "reviewMergeHeadShaText"
-            text: root.mergeItem ? "PR #" + root.mergeItem.pr_number + " reviewed head SHA: " + root.mergeItem.reviewed_sha + ". Merge revalidates the reviewed head SHA before GitHub accepts it." : "No pull request selected."
+            text: root.mergeItem
+                ? t["reviews.mergeBody"].replace("{pr}", root.mergeItem.pr_number)
+                    .replace("{sha}", root.mergeItem.reviewed_sha)
+                : t["reviews.mergeNone"]
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             color: theme.text
             font.pixelSize: 12
@@ -333,12 +343,12 @@ Item {
             Item { Layout.fillWidth: true }
             GkButton {
                 objectName: "reviewMergeCancel" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                text: "Cancel"; Accessible.name: "Cancel merge"; tone: "ghost"; compact: true
+                text: t["reviews.cancel"]; Accessible.name: "Cancel merge"; tone: "ghost"; compact: true
                 onClicked: mergeDialog.close()
             }
             GkButton {
                 objectName: "reviewMergeConfirm" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                text: "Confirm merge"; Accessible.name: "Confirm merge"; tone: "merge"; compact: true
+                text: t["reviews.mergeConfirm"]; Accessible.name: "Confirm merge"; tone: "merge"; compact: true
                 enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
                 onClicked: {
                     if (reviewsViewModel.merge(root.mergeItem.repository, root.mergeItem.pr_number)) root.mergeItem = null
