@@ -145,23 +145,17 @@ Item {
                     color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
                 }
                 Label {
-                    objectName: "settingsGithubStatus"; Accessible.name: text
-                    text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · " + root.settingsViewModel.connections.account : "")
-                    color: theme.muted; font.family: theme.mono; font.pixelSize: 10
+                    objectName: "settingsGithubStatus"; Accessible.name: text; color: theme.muted; font.family: theme.mono; font.pixelSize: 10
+                    text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
                 }
-                Label {
-                    objectName: "settingsOpencodeStatus"; Accessible.name: text
-                    text: t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
-                    color: theme.muted; font.family: theme.mono; font.pixelSize: 10
-                }
-                Label {
-                    objectName: "settingsConnectionsError"; Accessible.name: text
-                    visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== ""
-                        || root.settingsViewModel.connections.error !== "")
-                    text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.error) : ""
-                    wrapMode: Text.Wrap; Layout.fillWidth: true
-                    color: theme.fail; font.pixelSize: 10
-                }
+                Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
+                    text: "Config owner: " + (root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
+                Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
+                    visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== "" || root.settingsViewModel.connections.github_error)
+                    text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.github_error || "") : "" }
+                Label { objectName: "settingsOpencodeError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
+                    visible: root.settingsViewModel && root.settingsViewModel.connections.opencode_error
+                    text: root.settingsViewModel ? (root.settingsViewModel.connections.opencode_error || "") : "" }
                 RowLayout {
                     spacing: 6
                     GkButton {
@@ -176,14 +170,17 @@ Item {
                         Accessible.name: accessibleLabel; tone: "primary"; compact: true
                         onClicked: root.settingsViewModel.signIn()
                     }
+                    GkButton {
+                        objectName: "settingsSignOut"; text: "Sign out"
+                        property string accessibleLabel: "Sign out of the GitHub CLI"
+                        Accessible.name: accessibleLabel; tone: "danger"; compact: true
+                        implicitHeight: 32; onClicked: signOutDialog.open()
+                    }
                 }
-                Label {
-                    objectName: "settingsSignInNotice"; Accessible.name: text
-                    visible: root.settingsViewModel && root.settingsViewModel.signInNotice !== ""
-                    text: root.settingsViewModel ? root.settingsViewModel.signInNotice : ""
-                    wrapMode: Text.Wrap; Layout.fillWidth: true
-                    color: theme.muted; font.pixelSize: 10
-                }
+                Label { objectName: "settingsSignOutFeedback"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
+                    visible: text !== ""
+                    text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
+                    color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
             }
 
             Label {
@@ -583,6 +580,23 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    Dialog {
+        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: "Sign out of GitHub CLI"; width: 420
+        palette.window: theme.surface; palette.windowText: theme.text
+        palette.text: theme.text; palette.button: theme.raised
+        palette.buttonText: theme.text; palette.mid: theme.buttonLine
+        palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
+        contentItem: Text {
+            objectName: "settingsSignOutWarning"; Accessible.name: text; textFormat: Text.PlainText; wrapMode: Text.Wrap
+            text: "Sign out of the GitHub CLI? Other local tools will also lose access."; color: theme.text; font.pixelSize: 12
+        }
+        footer: RowLayout {
+            spacing: 8; Item { Layout.fillWidth: true }
+            GkButton { objectName: "settingsSignOutCancel"; text: "Cancel"; Accessible.name: "Cancel sign out"; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
+            GkButton { objectName: "settingsSignOutConfirm"; text: "Sign out"; Accessible.name: "Confirm GitHub CLI sign out"; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
         }
     }
 }

@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QColor, QFontMetricsF
+from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -53,6 +53,7 @@ def load_main_window(
     catalog_error="",
     catalog_calls=None,
     connection_check=None,
+    home_connection_check=None,
     setup_view_model=None,
     translator=None,
 ):
@@ -66,7 +67,7 @@ def load_main_window(
         FakeStore(), config, run=run, connection_check=connection_check or connection_status
     )
     load_catalog(settings_view_model)
-    home_view_model = HomeViewModel(auth_check=lambda: "")
+    home_view_model = HomeViewModel(auth_check=lambda: "", connection_check=home_connection_check)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
@@ -749,4 +750,81 @@ def test_add_model_pickers_fit_the_widest_model_name():
         assert names, object_name
         widest = max(QFontMetricsF(picker.property("font")).horizontalAdvance(n) for n in names)
         assert picker.property("implicitWidth") >= widest, object_name
+    engine.deleteLater()
+
+
+_LAUNCH_STATUS = dict(
+    github="not signed in", account="", github_error="", opencode="signed in", opencode_error=""
+)
+
+
+def _launch_status(**overrides):
+    return dict(_LAUNCH_STATUS, **overrides)
+
+
+@pytest.mark.parametrize(
+    ("account", "text", "label"),
+    [
+        ("", "GitHub: Sign in", "Sign in to GitHub"),
+        ("Octo-Dev", "Switch account", "Switch GitHub account"),
+    ],
+)
+def test_launch_account_control(account, text, label):
+    opened = []
+    status = _launch_status(github="signed in" if account else "not signed in", account=account)
+    _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
+    window._home_view_model._open_terminal = lambda commands: opened.append(commands)
+    window._home_view_model.refreshConnections()
+    QGuiApplication.instance().processEvents()
+    button = find_control(window, "launchGithubButton")
+    assert (button.property("text"), button.property("accessibleLabel")) == (text, label)
+    assert button.property("implicitHeight") >= 32
+    assert find_control(window, "launchGithubStatus").property("text") == (
+        "GitHub: @Octo-Dev" if account else ""
+    )
+    if not account:
+        window.requestActivate()
+        for expected in ("foxPetButton", "launchGithubButton"):
+            QTest.keyClick(window, Qt.Key.Key_Tab)
+            QGuiApplication.instance().processEvents()
+            assert window.activeFocusItem().objectName() == expected
+    button.click()
+    assert opened and "gh auth login" in opened[0]
+    engine.deleteLater()
+
+
+def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
+    calls, paused = [], []
+    _, engine, window, settings, *_ = open_settings()
+    settings._sign_out = lambda: calls.append("logout")
+    settings._pause_runtime = lambda: paused.append(True)
+    settings._connection_check = lambda: _launch_status(
+        github="signed in",
+        account="Octo-Dev",
+        github_error="GitHub token is missing or expired.",
+        opencode_error="OpenCode is not installed.",
+    )
+    settings._config.owner = "ConfigOwner"
+    settings.refreshConnections()
+    QGuiApplication.instance().processEvents()
+    status = find_control(window, "settingsGithubStatus").property("text")
+    owner = find_control(window, "settingsConfigOwner").property("text")
+    assert "Octo-Dev" in status and owner == "Config owner: ConfigOwner"
+    errors = find_control(window, "settingsGithubError").property("text") + find_control(
+        window, "settingsOpencodeError"
+    ).property("text")
+    assert "expired" in errors and "not installed" in errors
+    button = find_control(window, "settingsSignOut")
+    assert button.property("accessibleLabel") == "Sign out of the GitHub CLI"
+    click(window, "settingsSignOut")
+    dialog = find_control(window, "settingsSignOutDialog")
+    assert "Other local tools" in find_control(window, "settingsSignOutWarning").property("text")
+    click(window, "settingsSignOutCancel")
+    assert not dialog.property("visible") and calls == []
+    settings._connection_check = lambda: _launch_status(github="not signed in")
+    click(window, "settingsSignOut")
+    click(window, "settingsSignOutConfirm")
+    assert calls == ["logout"] and paused == [True] and not dialog.property("visible")
+    assert "Signed out" in find_control(window, "settingsSignOutFeedback").property("text")
+    assert "not signed in" in find_control(window, "settingsGithubStatus").property("text")
     engine.deleteLater()
