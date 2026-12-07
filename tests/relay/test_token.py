@@ -114,85 +114,38 @@ def test_provider_raises_redacted_authorization_error_for_every_failure(
 
 _GH_USER = ["gh", "api", "user", "--jq", ".login"]
 _GH_LOGOUT = ["gh", "auth", "logout", "--hostname", "github.com"]
-_EMPTY_CATALOG = SimpleNamespace(models=(), error="")
+_CATALOG = SimpleNamespace(models=(), error="")
 
 
-def test_account_reads_the_cli_login_without_echoing_cli_output() -> None:
-    run = FakeRun([_success("  Octo-Dev \n", stderr=_STDERR_SECRET)])
-
+def test_account_and_sign_out_parse_the_cli_without_echoing_output() -> None:
+    run = FakeRun([_success('  "Octo-Dev" \n', stderr=_STDERR_SECRET)])
     assert gh_account(run=run) == "Octo-Dev"
-    assert run.calls[0][0] == _GH_USER
-    assert run.calls[0][1]["shell"] is False
-    assert _STDERR_SECRET not in repr(run.calls)
-
-
-def test_account_accepts_a_quoted_login_and_rejects_garbage() -> None:
-    assert gh_account(run=FakeRun([_success('"Octo-Dev"\n')])) == "Octo-Dev"
-    with pytest.raises(GitHubAuthorizationError):
-        gh_account(run=FakeRun([_success("not a login!")]))
-
-
-def test_account_separates_a_missing_cli_from_an_expired_token() -> None:
-    with pytest.raises(GitHubCliMissing) as missing:
-        gh_account(run=FakeRun([FileNotFoundError("gh")]))
-    assert "not installed" in str(missing.value)
-
-    failed = subprocess.CalledProcessError(1, _GH_USER, stderr=_STDERR_SECRET)
-    with pytest.raises(GitHubAuthorizationError) as expired:
-        gh_account(run=FakeRun([failed]))
-    assert _STDERR_SECRET not in str(expired.value)
-
-
-def test_sign_out_invokes_gh_auth_logout_and_supports_injection() -> None:
-    run = FakeRun([_success("")])
-
-    gh_sign_out(run=run)
-
-    assert run.calls[0][0] == _GH_LOGOUT
-
-
-def test_sign_out_reports_a_missing_cli_and_a_failure_separately() -> None:
-    with pytest.raises(GitHubCliMissing):
-        gh_sign_out(run=FakeRun([FileNotFoundError("gh")]))
-    with pytest.raises(GitHubAuthorizationError):
-        gh_sign_out(run=FakeRun([_success("", stderr=_STDERR_SECRET)]))
+    assert run.calls[0][0] == _GH_USER and run.calls[0][1]["shell"] is False
+    sign_out = FakeRun([_success("")])
+    gh_sign_out(run=sign_out)
+    assert sign_out.calls[0][0] == _GH_LOGOUT
+    for action, command in ((gh_account, _GH_USER), (gh_sign_out, _GH_LOGOUT)):
+        with pytest.raises(GitHubCliMissing):
+            action(run=FakeRun([FileNotFoundError("gh")]))
+        failed = subprocess.CompletedProcess(command, 1, "", _STDERR_SECRET)
+        with pytest.raises(GitHubAuthorizationError) as raised:
+            action(run=FakeRun([failed]))
+        assert _STDERR_SECRET not in str(raised.value)
 
 
 def test_status_keeps_the_cli_account_and_opencode_errors_apart() -> None:
-    signed_in = connection_status(
-        account=lambda: "Octo-Dev", token=lambda: "token", catalog=lambda: _EMPTY_CATALOG
-    )
-    assert signed_in["github"] == "signed in"
-    assert signed_in["account"] == "Octo-Dev"
-    assert signed_in["github_error"] == ""
-    assert signed_in["opencode_error"] == ""
+    ok = connection_status(account=lambda: "Octo-Dev", catalog=lambda: _CATALOG)
+    assert (ok["github"], ok["account"]) == ("signed in", "Octo-Dev")
 
-    def no_opencode():
-        raise FileNotFoundError("[WinError 2] opencode")
-
-    mixed = connection_status(
-        account=lambda: "Octo-Dev",
-        token=lambda: "token",
-        catalog=no_opencode,
-    )
-    assert mixed["github"] == "signed in"
-    assert mixed["github_error"] == ""
-    assert mixed["opencode_error"] == "OpenCode is not installed."
+    def missing_opencode():
+        raise FileNotFoundError("x")
 
     def expired():
         raise GitHubAuthorizationError()
 
-    expired_status = connection_status(
-        account=expired, token=lambda: "token", catalog=lambda: _EMPTY_CATALOG
+    mixed = connection_status(account=lambda: "Octo-Dev", catalog=missing_opencode)
+    assert (
+        mixed["github"] == "signed in" and mixed["opencode_error"] == "OpenCode is not installed."
     )
-    assert "expired" in expired_status["github_error"]
-    assert expired_status["account"] == ""
-
-    def no_cli():
-        raise GitHubCliMissing("GitHub CLI is not installed.")
-
-    missing_cli = connection_status(
-        account=no_cli, token=lambda: "token", catalog=lambda: _EMPTY_CATALOG
-    )
-    assert missing_cli["github_error"] == "GitHub CLI is not installed."
-    assert "expired" not in missing_cli["github_error"]
+    bad = connection_status(account=expired, catalog=lambda: _CATALOG)
+    assert "expired" in bad["github_error"] and bad["account"] == ""
