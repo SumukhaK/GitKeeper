@@ -6,6 +6,7 @@ from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 root = Path(SPECPATH).parent
 pyside = Path(PySide6.__file__).parent
 datas = [
+    (str(root / "src" / "gitkeeper" / "ui" / "assets"), "gitkeeper/ui/assets"),
     (str(root / "src" / "gitkeeper" / "ui" / "qml"), "gitkeeper/ui/qml"),
     (str(root / "src" / "gitkeeper" / "relay" / "default_prompts"), "gitkeeper/relay/default_prompts"),
     (str(pyside / "qml"), "PySide6/qml"),
