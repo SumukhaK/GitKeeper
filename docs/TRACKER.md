@@ -113,27 +113,34 @@ approves, and GitKeeper merges, with every step visible as a PR comment.
 Status still lives in GitHub. This table is only the order in which a worker should
 take the next open issue; one issue, one branch, one PR.
 
+### Worker queue — take the next one
+
 | Rank | Issue | Title | Depends on | Lane | Why here |
 | --- | --- | --- | --- | --- | --- |
 | 1 | [#250](https://github.com/SumukhaK/GitKeeper/issues/250) | Home: show re-review round count below the kitsune | — | home | Small, independent, visible win. |
 | 2 | [#248](https://github.com/SumukhaK/GitKeeper/issues/248) | Data: OpenCode Go quota and per-model usage source | — | relay | Backend for the requested quota scoreboard. |
 | 3 | [#249](https://github.com/SumukhaK/GitKeeper/issues/249) | Home: live OpenCode quota scoreboard beside the activity log | #248 | home | The user-facing scoreboard; cannot start before its data source. |
-| 4 | [#242](https://github.com/SumukhaK/GitKeeper/issues/242) | First run reaches setup when the relay database cannot open | — | setup | Harden setup before translation work touches that path. |
-| 5 | [#225](https://github.com/SumukhaK/GitKeeper/issues/225) | Languages: translate the interface and add a language picker | — | languages | Foundation for every other language slice. |
-| 6 | [#230](https://github.com/SumukhaK/GitKeeper/issues/230) | Languages: translate the Settings page | #225 | languages | Broadest remaining English surface after Home. |
-| 7 | [#238](https://github.com/SumukhaK/GitKeeper/issues/238) | Languages: translate the first-run setup screen | #225, #242 | languages | Uses the now-stable setup path. |
-| 8 | [#231](https://github.com/SumukhaK/GitKeeper/issues/231) | Languages: translate the review cards | #225 | languages | User-facing review flow. |
-| 9 | [#234](https://github.com/SumukhaK/GitKeeper/issues/234) | Languages: translate the view-model status text | #225 | languages | Needs catalogue keys in view models/relay. |
-| 10 | [#236](https://github.com/SumukhaK/GitKeeper/issues/236) | Languages: translate the update messages | #234 | languages | Uses the template-key pattern from #234. |
-| 11 | [#240](https://github.com/SumukhaK/GitKeeper/issues/240) | Languages: first run honours a saved language | #238 | languages | Setup must be translated before it can honour a saved language. |
-| 12 | [#244](https://github.com/SumukhaK/GitKeeper/issues/244) | Languages: translate the configuration errors | #236, #238 | languages | Needs both the template-key pattern and translated setup. |
-| 13 | [#246](https://github.com/SumukhaK/GitKeeper/issues/246) | Add a system tray icon | #225 | ui | New feature; menu labels should follow the chosen language. |
+
+### Review/promotion queue — do not start a worker on these
+
+#225, #230 and #231 are already merged into `develop`. The rest are a stacked PR chain
+aimed at `develop`; review and promote in this order, then close the linked issues:
+
+| Order | PR | Issue | Base |
+| --- | --- | --- | --- |
+| 1 | [#235](https://github.com/SumukhaK/GitKeeper/pull/235) | #234 | `develop` |
+| 2 | [#237](https://github.com/SumukhaK/GitKeeper/pull/237) | #236 | `feature/languages-status-tokens` |
+| 3 | [#239](https://github.com/SumukhaK/GitKeeper/pull/239) | #238 | `feature/languages-update-messages` |
+| 4 | [#241](https://github.com/SumukhaK/GitKeeper/pull/241) | #240 | `feature/languages-setup-flow` |
+| 5 | [#243](https://github.com/SumukhaK/GitKeeper/pull/243) | #242 | `feature/languages-setup-saved-language` |
+| 6 | [#245](https://github.com/SumukhaK/GitKeeper/pull/245) | #244 | `bugfix/first-run-store-unavailable` |
+| 7 | [#247](https://github.com/SumukhaK/GitKeeper/pull/247) | #246 | `develop` |
 
 ## Order at a glance
 
-- **Current critical path:** #250 -> #248 -> #249 -> #242 -> #225 -> #230 -> #238 -> #231 -> #234 -> #236 -> #240 -> #244 -> #246.
+- **Worker critical path:** #250 -> #248 -> #249. Nothing else is ready for a new worker.
 - **Quota lane:** #248 (data) -> #249 (UI). #250 can run first because it is independent.
-- **First-run lane:** #242 before #238/#240, so the setup path is stable before translation touches it.
-- **Language lane:** #225 unblocks #230, #231, #238 and #234; #236 follows #234; #244 follows #236 and #238.
+- **Review lane:** #235 -> #237 -> #239 -> #241 -> #243 -> #245 -> #247; #225/#230/#231 are already in `develop`.
+- **Promotion:** after the review chain is merged into `develop`, promote `develop` to `main` and close the linked issues before opening new worker tasks from that lane.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
 - **Historical autopilot path:** A1 -> A4 -> A7 -> A9 -> A10 (A2, A3, A5, A6 alongside). All merged.
