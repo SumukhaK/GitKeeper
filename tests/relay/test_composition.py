@@ -296,6 +296,7 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
         "argv": [],
         "setup_view_model": setup,
         "store": ANY,
+        "translator": ANY,
     }
 
     path.write_text("not = [valid", encoding="utf-8")
@@ -342,7 +343,12 @@ def test_first_run_survives_a_store_that_cannot_open(monkeypatch, tmp_path, fail
     monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
 
     assert main([]) == 17
-    assert app_main.call_args.kwargs == {"argv": [], "setup_view_model": setup, "store": None}
+    assert app_main.call_args.kwargs == {
+        "argv": [],
+        "setup_view_model": setup,
+        "store": None,
+        "translator": ANY,
+    }
 
 
 def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
