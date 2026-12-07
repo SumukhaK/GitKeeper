@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtCore import QObject
 
 from gitkeeper.ui.i18n import LANGUAGES, Translator
-from tests.ui.test_qml_accessibility import find_control, load_main_window
+from tests.ui.test_qml_accessibility import find_control, load_main_window, open_reviews
 from tests.ui.test_settings_viewmodel import FakeStore
 
 ENGLISH_TAGLINE = "Your local PR companion"
@@ -78,6 +78,20 @@ def test_settings_page_follows_the_chosen_language():
     assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
     assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
     assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
+    engine.deleteLater()
+
+
+def test_review_cards_follow_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(translator=translator)
+    translator.select_language(1)
+    application.processEvents()
+
+    packet = find_control(window, "reviewPacket56Button")
+    assert packet.property("text") == "Copiar paquete de revisión"
+    assert find_control(window, "reviewMerge56Button").property("text") == "Fusionar"
+    dialog = window.findChild(QObject, "reviewMergeDialog")
+    assert dialog.property("title") == "Confirmar fusión"
     engine.deleteLater()
 
 
