@@ -132,20 +132,12 @@ Item {
                     text: "GitHub: " + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\nOpenCode: " + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "") }
                 Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
                     text: "Config owner: " + (root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
-                Label {
-                    objectName: "settingsGithubError"; Accessible.name: text
-                    visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== ""
-                        || root.settingsViewModel.connections.github_error)
-                    text: root.settingsViewModel ? (root.settingsViewModel.connectionsError
-                        || root.settingsViewModel.connections.github_error || "") : ""
-                    wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
-                }
-                Label {
-                    objectName: "settingsOpencodeError"; Accessible.name: text
+                Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
+                    visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== "" || root.settingsViewModel.connections.github_error)
+                    text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.github_error || "") : "" }
+                Label { objectName: "settingsOpencodeError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
                     visible: root.settingsViewModel && root.settingsViewModel.connections.opencode_error
-                    text: root.settingsViewModel ? (root.settingsViewModel.connections.opencode_error || "") : ""
-                    wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
-                }
+                    text: root.settingsViewModel ? (root.settingsViewModel.connections.opencode_error || "") : "" }
                 RowLayout {
                     spacing: 6
                     GkButton {
@@ -167,14 +159,10 @@ Item {
                         implicitHeight: 32; onClicked: signOutDialog.open()
                     }
                 }
-                Label {
-                    objectName: "settingsSignOutFeedback"; Accessible.name: text
+                Label { objectName: "settingsSignOutFeedback"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
                     visible: text !== ""
-                    text: root.settingsViewModel ? (root.settingsViewModel.signOutError
-                        || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
-                    wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
-                    color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass
-                }
+                    text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
+                    color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
             }
 
             Label {

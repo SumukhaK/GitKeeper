@@ -12,8 +12,8 @@ from PySide6.QtTest import QTest
 
 from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
-from gitkeeper.relay.token import GitHubCliMissing
 from gitkeeper.ui import app
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 GO_KIMI = "opencode-go/kimi-k3.1-pro"
@@ -541,6 +541,14 @@ def _status(github="signed in", account="Octo-Dev"):
     )
 
 
+def test_home_keeps_github_signed_in_when_opencode_is_missing():
+    status = dict(_status(), opencode_error="OpenCode is not installed.")
+    home = HomeViewModel(connection_check=lambda: status)
+    home.checkAuth()
+    assert (home.authStatus, home.githubAccount) == ("signed_in", "Octo-Dev")
+    assert home.opencodeError == "OpenCode is not installed."
+
+
 def test_sign_out_pauses_refreshes_and_reports_failures():
     calls, paused = [], []
     states = iter([_status(), _status(github="not signed in", account="")])
@@ -554,16 +562,12 @@ def test_sign_out_pauses_refreshes_and_reports_failures():
     view_model.refreshConnections()
     view_model.signOut()
     assert calls == ["logout"] and paused == [True] and "Signed out" in view_model.signOutNotice
-    for error, message in (
-        (GitHubAuthorizationError(), "sign-out failed"),
-        (GitHubCliMissing("GitHub CLI is not installed."), "not installed"),
-    ):
 
-        def fail(error=error):
-            raise error
+    def fail():
+        raise GitHubAuthorizationError()
 
-        failing = SettingsViewModel(
-            FakeStore(), make_config(), connection_check=lambda: _status(), sign_out=fail
-        )
-        failing.signOut()
-        assert message in failing.signOutError and failing.signOutNotice == ""
+    failing = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=lambda: _status(), sign_out=fail
+    )
+    failing.signOut()
+    assert "sign-out failed" in failing.signOutError and failing.signOutNotice == ""

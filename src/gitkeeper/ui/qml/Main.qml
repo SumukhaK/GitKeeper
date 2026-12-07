@@ -16,7 +16,7 @@ ApplicationWindow {
     property bool panelVisible: false
     property string motionPreference: "reduced"
     readonly property string account: typeof appHomeViewModel !== "undefined" && appHomeViewModel ? appHomeViewModel.githubAccount : ""
-    Component.onCompleted: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.refreshConnections()
+    Timer { interval: 50; running: true; repeat: false; onTriggered: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.refreshConnections() }
 
     Theme { id: theme }
 

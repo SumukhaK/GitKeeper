@@ -144,7 +144,6 @@ def compose(
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
     )
-
     settings = SettingsViewModel(
         store,
         config,
