@@ -1,12 +1,18 @@
-"""Check a source checkout for updates and fast-forward it."""
+"""Check a source checkout or packaged build for updates."""
 
 from __future__ import annotations
 
+import importlib.metadata
+import json
+import re
 import subprocess
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 TIMEOUT_S = 20
+RELEASES = "https://api.github.com/repos/SumukhaK/GitKeeper/releases/latest"
 
 
 @dataclass(frozen=True)
@@ -15,6 +21,7 @@ class UpdateStatus:
     message: str
     detail: str = ""
     behind: int = 0
+    url: str = ""
 
 
 @dataclass(frozen=True)
@@ -27,9 +34,21 @@ class UpdateResult:
 class UpdateChecker:
     """Run git against the checkout that owns this package."""
 
-    def __init__(self, root: Path | str | None = None, run=subprocess.run) -> None:
+    def __init__(
+        self,
+        root: Path | str | None = None,
+        run=subprocess.run,
+        release=None,
+        version: str | None = None,
+    ) -> None:
         self._root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
         self._run = run
+        self._release = release or _latest_release
+        self._version = version or _installed_version()
+
+    @property
+    def mode(self) -> str:
+        return "source" if (self._root / ".git").exists() else "packaged"
 
     def _git(self, *args: str, timeout: int = TIMEOUT_S):
         return self._run(
@@ -44,10 +63,32 @@ class UpdateChecker:
         return self._git("rev-parse", "--short", ref).stdout.strip()
 
     def check(self) -> UpdateStatus:
-        if not (self._root / ".git").exists():
+        if self.mode == "packaged":
+            return self._check_packaged()
+        return self._check_source()
+
+    def _check_packaged(self) -> UpdateStatus:
+        try:
+            release = self._release()
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            return self._error(str(error))
+        if not release:
             return UpdateStatus(
-                "error", "This build is not a git checkout; update it from the repository."
+                "current", f"No release published yet (v{self._version}).", f"v{self._version}"
             )
+        tag = str(release.get("tag_name") or "").strip()
+        url = str(release.get("html_url") or "").strip()
+        if not tag:
+            return self._error("The latest release has no tag.")
+        if _newer(tag, self._version):
+            return UpdateStatus(
+                "behind", f"{tag} is available.", f"v{self._version} -> {tag}", 1, url
+            )
+        return UpdateStatus(
+            "current", f"Up to date (v{self._version}).", f"v{self._version} · latest {tag}"
+        )
+
+    def _check_source(self) -> UpdateStatus:
         try:
             dirty = self._git("status", "--porcelain", "--untracked-files=no")
             if dirty.returncode != 0:
@@ -84,8 +125,10 @@ class UpdateChecker:
             return self._error(str(error))
 
     def update(self) -> UpdateResult:
-        if not (self._root / ".git").exists():
-            return UpdateResult("error", "This build is not a git checkout.")
+        if self.mode == "packaged":
+            return UpdateResult(
+                "error", "Download the release from GitHub; this build cannot update itself."
+            )
         try:
             dirty = self._git("status", "--porcelain", "--untracked-files=no")
             if dirty.returncode != 0:
@@ -107,3 +150,30 @@ class UpdateChecker:
     @staticmethod
     def _error(message: str) -> UpdateStatus:
         return UpdateStatus("error", f"Could not check for updates: {message}")
+
+
+def _newer(tag: str, version: str) -> bool:
+    def numbers(value: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in re.findall(r"\d+", value))
+
+    return numbers(tag) > numbers(version)
+
+
+def _installed_version() -> str:
+    try:
+        return importlib.metadata.version("gitkeeper")
+    except importlib.metadata.PackageNotFoundError:
+        return "0.1.0"
+
+
+def _latest_release():
+    request = urllib.request.Request(
+        RELEASES, headers={"Accept": "application/vnd.github+json", "User-Agent": "GitKeeper"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise

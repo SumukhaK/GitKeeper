@@ -107,8 +107,20 @@ Item {
                         compact: true
                         visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
                             && root.settingsViewModel.updateState !== "updating"
+                            && root.settingsViewModel.updateMode === "source"
                         enabled: root.settingsViewModel && !root.settingsViewModel.updateBusy
                         onClicked: root.settingsViewModel.applyUpdate()
+                    }
+                    GkButton {
+                        objectName: "settingsOpenRelease"
+                        text: "Open release page"
+                        property string accessibleLabel: "Open the GitKeeper release page"
+                        Accessible.name: accessibleLabel
+                        tone: "primary"
+                        compact: true
+                        visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
+                            && root.settingsViewModel.updateMode === "packaged"
+                        onClicked: Qt.openUrlExternally(root.settingsViewModel.updateUrl)
                     }
                 }
             }
