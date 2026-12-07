@@ -71,7 +71,8 @@ jobs:
             throw "GitKeeper exited with code $($p.ExitCode)"
           }
           "GitKeeper stayed alive for 8s"
-          Stop-Process -Id $p.Id -Force
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          exit 0
 
       - uses: actions/upload-artifact@v4
         with:
