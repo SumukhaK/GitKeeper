@@ -109,12 +109,19 @@ Item {
     }
 
     Text {
+        id: reviewsMessage
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: autopilotBar.bottom
-        visible: !reviewsViewModel || reviewsViewModel.error_message !== "" || reviewsViewModel.items.length === 0
-        objectName: !reviewsViewModel ? "reviewsUnavailableText" : reviewsViewModel.error_message !== "" ? "reviewsErrorText" : "reviewsEmptyText"
-        text: !reviewsViewModel ? "Reviews are unavailable in this application session." : reviewsViewModel.error_message || "No reviews waiting."
+        height: visible ? implicitHeight : 0
+        visible: !reviewsViewModel || reviewsViewModel.error_message !== ""
+            || reviewsViewModel.focusNotice !== "" || reviewsViewModel.items.length === 0
+        objectName: !reviewsViewModel ? "reviewsUnavailableText"
+            : reviewsViewModel.error_message !== "" ? "reviewsErrorText"
+            : reviewsViewModel.focusNotice !== "" ? "reviewsFocusNotice" : "reviewsEmptyText"
+        text: !reviewsViewModel ? "Reviews are unavailable in this application session."
+            : reviewsViewModel.error_message || reviewsViewModel.focusNotice || "No reviews waiting."
         textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
-        color: reviewsViewModel && reviewsViewModel.error_message !== "" ? theme.fail : theme.muted
+        color: reviewsViewModel && reviewsViewModel.error_message !== "" ? theme.fail
+            : reviewsViewModel && reviewsViewModel.focusNotice !== "" ? theme.accent : theme.muted
         font.pixelSize: 12
         topPadding: 6
     }
@@ -122,7 +129,7 @@ Item {
     ListView {
         id: reviewList
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        anchors.top: autopilotBar.bottom; clip: true
+        anchors.top: reviewsMessage.bottom; clip: true
         spacing: 10
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
@@ -173,6 +180,25 @@ Item {
                             text: item.phase; textFormat: Text.PlainText; Accessible.name: text
                             color: root.phaseColor(item)
                             font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
+                            font.capitalization: Font.AllUppercase
+                        }
+                    }
+                    Rectangle {
+                        objectName: "reviewsFocusChip" + item.pr_number
+                        visible: !!reviewsViewModel
+                            && reviewsViewModel.focusPr === item.repository + "#" + item.pr_number
+                        implicitWidth: focusChip.width + 14
+                        implicitHeight: 18
+                        radius: 4
+                        color: theme.chipAccentFill
+                        border.color: theme.chipAccentStroke
+                        Text {
+                            id: focusChip
+                            anchors.centerIn: parent
+                            text: "focus"; Accessible.name: "Focused pull request"
+                            color: theme.accent
+                            font.family: theme.mono; font.pixelSize: 9
+                            font.letterSpacing: 1.2
                             font.capitalization: Font.AllUppercase
                         }
                     }

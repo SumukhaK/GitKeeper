@@ -77,6 +77,7 @@ def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, a
     relay.settings = {}
     relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
     relay.set_setting.side_effect = lambda key, value: relay.settings.__setitem__(key, value)
+    relay.focus_pr.return_value = None
     relay.resting_models.return_value = {}
     relay.last_model.return_value = ""
     templates = TEMPLATES if templates is None else templates
@@ -121,6 +122,24 @@ def test_refresh_includes_the_stored_worker_prompt():
     _, view_model = make(Phase.changes_requested, worker_prompt="Fix the stored request.")
     assert view_model.refresh() is True
     assert view_model.items[0]["worker_prompt"] == "Fix the stored request."
+
+
+def test_focus_pr_is_selected_first_and_the_rest_stays():
+    relay, view_model = make()
+    relay.list_active.return_value = [relay.record, replace(relay.record, number=57)]
+    relay.focus_pr.return_value = (REPO, 57)
+    assert view_model.refresh() is True
+    assert [item["pr_number"] for item in view_model.items] == [57, 56]
+    assert view_model.focusPr == f"{REPO}#57"
+
+
+def test_closed_focus_is_cleared_with_a_notice():
+    relay, view_model = make()
+    relay.focus_pr.return_value = (REPO, 99)
+    assert view_model.refresh() is True
+    relay.clear_focus_pr.assert_called_once()
+    assert view_model.focusPr == ""
+    assert "no longer open" in view_model.focusNotice
 
 
 def test_refresh_carries_the_last_autopilot_model_short_name():

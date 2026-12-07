@@ -190,5 +190,15 @@ class RelayStore:
     def last_model(self, repo: str, number: int) -> str:
         return self.get_setting(f"last_model/{repo}#{number}", "")
 
+    def set_focus_pr(self, repo: str, number: int) -> None:
+        self.set_setting("focus_pr", f"{repo}#{number}")
+
+    def focus_pr(self) -> tuple[str, int] | None:
+        repo, _, number = self.get_setting("focus_pr", "").rpartition("#")
+        return (repo, int(number)) if repo and number.isdigit() else None
+
+    def clear_focus_pr(self) -> None:
+        self.set_setting("focus_pr", "")
+
     def close(self) -> None:
         self._db.close()

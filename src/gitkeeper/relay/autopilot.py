@@ -55,15 +55,27 @@ class Autopilot:
         try:
             if ladder.is_paused(self.store):
                 return "autopilot paused"
-            chosen = self._next_action(sorted(self.store.list_active(), key=lambda r: r.number))
+            records = sorted(self.store.list_active(), key=lambda r: r.number)
+            notice = self._clear_stale_focus(records)
+            chosen = self._next_action(records)
         except _HANDLED as error:
             return f"autopilot error: {error}"
         if chosen is None:
-            return "idle: nothing to do"
+            return f"{notice}idle: nothing to do"
         kind, record = chosen
-        return self._merge(record) if kind == "merge" else self._run(record, kind, now)
+        status = self._merge(record) if kind == "merge" else self._run(record, kind, now)
+        return f"{notice}{status}"
 
     def _next_action(self, records: list[PrRecord]) -> tuple[str, PrRecord] | None:
+        focus = self.store.focus_pr()
+        if focus is not None:
+            focused = [r for r in records if (r.repository, r.number) == focus]
+            chosen = self._ordered_action(focused)
+            if chosen is not None:
+                return chosen
+        return self._ordered_action(records)
+
+    def _ordered_action(self, records: list[PrRecord]) -> tuple[str, PrRecord] | None:
         if self.config.autopilot.merge == "auto":
             for record in records:
                 if self._mergeable(record):
@@ -73,6 +85,13 @@ class Autopilot:
                 if record.phase is phase:
                     return kind, record
         return None
+
+    def _clear_stale_focus(self, records: list[PrRecord]) -> str:
+        focus = self.store.focus_pr()
+        if focus is None or any((r.repository, r.number) == focus for r in records):
+            return ""
+        self.store.clear_focus_pr()
+        return f"focus {focus[0]}#{focus[1]} is no longer open; cleared. "
 
     def _mergeable(self, record: PrRecord) -> bool:
         if record.phase is not Phase.ready_to_merge or record.head_sha != record.reviewed_sha:

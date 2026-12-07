@@ -135,6 +135,40 @@ def test_oldest_pr_first_within_a_phase(store):
     assert calls == [("review", 5)]
 
 
+def test_focus_pr_is_handled_before_older_prs(store):
+    put(store, 5, Phase.review_needed)
+    put(store, 9, Phase.review_needed)
+    store.set_focus_pr(REPO, 9)
+    autopilot, calls = pilot(store)
+    autopilot.step(NOW)
+    assert calls == [("review", 9)]
+
+
+def test_focus_without_an_action_falls_back_to_the_rest(store):
+    put(store, 9, Phase.blocked)
+    put(store, 5, Phase.review_needed)
+    store.set_focus_pr(REPO, 9)
+    autopilot, calls = pilot(store)
+    autopilot.step(NOW)
+    assert calls == [("review", 5)]
+
+
+@pytest.mark.parametrize("focus_in_store", [True, False])
+def test_done_or_missing_focus_is_cleared_with_a_notice_and_the_rest_continues(
+    store, focus_in_store
+):
+    put(store, 5, Phase.review_needed)
+    if focus_in_store:
+        put(store, 9, Phase.done)
+    store.set_focus_pr(REPO, 9)
+    autopilot, calls = pilot(store)
+    status = autopilot.step(NOW)
+    assert status.startswith(f"focus {REPO}#9 is no longer open; cleared.")
+    assert "#5: done" in status
+    assert calls == [("review", 5)]
+    assert store.focus_pr() is None
+
+
 @pytest.mark.parametrize(
     ("cfg", "head", "conclusion", "status"),
     [
