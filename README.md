@@ -34,6 +34,18 @@ and subtitled. The real black-UI app, showing the autopilot flow on Setu-mobile 
 It also covers Settings (model ladders), Pause and the manual relay. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
 
+## Home, first run and connections
+
+The first launch opens a setup screen for your GitHub owner, first repository and required
+checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories**
+adds or removes watched projects, and Settings → **Connections** shows GitHub CLI and OpenCode
+sign-in status with a **Sign in** action for Windows Terminal.
+
+**Home** is the landing tab. The nine-tailed kitsune follows the current stage, the activity log
+shows what autopilot is doing, and Start/Stop control the runtime without a restart. Start checks
+authentication first; Stop lets the current action finish and starts nothing new. The Reviews
+tab keeps the per-PR detail and Pause switch.
+
 ## How a review round works (autopilot off)
 
 1. A worker opens a PR that links its issue. GitKeeper notices it.
@@ -50,8 +62,9 @@ It also covers Settings (model ladders), Pause and the manual relay. Scenes and 
 
 ## Autopilot (on)
 
-Set `enabled = true` under `[autopilot]` in `config.toml`. GitKeeper then runs the same round
-itself through the OpenCode CLI. Merges, reviews and fixes run in that order, oldest PR first:
+Open **Home** and press **Start**, or set `enabled = true` under `[autopilot]` in `config.toml`.
+GitKeeper then runs the same round itself through the OpenCode CLI. Merges, reviews and fixes run
+in that order, oldest PR first:
 
 1. **Review.** A model from the review ladder reads the review packet as the read-only agent
    `gitkeeper-review`, which can read files but can't edit them, run commands or browse.
@@ -167,8 +180,9 @@ and can fast-forward a clean tree; it never forces and never restarts itself. A 
 without `.git` checks the latest GitHub Release and opens its release page instead. No path
 installs or restarts an update without the user.
 
-Settings → Autopilot toggles `[autopilot].enabled` in the config; restart GitKeeper to start or
-stop the loop. The Reviews page Pause switch is the immediate runtime control.
+Home → **Start** checks authentication and starts the loop at runtime; **Stop** pauses new
+actions without a restart. Settings → Autopilot toggles the saved default, and the Reviews page
+Pause switch is the immediate per-session control.
 
 ## Repository layout
 
