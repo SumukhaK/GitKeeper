@@ -149,7 +149,8 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     packet = argv[argv.index("-f") + 1]
     assert packet.endswith("packet.md") and packet.startswith(folder)
     assert "Review it." in Path(packet).read_text(encoding="utf-8")
-    assert autopilot_review_addendum() in argv[-1]
+    assert autopilot_review_addendum() in argv
+    assert argv.index(autopilot_review_addendum()) < argv.index("-f")
 
 
 def test_opencode_json_denies_everything_but_read_glob_grep(env):

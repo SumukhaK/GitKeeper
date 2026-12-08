@@ -56,10 +56,25 @@ def test_build_argv_returns_argument_list_without_a_shell():
 
 
 def test_build_argv_adds_agent_auto_and_files():
-    expected = (
-        "opencode run -m m/x --format json --pure --dir d --agent gitkeeper-review "
-        "--auto -f packet.md -f notes.md"
-    )
+    expected = [
+        "opencode",
+        "run",
+        "-m",
+        "m/x",
+        "--format",
+        "json",
+        "--pure",
+        "--dir",
+        "d",
+        "--agent",
+        "gitkeeper-review",
+        "--auto",
+        "fix it",
+        "-f",
+        "packet.md",
+        "-f",
+        "notes.md",
+    ]
     argv = build_argv(
         "m/x",
         "fix it",
@@ -68,7 +83,13 @@ def test_build_argv_adds_agent_auto_and_files():
         agent="gitkeeper-review",
         auto=True,
     )
-    assert argv == expected.split() + ["fix it"]
+    assert argv == expected
+
+
+def test_build_argv_keeps_the_message_out_of_the_file_array():
+    argv = build_argv("m/x", "review this", directory="d", files=("packet.md",))
+    assert argv.index("review this") < argv.index("-f")
+    assert argv[argv.index("review this") + 1 :] == ["-f", "packet.md"]
 
 
 def test_build_argv_never_builds_a_shell_string():
