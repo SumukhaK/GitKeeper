@@ -320,11 +320,13 @@ QUOTA = UsageSnapshot(
 )
 
 
-def open_home_quota(snapshot=QUOTA):
+def open_home_quota(
+    snapshot=QUOTA, ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
+):
     provider = QuotaProvider(snapshot)
     application, engine, window, settings, _ = load_main_window(
         quota_provider=provider,
-        quota_ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",)),
+        quota_ladders=ladders,
     )
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
@@ -386,6 +388,38 @@ def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
     click(window, "quotaRefresh")
     assert len(provider.calls) == before + 1
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
+    engine.deleteLater()
+
+
+def test_quota_footer_stays_inside_the_card_and_the_body_scrolls():
+    application, engine, window, *_ = open_home_quota(
+        ladders=(
+            (
+                "opencode-go/deepseek-v4-pro",
+                "opencode-go/kimi-k3.1-pro",
+                "opencode-go/gemini-4-argon",
+            ),
+            (
+                "opencode-go/subq-savant-1.4-free",
+                "opencode-go/deepseek-v4.1-flash",
+                "opencode-go/deepseek-v4-pro",
+                "opencode-go/glm-5.3",
+                "opencode-go/glm-5.3-flash",
+            ),
+        )
+    )
+    window.resize(720, 500)
+    application.processEvents()
+
+    panel = find_control(window, "quotaPanel")
+    body = find_control(window, "quotaBody")
+    frame = panel.mapRectToScene(panel.boundingRect())
+    for name in ("quotaUpdated", "quotaRefresh"):
+        item = find_control(window, name)
+        rect = item.mapRectToScene(item.boundingRect())
+        assert frame.contains(rect.topLeft()), name
+        assert frame.contains(rect.bottomRight()), name
+    assert body.property("contentHeight") > body.property("height")
     engine.deleteLater()
 
 
