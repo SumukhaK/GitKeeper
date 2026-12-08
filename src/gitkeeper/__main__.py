@@ -18,10 +18,11 @@ from PySide6.QtCore import QMetaObject, Qt
 from gitkeeper.queue.errors import QueueError, SchemaMismatch
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
+from gitkeeper.relay.builder import build_once
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
-from gitkeeper.relay.poller import RelayPoller
+from gitkeeper.relay.poller import RelayPoller, poll_error_line
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import find_next_task
@@ -100,6 +101,7 @@ class Composition:
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
+    _last_poll_error: str = ""
     translator: Any = None
 
     def refresh(self, *_: object) -> None:
@@ -123,6 +125,9 @@ class Composition:
             while not self._stop.is_set():
                 self.wake.clear()
                 result = self.poller.poll_once()
+                line, self._last_poll_error = poll_error_line(result.error, self._last_poll_error)
+                if line:
+                    self.reviews.autopilot_status_posted.emit(line)
                 if self.runtime.is_set():
                     if autopilot is None:
                         autopilot = self.autopilot_factory(worker_store)
@@ -201,6 +206,17 @@ def compose(
                 return task
         return None
 
+    def start_builder(task, progress):
+        return build_once(
+            task,
+            store,
+            Workspace(),
+            github,
+            config=config,
+            progress=progress,
+            paused=lambda: ladder.is_paused(store) or not runtime.is_set(),
+        )
+
     home = HomeViewModel(
         store,
         start_runtime=start_runtime,
@@ -213,6 +229,7 @@ def compose(
             ladder.worker_models(config, store),
         ),
         next_task=next_task,
+        start_builder=start_builder,
         translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
@@ -220,6 +237,8 @@ def compose(
     def changed(result: Any) -> None:
         for record in result.changed:
             reviews.autopilot_status_posted.emit(_phase_status(record))
+        if any(record.phase is Phase.done for record in result.changed):
+            home.reloadNextTask()
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     poller = RelayPoller(github, store, config, clock, changed)

@@ -119,12 +119,27 @@ in that order, oldest PR first:
    The verdict is recorded on the PR.
 2. **Fix.** On changes requested or failed CI, a model from the fix ladder works in its own git
    worktree and pushes to the PR's branch. The new commit goes through CI and review again.
-3. **Merge.** An approved PR merges once every required check is green, pinned to the
-   reviewed commit.
+3. **Merge.** When the owner clicks Merge, the merge is pinned to the reviewed commit once
+   every required check is green. The builder never merges.
 
 Every step posts a PR comment naming the model and the commit. The Reviews tab shows what
 autopilot is doing, which models are resting and until when, and the last model on each PR.
 **Pause autopilot** stops it from starting anything new.
+
+## Start builder (owner-triggered)
+
+Home shows the next `task` issue. Press **Start builder**, confirm in the dialog, and GitKeeper:
+
+1. claims the task (one in flight per repository);
+2. creates `feature/<ticket>-<slug>` from the repository default branch;
+3. renders `prompts/task.md` plus the issue and runs one worker pass;
+4. requires a commit, pushes the branch and opens one PR with `Closes #N` and a **Verification**
+   section;
+5. stops. It never merges, never pushes the default branch, and never edits docs/status or
+   guardrails.
+
+A worker error or no commit opens no PR and keeps the task claimed with the reason. Start is
+disabled while autopilot is paused or off.
 
 ## What stays yours
 

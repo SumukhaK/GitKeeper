@@ -11,9 +11,12 @@ are carried over below, and the rest is in git history.
 | --- | --- | --- |
 | **v1** | The **review relay**: watch PRs, prepare review packets, read verdicts, prepare worker prompts, let the owner merge | Built (R1–R19) |
 | **v2** | **Automatic worker launch**: GitKeeper runs OpenCode itself behind per-command approval | Retired 2026-11-30; code removed (§14) |
+| **v3** | **Owner-triggered builder**: one task, one branch, one PR, then stop | Built (#336, #338, #339) |
 
-v1 never runs a model, never executes repository code, and never merges by itself, so it
-needs none of the host-execution safety machinery v2 was built around.
+The relay itself never runs a model and never merges by itself. Autopilot and the
+owner-triggered builder call OpenCode one model at a time; the owner still merges. v2's
+per-command approval machinery is not needed because the builder uses the same OpenCode
+worker flow that already owns its branch.
 
 ## 2. Architecture at a glance
 
@@ -53,6 +56,8 @@ One process, one poller thread and the Qt UI thread. No inbound listener, no web
 | `relay/config.py`, `__main__.py` | **New (R15a, R15).** Local config and entry point |
 | `relay/github_reads.py` | **New (R8, R15b).** PR, issue, diff, annotation, task and per-repo prompt reads |
 | `relay/opencode.py`, `ladder.py`, `workspace.py`, `autopilot.py`, `model_catalog.py` | **New (A2–A11).** Autopilot (§15) |
+| `relay/worker.py` | **New (#336).** One shared worker-ladder pass for fixes and the builder |
+| `relay/builder.py` | **New (#338).** Claim, branch, prompt, one worker, commit, push, one PR, stop |
 | `queue/github.py` | **Reused.** Made synchronous (R7), extended with reads (R8) and writes (R9) |
 | `queue/checks.py`, `errors.py` | `PullRequestSnapshot`, `CheckState` and friends (moved from the v2 models in R18), error categories |
 | `ui/` | **Reused.** Fox pet and handscroll panel (Reviews, Settings); Reviews view model and page (R13, R14); v2 pages removed (R17) |
@@ -253,7 +258,7 @@ runs at a time across all repos. Priority, oldest PR first:
 
 | Phase | Action |
 | --- | --- |
-| `ready_to_merge`, head = `reviewed_sha`, checks `passed` | merge (squash, `sha = reviewed_sha`); comment "merged by autopilot" |
+| `ready_to_merge`, head = `reviewed_sha`, checks `passed` | merge only when `merge = "auto"` (shipped default is `manual`): squash, `sha = reviewed_sha`; comment "merged by autopilot" |
 | `review_needed` | review run (below) |
 | `changes_requested` | fix run with the stored worker prompt |
 | `ci_failed` | fix run with the CI-fix prompt (§7) |
@@ -371,7 +376,20 @@ only; `config.toml` only supplies the defaults.
   the app"). If a list (for example from `config.toml`) holds a model that isn't on the Go
   list, that row says "not in your Go plan" in text. Every control has an accessible name.
 
-## 16. Decisions
+## 16. Owner-triggered builder
+
+Home's **Start builder** is the only path that creates a task branch. It is not autonomous:
+the owner confirms in the dialog, the run claims one task per repository, creates
+`feature/<ticket>-<slug>` from the default branch, renders `prompts/task.md`, runs one worker
+pass, requires a commit, pushes the branch and opens one PR with `Closes #N` and a
+**Verification** section, then stops.
+
+It never merges, never pushes the default branch, and never edits docs/status or guardrails.
+Paused/off refuses; a worker error or no commit opens no PR and keeps the claim with the
+reason. Evidence (branch, commit, model, PR, reason) lives in the claim JSON and events.
+`relay/worker.py` is the shared ladder pass; `relay/builder.py` is the orchestration.
+
+## 17. Decisions
 
 1. **v1 is a relay, not an executor.** The value is removing manual plumbing; executing
    model output on the owner's machine is the riskiest part and is deferred.
@@ -400,3 +418,6 @@ only; `config.toml` only supplies the defaults.
 10. **Ladders are set in the app, from the Go plan only** (2026-12-02). The owner picks review
     and fix models on the Settings page from `opencode models opencode-go`; they're saved in
     the store and `config.toml` stays the default, so the owner's file is never rewritten.
+11. **The builder is owner-triggered, not autonomous** (2026-12-09). Start requires a
+    confirmation click; one task becomes one branch and one PR, then the run stops. Human
+    merge only; no auto-start and no auto-merge.

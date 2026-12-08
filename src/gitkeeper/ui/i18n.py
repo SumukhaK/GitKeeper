@@ -190,6 +190,19 @@ _ENGLISH = {
     "config.models": "{field} must be non-empty unique provider/model strings.",
     "tray.show": "Show GitKeeper",
     "tray.quit": "Quit GitKeeper",
+    "nextTask.open": "Open issue",
+    "nextTask.waitingOn": "Waiting on {n}",
+    "nextTask.start": "Start builder",
+    "nextTask.footnote": "Owner-triggered: one task, one PR; you merge.",
+    "nextTask.none": "No ready tasks — next is blocked or in review.",
+    "nextTask.paused": "Autopilot is paused.",
+    "nextTask.noPrompt": "No worker prompt available.",
+    "nextTask.dialogTitle": "Start the builder?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nOne task, no merge. Worker opens PR.",
+    "nextTask.after": "Next after this: {title} #{n}",
+    "nextTask.eyebrow": "NEXT UP · {repo}",
+    "nextTask.starting": "Starting…",
+    "nextTask.busy": "Builder is running.",
 }
 
 _SPANISH = {
@@ -372,6 +385,19 @@ _SPANISH = {
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
     "tray.show": "Mostrar GitKeeper",
     "tray.quit": "Salir de GitKeeper",
+    "nextTask.open": "Abrir issue",
+    "nextTask.waitingOn": "Esperando a {n}",
+    "nextTask.start": "Iniciar constructor",
+    "nextTask.footnote": "Iniciado por el propietario: una tarea, un PR; tú fusionas.",
+    "nextTask.none": "No hay tareas listas — la siguiente está bloqueada o en revisión.",
+    "nextTask.paused": "El autopiloto está en pausa.",
+    "nextTask.noPrompt": "No hay prompt de worker disponible.",
+    "nextTask.dialogTitle": "¿Iniciar el constructor?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUna tarea, sin fusión. Abre un PR.",
+    "nextTask.after": "Siguiente después de esto: {title} #{n}",
+    "nextTask.eyebrow": "PRÓXIMO · {repo}",
+    "nextTask.starting": "Iniciando…",
+    "nextTask.busy": "El constructor está en marcha.",
 }
 
 _FRENCH = {
@@ -552,6 +578,19 @@ _FRENCH = {
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
     "tray.show": "Afficher GitKeeper",
     "tray.quit": "Quitter GitKeeper",
+    "nextTask.open": "Ouvrir le ticket",
+    "nextTask.waitingOn": "En attente de {n}",
+    "nextTask.start": "Démarrer le builder",
+    "nextTask.footnote": "Déclenché par le propriétaire : une tâche, un PR ; vous fusionnez.",
+    "nextTask.none": "Aucune tâche prête — la suivante est bloquée ou en revue.",
+    "nextTask.paused": "L'autopilote est en pause.",
+    "nextTask.noPrompt": "Aucun prompt worker disponible.",
+    "nextTask.dialogTitle": "Démarrer le builder ?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUne tâche, sans fusion. Ouvre un PR.",
+    "nextTask.after": "Ensuite : {title} #{n}",
+    "nextTask.eyebrow": "À SUIVRE · {repo}",
+    "nextTask.starting": "Démarrage…",
+    "nextTask.busy": "Le builder est en cours.",
 }
 
 _GERMAN = {
@@ -733,6 +772,19 @@ _GERMAN = {
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
     "tray.quit": "GitKeeper beenden",
+    "nextTask.open": "Issue öffnen",
+    "nextTask.waitingOn": "Wartet auf {n}",
+    "nextTask.start": "Builder starten",
+    "nextTask.footnote": "Vom Eigentümer gestartet: eine Aufgabe, ein PR; du mergest.",
+    "nextTask.none": "Keine bereite Aufgabe — die nächste ist blockiert oder in Review.",
+    "nextTask.paused": "Autopilot ist pausiert.",
+    "nextTask.noPrompt": "Kein Worker-Prompt verfügbar.",
+    "nextTask.dialogTitle": "Builder starten?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nEine Aufgabe, kein Merge. Öffnet PR.",
+    "nextTask.after": "Danach: {title} #{n}",
+    "nextTask.eyebrow": "ALS NÄCHSTES · {repo}",
+    "nextTask.starting": "Startet…",
+    "nextTask.busy": "Builder läuft.",
 }
 
 _CHINESE = {
@@ -906,6 +958,19 @@ _CHINESE = {
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",
     "tray.quit": "退出 GitKeeper",
+    "nextTask.open": "打开 Issue",
+    "nextTask.waitingOn": "等待 {n}",
+    "nextTask.start": "启动构建器",
+    "nextTask.footnote": "由所有者触发：一个任务，一个 PR；由你合并。",
+    "nextTask.none": "没有就绪任务 — 下一个任务被阻塞或正在审查。",
+    "nextTask.paused": "自动导航已暂停。",
+    "nextTask.noPrompt": "没有可用的 worker 提示。",
+    "nextTask.dialogTitle": "启动构建器？",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\n一个任务，不合并。worker 开 PR。",
+    "nextTask.after": "此任务之后：{title} #{n}",
+    "nextTask.eyebrow": "接下来 · {repo}",
+    "nextTask.starting": "正在启动…",
+    "nextTask.busy": "构建器正在运行。",
 }
 
 _CATALOGUES = {

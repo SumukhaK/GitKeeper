@@ -35,7 +35,9 @@ loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involve
 - **The next model is used only when a model hits its quota or rate limit** (or is
   unavailable). A bad fix is a normal attempt and counts toward the caps.
 - **"For the owner" items:** the reviewer decides them and says so on the PR.
-- **Merge:** automatic on APPROVE with every required check green, pinned to the reviewed commit.
+- **Merge:** the owner clicks Merge with every required check green, pinned to the reviewed
+  commit. The owner-triggered builder never merges; the shipped autopilot setting is
+  `merge = "manual"`.
 - **Brakes that always stay:** the 3 CI-attempt and 3 review-round caps (then the PR is
   blocked and I'm notified), one model call at a time, a Pause switch that stops every model
   call and merge, and a PR comment for every review, fix run and merge so I can audit it.
@@ -62,14 +64,17 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
    returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
 7. **Approved.** GitKeeper shows "ready to merge". I click Merge (with autopilot on, it merges itself).
 8. **After merge.** The linked issue closes. GitKeeper shows the next open issue with a
-   ready-to-copy worker prompt, then goes back to sleep until the next PR.
+   ready-to-copy worker prompt. The owner can press **Start builder** to run that one task.
 
 ## How work reaches the worker
 
-- **First version:** GitKeeper prepares the worker prompt and tells me. I paste it into OpenCode
-  or Copilot. This works with any worker and any model.
-- **Later:** GitKeeper launches OpenCode itself, behind the safety gates already built
-  (per-command approval, patch-scope check, attempt cap).
+- **Manual:** GitKeeper prepares the worker prompt and tells me. I paste it into OpenCode or
+  Copilot. This works with any worker and any model.
+- **Owner-triggered builder (built):** I confirm **Start builder** on Home. GitKeeper claims one
+  task, creates `feature/<ticket>-<slug>` from the default branch, runs one worker pass, opens
+  one PR with `Closes #N` and **Verification**, and stops. It never merges, never pushes the
+  default branch, and never edits docs/status or guardrails. A failed or no-commit run keeps
+  the task claimed and reports why.
 
 ## What I no longer do by hand
 

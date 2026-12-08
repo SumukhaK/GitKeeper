@@ -9,7 +9,7 @@ from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.github_reads import IssueDetails
-from gitkeeper.relay.poller import PollResult, RelayPoller
+from gitkeeper.relay.poller import PollResult, RelayPoller, poll_error_line
 from gitkeeper.relay.state import Phase, PrRecord
 
 REPO = "SumukhaK/Setu-mobile"
@@ -28,6 +28,37 @@ def snapshot(number=42, **changes):
 
 def details(**changes):
     return SimpleNamespace(**{"is_open": True, "is_merged": False, "is_draft": False, **changes})
+
+
+def test_poll_errors_are_deduplicated():
+    assert poll_error_line("tls", "") == ("poll failed: tls", "poll failed: tls")
+    assert poll_error_line("tls", "poll failed: tls") == ("", "poll failed: tls")
+    assert poll_error_line(None, "poll failed: tls") == ("", "")
+
+
+def test_dependency_429_blocks_as_infrastructure():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
+    github.annotations["1"] = ("Could not GET ... 429 Too Many Requests from Maven Central",)
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.blocked_reason) == (Phase.blocked, "ci_infrastructure")
+
+
+def test_real_assertion_failure_stays_ci_failed():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
+    github.annotations["1"] = ("host_test.py:42 expected 1 but was 2",)
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).phase is Phase.ci_failed
 
 
 def record(number=42, phase=Phase.ci_pending, **changes):
@@ -53,6 +84,7 @@ class FakeGitHub:
         self.check_calls = []
         self.detail_calls = []
         self.task_calls = []
+        self.annotations = {}
 
     def list_open_pull_requests(self, repository):
         return self.pulls.get(repository, [])
@@ -63,6 +95,9 @@ class FakeGitHub:
         if isinstance(value, Exception):
             raise value
         return value
+
+    def get_check_annotations(self, repository, check_run_id):
+        return self.annotations.get(check_run_id, ())
 
     def get_pr_details(self, repository, number):
         self.detail_calls.append((repository, number))

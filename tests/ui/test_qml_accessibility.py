@@ -14,6 +14,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
@@ -63,6 +64,8 @@ def load_main_window(
     home_store=None,
     quota_provider=None,
     quota_ladders=((), ()),
+    settings_updates=None,
+    home_next_task=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -71,7 +74,11 @@ def load_main_window(
     else:
         run = fake_run(calls=catalog_calls)
     settings_view_model = SettingsViewModel(
-        FakeStore(), config, run=run, connection_check=connection_check or connection_status
+        FakeStore(),
+        config,
+        run=run,
+        connection_check=connection_check or connection_status,
+        updates=settings_updates,
     )
     load_catalog(settings_view_model)
     home_view_model = HomeViewModel(
@@ -81,6 +88,8 @@ def load_main_window(
         quota_provider=quota_provider,
         ladders=lambda: quota_ladders,
         quota_async=False,
+        next_task=home_next_task,
+        next_task_async=home_next_task is None,
     )
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
@@ -190,6 +199,179 @@ def test_kitsune_steps_sniffs_and_runs():
     while time.time() < deadline and stage.property("gait") != "run":
         QTest.qWait(100)
     assert stage.property("gait") == "run"
+    engine.deleteLater()
+
+
+def next_task_card_task(number=306, state="ready", blocked_by=(), prompt_available=True):
+    return NextTask(
+        repository="SumukhaK/Setu-mobile",
+        number=number,
+        title="AT-07 · Connected desktops",
+        body="Body",
+        url=f"https://github.com/SumukhaK/Setu-mobile/issues/{number}",
+        state=state,
+        blocked_by=blocked_by,
+        branch="feature/AT-07-connected-desktops",
+        prompt="# prompt",
+        prompt_available=prompt_available,
+    )
+
+
+def show_next_task(window, task=None, error="", loading=False):
+    home = window._home_view_model
+    home._next_task_value = task
+    home._next_task_error = error
+    home._next_task_loading = loading
+    home.changed.emit()
+    card = find_control(window, "nextTaskCard")
+    if card is not None and card.property("visible") is False:
+        window.findChild(QObject, "foxPetButton").click()
+
+
+def test_next_task_card_loads_on_startup():
+    task = NextTask(
+        "SumukhaK/Setu-mobile",
+        306,
+        "AT-07 · Connected desktops",
+        "Body",
+        "https://github.com/SumukhaK/Setu-mobile/issues/306",
+        "ready",
+        (),
+        "feature/AT-07-connected-desktops",
+        "# prompt",
+        True,
+    )
+    application, engine, window, *_ = load_main_window(home_next_task=lambda: task)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    engine.deleteLater()
+
+
+def test_next_task_card_shows_builder_progress():
+    application, engine, window, *_ = load_main_window()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    home = window._home_view_model
+    home._builder_state = "running"
+    home._builder_message = "building with worker-x"
+    home.changed.emit()
+    application.processEvents()
+
+    status = find_control(window, "nextTaskBuilderStatus")
+    assert status.property("visible") is True
+    assert status.property("text") == "building with worker-x"
+    assert find_control(window, "nextTaskStart").property("enabled") is False
+    engine.deleteLater()
+
+
+def test_next_task_card_ready_shows_the_task_and_actions():
+    application, engine, window, *_ = load_main_window()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+
+    assert find_control(window, "nextTaskCard").property("visible") is True
+    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    assert "AT-07" in find_control(window, "nextTaskMeta").property("text")
+    assert find_control(window, "nextTaskStart").property("enabled") is True
+    assert find_control(window, "nextTaskCopy").property("enabled") is True
+
+    click(window, "nextTaskCopy")
+    assert find_control(window, "nextTaskCopied").property("visible") is True
+
+    window._home_view_model._state = "paused"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    start = find_control(window, "nextTaskStart")
+    assert start.property("enabled") is False
+    assert "Autopilot is paused." in start.property("accessibleLabel")
+
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task(prompt_available=False))
+    application.processEvents()
+    assert start.property("enabled") is False
+    assert "No worker prompt" in start.property("accessibleLabel")
+    engine.deleteLater()
+
+
+def test_next_task_card_blocked_disables_start_with_the_reason():
+    application, engine, window, *_ = load_main_window()
+    show_next_task(window, next_task_card_task(state="blocked", blocked_by=(300, 305)))
+    application.processEvents()
+
+    start = find_control(window, "nextTaskStart")
+    assert "Waiting on #300, #305" in find_control(window, "nextTaskMeta").property("text")
+    assert start.property("enabled") is False
+    assert "Waiting on #300, #305" in start.property("accessibleLabel")
+    engine.deleteLater()
+
+
+def test_next_task_card_none_and_error_states_offer_a_refresh():
+    application, engine, window, *_ = load_main_window()
+    show_next_task(window)
+    application.processEvents()
+    assert "No ready tasks" in find_control(window, "nextTaskNone").property("text")
+    assert find_control(window, "nextTaskRefresh") is not None
+
+    show_next_task(window, error="GitHub is unavailable.")
+    application.processEvents()
+    assert find_control(window, "nextTaskError").property("text") == "GitHub is unavailable."
+    assert find_control(window, "nextTaskRetry") is not None
+    engine.deleteLater()
+
+
+def test_next_task_start_requires_confirmation():
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    dialog = find_control(window, "nextTaskDialog")
+
+    click(window, "nextTaskStart")
+    assert dialog.property("visible") is True
+    assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
+    click(window, "nextTaskDialogCancel")
+    assert dialog.property("visible") is False
+
+    click(window, "nextTaskStart")
+    click(window, "nextTaskDialogStart")
+    assert dialog.property("visible") is False
+    engine.deleteLater()
+
+
+def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
+    application, engine, window, *_ = load_main_window()
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    card = find_control(window, "nextTaskCard")
+
+    window.setWidth(700)
+    application.processEvents()
+    assert card.property("stacked") is True
+
+    home = window._home_view_model
+    home._current_pr_number = 57
+    home.changed.emit()
+    application.processEvents()
+    after = find_control(window, "nextTaskAfter")
+    assert after.property("visible") is True
+    assert "#306" in after.property("text") and "##" not in after.property("text")
+    assert find_control(window, "nextTaskStart").property("visible") is False
+    engine.deleteLater()
+
+
+def test_settings_shows_the_current_version():
+    from types import SimpleNamespace
+
+    application, engine, window, *_ = load_main_window(
+        settings_updates=SimpleNamespace(mode="source", version="0.1.4")
+    )
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+
+    assert find_control(window, "settingsVersion").property("text") == "GitKeeper v0.1.4"
     engine.deleteLater()
 
 
@@ -891,10 +1073,10 @@ def test_repositories_section_lists_and_names_its_controls():
     engine.deleteLater()
 
 
-def test_autopilot_models_section_is_hidden_when_autopilot_is_disabled():
+def test_autopilot_models_section_stays_visible_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
     engine.deleteLater()
 
 
@@ -1023,7 +1205,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
     assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
     assert window.findChild(QObject, "settingsAutopilotSwitch") is None
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
-    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
     engine.deleteLater()
 
 

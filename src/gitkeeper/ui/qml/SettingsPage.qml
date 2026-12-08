@@ -48,6 +48,13 @@ Item {
             spacing: 14
 
             Label {
+                objectName: "settingsVersion"
+                text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
+                visible: root.settingsViewModel && root.settingsViewModel.version !== ""
+                color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                Accessible.name: text
+            }
+            Label {
                 text: t["settings.language"]
                 color: theme.muted
                 font.pixelSize: 12
@@ -323,7 +330,7 @@ Item {
             ColumnLayout {
                 id: autopilotModels
                 objectName: "settingsAutopilotModels"
-                visible: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
+                visible: root.settingsViewModel !== null
                 Layout.fillWidth: true
                 spacing: 10
 

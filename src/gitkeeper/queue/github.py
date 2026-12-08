@@ -184,6 +184,19 @@ class GitHubRestClient(GitHubReads):
         )
         return _response_string(_decode_json(raw), "html_url")
 
+    def create_pull_request(
+        self, repository: str, *, title: str, body: str, head: str, base: str
+    ) -> str:
+        for value, limit in ((title, 256), (body, 60_000), (head, 250), (base, 250)):
+            if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                raise ValueError("A pull request field is empty or too long.")
+        raw, _ = self._write(
+            f"{self._repository_url(repository)}/pulls",
+            method="POST",
+            payload={"title": title, "body": body, "head": head, "base": base},
+        )
+        return _response_string(_decode_json(raw), "html_url")
+
     def merge_pull_request(
         self, repository: str, pr_number: int, *, expected_head_sha: str
     ) -> str:

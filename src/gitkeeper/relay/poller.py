@@ -1,3 +1,4 @@
+import re
 import threading
 import time
 from collections import Counter
@@ -13,6 +14,14 @@ from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
 
 _INFRA = {CheckConclusion.cancelled, CheckConclusion.timed_out, CheckConclusion.startup_failure}
+_INFRA_TEXT = re.compile(
+    r"429\s+too many requests|too many requests|http\s*429|status(?:\s*code)?\s*429"
+    r"|could not (?:resolve|get)\b[^\n]*(?:429|5\d\d|connection|timeout|timed out)"
+    r"|connection (?:reset|timed out|refused)"
+    r"|unknownhost|name or service not known|temporary failure in name resolution"
+    r"|\bdns\b",
+    re.IGNORECASE,
+)
 
 
 class _Config(Protocol):
@@ -39,10 +48,26 @@ def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
     return pr.author == owner and pr.head_repository == repository and not pr.is_draft
 
 
-def _check_outcome(state: CheckState, missing_expired: bool = False) -> str:
+def poll_error_line(error: object, previous: str) -> tuple[str, str]:
+    """Return (activity line, next previous); a repeated failure produces no line."""
+    if error is None:
+        return "", ""
+    line = f"poll failed: {error}"
+    return ("", previous) if line == previous else (line, line)
+
+
+def _failed_text(state: CheckState, github, repository: str) -> str:
+    texts = []
+    for result in state.results:
+        if result.conclusion is CheckConclusion.failure:
+            texts.extend(github.get_check_annotations(repository, result.check_run_id))
+    return "\n".join(texts)
+
+
+def _check_outcome(state: CheckState, missing_expired: bool = False, failure_text: str = "") -> str:
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
-        return "failed"
+        return "infra" if _INFRA_TEXT.search(failure_text) else "failed"
     if _INFRA.intersection(results):
         return "infra"
     counts = Counter(item.check_id for item in state.results)
@@ -82,7 +107,11 @@ class RelayPoller:
                 key = (repo, pr.pr_number, pr.head_sha)
                 first_seen = self._first_seen.setdefault(key, now)
                 state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
-                outcome = _check_outcome(state, now - first_seen >= 600)
+                outcome = _check_outcome(
+                    state,
+                    now - first_seen >= 600,
+                    _failed_text(state, self._github, repo),
+                )
                 facts = PrFacts(pr.head_sha, True, False, False, outcome, repo, pr.pr_number)
                 updates.append(advance(self._store.get(repo, pr.pr_number), facts))
         return updates

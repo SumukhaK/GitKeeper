@@ -157,22 +157,28 @@ def test_pushed_run_comments_the_new_head_and_leaves_the_record_alone(env):
     assert events(env) == []
 
 
-def test_no_push_twice_blocks_for_worker_no_progress(env):
+def test_no_push_rotates_once_then_blocks_for_worker_no_progress(env):
     status = run(env, FakeRunner(ok("Nothing pushed.")))
 
     assert status == "no push by deepseek-v4.1-flash"
-    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · failed · no push"]
-    assert events(env) == [(NOW.isoformat(), "fix_no_push", f"{HEAD} changes_requested")]
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
     assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert any(
+        kind == "fix_output" and "Nothing pushed." in detail for _, kind, detail in events(env)
+    )
 
-    status = run(env, FakeRunner(ok("Still nothing.")))
+    second = FakeRunner(ok("Still nothing."))
+    status = run(env, second)
 
     assert status == "blocked: worker_no_progress"
+    assert second.calls[0][second.calls[0].index("-m") + 1] == PRO
     record = env.store.get(REPO, 18)
     assert record.phase is Phase.blocked
     assert record.blocked_reason == "worker_no_progress"
-    assert env.github.comments[-1] == f"GitKeeper autopilot fix · {FLASH} · blocked · no push"
-    assert len(events(env)) == 2
+    assert env.github.comments[-1].startswith(
+        f"GitKeeper autopilot fix · {PRO} · blocked · no push"
+    )
+    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 2
 
 
 def test_first_model_limit_rests_it_and_the_second_pushes(env):
@@ -243,14 +249,20 @@ def test_every_model_limited_waits(env):
     }
 
 
-def test_other_error_does_not_switch_models_and_counts_as_no_push(env):
-    runner = FakeRunner(RunResult("", "other", "timeout"))
+def test_worker_errors_rotate_models_and_retain_output(env):
+    runner = FakeRunner(
+        RunResult("", "other", "timeout"),
+        RunResult("", "other", "bad model"),
+    )
     status = run(env, runner)
 
-    assert status == "no push by deepseek-v4.1-flash"
-    assert len(runner.calls) == 1
-    assert events(env) == [(NOW.isoformat(), "fix_no_push", f"{HEAD} changes_requested")]
-    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · failed · no push"]
+    assert status == "fix failed: bad model"
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [FLASH, PRO]
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    details = [detail for _, kind, detail in events(env) if kind == "fix_output"]
+    assert any("timeout" in detail for detail in details)
+    assert any("bad model" in detail for detail in details)
+    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 1
 
 
 def test_changes_phase_sends_the_stored_worker_prompt(env):

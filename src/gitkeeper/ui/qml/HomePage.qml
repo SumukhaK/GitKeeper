@@ -11,6 +11,9 @@ Item {
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
     readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
+    Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
+    onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
+
     Theme { id: theme }
 
     function tone(value) {
@@ -110,6 +113,7 @@ Item {
                         color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
                     }
                     Label {
+                        id: homeStatus
                         objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, Math.max(0, statusContent.width - 17))
@@ -286,6 +290,14 @@ Item {
                 property string accessibleLabel: "Run the third auth retry"
                 Accessible.name: accessibleLabel; compact: true
                 onClicked: root.homeViewModel.retryAuth(retryCommand.text)
+            }
+        }
+
+        NextTaskCard {
+            Layout.fillWidth: true
+            homeViewModel: root.homeViewModel
+            onStartRequested: function(repository, number) {
+                root.homeViewModel.startBuilder(repository, number)
             }
         }
 

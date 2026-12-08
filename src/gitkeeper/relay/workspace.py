@@ -70,6 +70,41 @@ class Workspace:
         self._git(["git", "-C", str(worktree), "clean", "-fdx"])
         return worktree
 
+    def prepare_new(self, repository: str, branch: str, base: str) -> tuple[Path, str]:
+        """Create a builder worktree from `origin/<base>` and return (path, base sha)."""
+        clone = self.root / _clone_name(repository)
+        if clone.exists():
+            self._git(["git", "-C", str(clone), "fetch", "origin"])
+        else:
+            self._git(["git", "clone", f"https://github.com/{repository}.git", str(clone)])
+        base_sha = self._git(
+            ["git", "-C", str(clone), "rev-parse", f"origin/{base}"]
+        ).stdout.strip()
+        worktree = self.root / f"{_clone_name(repository)}__build"
+        if worktree.exists():
+            self._git(["git", "-C", str(clone), "worktree", "remove", "--force", str(worktree)])
+        self._git(
+            [
+                "git",
+                "-C",
+                str(clone),
+                "worktree",
+                "add",
+                "--force",
+                "-B",
+                branch,
+                str(worktree),
+                f"origin/{base}",
+            ]
+        )
+        return worktree, base_sha
+
+    def head(self, worktree: Path) -> str:
+        return self._git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip()
+
+    def push(self, worktree: Path, branch: str) -> None:
+        self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+
     def remove(self, repository: str, number: int) -> None:
         """Remove the PR's worktree and prune; safe to call more than once."""
         clone = self.root / _clone_name(repository)
