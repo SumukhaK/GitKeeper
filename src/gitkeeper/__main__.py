@@ -230,6 +230,7 @@ def compose(
         ),
         next_task=next_task,
         start_builder=start_builder,
+        connections_async=True,
         translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
