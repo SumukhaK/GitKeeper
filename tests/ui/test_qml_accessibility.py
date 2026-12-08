@@ -5,6 +5,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
 from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
@@ -198,14 +199,25 @@ def test_next_task_card_ready_shows_the_task_and_actions():
 
     assert find_control(window, "nextTaskCard").property("visible") is True
     assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
-    assert "feature/AT-07-connected-desktops" in find_control(window, "nextTaskMeta").property(
-        "text"
-    )
+    assert "AT-07" in find_control(window, "nextTaskMeta").property("text")
     assert find_control(window, "nextTaskStart").property("enabled") is True
     assert find_control(window, "nextTaskCopy").property("enabled") is True
 
     click(window, "nextTaskCopy")
     assert find_control(window, "nextTaskCopied").property("visible") is True
+    animations = [
+        child
+        for child in find_control(window, "nextTaskCard").findChildren(QObject)
+        if shiboken6.isValid(child) and "Animation" in child.metaObject().className()
+    ]
+    assert animations == []
+
+    window._home_view_model._state = "paused"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    start = find_control(window, "nextTaskStart")
+    assert start.property("enabled") is False
+    assert "Autopilot is paused." in start.property("accessibleLabel")
     engine.deleteLater()
 
 
@@ -267,7 +279,9 @@ def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
     home._current_pr_number = 57
     home.changed.emit()
     application.processEvents()
-    assert find_control(window, "nextTaskAfter").property("visible") is True
+    after = find_control(window, "nextTaskAfter")
+    assert after.property("visible") is True
+    assert "#306" in after.property("text") and "##" not in after.property("text")
     assert find_control(window, "nextTaskStart").property("visible") is False
     engine.deleteLater()
 

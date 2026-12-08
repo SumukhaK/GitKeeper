@@ -29,6 +29,9 @@ Item {
     readonly property string meta: !hasTask ? ""
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
         : (homeViewModel ? homeViewModel.nextTaskBranch : "")
+    readonly property string afterText: t["nextTask.after"]
+        .replace("{title}", homeViewModel ? homeViewModel.nextTaskTitle : "")
+        .replace("{n}", homeViewModel ? homeViewModel.nextTaskNumber : "")
     readonly property string dialogText: homeViewModel
         ? t["nextTask.dialogBody"].replace("{repo}", homeViewModel.nextTaskRepository)
             .replace("{n}", homeViewModel.nextTaskNumber)
@@ -55,7 +58,6 @@ Item {
             Layout.fillWidth: true
             spacing: 8
             Label {
-                objectName: "nextTaskEyebrow"
                 Layout.fillWidth: true
                 text: t["nextTask.eyebrow"] + " · "
                     + (root.homeViewModel ? root.homeViewModel.nextTaskRepository : "")
@@ -75,22 +77,16 @@ Item {
             }
         }
         Label {
-            objectName: "nextTaskAfter"
+            objectName: root.activeReview ? "nextTaskAfter" : "nextTaskTitle"
             Layout.fillWidth: true
-            visible: root.activeReview && root.hasTask
-            text: t["nextTask.after"].replace("{title}", root.homeViewModel
-                ? root.homeViewModel.nextTaskTitle : "").replace("{n}", root.ticket)
-            color: theme.muted; font.pixelSize: 11; elide: Text.ElideRight
-            Accessible.name: text
-        }
-        Label {
-            objectName: "nextTaskTitle"
-            Layout.fillWidth: true
-            visible: root.hasTask && !root.activeReview
-            text: root.homeViewModel ? root.homeViewModel.nextTaskTitle : ""
-            color: root.blocked ? theme.muted : theme.textStrong
-            font.pixelSize: 15; font.weight: Font.DemiBold
-            wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+            visible: root.hasTask
+            text: root.activeReview ? root.afterText
+                : (root.homeViewModel ? root.homeViewModel.nextTaskTitle : "")
+            color: root.activeReview || root.blocked ? theme.muted : theme.textStrong
+            font.pixelSize: root.activeReview ? 11 : 15
+            font.weight: root.activeReview ? Font.Normal : Font.DemiBold
+            wrapMode: Text.Wrap; maximumLineCount: root.activeReview ? 1 : 2
+            elide: Text.ElideRight
             Accessible.name: text
         }
         Label {
@@ -131,7 +127,6 @@ Item {
             }
         }
         Label {
-            objectName: "nextTaskFootnote"
             Layout.fillWidth: true
             visible: root.hasTask && !root.activeReview
             text: t["nextTask.footnote"]
@@ -162,11 +157,6 @@ Item {
             visible: false
             text: t["reviews.copied"]; color: theme.pass; font.pixelSize: 10
         }
-    }
-    Timer {
-        interval: 2000
-        running: copyFeedback.visible
-        onTriggered: copyFeedback.visible = false
     }
     TextEdit {
         id: copyBuffer
