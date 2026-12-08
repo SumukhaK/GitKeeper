@@ -10,6 +10,7 @@ import pytest
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
+from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.state import Phase
@@ -324,6 +325,24 @@ def test_a_saved_language_reaches_the_first_run_setup(monkeypatch, tmp_path):
     assert languages == ["de"]
     with pytest.raises(sqlite3.ProgrammingError):
         stores[0].get_setting("language", "")
+
+
+@pytest.mark.parametrize(
+    "failure", [sqlite3.OperationalError("database is locked"), SchemaMismatch()]
+)
+def test_first_run_survives_a_store_that_cannot_open(monkeypatch, tmp_path, failure):
+    import gitkeeper.__main__ as entrypoint
+
+    monkeypatch.setattr(entrypoint, "config_path", lambda: tmp_path / "config.toml")
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    monkeypatch.setattr(entrypoint, "RelayStore", Mock(side_effect=failure))
+    app_main = Mock(return_value=17)
+    monkeypatch.setattr(ui_app, "main", app_main)
+    setup = Mock()
+    monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
+
+    assert main([]) == 17
+    assert app_main.call_args.kwargs == {"argv": [], "setup_view_model": setup, "store": None}
 
 
 def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
