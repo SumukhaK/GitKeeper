@@ -126,6 +126,31 @@ def load_main_window(
     )
 
 
+def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
+    application, engine, window, settings, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    window._home_view_model._state = "working"
+    window._home_view_model._stage = "reviewing"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    status = find_control(window, "homeStatusContent")
+
+    assert stage.property("roaming") is True
+    assert fox.property("z") < plate.property("z") < status.property("z")
+
+    QTest.qWait(800)
+    assert fox.property("x") > 0
+
+    settings.set_motion_preference("reduced")
+    application.processEvents()
+    assert stage.property("roaming") is False
+    assert fox.property("x") == 0
+    engine.deleteLater()
+
+
 def test_pet_opens_and_closes_handscroll_panel():
     application, engine, window, settings_view_model, *_ = load_main_window()
     fox_button = window.findChild(QObject, "foxPetButton")
