@@ -46,6 +46,7 @@ class SettingsViewModel(QObject):
     changed = Signal()
     autopilot_changed = Signal(bool)
     _catalog_loaded = Signal(object, str)
+    _connections_loaded = Signal(object, str)
     _update_checked = Signal(object)
     _update_applied = Signal(object)
 
@@ -58,6 +59,7 @@ class SettingsViewModel(QObject):
         config_path=None,
         github=None,
         connection_check=None,
+        connections_async=True,
         open_terminal=None,
         translator=None,
         sign_out=None,
@@ -96,6 +98,8 @@ class SettingsViewModel(QObject):
         self._pause_runtime = pause_runtime
         self._resume_runtime = resume_runtime
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
+        self._connections_async = connections_async
+        self._connections_loading = False
         self._connections_error = self._sign_in_notice = ""
         self._sign_out_notice = self._sign_out_error = ""
         self._go_key_notice = ""
@@ -129,6 +133,7 @@ class SettingsViewModel(QObject):
         self._catalog_loading = False
         self._validation_error = ""
         self._catalog_loaded.connect(self._apply_catalog)
+        self._connections_loaded.connect(self._apply_connections)
         self._update_checked.connect(self._apply_update_status)
         self._update_applied.connect(self._apply_update_result)
 
@@ -330,10 +335,28 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def refreshConnections(self) -> None:
+        if self._connections_loading:
+            return
+        self._connections_loading = True
+        if not self._connections_async:
+            self._apply_connections(*self._check_connections())
+            return
+        threading.Thread(
+            target=lambda: self._connections_loaded.emit(*self._check_connections()),
+            name="gitkeeper-connections",
+            daemon=True,
+        ).start()
+
+    def _check_connections(self) -> tuple[dict, str]:
         try:
-            status = dict(self._connection_check())
+            return dict(self._connection_check()), ""
         except (OSError, QueueError, ValueError) as error:
-            self._connections_error = str(error)
+            return {}, str(error)
+
+    def _apply_connections(self, status, error: str) -> None:
+        self._connections_loading = False
+        if error:
+            self._connections_error = error
         else:
             self._connections, self._connections_error = status, ""
         self.changed.emit()

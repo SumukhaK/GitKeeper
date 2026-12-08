@@ -511,6 +511,7 @@ def test_connections_status_and_sign_in_are_injected():
         FakeStore(),
         make_config(),
         connection_check=lambda: status,
+        connections_async=False,
         open_terminal=opened.append,
     )
     view_model.refreshConnections()
@@ -520,9 +521,28 @@ def test_connections_status_and_sign_in_are_injected():
     def missing():
         raise OSError("gh missing")
 
-    failing = SettingsViewModel(FakeStore(), make_config(), connection_check=missing)
+    failing = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=missing, connections_async=False
+    )
     failing.refreshConnections()
     assert "gh missing" in failing.connectionsError
+
+
+def test_refresh_connections_does_not_block_the_caller():
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+    view_model = SettingsViewModel(FakeStore(), make_config(), connection_check=check)
+
+    view_model.refreshConnections()
+
+    assert started.wait(2)
+    assert view_model._connections_loading is True
+    release.set()
 
 
 def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
@@ -600,6 +620,7 @@ def test_sign_out_pauses_refreshes_and_reports_failures():
         FakeStore(),
         make_config(),
         connection_check=lambda: next(states),
+        connections_async=False,
         sign_out=lambda: calls.append("logout"),
         pause_runtime=lambda: paused.append(True),
     )

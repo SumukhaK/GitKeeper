@@ -78,6 +78,7 @@ def load_main_window(
         config,
         run=run,
         connection_check=connection_check or connection_status,
+        connections_async=False,
         updates=settings_updates,
     )
     load_catalog(settings_view_model)
