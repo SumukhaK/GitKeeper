@@ -13,6 +13,7 @@ USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
 MODELS_URL = "https://opencode.ai/inference/go/v1/models"
 SERVER_URL = "http://127.0.0.1:4096/api/experimental/usage/limits"
 KEY_SETTING = "opencode_go_key"
+USER_AGENT = "GitKeeper/0.1.3"
 _METERS = ("rolling", "weekly", "monthly")
 _GO_PREFIX = "opencode-go/"
 
@@ -129,7 +130,11 @@ class UsageProvider:
 
     def _fetch(self) -> UsageSnapshot:
         key = (self._key() or "").strip()
-        headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        }
         error = "missing key" if not key else "unreachable"
         if key:
             response = self._http(USAGE_URL, headers)
