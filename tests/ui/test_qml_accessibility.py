@@ -600,6 +600,18 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
     assert dialog.property("visible") is False
 
 
+def test_merge_dialog_reads_as_a_ninja_scroll():
+    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+    click(window, "reviewMerge56Button")
+
+    assert find_control(window, "reviewMergeDialog").property("title") == "Confirm merge"
+    assert find_control(window, "reviewMergeTitleText").property("text") == "Confirm merge"
+    assert find_control(window, "reviewMergeHankoText").property("text") == "忍"
+    confirm = find_control(window, "reviewMergeConfirm56Button")
+    assert confirm.property("fill").name() == "#e0432f"
+    assert confirm.property("foreground").name() == "#f8f4ec"
+
+
 def test_blocked_review_can_be_reset_from_the_page():
     _, _, window, reviews_view_model = open_reviews(Phase.blocked)
     reset_button = find_control(window, "reviewReset56Button")
