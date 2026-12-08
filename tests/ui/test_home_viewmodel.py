@@ -490,6 +490,12 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
     assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
 
 
+def test_next_task_model_handles_short_ladders():
+    assert make(ladders=lambda: ()).nextTaskModel == ""
+    assert make(ladders=lambda: (("review",),)).nextTaskModel == ""
+    assert make(ladders=lambda: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
+
+
 def test_next_task_refreshes_are_throttled_until_forced():
     now, calls = [100.0], []
 
