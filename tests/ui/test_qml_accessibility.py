@@ -64,6 +64,7 @@ def load_main_window(
     home_store=None,
     quota_provider=None,
     quota_ladders=((), ()),
+    settings_updates=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -72,7 +73,11 @@ def load_main_window(
     else:
         run = fake_run(calls=catalog_calls)
     settings_view_model = SettingsViewModel(
-        FakeStore(), config, run=run, connection_check=connection_check or connection_status
+        FakeStore(),
+        config,
+        run=run,
+        connection_check=connection_check or connection_status,
+        updates=settings_updates,
     )
     load_catalog(settings_view_model)
     home_view_model = HomeViewModel(
@@ -290,6 +295,19 @@ def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
     assert after.property("visible") is True
     assert "#306" in after.property("text") and "##" not in after.property("text")
     assert find_control(window, "nextTaskStart").property("visible") is False
+    engine.deleteLater()
+
+
+def test_settings_shows_the_current_version():
+    from types import SimpleNamespace
+
+    application, engine, window, *_ = load_main_window(
+        settings_updates=SimpleNamespace(mode="source", version="0.1.4")
+    )
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+
+    assert find_control(window, "settingsVersion").property("text") == "GitKeeper v0.1.4"
     engine.deleteLater()
 
 

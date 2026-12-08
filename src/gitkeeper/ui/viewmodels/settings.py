@@ -101,6 +101,7 @@ class SettingsViewModel(QObject):
         self._go_key_notice = ""
         self._autopilot_error = ""
         self._updates = updates
+        self._version = getattr(updates, "version", "") if updates else ""
         self._update_state = "unavailable" if updates is None else "idle"
         self._update_message = (
             "Update check unavailable in this build." if updates is None else "Not checked yet."
@@ -142,6 +143,7 @@ class SettingsViewModel(QObject):
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
     updateState = Property(str, lambda self: self._update_state, notify=changed)
+    version = Property(str, lambda self: self._version, notify=changed)
 
     @Property(str, notify=changed)
     def updateMessage(self) -> str:
