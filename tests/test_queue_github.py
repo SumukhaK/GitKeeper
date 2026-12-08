@@ -29,7 +29,7 @@ from gitkeeper.queue.errors import (
     PullRequestNotFound,
 )
 from gitkeeper.queue.errors import ErrorCategory, MergeRefused
-from gitkeeper.queue.github import GitHubControlPlane, GitHubRestClient
+from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.github_reads import PrDetails
 
 API = "https://api.github.com"
@@ -75,7 +75,7 @@ class _Response:
     def __enter__(self):
         return self
 
-    def __exit__(self, *exc_info):
+    def __exit__(self, *_):
         return False
 
 
@@ -385,55 +385,7 @@ def test_list_rejects_non_boolean_draft():
         client.list_open_pull_requests(REPOSITORY)
 
 
-# --- single pull request -------------------------------------------------
-
-
-def test_get_pull_request_maps_single_pull_request_facts():
-    client, opener = _client(_Response(_pull(PR_NUMBER, draft=True)))
-
-    snapshot = client.get_pull_request(REPOSITORY, PR_NUMBER)
-
-    assert opener.calls[0]["url"] == (
-        f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
-    )
-    assert snapshot.repository == REPOSITORY
-    assert snapshot.pr_number == PR_NUMBER
-    assert snapshot.author == "SumukhaK"
-    assert snapshot.head_repository == REPOSITORY
-    assert snapshot.head_sha == HEAD_SHA
-    assert snapshot.is_open is True
-    assert snapshot.is_draft is True
-
-
-def test_get_pull_request_maps_absent_nested_fields_to_none():
-    client, _ = _client(
-        _Response(
-            {
-                "number": PR_NUMBER,
-                "state": "open",
-                "head": {"sha": HEAD_SHA},
-            }
-        )
-    )
-
-    snapshot = client.get_pull_request(REPOSITORY, PR_NUMBER)
-
-    assert snapshot.author is None
-    assert snapshot.head_repository is None
-    assert snapshot.is_draft is False
-
-
-def test_single_pull_request_404_is_not_found():
-    client, _ = _client(
-        _http_error(404, url=f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}")
-    )
-
-    with pytest.raises(PullRequestNotFound) as info:
-        client.get_pull_request(REPOSITORY, PR_NUMBER)
-
-    assert type(info.value) is PullRequestNotFound
-    assert isinstance(info.value, GitHubResponseError)
-    assert str(info.value) == NOT_FOUND_MESSAGE
+# --- transport failures --------------------------------------------------
 
 
 def test_list_404_is_response_error():
@@ -477,24 +429,6 @@ def test_check_suite_404_is_response_error():
 
 
 @pytest.mark.parametrize(
-    ("repository", "pr_number"),
-    [("not-a-repository", PR_NUMBER), (REPOSITORY, 0), (REPOSITORY, True)],
-)
-def test_invalid_arguments_are_rejected_before_any_request(
-    repository, pr_number
-):
-    client, opener = _client(_Response(_pull(PR_NUMBER)))
-
-    with pytest.raises(GitHubResponseError):
-        client.get_pull_request(repository, pr_number)
-
-    assert opener.calls == []
-
-
-# --- transport failures --------------------------------------------------
-
-
-@pytest.mark.parametrize(
     ("status", "error_type", "message"),
     [
         (401, GitHubAuthorizationError, AUTHORIZATION_MESSAGE),
@@ -528,7 +462,7 @@ def test_network_failures_are_unavailable(error):
     client, _ = _client(error)
 
     with pytest.raises(GitHubUnavailable) as info:
-        client.get_pull_request(REPOSITORY, PR_NUMBER)
+        client.list_open_pull_requests(REPOSITORY)
 
     assert str(info.value) == UNAVAILABLE_MESSAGE
     assert info.value.args == (UNAVAILABLE_MESSAGE,)
@@ -791,10 +725,6 @@ def test_each_operation_issues_one_request_per_endpoint():
     list_client, list_opener = _client(_Response([]))
     list_client.list_open_pull_requests(REPOSITORY)
     assert len(list_opener.calls) == 1
-
-    pull_client, pull_opener = _client(_Response(_pull(PR_NUMBER)))
-    pull_client.get_pull_request(REPOSITORY, PR_NUMBER)
-    assert len(pull_opener.calls) == 1
 
     checks_client, checks_opener = _client(
         _Response(_check_page(_check_run(REQUIRED[0])))
