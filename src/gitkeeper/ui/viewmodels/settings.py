@@ -29,6 +29,14 @@ _STATE_KEYS = {
 }
 
 
+def translated_error(error: BaseException, translator) -> str:
+    """The error's catalogue text when there is one, else its English message."""
+    key = getattr(error, "key", "")
+    if translator is None or not key:
+        return str(error)
+    return translator.message(key, getattr(error, "values", {}))
+
+
 class SettingsViewModel(QObject):
     """Local-only settings state for the v1 desktop companion."""
 
@@ -183,7 +191,7 @@ class SettingsViewModel(QObject):
         try:
             set_autopilot_enabled(self._config_path, enabled)
         except (OSError, ConfigError) as error:
-            self._autopilot_error = str(error)
+            self._autopilot_error = translated_error(error, self._translator)
         else:
             self._autopilot_error = ""
             self._autopilot_enabled = enabled
@@ -198,7 +206,7 @@ class SettingsViewModel(QObject):
         try:
             save_repositories(self._config_path, repositories, checks)
         except (OSError, ConfigError) as error:
-            self._repository_error = str(error)
+            self._repository_error = translated_error(error, self._translator)
             self.changed.emit()
             return False
         return True
@@ -227,7 +235,7 @@ class SettingsViewModel(QObject):
             if parsed.pr_number is not None:
                 names, notice = self._pr_focus(parsed.repository, parsed.pr_number, names)
         except (ConfigError, QueueError) as error:
-            self._repository_message(error=str(error))
+            self._repository_message(error=translated_error(error, self._translator))
             return
         if parsed.repository not in self._repositories and not names:
             self._repository_message(error="Enter at least one required check.")
@@ -428,7 +436,7 @@ class SettingsViewModel(QObject):
             catalog = model_catalog.Catalog(tuple(self._catalog))
             ladder.save_ladders(self._store, self._review, self._worker, catalog)
         except ConfigError as error:
-            self._validation_error = str(error)
+            self._validation_error = translated_error(error, self._translator)
         else:
             self._ladder_source = "set in the app"
         self.changed.emit()
@@ -450,9 +458,12 @@ class SetupViewModel(QObject):
 
     changed = Signal()
 
-    def __init__(self, config_path) -> None:
+    def __init__(self, config_path, translator=None) -> None:
         super().__init__()
         self._path = Path(config_path)
+        self._translator = translator
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
         self._owner = self._repository = self._checks = ""
         self._error = ""
         self._saved = False
@@ -476,7 +487,7 @@ class SetupViewModel(QObject):
             names = tuple(part.strip() for part in re.split(r"[,\n]", self._checks) if part.strip())
             create_config(self._path, self._owner, [parsed.repository], {parsed.repository: names})
         except (ConfigError, OSError) as error:
-            self._error = str(error)
+            self._error = translated_error(error, self._translator)
         else:
             self._error = ""
             self._saved = True

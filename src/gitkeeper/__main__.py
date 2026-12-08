@@ -204,13 +204,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         path = config_path()
         if not path.exists():
-            setup = SetupViewModel(path)
             try:
                 store = RelayStore(store_path())
             except (sqlite3.Error, SchemaMismatch):
                 store = None
+            translator = Translator(store=store)
+            setup = SetupViewModel(path, translator=translator)
             try:
-                return ui_app.main(argv=argv, setup_view_model=setup, store=store)
+                return ui_app.main(
+                    argv=argv, setup_view_model=setup, store=store, translator=translator
+                )
             finally:
                 if store is not None:
                     store.close()

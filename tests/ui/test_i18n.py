@@ -7,6 +7,12 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 import pytest
 from PySide6.QtCore import QObject
 
+from gitkeeper.relay.config import (
+    ConfigError,
+    create_config,
+    parse_repository_input,
+    validate_models,
+)
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui.i18n import LANGUAGES, Translator
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -105,6 +111,57 @@ def test_setup_page_follows_the_chosen_language(tmp_path):
     assert find_control(window, "setupOwnerLabel").property("text") == "Propietario"
     assert find_control(window, "setupSave").property("text") == "Guardar y reiniciar"
     engine.deleteLater()
+
+
+def _configuration_errors(path):
+    checks = {"o/r": ("build",)}
+    return {
+        "empty repository": lambda: parse_repository_input(""),
+        "no slash": lambda: parse_repository_input("nonsense"),
+        "other host": lambda: parse_repository_input("https://gitlab.com/o/r"),
+        "no repository in url": lambda: parse_repository_input("https://github.com/owner"),
+        "unknown url kind": lambda: parse_repository_input("https://github.com/o/r/wiki"),
+        "bad pull number": lambda: parse_repository_input("https://github.com/o/r/pull/none"),
+        "invalid repository": lambda: parse_repository_input("bad owner/r"),
+        "invalid owner": lambda: create_config(path, "not a login", ["o/r"], checks),
+        "missing checks": lambda: create_config(path, "owner", ["o/r"], {}),
+        "empty models": lambda: validate_models("autopilot.review_models", []),
+    }
+
+
+def test_every_configuration_error_carries_a_catalogue_key(tmp_path):
+    calls = _configuration_errors(tmp_path / "config.toml")
+    for name, call in calls.items():
+        with pytest.raises(ConfigError) as caught:
+            call()
+        error = caught.value
+        assert error.key, name
+        assert Translator().message(error.key, error.values) == str(error), name
+
+
+def test_setup_errors_follow_the_chosen_language(tmp_path):
+    translator = Translator()
+    setup = SetupViewModel(tmp_path / "config.toml", translator=translator)
+    application, engine, window, *_ = load_main_window(
+        setup_view_model=setup, translator=translator
+    )
+    translator.select_language(1)
+    setup.setField("repository", "nonsense")
+    setup.save()
+    application.processEvents()
+
+    assert find_control(window, "setupError").property("text") == "Introduce owner/repo."
+    engine.deleteLater()
+
+
+def test_settings_repository_errors_follow_the_chosen_language():
+    translator = Translator()
+    settings = SettingsViewModel(FakeStore(), make_config(enabled=True), translator=translator)
+    translator.select_language(1)
+
+    settings.addRepository("nonsense", "")
+
+    assert settings.repositoryError == "Introduce owner/repo."
 
 
 def test_review_cards_follow_the_chosen_language():
