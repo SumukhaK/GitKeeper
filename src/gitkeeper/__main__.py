@@ -24,6 +24,7 @@ from gitkeeper.relay.config import Config, ConfigError, config_path, load_config
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.tasks import find_next_task
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import KEY_SETTING, UsageProvider
@@ -193,6 +194,13 @@ def compose(
     def stop_runtime() -> None:
         runtime.clear()
 
+    def next_task():
+        for repository in config.repositories:
+            task = find_next_task(repository, github, templates)
+            if task is not None:
+                return task
+        return None
+
     home = HomeViewModel(
         store,
         start_runtime=start_runtime,
@@ -204,6 +212,7 @@ def compose(
             ladder.review_models(config, store),
             ladder.worker_models(config, store),
         ),
+        next_task=next_task,
         translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)

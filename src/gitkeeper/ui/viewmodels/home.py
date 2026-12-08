@@ -6,6 +6,7 @@ import re
 import sqlite3
 import subprocess
 import threading
+import time
 from contextlib import suppress
 from datetime import datetime, timezone
 
@@ -84,6 +85,7 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
 class HomeViewModel(QObject):
     changed = Signal()
     _quota_loaded = Signal(object)
+    _next_task_loaded = Signal(object, str)
 
     def __init__(
         self,
@@ -101,6 +103,10 @@ class HomeViewModel(QObject):
         ladders=None,
         translator=None,
         quota_async=True,
+        next_task=None,
+        next_task_async=True,
+        next_task_interval=60.0,
+        next_task_clock=None,
         utcnow=None,
     ) -> None:
         super().__init__()
@@ -132,9 +138,19 @@ class HomeViewModel(QObject):
         self._quota_rows: list[dict] = []
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
+        self._next_task = next_task
+        self._next_task_async = next_task_async
+        self._next_task_interval = next_task_interval
+        self._next_task_clock = next_task_clock or time.monotonic
+        self._next_task_fetched_at = None
+        self._next_task_thread = None
+        self._next_task_value = None
+        self._next_task_loading = False
+        self._next_task_error = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
+        self._next_task_loaded.connect(self._apply_next_task)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -171,6 +187,30 @@ class HomeViewModel(QObject):
     quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
     quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
     quotaSource = Property(str, lambda self: self._source(), notify=changed)
+    nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
+    nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
+    nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
+    nextTaskBody = Property(str, lambda self: self._task("body", ""), notify=changed)
+    nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
+    nextTaskState = Property(
+        str,
+        lambda self: "error" if self._next_task_error else self._task("state", "none"),
+        notify=changed,
+    )
+    nextTaskBlockedBy = Property(
+        "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
+    )
+    nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
+    nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
+    nextTaskPromptAvailable = Property(
+        bool, lambda self: self._task("prompt_available", False), notify=changed
+    )
+    nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
+    nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
+    hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
+
+    def _task(self, name: str, default):
+        return getattr(self._next_task_value, name, default) if self._next_task_value else default
 
     def _source(self) -> str:
         source = self._quota_source
@@ -286,6 +326,56 @@ class HomeViewModel(QObject):
     @Slot()
     def pollQuota(self) -> None:
         self._fetch_quota(False)
+
+    def _load_next_task(self, load):
+        try:
+            return load(), ""
+        except QueueError as error:
+            return None, str(error)
+        except (OSError, ValueError):
+            return None, "The next task could not be loaded."
+
+    def _fetch_next_task(self, *, force: bool = False) -> None:
+        if self._next_task is None or self._next_task_loading:
+            return
+        now = self._next_task_clock()
+        if (
+            not force
+            and self._next_task_fetched_at is not None
+            and now - self._next_task_fetched_at < self._next_task_interval
+        ):
+            return
+        self._next_task_fetched_at = now
+        self._next_task_loading = True
+        self.changed.emit()
+        load = self._next_task
+        if not self._next_task_async:
+            return self._apply_next_task(*self._load_next_task(load))
+        self._next_task_thread = threading.Thread(
+            target=lambda: self._next_task_loaded.emit(*self._load_next_task(load)),
+            name="gitkeeper-next-task",
+            daemon=True,
+        )
+        self._next_task_thread.start()
+
+    def _apply_next_task(self, task, error: str) -> None:
+        self._next_task_loading = False
+        self._next_task_thread = None
+        if error:
+            self._next_task_error = error
+        else:
+            self._next_task_value, self._next_task_error = task, ""
+        self.changed.emit()
+
+    @Slot()
+    def refreshNextTask(self) -> None:
+        """Poll-tick refresh: at most one lookup per configured interval."""
+        self._fetch_next_task()
+
+    @Slot()
+    def reloadNextTask(self) -> None:
+        """Owner refresh: ignore the interval and look up the task now."""
+        self._fetch_next_task(force=True)
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
