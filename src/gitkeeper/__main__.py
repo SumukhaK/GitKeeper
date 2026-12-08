@@ -25,6 +25,7 @@ from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.ui import app as ui_app
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -76,6 +77,7 @@ class Composition:
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
+    translator: Any = None
 
     def refresh(self, *_: object) -> None:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -137,12 +139,14 @@ def compose(
     if database is None:
         database = getattr(store, "path", None) or store_path()
     database = Path(database)
+    translator = Translator(store=store)
     reviews = ReviewsViewModel(
         github,
         store,
         templates,
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
+        translator=translator,
     )
     settings = SettingsViewModel(
         store,
@@ -151,6 +155,7 @@ def compose(
         updates=UpdateChecker(),
         github=github,
         pause_runtime=lambda: home.stop(),
+        translator=translator,
     )
     runtime, wake = threading.Event(), threading.Event()
     if config.autopilot.enabled:
@@ -190,7 +195,7 @@ def compose(
     factory = autopilot_factory or default_autopilot
     return Composition(
         github, store, poller, reviews, settings, home, config, database, clock, factory,
-        runtime=runtime, wake=wake,
+        runtime=runtime, wake=wake, translator=translator,
     )
 
 
@@ -212,6 +217,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             settings_view_model=composition.settings,
             home_view_model=composition.home,
             store=composition.store,
+            translator=composition.translator,
         )
     finally:
         composition.close()
