@@ -62,6 +62,34 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
+            RowLayout {
+                objectName: "handscrollAutopilot"
+                spacing: 6
+
+                Text {
+                    text: t["settings.autopilot"]
+                    color: theme.muted
+                    font.family: theme.mono
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.4
+                    Accessible.name: text
+                }
+
+                Switch {
+                    objectName: "handscrollAutopilotSwitch"
+                    checked: root.settingsViewModel
+                        ? root.settingsViewModel.autopilotEnabled : false
+                    Accessible.name: t["settings.autopilot"]
+                    palette.highlight: theme.accent
+                    palette.text: theme.text
+                    onToggled: {
+                        if (root.settingsViewModel) {
+                            root.settingsViewModel.setAutopilotEnabled(checked)
+                        }
+                    }
+                }
+            }
+
             GkButton {
                 objectName: "handscrollCloseButton"
                 text: t["panel.close"]

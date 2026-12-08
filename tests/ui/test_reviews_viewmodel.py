@@ -322,13 +322,13 @@ def test_autopilot_status_follows_the_posted_step_status():
     assert view_model.autopilotStatus == "#18: approved by kimi-k3.1-pro"
 
 
-def test_pause_persists_through_the_store():
-    relay, view_model = make(autopilot=True)
-    assert view_model.autopilotPaused is False
-    assert view_model.setAutopilotPaused(True) is True
-    assert relay.settings == {"autopilot_paused": "true"}
-    assert view_model.autopilotPaused is True
-    view_model.setAutopilotPaused(False)
+def test_autopilot_switch_state_is_set_from_outside():
+    _, view_model = make(autopilot=False)
+
+    view_model.setAutopilotOn(True)
+    assert view_model.autopilotEnabled is True
+    view_model.setAutopilotOn(False)
+    assert view_model.autopilotEnabled is False
     assert view_model.autopilotPaused is False
 
 
@@ -344,7 +344,8 @@ def test_resting_models_list_short_names_and_local_resume_times():
 
 def test_paused_is_cached_so_a_storage_error_never_reaches_qml():
     relay, view_model = make(autopilot=True)
-    view_model.setAutopilotPaused(True)
+    relay.settings["autopilot_paused"] = "true"
+    view_model.setAutopilotOn(True)
     relay.get_setting.side_effect = sqlite3.OperationalError("database is locked")
     assert view_model.autopilotPaused is True
     assert view_model.refresh() is False

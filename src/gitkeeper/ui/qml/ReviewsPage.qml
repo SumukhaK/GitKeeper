@@ -84,22 +84,6 @@ Item {
                 textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
                 color: theme.text; font.pixelSize: 12
             }
-            Switch {
-                objectName: "autopilotPauseSwitch"
-                checked: autopilotBar.paused
-                text: checked ? t["reviews.resume"] : t["reviews.pause"]
-                Accessible.name: text
-                font.pixelSize: 11
-                palette.window: theme.canvas
-                palette.windowText: theme.text
-                palette.text: theme.text
-                palette.button: theme.raised
-                palette.buttonText: theme.text
-                palette.mid: theme.buttonLine
-                palette.highlight: theme.accent
-                palette.highlightedText: theme.accentInk
-                onToggled: reviewsViewModel.setAutopilotPaused(checked)
-            }
         }
         Text {
             objectName: "autopilotRestingText"
