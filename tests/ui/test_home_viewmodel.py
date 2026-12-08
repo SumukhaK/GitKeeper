@@ -218,6 +218,21 @@ def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
     assert home.activity[-1]["level"] == "ERROR"
 
 
+def test_in_progress_status_shows_elapsed_time():
+    current = [NOW]
+    home = HomeViewModel(None, auth_check=lambda: "", now=lambda: current[0])
+
+    home.autopilotStatus("#18: reviewing with deepseek-v4-pro")
+    assert home.stage == "#18: reviewing with deepseek-v4-pro · 0:00"
+
+    current[0] = NOW + timedelta(seconds=65)
+    home.tick()
+    assert home.stage == "#18: reviewing with deepseek-v4-pro · 1:05"
+
+    home.autopilotStatus("#18: approved by deepseek-v4-pro")
+    assert home.stage == "#18: approved by deepseek-v4-pro"
+
+
 def test_repeated_autopilot_status_is_logged_once():
     home = make()
     home.autopilotStatus("idle: nothing to do")
