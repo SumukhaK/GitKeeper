@@ -1,11 +1,14 @@
 import sqlite3
 import subprocess
+import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
@@ -420,3 +423,85 @@ def test_quota_key_is_read_on_the_calling_thread_and_passed_to_the_provider():
     home = quota_home(provider, quota_key=lambda: "secret")
     home.refreshQuota()
     assert provider.keys == ["secret"]
+
+
+def next_task(number=306, title="Home next task"):
+    return NextTask("repo", number, title, "feature/home-next-task", f"# {number}")
+
+
+def test_next_task_refresh_publishes_task_fields():
+    task = next_task()
+    home = make(next_task=lambda: task, next_task_async=False)
+
+    home.refreshNextTask()
+
+    assert (home.nextTaskRepository, home.nextTaskNumber, home.nextTaskTitle) == (
+        "repo",
+        306,
+        "Home next task",
+    )
+    assert (home.nextTaskBranch, home.nextTaskPrompt) == (
+        "feature/home-next-task",
+        "# 306",
+    )
+    assert (home.hasNextTask, home.nextTaskLoading, home.nextTaskError) == (True, False, "")
+
+
+def test_next_task_refresh_with_none_clears_the_task():
+    home = make(next_task=lambda: None, next_task_async=False)
+
+    home.refreshNextTask()
+
+    assert (home.hasNextTask, home.nextTaskNumber, home.nextTaskError) == (False, 0, "")
+
+
+def test_next_task_error_is_inline_and_keeps_the_last_task():
+    results = iter([next_task(), GitHubUnavailable()])
+
+    def load():
+        result = next(results)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    home = make(next_task=load, next_task_async=False)
+    home.refreshNextTask()
+    home.refreshNextTask()
+
+    assert home.nextTaskError == "GitHub is unavailable."
+    assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
+
+
+def test_next_task_refresh_runs_on_a_worker_thread():
+    threads = []
+
+    def load():
+        threads.append(threading.current_thread().name)
+        return None
+
+    home = make(next_task=load)
+
+    home.refreshNextTask()
+    home._next_task_thread.join(2)
+
+    assert threads == ["gitkeeper-next-task"]
+
+
+def test_next_task_refresh_is_not_duplicated_while_loading():
+    started, release, calls = threading.Event(), threading.Event(), []
+
+    def load():
+        calls.append(1)
+        started.set()
+        release.wait(2)
+        return None
+
+    home = make(next_task=load)
+    home.refreshNextTask()
+    assert started.wait(2)
+
+    home.refreshNextTask()
+    release.set()
+    home._next_task_thread.join(2)
+
+    assert calls == [1]

@@ -13,6 +13,7 @@ from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, Pul
 from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
+from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
@@ -396,3 +397,21 @@ def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalo
         assert [row["id"] for row in composed.settings.reviewModels] == list(
             config.autopilot.review_models
         )
+
+
+def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
+    config, store = relay
+    github = github_client()
+    github.next_task_issue.side_effect = lambda repository: (
+        IssueDetails(306, "Home: expose next task state", "Scope", True)
+        if repository == REPO
+        else None
+    )
+
+    with closing(compose(config, github=github, store=store, database=store.path)) as composed:
+        task = composed.home._next_task()
+
+    assert task.repository == REPO
+    assert task.number == 306
+    assert task.branch == "feature/home-expose-next-task-state"
+    assert "Scope" in task.prompt
