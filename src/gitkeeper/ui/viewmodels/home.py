@@ -222,7 +222,7 @@ class HomeViewModel(QObject):
             if not row["known"] or limit in (None, 0):
                 value, bar = t("quota.limitUnknown"), 0.0
             elif spent is None:
-                value, bar = t("quota.localEstimate"), 0.0
+                value, bar = t("quota.usageUnknown"), 0.0
             else:
                 used = min(100, round(spent / limit * 100))
                 value = (
