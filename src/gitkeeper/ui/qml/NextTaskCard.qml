@@ -7,8 +7,7 @@ Item {
     property var homeViewModel: null
     signal startRequested(string repository, int number)
     readonly property var t: i18n.strings
-    readonly property string state: homeViewModel
-        ? (homeViewModel.nextTaskLoading ? "loading" : homeViewModel.nextTaskState) : "none"
+    readonly property string state: homeViewModel ? homeViewModel.nextTaskState : "none"
     readonly property bool hasTask: homeViewModel ? homeViewModel.hasNextTask : false
     readonly property bool activeReview: homeViewModel ? homeViewModel.hasCurrentReview : false
     readonly property bool paused: homeViewModel
@@ -38,7 +37,8 @@ Item {
             .replace("{model}", homeViewModel.nextTaskModel)
         : ""
     implicitHeight: content.implicitHeight + 24
-    visible: homeViewModel !== null && (activeReview ? hasTask : true)
+    visible: homeViewModel !== null && !homeViewModel.nextTaskLoading
+        && (activeReview ? hasTask : true)
     Theme { id: theme }
     Rectangle {
         anchors.fill: parent
@@ -57,8 +57,8 @@ Item {
             spacing: 8
             Label {
                 Layout.fillWidth: true
-                text: "NEXT UP · "
-                    + (root.homeViewModel ? root.homeViewModel.nextTaskRepository : "")
+                text: t["nextTask.eyebrow"].replace("{repo}",
+                    root.homeViewModel ? root.homeViewModel.nextTaskRepository : "")
                 color: theme.dim
                 font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
                 font.capitalization: Font.AllUppercase
@@ -70,7 +70,7 @@ Item {
                 text: t["nextTask.open"]; tone: "ghost"; compact: true
                 visible: root.hasTask
                 Accessible.name: text + " " + root.ticket
-                KeyNavigation.tab: copyButton
+                KeyNavigation.tab: startButton
                 onClicked: Qt.openUrlExternally(root.homeViewModel.nextTaskUrl)
             }
         }
@@ -85,11 +85,9 @@ Item {
             font.weight: root.activeReview ? Font.Normal : Font.DemiBold
             wrapMode: Text.Wrap; maximumLineCount: root.activeReview ? 1 : 2
             elide: Text.ElideRight
-            Accessible.name: text
         }
         Label {
-            objectName: "nextTaskMeta"
-            Layout.fillWidth: true
+            objectName: "nextTaskMeta"; Layout.fillWidth: true
             visible: root.hasTask && !root.activeReview
             text: root.meta
             color: theme.dim; font.family: theme.mono; font.pixelSize: 10
@@ -110,7 +108,7 @@ Item {
                 property string accessibleLabel: text
                     + (root.startReason === "" ? "" : " — " + root.startReason)
                 Accessible.name: accessibleLabel
-                KeyNavigation.tab: openButton
+                KeyNavigation.tab: copyButton
                 onClicked: dialog.open()
             }
             GkButton {
@@ -120,7 +118,7 @@ Item {
                 text: t["reviews.action.workerPrompt"]; tone: "secondary"; compact: true
                 enabled: root.promptAvailable
                 Accessible.name: text + " " + root.ticket
-                KeyNavigation.tab: startButton
+                KeyNavigation.tab: openButton
                 onClicked: root.copyPrompt()
             }
         }
@@ -131,13 +129,10 @@ Item {
             color: theme.dim; font.pixelSize: 10; elide: Text.ElideRight
         }
         Label {
-            objectName: root.state === "loading" ? "nextTaskLoading"
-                : root.state === "none" ? "nextTaskNone" : "nextTaskError"
+            objectName: root.state === "none" ? "nextTaskNone" : "nextTaskError"
             Layout.fillWidth: true
-            visible: (root.state === "loading" || root.state === "none"
-                || root.state === "error") && !root.activeReview
-            text: root.state === "loading" ? t["nextTask.loading"]
-                : root.state === "none" ? t["nextTask.none"]
+            visible: (root.state === "none" || root.state === "error") && !root.activeReview
+            text: root.state === "none" ? t["nextTask.none"]
                 : (root.homeViewModel ? root.homeViewModel.nextTaskError : "")
             color: root.state === "error" ? theme.fail : theme.muted
             font.pixelSize: 11; wrapMode: Text.Wrap
@@ -156,6 +151,12 @@ Item {
             text: t["reviews.copied"]; color: theme.pass; font.pixelSize: 10
         }
     }
+    Timer {
+        interval: 2000
+        running: copyFeedback.visible
+        onTriggered: copyFeedback.visible = false
+    }
+
     TextEdit {
         id: copyBuffer
         visible: false

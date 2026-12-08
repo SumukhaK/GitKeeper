@@ -202,11 +202,7 @@ class HomeViewModel(QObject):
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
     nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
-    nextTaskModel = Property(
-        str,
-        lambda self: (self._ladders()[1] or ("",))[0] if self._ladders else "",
-        notify=changed,
-    )
+    nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
     nextTaskPromptAvailable = Property(
         bool, lambda self: self._task("prompt_available", False), notify=changed
     )
@@ -216,6 +212,10 @@ class HomeViewModel(QObject):
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
+
+    def _next_task_model(self) -> str:
+        ladders = self._ladders() if self._ladders else ((), ())
+        return ladders[1][0] if len(ladders) > 1 and ladders[1] else ""
 
     def _source(self) -> str:
         source = self._quota_source

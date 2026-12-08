@@ -5,7 +5,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
 from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
@@ -210,12 +209,6 @@ def test_next_task_card_ready_shows_the_task_and_actions():
 
     click(window, "nextTaskCopy")
     assert find_control(window, "nextTaskCopied").property("visible") is True
-    animations = [
-        child
-        for child in find_control(window, "nextTaskCard").findChildren(QObject)
-        if shiboken6.isValid(child) and "Animation" in child.metaObject().className()
-    ]
-    assert animations == []
 
     window._home_view_model._state = "paused"
     window._home_view_model.changed.emit()

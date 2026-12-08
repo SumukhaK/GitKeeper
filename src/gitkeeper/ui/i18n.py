@@ -194,13 +194,13 @@ _ENGLISH = {
     "nextTask.waitingOn": "Waiting on {n}",
     "nextTask.start": "Start builder",
     "nextTask.footnote": "Owner-triggered: one task, one PR; you merge.",
-    "nextTask.loading": "Checking next task…",
     "nextTask.none": "No ready tasks — next is blocked or in review.",
     "nextTask.paused": "Autopilot is paused.",
     "nextTask.noPrompt": "No worker prompt available.",
     "nextTask.dialogTitle": "Start the builder?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nOne task, no merge. Worker opens PR.",
     "nextTask.after": "Next after this: {title} #{n}",
+    "nextTask.eyebrow": "NEXT UP · {repo}",
 }
 
 _SPANISH = {
@@ -387,13 +387,13 @@ _SPANISH = {
     "nextTask.waitingOn": "Esperando a {n}",
     "nextTask.start": "Iniciar constructor",
     "nextTask.footnote": "Iniciado por el propietario: una tarea, un PR; tú fusionas.",
-    "nextTask.loading": "Comprobando la próxima tarea…",
     "nextTask.none": "No hay tareas listas — la siguiente está bloqueada o en revisión.",
     "nextTask.paused": "El autopiloto está en pausa.",
     "nextTask.noPrompt": "No hay prompt de worker disponible.",
     "nextTask.dialogTitle": "¿Iniciar el constructor?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUna tarea, sin fusión. Abre un PR.",
     "nextTask.after": "Siguiente después de esto: {title} #{n}",
+    "nextTask.eyebrow": "PRÓXIMO · {repo}",
 }
 
 _FRENCH = {
@@ -578,13 +578,13 @@ _FRENCH = {
     "nextTask.waitingOn": "En attente de {n}",
     "nextTask.start": "Démarrer le builder",
     "nextTask.footnote": "Déclenché par le propriétaire : une tâche, un PR ; vous fusionnez.",
-    "nextTask.loading": "Vérification de la prochaine tâche…",
     "nextTask.none": "Aucune tâche prête — la suivante est bloquée ou en revue.",
     "nextTask.paused": "L'autopilote est en pause.",
     "nextTask.noPrompt": "Aucun prompt worker disponible.",
     "nextTask.dialogTitle": "Démarrer le builder ?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUne tâche, sans fusion. Ouvre un PR.",
     "nextTask.after": "Ensuite : {title} #{n}",
+    "nextTask.eyebrow": "À SUIVRE · {repo}",
 }
 
 _GERMAN = {
@@ -770,13 +770,13 @@ _GERMAN = {
     "nextTask.waitingOn": "Wartet auf {n}",
     "nextTask.start": "Builder starten",
     "nextTask.footnote": "Vom Eigentümer gestartet: eine Aufgabe, ein PR; du mergest.",
-    "nextTask.loading": "Nächste Aufgabe wird geprüft…",
     "nextTask.none": "Keine bereite Aufgabe — die nächste ist blockiert oder in Review.",
     "nextTask.paused": "Autopilot ist pausiert.",
     "nextTask.noPrompt": "Kein Worker-Prompt verfügbar.",
     "nextTask.dialogTitle": "Builder starten?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nEine Aufgabe, kein Merge. Öffnet PR.",
     "nextTask.after": "Danach: {title} #{n}",
+    "nextTask.eyebrow": "ALS NÄCHSTES · {repo}",
 }
 
 _CHINESE = {
@@ -954,13 +954,13 @@ _CHINESE = {
     "nextTask.waitingOn": "等待 {n}",
     "nextTask.start": "启动构建器",
     "nextTask.footnote": "由所有者触发：一个任务，一个 PR；由你合并。",
-    "nextTask.loading": "正在检查下一个任务…",
     "nextTask.none": "没有就绪任务 — 下一个任务被阻塞或正在审查。",
     "nextTask.paused": "自动导航已暂停。",
     "nextTask.noPrompt": "没有可用的 worker 提示。",
     "nextTask.dialogTitle": "启动构建器？",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\n一个任务，不合并。worker 开 PR。",
     "nextTask.after": "此任务之后：{title} #{n}",
+    "nextTask.eyebrow": "接下来 · {repo}",
 }
 
 _CATALOGUES = {
