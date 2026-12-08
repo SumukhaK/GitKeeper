@@ -192,7 +192,11 @@ class HomeViewModel(QObject):
     nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
     nextTaskBody = Property(str, lambda self: self._task("body", ""), notify=changed)
     nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
-    nextTaskState = Property(str, lambda self: self._state_of_next_task(), notify=changed)
+    nextTaskState = Property(
+        str,
+        lambda self: "error" if self._next_task_error else self._task("state", "none"),
+        notify=changed,
+    )
     nextTaskBlockedBy = Property(
         "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
     )
@@ -207,13 +211,6 @@ class HomeViewModel(QObject):
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
-
-    def _state_of_next_task(self) -> str:
-        if self._next_task_error:
-            return "error"
-        if self._next_task_value is None:
-            return "none"
-        return self._next_task_value.state
 
     def _source(self) -> str:
         source = self._quota_source
