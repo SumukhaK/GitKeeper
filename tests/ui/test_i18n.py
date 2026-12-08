@@ -55,6 +55,7 @@ def test_home_quota_labels_are_in_every_catalogue():
     translator, english = Translator(), Translator().strings
     keys = {key for key in english if key.startswith("quota.")}
     assert len(keys) == 20 and english["quota.header"] == "OPENCODE GO · live"
+    assert english["quota.usageUnknown"] == "usage unknown"
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
         assert {key for key in translator.strings if key.startswith("quota.")} == keys, code

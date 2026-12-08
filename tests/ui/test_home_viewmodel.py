@@ -320,7 +320,7 @@ def test_quota_refresh_maps_meters_and_ladder_rows():
     assert [(r["model"], r["value"], r["bar"]) for r in home.quotaReviewRows] == [
         ("kimi-k3.1-pro", "42% used · 58% left", 42)
     ]
-    assert home.quotaWorkerRows[0]["value"] == "local estimate"
+    assert home.quotaWorkerRows[0]["value"] == "usage unknown"
 
 
 def test_quota_refresh_and_poll_use_the_provider_cache_contract():
@@ -339,12 +339,19 @@ def test_quota_errors_are_inline_and_keep_the_last_reading():
     assert home.quotaStale is True and home.quotaMeters[0]["percent"] == "32% used"
 
 
-def test_quota_unknown_percent_and_model_are_explicit():
-    snapshot = UsageSnapshot(meters=(Meter("rolling", None, False),), source="official")
-    home = quota_home(FakeQuota(snapshot), (("opencode-go/rogue",), ()))
+def test_quota_unknown_usage_and_limit_are_explicit():
+    snapshot = UsageSnapshot(
+        meters=(Meter("rolling", None, False),),
+        models=(ModelUsage("opencode-go/kimi-k3.1-pro", None, 100, "static"),),
+        source="official",
+    )
+    home = quota_home(FakeQuota(snapshot), (("opencode-go/kimi-k3.1-pro", "opencode-go/rogue"), ()))
     home.refreshQuota()
     assert home.quotaMeters[0]["percent"] == "limit unknown"
-    assert home.quotaReviewRows[0]["value"] == "limit unknown"
+    assert [row["value"] for row in home.quotaReviewRows] == [
+        "usage unknown",
+        "limit unknown",
+    ]
 
 
 def test_elapsed_log_cap_and_auto_follow():
