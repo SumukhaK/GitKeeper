@@ -48,6 +48,7 @@ class SettingsViewModel(QObject):
     _catalog_loaded = Signal(object, str)
     _connections_loaded = Signal(object, str)
     _sign_out_done = Signal(str, str)
+    _repository_focused = Signal(object, object, str, object)
     _update_checked = Signal(object)
     _update_applied = Signal(object)
 
@@ -61,6 +62,7 @@ class SettingsViewModel(QObject):
         github=None,
         connection_check=None,
         connections_async=True,
+        repository_async=True,
         open_terminal=None,
         translator=None,
         sign_out=None,
@@ -100,6 +102,8 @@ class SettingsViewModel(QObject):
         self._resume_runtime = resume_runtime
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_async = connections_async
+        self._repository_async = repository_async
+        self._repository_thread = None
         self._connections_loading = False
         self._connections_error = self._sign_in_notice = ""
         self._sign_out_notice = self._sign_out_error = ""
@@ -136,6 +140,7 @@ class SettingsViewModel(QObject):
         self._catalog_loaded.connect(self._apply_catalog)
         self._connections_loaded.connect(self._apply_connections)
         self._sign_out_done.connect(self._finish_sign_out)
+        self._repository_focused.connect(self._finish_repository_focus)
         self._update_checked.connect(self._apply_update_status)
         self._update_applied.connect(self._apply_update_result)
 
@@ -264,13 +269,45 @@ class SettingsViewModel(QObject):
             return
         try:
             parsed = parse_repository_input(text)
-            names = tuple(part.strip() for part in re.split(r"[,\n]", checks) if part.strip())
-            notice = ""
-            if parsed.pr_number is not None:
-                names, notice = self._pr_focus(parsed.repository, parsed.pr_number, names)
-        except (ConfigError, QueueError) as error:
+        except ConfigError as error:
             self._repository_message(error=translated_error(error, self._translator))
             return
+        names = tuple(part.strip() for part in re.split(r"[,\n]", checks) if part.strip())
+        if parsed.pr_number is None:
+            self._apply_repository(parsed, names, "")
+            return
+        if not self._repository_async:
+            try:
+                names, notice = self._pr_focus(parsed.repository, parsed.pr_number, names)
+            except (ConfigError, QueueError) as error:
+                self._repository_message(error=translated_error(error, self._translator))
+                return
+            self._apply_repository(parsed, names, notice)
+            return
+        self._repository_thread = threading.Thread(
+            target=self._repository_worker,
+            args=(parsed, names),
+            name="gitkeeper-add-repository",
+            daemon=True,
+        )
+        self._repository_thread.start()
+
+    def _repository_worker(self, parsed, names) -> None:
+        try:
+            names, notice = self._pr_focus(parsed.repository, parsed.pr_number, names)
+        except (ConfigError, QueueError) as error:
+            self._repository_focused.emit(parsed, None, "", error)
+            return
+        self._repository_focused.emit(parsed, names, notice, None)
+
+    def _finish_repository_focus(self, parsed, names, notice, error) -> None:
+        self._repository_thread = None
+        if error is not None:
+            self._repository_message(error=translated_error(error, self._translator))
+            return
+        self._apply_repository(parsed, names, notice)
+
+    def _apply_repository(self, parsed, names, notice) -> None:
         if parsed.repository not in self._repositories and not names:
             self._repository_message(error="Enter at least one required check.")
             return
