@@ -1,11 +1,12 @@
 import sqlite3
 import subprocess
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
@@ -261,6 +262,89 @@ def test_default_auth_check_runs_the_token_provider(monkeypatch):
     view_model = HomeViewModel()
     view_model.start()
     assert (view_model.state, view_model.activity[-1]["level"]) == ("auth_needed", "ERROR")
+
+
+class FakeQuota:
+    def __init__(self, *snapshots):
+        self.snapshots, self.calls = list(snapshots), []
+
+    def snapshot(self, refresh=False):
+        self.calls.append(refresh)
+        return self.snapshots.pop(0) if self.snapshots else UsageSnapshot()
+
+
+def quota_home(provider, ladders=((), ())):
+    return HomeViewModel(
+        None,
+        auth_check=lambda: "",
+        now=lambda: NOW,
+        quota_provider=provider,
+        ladders=lambda: ladders,
+        quota_async=False,
+        utcnow=lambda: datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc),
+    )
+
+
+def quota_snapshot(**overrides):
+    values = dict(
+        meters=(
+            Meter("rolling", 32, False, "2026-12-08T12:14:00Z"),
+            Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
+            Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
+        ),
+        models=(
+            ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
+            ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
+        ),
+        source="official",
+    )
+    values.update(overrides)
+    return UsageSnapshot(**values)
+
+
+def test_quota_refresh_maps_meters_and_ladder_rows():
+    home = quota_home(
+        FakeQuota(quota_snapshot()), (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
+    )
+    home.refreshQuota()
+    assert (home.quotaLoading, home.quotaSource, home.quotaUpdated) == (
+        False,
+        "official",
+        "10:00:00",
+    )
+    assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
+        ("32% used", "resets 2h14m", 32),
+        ("48% used", "resets Mon 00:00 UTC", 48),
+        ("61% used", "resets 1 Jan", 61),
+    ]
+    assert [(r["model"], r["value"], r["bar"]) for r in home.quotaReviewRows] == [
+        ("kimi-k3.1-pro", "42% used · 58% left", 42)
+    ]
+    assert home.quotaWorkerRows[0]["value"] == "local estimate"
+
+
+def test_quota_refresh_and_poll_use_the_provider_cache_contract():
+    provider = FakeQuota(quota_snapshot(), quota_snapshot(meters=(Meter("rolling", 5, False),)))
+    home = quota_home(provider)
+    home.refreshQuota()
+    home.pollQuota()
+    assert provider.calls == [True, False] and home.quotaMeters[0]["percent"] == "5% used"
+
+
+def test_quota_errors_are_inline_and_keep_the_last_reading():
+    home = quota_home(FakeQuota(quota_snapshot(), UsageSnapshot(error="unauthorized")))
+    home.refreshQuota()
+    home.refreshQuota()
+    assert home.quotaError == "OpenCode Go rejected the key. Update it in Settings."
+    assert home.quotaStale is True and home.quotaMeters[0]["percent"] == "32% used"
+
+
+def test_quota_unknown_percent_and_model_are_explicit():
+    snapshot = UsageSnapshot(meters=(Meter("rolling", None, False),), source="official")
+    home = quota_home(FakeQuota(snapshot), (("opencode-go/rogue",), ()))
+    home.refreshQuota()
+    assert home.quotaMeters[0]["percent"] == "limit unknown"
+    assert home.quotaReviewRows[0]["value"] == "limit unknown"
 
 
 def test_elapsed_log_cap_and_auto_follow():

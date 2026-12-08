@@ -17,14 +17,16 @@ from PySide6.QtCore import QMetaObject, Qt
 
 from gitkeeper.queue.errors import QueueError, SchemaMismatch
 from gitkeeper.queue.github import GitHubRestClient
+from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
-from gitkeeper.relay.update_check import UpdateChecker
-from gitkeeper.relay.workspace import Workspace
 from gitkeeper.relay.token import connection_status, gh_token_provider
+from gitkeeper.relay.update_check import UpdateChecker
+from gitkeeper.relay.usage import KEY_SETTING, UsageProvider
+from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
@@ -174,6 +176,12 @@ def compose(
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
         connection_check=connection_status,
+        quota_provider=UsageProvider(key=lambda: store.get_setting(KEY_SETTING, "")),
+        ladders=lambda: (
+            ladder.review_models(config, store),
+            ladder.worker_models(config, store),
+        ),
+        translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
 
@@ -195,8 +203,19 @@ def compose(
 
     factory = autopilot_factory or default_autopilot
     return Composition(
-        github, store, poller, reviews, settings, home, config, database, clock, factory,
-        runtime=runtime, wake=wake, translator=translator,
+        github,
+        store,
+        poller,
+        reviews,
+        settings,
+        home,
+        config,
+        database,
+        clock,
+        factory,
+        runtime=runtime,
+        wake=wake,
+        translator=translator,
     )
 
 

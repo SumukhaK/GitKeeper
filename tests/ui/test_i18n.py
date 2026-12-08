@@ -51,6 +51,18 @@ def test_home_review_round_labels_are_in_the_catalogue_for_every_language():
     assert all("{n}" in translator.strings[key] for key in keys)
 
 
+def test_home_quota_labels_are_in_every_catalogue():
+    translator, english = Translator(), Translator().strings
+    keys = {key for key in english if key.startswith("quota.")}
+    assert len(keys) == 20 and english["quota.header"] == "OPENCODE GO · live"
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        assert {key for key in translator.strings if key.startswith("quota.")} == keys, code
+        assert all(translator.strings[key].strip() for key in keys), code
+    translator.set_language("es")
+    assert translator.strings["quota.reviewer"] != "Reviewer"
+
+
 def test_english_is_the_default_and_unknown_codes_fall_back():
     translator = Translator()
     assert translator.strings["queue.many"].format(n=2) == "2 reviews"
