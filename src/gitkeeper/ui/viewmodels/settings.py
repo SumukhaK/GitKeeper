@@ -182,7 +182,7 @@ class SettingsViewModel(QObject):
 
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
     goKeySet = Property(bool, lambda self: self._go_key_set(), notify=changed)
-    goKeyNotice = Property(str, lambda self: self._go_key_notice, notify=changed)
+    goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
     signOutNotice = Property(str, lambda self: self._sign_out_notice, notify=changed)
@@ -322,14 +322,14 @@ class SettingsViewModel(QObject):
     def saveGoKey(self, text: str) -> None:
         if self._store is not None and text.strip():
             self._store.set_setting(KEY_SETTING, text.strip())
-            self._go_key_notice = "Key saved locally."
+            self._go_key_notice = "settings.goKeySaved"
             self.changed.emit()
 
     @Slot()
     def clearGoKey(self) -> None:
         if self._store is not None:
             self._store.set_setting(KEY_SETTING, "")
-            self._go_key_notice = "Key cleared."
+            self._go_key_notice = "settings.goKeyCleared"
             self.changed.emit()
 
     @Slot()

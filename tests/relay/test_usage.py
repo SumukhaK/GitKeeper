@@ -1,4 +1,4 @@
-import json
+import subprocess
 
 from gitkeeper.relay.usage import (
     MODELS_URL,
@@ -9,31 +9,18 @@ from gitkeeper.relay.usage import (
     ladder_rows,
 )
 
-OFFICIAL = json.dumps(
-    {
-        "usage": {
-            "rolling": {"percent": 12.5, "status": "ok", "resetsAt": "2026-12-08T18:00:00Z"},
-            "weekly": {"percent": 40, "status": "ok"},
-            "monthly": {"percent": 91, "status": "limited", "resetsAt": "2027-01-01T00:00:00Z"},
-        }
-    }
+OFFICIAL = (
+    '{"usage": {'
+    '"rolling": {"percent": 12.5, "status": "ok"}, '
+    '"weekly": {"percent": 40, "status": "limited"}, '
+    '"monthly": {"percent": 91, "status": "rate-limited", "resetsAt": "2027-01-01T00:00:00Z"}}}'
 )
-SERVER = json.dumps(
-    {
-        "go": {"rolling": {"percent": 5}, "monthly": {"percent": 20, "limited": True}},
-        "budgets": [
-            {"per": "model", "limit": 100, "models": [{"model": "kimi-k3.1-pro", "spent": 42.5}]}
-        ],
-    }
+SERVER = (
+    '{"go": {"rolling": {"percent": 5}, "monthly": {"percent": 20, "limited": true}}, '
+    '"budgets": [{"per": "model", "limit": 100, "models": [{"modelID": "kimi-k3.1-pro", '
+    '"providerID": "opencode-go", "spent": 42.5}]}]}'
 )
-MODELS = json.dumps(
-    {
-        "data": [
-            {"id": "opencode-go/kimi-k3.1-pro", "go": {"monthly_usage": 200}},
-            {"id": "opencode-go/glm-5.3", "go": {"monthly_usage": 50}},
-        ]
-    }
-)
+MODELS = '{"data": [{"id": "opencode-go/kimi-k3.1-pro", "go": {"monthly_usage": 200}}]}'
 AUTH = {"Authorization": "Bearer secret", "Accept": "application/json"}
 
 
@@ -47,55 +34,68 @@ def routed(routes):
     return http, calls
 
 
-def test_official_usage_and_static_model_limits():
-    http, calls = routed(
+def test_official_usage_rate_limited_and_static_limits():
+    http, _ = routed(
         {USAGE_URL: HttpResponse(200, OFFICIAL), MODELS_URL: HttpResponse(200, MODELS)}
     )
     snapshot = UsageProvider(key=lambda: "secret", http=http).snapshot()
-
     assert (snapshot.error, snapshot.source) == ("", "official")
-    assert (snapshot.meters[0].percent, snapshot.meters[2].limited) == (12.5, True)
-    assert calls[0] == (USAGE_URL, AUTH)
-    kimi = next(model for model in snapshot.models if model.model == "opencode-go/kimi-k3.1-pro")
-    assert (kimi.spent, kimi.limit, kimi.source) == (None, 200, "static")
+    assert (snapshot.meters[0].percent, [m.limited for m in snapshot.meters]) == (
+        12.5,
+        [False, True, True],
+    )
+    kimi = snapshot.models[0]
+    assert (kimi.model, kimi.spent, kimi.limit, kimi.source) == (
+        "opencode-go/kimi-k3.1-pro",
+        None,
+        200,
+        "static",
+    )
 
 
-def test_server_limits_supply_per_model_spend_and_ladder_rows():
+def test_server_budget_qualifies_provider_and_maps_ladder():
     http, _ = routed({SERVER_URL: HttpResponse(200, SERVER)})
     snapshot = UsageProvider(key=lambda: "", http=http).snapshot()
     rows = ladder_rows(snapshot, ["opencode-go/kimi-k3.1-pro"], ["opencode-go/glm-5.3"])
-
     assert (snapshot.error, snapshot.source) == ("", "server")
-    assert [meter.limited for meter in snapshot.meters] == [False, True]
-    assert rows[0]["spent"] == 42.5 and rows[0]["known"] is True
-    assert (rows[1]["spent"], rows[1]["limit"], rows[1]["source"]) == (None, None, "unknown")
+    assert [m.limited for m in snapshot.meters] == [False, True]
+    assert snapshot.models[0].model == "opencode-go/kimi-k3.1-pro"
+    assert (rows[0]["spent"], rows[0]["known"]) == (42.5, True)
+    assert (rows[1]["spent"], rows[1]["source"]) == (None, "unknown")
 
 
-def test_rejected_malformed_and_missing_sources_are_explicit():
+def test_errors_and_fallbacks_are_explicit():
     for status in (401, 403):
         http, calls = routed({USAGE_URL: HttpResponse(status, "")})
-        snapshot = UsageProvider(key=lambda: "secret", http=http).snapshot()
-        assert (snapshot.error, calls) == ("unauthorized", [(USAGE_URL, AUTH)])
-
+        assert UsageProvider(key=lambda: "secret", http=http).snapshot().error == "unauthorized"
+        assert calls == [(USAGE_URL, AUTH)]
     http, _ = routed({USAGE_URL: HttpResponse(200, "not json")})
     assert UsageProvider(key=lambda: "secret", http=http).snapshot().error == "malformed response"
-
-    http, calls = routed({})
+    http, _ = routed(
+        {USAGE_URL: HttpResponse(200, '{"usage": {}}'), SERVER_URL: HttpResponse(200, SERVER)}
+    )
+    assert UsageProvider(key=lambda: "secret", http=http).snapshot().source == "server"
+    http, _ = routed({})
     assert UsageProvider(key=lambda: "", http=http).snapshot().error == "missing key"
-    assert [url for url, _ in calls] == [SERVER_URL]
 
 
-def test_snapshots_are_cached_until_the_ttl_or_a_manual_refresh():
-    http, calls = routed({SERVER_URL: HttpResponse(200, json.dumps({"go": {}}))})
+def test_cache_ttl_and_manual_refresh():
+    http, calls = routed({SERVER_URL: HttpResponse(200, '{"go": {}}')})
     now = [1000.0]
     provider = UsageProvider(key=lambda: "", http=http, clock=lambda: now[0], ttl_s=180)
-
-    provider.snapshot()
     provider.snapshot()
     now[0] += 179
-    provider.snapshot()
-    assert len(calls) == 1
+    assert provider.snapshot().source == "server" and len(calls) == 1
     now[0] += 2
     provider.snapshot()
     provider.snapshot(refresh=True)
     assert len(calls) == 3
+
+
+def test_local_cli_costs_are_estimates():
+    def run(argv, **_):
+        return subprocess.CompletedProcess(argv, 0, "opencode-go/glm-5.3  10  $1.25\n", "")
+
+    http, _ = routed({})
+    snapshot = UsageProvider(key=lambda: "", http=http, run=run).snapshot()
+    assert (snapshot.source, snapshot.models[0].spent) == ("estimate", 1.25)

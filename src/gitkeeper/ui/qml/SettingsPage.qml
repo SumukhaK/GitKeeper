@@ -181,6 +181,8 @@ Item {
                     visible: text !== ""
                     text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
+                Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKey"]; Accessible.name: text
+                    color: theme.text; font.pixelSize: 11; Layout.topMargin: 4 }
                 RowLayout { Layout.fillWidth: true; spacing: 6
                     GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
                         readonly property bool masked: echoMode === TextInput.Password
@@ -196,7 +198,9 @@ Item {
                         onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
                 }
                 Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
-                    color: theme.pass; font.pixelSize: 10; text: root.settingsViewModel ? root.settingsViewModel.goKeyNotice : "" }
+                    color: theme.pass; font.pixelSize: 10
+                    text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
+                        ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
             }
 
             Label {

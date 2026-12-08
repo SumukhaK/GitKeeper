@@ -8,15 +8,13 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
 MODELS_URL = "https://opencode.ai/inference/go/v1/models"
 SERVER_URL = "http://127.0.0.1:4096/api/experimental/usage/limits"
 KEY_SETTING = "opencode_go_key"
-DEFAULT_TTL_S = 180
-TIMEOUT_S = 20
 _METERS = ("rolling", "weekly", "monthly")
 _GO_PREFIX = "opencode-go/"
 
@@ -55,7 +53,8 @@ def _number(value: object) -> float | None:
 def _meter(name: str, raw: object) -> Meter | None:
     if not isinstance(raw, dict):
         return None
-    limited = bool(raw.get("limited")) or str(raw.get("status") or "").lower() == "limited"
+    status = str(raw.get("status") or "").lower()
+    limited = bool(raw.get("limited")) or status in ("limited", "rate-limited")
     return Meter(name, _number(raw.get("percent")), limited, raw.get("resetsAt") or "")
 
 
@@ -66,9 +65,10 @@ def _meters(section: Mapping) -> tuple[Meter, ...]:
 def parse_official(text: str) -> UsageSnapshot:
     data = json.loads(text)
     usage = data.get("usage") if isinstance(data, dict) else None
-    if not isinstance(usage, dict):
-        raise ValueError("usage is missing")
-    return UsageSnapshot(meters=_meters(usage), source="official")
+    meters = _meters(usage) if isinstance(usage, dict) else ()
+    if not meters:
+        raise ValueError("usage meters are missing")
+    return UsageSnapshot(meters=meters, source="official")
 
 
 def parse_server(text: str) -> UsageSnapshot:
@@ -82,7 +82,9 @@ def parse_server(text: str) -> UsageSnapshot:
             continue
         limit = _number(budget.get("limit"))
         for entry in budget.get("models") or ():
-            name = entry.get("model") if isinstance(entry, dict) else None
+            entry = entry if isinstance(entry, dict) else {}
+            model_id, provider = entry.get("modelID"), entry.get("providerID")
+            name = f"{provider}/{model_id}" if provider and model_id else model_id
             if isinstance(name, str):
                 models[name] = ModelUsage(name, _number(entry.get("spent")), limit, "server")
     return UsageSnapshot(meters=_meters(go), models=tuple(models.values()), source="server")
@@ -95,8 +97,7 @@ def _parse_limits(text: str) -> dict[str, float]:
         raise ValueError("models are missing")
     limits = {}
     for row in rows:
-        if not isinstance(row, dict):
-            continue
+        row = row if isinstance(row, dict) else {}
         go = row.get("go") if isinstance(row.get("go"), dict) else {}
         name, limit = row.get("id") or row.get("name"), _number(go.get("monthly_usage"))
         if isinstance(name, str) and limit is not None:
@@ -105,38 +106,24 @@ def _parse_limits(text: str) -> dict[str, float]:
 
 
 def _parse_estimates(stdout: str) -> tuple[ModelUsage, ...]:
-    models = {}
-    for line in stdout.splitlines():
-        name = next((part for part in line.split() if part.startswith(_GO_PREFIX)), "")
-        cost = re.search(r"\$?\s*(\d+(?:\.\d+)?)\s*$", line)
-        if name and cost:
-            models[name] = ModelUsage(name, float(cost.group(1)), None, "estimate")
-    return tuple(models.values())
+    pattern = r"(" + re.escape(_GO_PREFIX) + r"\S+).*?\$?\s*(\d+(?:\.\d+)?)\s*$"
+    found = (re.search(pattern, line) for line in stdout.splitlines())
+    return tuple(ModelUsage(m[1], float(m[2]), None, "estimate") for m in found if m)
 
 
 def _default_http(url: str, headers: Mapping[str, str]) -> HttpResponse:
     request = urllib.request.Request(url, headers=dict(headers))
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        with urllib.request.urlopen(request, timeout=20) as response:
             return HttpResponse(response.status, response.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as error:
         return HttpResponse(error.code, "")
-    except (urllib.error.URLError, OSError):
+    except OSError:
         return HttpResponse(0, "")
 
 
 class UsageProvider:
-    """Fetch a snapshot, falling back from the official API to the local server."""
-
-    def __init__(
-        self,
-        key: Callable[[], str] | None = None,
-        *,
-        http: Callable[[str, Mapping[str, str]], HttpResponse] | None = None,
-        run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
-        clock: Callable[[], float] = time.monotonic,
-        ttl_s: int = DEFAULT_TTL_S,
-    ) -> None:
+    def __init__(self, key=None, *, http=None, run=None, clock=time.monotonic, ttl_s=180) -> None:
         self._key, self._http, self._run = key or (lambda: ""), http or _default_http, run
         self._clock, self._ttl_s, self._cache, self._cached_at = clock, ttl_s, None, 0.0
 
@@ -186,8 +173,8 @@ class UsageProvider:
         models = []
         for name, limit in limits.items():
             existing = named.pop(name, None)
-            source = existing.source if existing else "static"
-            models.append(ModelUsage(name, existing.spent if existing else None, limit, source))
+            spent, source = (existing.spent, existing.source) if existing else (None, "static")
+            models.append(ModelUsage(name, spent, limit, source))
         return snapshot._replace(models=tuple(models + list(named.values())))
 
     def _estimates(self) -> tuple[ModelUsage, ...]:
@@ -197,7 +184,7 @@ class UsageProvider:
                 capture_output=True,
                 text=True,
                 shell=False,
-                timeout=TIMEOUT_S,
+                timeout=20,
             )
         except (OSError, subprocess.SubprocessError):
             return ()

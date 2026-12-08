@@ -629,6 +629,7 @@ def test_go_key_controls_are_masked_named_and_drive_the_store():
     application, engine, window, settings = open_settings()
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
+    assert find_control(window, "settingsGoKeyLabel").property("text") == "OpenCode Go API key"
 
     for name in ("settingsGoKeySave", "settingsGoKeyClear"):
         assert find_control(window, name).property("accessibleLabel")
