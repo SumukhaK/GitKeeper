@@ -57,6 +57,7 @@ def github_client():
         title="Setu-mobile pilot", is_open=True, is_merged=False
     )
     client.next_task_issue.return_value = None
+    client.blocked_by_issue_numbers.return_value = ()
     return client
 
 

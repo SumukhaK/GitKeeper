@@ -865,6 +865,20 @@ def test_next_task_issue_skips_all_issues_linked_by_open_prs():
     ]
 
 
+def test_blocked_by_issue_numbers_keeps_only_open_blockers():
+    blocked = [
+        _issue_payload(300),
+        _replace(_issue_payload(302), ("state",), "closed"),
+        _issue_payload(305),
+    ]
+    client, opener = _client(_Response(blocked))
+
+    assert client.blocked_by_issue_numbers(REPOSITORY, 306) == (300, 305)
+    assert opener.calls[0]["url"] == (
+        f"{API}/repos/{REPOSITORY}/issues/306/dependencies/blocked_by?per_page=100"
+    )
+
+
 def test_next_task_issue_returns_none_when_tasks_are_empty_or_all_linked():
     client, _ = _client(_Response([]))
     assert client.next_task_issue(REPOSITORY) is None

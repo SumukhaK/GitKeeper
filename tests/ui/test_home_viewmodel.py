@@ -425,8 +425,19 @@ def test_quota_key_is_read_on_the_calling_thread_and_passed_to_the_provider():
     assert provider.keys == ["secret"]
 
 
-def next_task(number=306, title="Home next task"):
-    return NextTask("repo", number, title, "feature/home-next-task", f"# {number}")
+def next_task(number=306, title="Home next task", state="ready", blocked_by=()):
+    return NextTask(
+        repository="repo",
+        number=number,
+        title=title,
+        body="Body",
+        url=f"https://github.com/repo/issues/{number}",
+        state=state,
+        blocked_by=blocked_by,
+        branch="feature/home-next-task",
+        prompt=f"# {number}",
+        prompt_available=True,
+    )
 
 
 def test_next_task_refresh_publishes_task_fields():
@@ -440,11 +451,27 @@ def test_next_task_refresh_publishes_task_fields():
         306,
         "Home next task",
     )
+    assert (home.nextTaskBody, home.nextTaskUrl) == (
+        "Body",
+        "https://github.com/repo/issues/306",
+    )
     assert (home.nextTaskBranch, home.nextTaskPrompt) == (
         "feature/home-next-task",
         "# 306",
     )
+    assert (home.nextTaskState, list(home.nextTaskBlockedBy)) == ("ready", [])
+    assert home.nextTaskPromptAvailable is True
     assert (home.hasNextTask, home.nextTaskLoading, home.nextTaskError) == (True, False, "")
+
+
+def test_next_task_refresh_publishes_a_blocked_task_and_its_blockers():
+    task = next_task(state="blocked", blocked_by=(300, 305))
+    home = make(next_task=lambda: task, next_task_async=False)
+
+    home.refreshNextTask()
+
+    assert home.nextTaskState == "blocked"
+    assert list(home.nextTaskBlockedBy) == [300, 305]
 
 
 def test_next_task_refresh_with_none_clears_the_task():
@@ -453,6 +480,7 @@ def test_next_task_refresh_with_none_clears_the_task():
     home.refreshNextTask()
 
     assert (home.hasNextTask, home.nextTaskNumber, home.nextTaskError) == (False, 0, "")
+    assert home.nextTaskState == "none"
 
 
 def test_next_task_error_is_inline_and_keeps_the_last_task():
@@ -464,12 +492,55 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
             raise result
         return result
 
-    home = make(next_task=load, next_task_async=False)
+    home = make(next_task=load, next_task_async=False, next_task_interval=0)
     home.refreshNextTask()
     home.refreshNextTask()
 
     assert home.nextTaskError == "GitHub is unavailable."
+    assert home.nextTaskState == "error"
     assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
+
+
+def test_next_task_refresh_is_throttled_to_one_lookup_per_interval():
+    now, calls = [100.0], []
+
+    def load():
+        calls.append(1)
+        return next_task()
+
+    home = make(
+        next_task=load,
+        next_task_async=False,
+        next_task_interval=60,
+        next_task_clock=lambda: now[0],
+    )
+    home.refreshNextTask()
+    now[0] = 130.0
+    home.refreshNextTask()
+    assert calls == [1]
+
+    now[0] = 161.0
+    home.refreshNextTask()
+    assert calls == [1, 1]
+
+
+def test_next_task_owner_reload_ignores_the_interval():
+    now, calls = [100.0], []
+
+    def load():
+        calls.append(1)
+        return next_task()
+
+    home = make(
+        next_task=load,
+        next_task_async=False,
+        next_task_interval=60,
+        next_task_clock=lambda: now[0],
+    )
+    home.refreshNextTask()
+    home.reloadNextTask()
+
+    assert calls == [1, 1]
 
 
 def test_next_task_refresh_runs_on_a_worker_thread():

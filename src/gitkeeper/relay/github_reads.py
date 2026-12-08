@@ -184,6 +184,18 @@ class GitHubReads:
                 return issue
         return None
 
+    def blocked_by_issue_numbers(self, repository: str, number: int) -> tuple[int, ...]:
+        """Open issues that block this issue, in GitHub's dependency order."""
+        number = _number(number)
+        base = self._repository_url(repository)
+        blocked = self._collection(f"{base}/issues/{number}/dependencies/blocked_by?per_page=100")
+        numbers = []
+        for item in blocked:
+            issue = _common(item)
+            if issue.is_open:
+                numbers.append(issue.number)
+        return tuple(numbers)
+
 
 def _number(value: object) -> int:
     if type(value) is not int or value < 1:

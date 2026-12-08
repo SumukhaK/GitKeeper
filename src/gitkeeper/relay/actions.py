@@ -8,7 +8,8 @@ from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
-from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt, task_prompt
+from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
+from gitkeeper.relay.tasks import render_task_prompt
 from gitkeeper.relay.verdict import parse_verdict
 
 
@@ -120,12 +121,7 @@ class RelayActions:
         issue = self.github.next_task_issue(repository)
         if issue is None:
             raise ValueError("no next task")
-        return task_prompt(
-            self._template(repository, "task"),
-            issue_number=issue.number,
-            issue_title=issue.title,
-            issue_body=issue.body,
-        )
+        return render_task_prompt(self._template(repository, "task"), issue)
 
     def block(self, repository: str, number: int, reason: str) -> None:
         record = self._record(repository, number)

@@ -25,7 +25,7 @@
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
-- `src/gitkeeper/relay/tasks.py`: `class NextTask`, `def find_next_task`
+- `src/gitkeeper/relay/tasks.py`: `class NextTask`, `def render_task_prompt`, `def find_next_task`
 - `src/gitkeeper/relay/token.py`: `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def ladder_rows`

@@ -17,8 +17,13 @@ class NextTask:
     repository: str
     number: int
     title: str
+    body: str
+    url: str
+    state: str
+    blocked_by: tuple[int, ...]
     branch: str
     prompt: str
+    prompt_available: bool
 
 
 def _branch(number: int, title: str) -> str:
@@ -26,23 +31,40 @@ def _branch(number: int, title: str) -> str:
     return f"feature/{slug or f'task-{number}'}"
 
 
-def find_next_task(repository: str, github, templates: Mapping) -> NextTask | None:
-    issue = github.next_task_issue(repository)
-    if issue is None:
-        return None
+def _template(templates: Mapping, repository: str) -> str:
     repository_templates = templates.get(repository, {})
     if not isinstance(repository_templates, Mapping):
-        repository_templates = {}
-    prompt = task_prompt(
-        repository_templates.get("task", ""),
+        return ""
+    template = repository_templates.get("task", "")
+    return template if isinstance(template, str) else ""
+
+
+def render_task_prompt(template: str, issue) -> str:
+    """The one place an issue becomes a task prompt; actions reuse it."""
+    return task_prompt(
+        template,
         issue_number=issue.number,
         issue_title=issue.title,
         issue_body=issue.body,
     )
+
+
+def find_next_task(repository: str, github, templates: Mapping) -> NextTask | None:
+    issue = github.next_task_issue(repository)
+    if issue is None:
+        return None
+    template = _template(templates, repository)
+    prompt = render_task_prompt(template, issue) if template.strip() else ""
+    blocked_by = tuple(github.blocked_by_issue_numbers(repository, issue.number))
     return NextTask(
-        repository,
-        issue.number,
-        issue.title,
-        _branch(issue.number, issue.title),
-        prompt,
+        repository=repository,
+        number=issue.number,
+        title=issue.title,
+        body=issue.body,
+        url=f"https://github.com/{repository}/issues/{issue.number}",
+        state="blocked" if blocked_by else "ready",
+        blocked_by=blocked_by,
+        branch=_branch(issue.number, issue.title),
+        prompt=prompt,
+        prompt_available=bool(prompt.strip()),
     )
