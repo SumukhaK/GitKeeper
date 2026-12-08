@@ -20,7 +20,7 @@ from http.client import HTTPException
 from typing import NoReturn, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from gitkeeper.queue.errors import (
     GitHubAuthorizationError,
@@ -36,6 +36,7 @@ from gitkeeper.queue.checks import (
     PullRequestSnapshot,
 )
 from gitkeeper.relay.github_reads import GitHubReads
+from gitkeeper.relay.http import https_open
 
 _ACCEPT = "application/vnd.github+json"
 _USER_AGENT = "GitKeeper"
@@ -88,7 +89,7 @@ class GitHubRestClient(GitHubReads):
         self,
         api_url: str,
         token_provider: Callable[[], str],
-        opener: Callable[..., object] = urlopen,
+        opener: Callable[..., object] = https_open,
         timeout_seconds: float = 20.0,
     ) -> None:
         self._api_url = api_url.rstrip("/")
