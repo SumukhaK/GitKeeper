@@ -12,7 +12,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog
+from gitkeeper.relay import ladder, model_catalog, state
 from gitkeeper.relay.token import gh_token_provider
 
 _MAX_ENTRIES = 200
@@ -95,6 +95,8 @@ class HomeViewModel(QObject):
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
+        self._current_pr_number, self._current_review_rounds = 0, 0
+        self._current_ci_attempts, self._current_phase = 0, ""
         self._started_at, self._elapsed = None, "00:00"
         self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
@@ -105,6 +107,12 @@ class HomeViewModel(QObject):
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
+    currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
+    currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
+    currentCiAttempts = Property(int, lambda self: self._current_ci_attempts, notify=changed)
+    currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
+    maxReviewRounds = Property(int, lambda self: state.MAX_REVIEW_ROUNDS, notify=changed)
+    hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
     queue = Property(int, lambda self: self._queue, notify=changed)
     elapsed = Property(str, lambda self: self._elapsed, notify=changed)
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
@@ -131,11 +139,39 @@ class HomeViewModel(QObject):
         self._auto_follow = follow
         self.changed.emit()
 
+    def _current_record(self, active):
+        if not active:
+            return None
+        number = self._current_pr.lstrip("#")
+        if number.isdigit():
+            for record in active:
+                if record.number == int(number):
+                    return record
+        with suppress(sqlite3.Error):
+            focus = self._store.focus_pr()
+        if focus is not None:
+            for record in active:
+                if (record.repository, record.number) == focus:
+                    return record
+        return active[0]
+
+    def _apply_current_record(self, record) -> None:
+        if record is None:
+            self._current_pr_number, self._current_review_rounds = 0, 0
+            self._current_ci_attempts, self._current_phase = 0, ""
+            return
+        self._current_pr_number = record.number
+        self._current_review_rounds = record.review_rounds
+        self._current_ci_attempts = record.ci_attempts
+        self._current_phase = record.phase.value
+
     @Slot()
     def tick(self) -> None:
         if self._store is not None:
             with suppress(sqlite3.Error):
-                self._queue = len(self._store.list_active())
+                active = self._store.list_active()
+                self._queue = len(active)
+                self._apply_current_record(self._current_record(active))
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"

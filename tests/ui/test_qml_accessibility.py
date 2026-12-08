@@ -16,6 +16,8 @@ from gitkeeper.relay.state import Phase
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
+from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
+from tests.ui.test_home_viewmodel import record as home_record
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_settings_viewmodel import (
@@ -56,6 +58,7 @@ def load_main_window(
     home_connection_check=None,
     setup_view_model=None,
     translator=None,
+    home_store=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -67,7 +70,9 @@ def load_main_window(
         FakeStore(), config, run=run, connection_check=connection_check or connection_status
     )
     load_catalog(settings_view_model)
-    home_view_model = HomeViewModel(auth_check=lambda: "", connection_check=home_connection_check)
+    home_view_model = HomeViewModel(
+        home_store, auth_check=lambda: "", connection_check=home_connection_check
+    )
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
@@ -236,6 +241,51 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     window.findChild(QObject, "settingsTabButton").click()
     application.processEvents()
     assert kitsune.property("animating") is False
+    engine.deleteLater()
+
+
+def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
+    store = HomeFakeStore(active=[home_record(56, Phase.review_needed, 0, 0)])
+    application, engine, window, *_ = load_main_window(home_store=store)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    chip = find_control(window, "homeReviewChip")
+    text = find_control(window, "homeReviewChipText")
+    assert chip.property("visible") is True
+    assert chip.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
+    assert text.property("text") == "Review 1 / 3"
+    assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
+
+    store.active = [home_record(56, Phase.changes_requested, 1, 2)]
+    window._home_view_model.tick()
+    application.processEvents()
+    assert text.property("text") == "Re-review 2 / 3"
+    assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
+
+    store.active = [home_record(56, Phase.blocked, 3, 2)]
+    window._home_view_model.tick()
+    application.processEvents()
+    assert text.property("text") == "Re-review 3 / 3"
+    assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
+
+    store.active = []
+    window._home_view_model.tick()
+    application.processEvents()
+    assert chip.property("visible") is False
+    engine.deleteLater()
+
+
+def test_home_re_review_chip_stays_visible_with_reduced_motion():
+    store = HomeFakeStore(active=[home_record(56, Phase.awaiting_verdict, 1, 0)])
+    application, engine, window, *_ = load_main_window(home_store=store)
+    window.setProperty("motionPreference", "reduced")
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    chip = find_control(window, "homeReviewChip")
+    assert chip.property("visible") is True
+    assert find_control(window, "homeReviewChipText").property("text") == "Re-review 2 / 3"
     engine.deleteLater()
 
 
