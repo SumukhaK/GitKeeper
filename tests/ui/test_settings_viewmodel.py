@@ -476,7 +476,13 @@ def test_repositories_edit_the_config_and_focus_prs(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(EXAMPLE, encoding="utf-8")
     store = FakeStore()
-    view_model = SettingsViewModel(store, load_config(path), config_path=path, github=FakeGithub())
+    view_model = SettingsViewModel(
+        store,
+        load_config(path),
+        config_path=path,
+        github=FakeGithub(),
+        repository_async=False,
+    )
     view_model.addRepository("https://github.com/other/repo/pull/9", "")
     assert store.settings["focus_pr"] == "other/repo#9"
     assert [(r["name"], r["checks"]) for r in view_model.repositories] == [
@@ -493,7 +499,11 @@ def test_closed_pr_and_invalid_input(tmp_path):
     path.write_text(EXAMPLE, encoding="utf-8")
     store = FakeStore()
     view_model = SettingsViewModel(
-        store, load_config(path), config_path=path, github=FakeGithub(open_=False)
+        store,
+        load_config(path),
+        config_path=path,
+        github=FakeGithub(open_=False),
+        repository_async=False,
     )
     view_model.addRepository("https://github.com/other/repo/pull/9", "lint")
     assert "focus_pr" not in store.settings
@@ -502,6 +512,32 @@ def test_closed_pr_and_invalid_input(tmp_path):
     view_model.addRepository("https://gitlab.com/o/r", "build")
     assert view_model.repositoryError
     assert load_config(path).repositories == ("SumukhaK/Setu-mobile", "other/repo")
+
+
+def test_adding_a_pr_runs_the_lookup_off_the_caller_thread(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    started, release = threading.Event(), threading.Event()
+    names = []
+
+    class BlockingGithub(FakeGithub):
+        def get_pr_details(self, repository, pr):
+            names.append(threading.current_thread().name)
+            started.set()
+            release.wait(2)
+            return super().get_pr_details(repository, pr)
+
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, github=BlockingGithub()
+    )
+    view_model.addRepository("https://github.com/other/repo/pull/9", "")
+    assert started.wait(2)
+    thread = view_model._repository_thread
+    view_model._repository_focused.disconnect()
+    release.set()
+    if thread is not None:
+        thread.join(2)
+    assert names == ["gitkeeper-add-repository"]
 
 
 def test_connections_status_and_sign_in_are_injected():
