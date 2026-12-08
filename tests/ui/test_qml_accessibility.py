@@ -1048,3 +1048,17 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     assert "Signed out" in find_control(window, "settingsSignOutFeedback").property("text")
     assert "not signed in" in find_control(window, "settingsGithubStatus").property("text")
     engine.deleteLater()
+
+
+def test_worker_prompt_is_collapsed_and_toggles_per_pr():
+    application, engine, window, _ = open_reviews(Phase.awaiting_verdict)
+    find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
+    click(window, "reviewVerdictRecord56Button")
+    prompt = find_control(window, "reviewWorkerPrompt56Text")
+
+    assert prompt.property("visible") is False
+    click(window, "reviewWorkerPromptToggle56Button")
+    assert prompt.property("visible") is True
+    click(window, "reviewWorkerPromptToggle56Button")
+    assert prompt.property("visible") is False
+    engine.deleteLater()

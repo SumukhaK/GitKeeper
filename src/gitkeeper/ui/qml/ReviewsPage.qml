@@ -6,12 +6,23 @@ Item {
     id: root
     property var reviewsViewModel
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
+    property var workerPromptExpanded: ({})
     readonly property var t: i18n.strings
 
     Theme { id: theme }
 
     TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
     function itemKey(item) { return item.repository + "#" + item.pr_number }
+    function promptIsOpen(item) {
+        return root.workerPromptExpanded[root.itemKey(item)] === true
+    }
+    function togglePrompt(item) {
+        var key = root.itemKey(item)
+        var next = {}
+        for (var existing in root.workerPromptExpanded) next[existing] = root.workerPromptExpanded[existing]
+        next[key] = !root.promptIsOpen(item)
+        root.workerPromptExpanded = next
+    }
     function allows(item, action) { return item.allowed_actions.indexOf(action) !== -1 }
     function remember(store, key, value) {
         var updated = Object.assign({}, root[store]); updated[key] = value; root[store] = updated
@@ -131,6 +142,7 @@ Item {
             property string accessibleLabel: "Review for " + item.repository + " PR #" + item.pr_number
             readonly property string prompt: item.worker_prompt !== ""
                 ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
+            readonly property bool promptOpen: root.promptIsOpen(item)
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: theme.radius
             color: theme.surface; border.color: theme.hairline; border.width: 1
@@ -240,7 +252,7 @@ Item {
                 }
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: promptColumn.implicitHeight + 18
+                    implicitHeight: promptOpen ? promptColumn.implicitHeight + 18 : 42
                     visible: prompt !== ""
                     radius: theme.radiusSmall
                     color: theme.inset
@@ -252,15 +264,32 @@ Item {
                         x: 10; y: 9
                         width: parent.width - 20
                         spacing: 5
-                        Text {
-                            text: t["reviews.workerPrompt"]
-                            color: theme.dim
-                            font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
-                            font.capitalization: Font.AllUppercase
+                        RowLayout {
+                            width: parent.width
+                            spacing: 6
+                            Text {
+                                Layout.fillWidth: true
+                                text: t["reviews.workerPrompt"]
+                                color: theme.dim
+                                font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
+                                font.capitalization: Font.AllUppercase
+                            }
+                            GkButton {
+                                objectName: "reviewWorkerPromptToggle" + item.pr_number + "Button"
+                                text: promptOpen ? "▾" : "▸"
+                                Accessible.name: promptOpen
+                                    ? "Collapse worker prompt for PR #" + item.pr_number
+                                    : "Expand worker prompt for PR #" + item.pr_number
+                                tone: "ghost"; compact: true
+                                implicitWidth: 24; implicitHeight: 20
+                                onClicked: root.togglePrompt(item)
+                            }
                         }
                         Text {
                             id: promptLabel
                             objectName: "reviewWorkerPrompt" + item.pr_number + "Text"
+                            visible: promptOpen
+                            height: promptOpen ? implicitHeight : 0
                             width: parent.width
                             text: prompt; textFormat: Text.PlainText; wrapMode: Text.Wrap
                             color: theme.mutedSoft
