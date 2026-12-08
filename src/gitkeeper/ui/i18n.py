@@ -123,6 +123,8 @@ _ENGLISH = {
     "autopilot.starting": "autopilot starting",
     "autopilot.idle": "idle: nothing to do",
     "settings.language": "Language",
+    "tray.show": "Show GitKeeper",
+    "tray.quit": "Quit GitKeeper",
 }
 
 _SPANISH = {
@@ -231,6 +233,8 @@ _SPANISH = {
     "autopilot.starting": "piloto automático iniciando",
     "autopilot.idle": "inactivo: nada que hacer",
     "settings.language": "Idioma",
+    "tray.show": "Mostrar GitKeeper",
+    "tray.quit": "Salir de GitKeeper",
 }
 
 _FRENCH = {
@@ -339,6 +343,8 @@ _FRENCH = {
     "autopilot.starting": "démarrage du pilote",
     "autopilot.idle": "inactif : rien à faire",
     "settings.language": "Langue",
+    "tray.show": "Afficher GitKeeper",
+    "tray.quit": "Quitter GitKeeper",
 }
 
 _GERMAN = {
@@ -448,6 +454,8 @@ _GERMAN = {
     "autopilot.starting": "Autopilot startet",
     "autopilot.idle": "inaktiv: nichts zu tun",
     "settings.language": "Sprache",
+    "tray.show": "GitKeeper anzeigen",
+    "tray.quit": "GitKeeper beenden",
 }
 
 _CHINESE = {
@@ -556,6 +564,8 @@ _CHINESE = {
     "autopilot.starting": "自动驾驶启动中",
     "autopilot.idle": "空闲：无事可做",
     "settings.language": "语言",
+    "tray.show": "显示 GitKeeper",
+    "tray.quit": "退出 GitKeeper",
 }
 
 _CATALOGUES = {
