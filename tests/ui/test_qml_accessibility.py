@@ -440,6 +440,15 @@ def test_home_auth_fallback_exposes_commands_terminal_and_retry_controls():
     engine.deleteLater()
 
 
+def test_review_card_shows_the_current_head():
+    application, _, window, _ = open_reviews()
+
+    head = find_control(window, "reviewsHead56")
+    assert head.property("text") == "HEAD aaaaaaa"
+    assert head.property("accessibleLabel") == ("Current head " + "a" * 40)
+    application.processEvents()
+
+
 def test_reviews_page_exposes_named_pr_controls():
     application, _, window, _ = open_reviews()
 

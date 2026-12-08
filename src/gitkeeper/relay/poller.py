@@ -118,7 +118,8 @@ class RelayPoller:
             old = self._store.get(item.repository, item.number)
             if old == item:
                 continue
-            self._store.put(item)
+            stale_prompt = old is None or old.head_sha != item.head_sha
+            self._store.put(item, worker_prompt="" if stale_prompt else None)
             if old is None or old.phase is not item.phase:
                 changed.append(item)
         latest = {**previous, **{(item.repository, item.number): item for item in updates}}

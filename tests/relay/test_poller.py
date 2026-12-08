@@ -83,13 +83,15 @@ class FakeStore:
     def __init__(self, *records):
         self.records = {(item.repository, item.number): item for item in records}
         self.puts = []
+        self.prompt_writes = []
 
     def get(self, repository, number):
         return self.records.get((repository, number))
 
-    def put(self, item):
+    def put(self, item, *, worker_prompt=None):
         self.records[(item.repository, item.number)] = item
         self.puts.append(item)
+        self.prompt_writes.append(worker_prompt)
 
     def list_active(self):
         return [item for item in self.records.values() if item.phase is not Phase.done]
@@ -214,6 +216,7 @@ def test_new_head_is_persisted_without_a_phase_notification():
     github.check_states[(REPO, NEW_SHA)] = checks(Conclusion.success, head_sha=NEW_SHA)
     result = instance.poll_once()
     assert store.get(REPO, 42).head_sha == NEW_SHA
+    assert store.prompt_writes == [""]
     assert result.changed == ()
     assert notifications == []
 
