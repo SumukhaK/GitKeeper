@@ -5,10 +5,20 @@ from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.relay.state import Phase
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
 NOW = datetime(2026, 12, 7, 10, 0, 0)
+
+
+def record(number=56, phase=Phase.review_needed, review_rounds=0, ci_attempts=0):
+    return SimpleNamespace(
+        number=number,
+        phase=phase,
+        review_rounds=review_rounds,
+        ci_attempts=ci_attempts,
+    )
 
 
 @pytest.mark.parametrize(
@@ -37,8 +47,9 @@ def test_mascot_pose_maps_every_state(state, stage, queue, pose):
 
 
 class FakeStore:
-    def __init__(self, active=(), fail=False):
+    def __init__(self, active=(), fail=False, focus=None):
         self.settings, self.active, self.fail = {}, list(active), fail
+        self.focus = focus
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -50,6 +61,9 @@ class FakeStore:
 
     def list_active(self):
         return self.active
+
+    def focus_pr(self):
+        return self.focus
 
 
 def make(auth="", store=None, times=None, **kwargs):
@@ -171,13 +185,50 @@ def test_auth_action_and_start_report_inline():
 
 
 def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
-    home = make(store=FakeStore(active=[object(), object()]))
+    home = make(store=FakeStore(active=[record(56), record(57)]))
     assert home.queue == 2
     home.autopilotStatus("#57: approved by kimi-k3.1-pro")
     assert home.stage == "#57: approved by kimi-k3.1-pro"
     assert (home.currentPr, home.queue, home.activity[-1]["level"]) == ("#57", 2, "OK")
+    assert home.currentPrNumber == 57
     home.autopilotStatus("autopilot error: boom")
     assert home.activity[-1]["level"] == "ERROR"
+
+
+def test_current_review_metrics_follow_the_active_store_record():
+    store = FakeStore(active=[record(56, Phase.changes_requested, 1, 2)])
+    home = make(store=store)
+
+    assert home.hasCurrentReview is True
+    assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
+    assert (home.currentReviewRounds, home.currentCiAttempts) == (1, 2)
+
+    store.active = [record(56, Phase.review_needed, 2, 3)]
+    home.tick()
+    assert (home.currentReviewRounds, home.currentCiAttempts) == (2, 3)
+
+
+def test_current_review_metrics_are_empty_without_an_active_pr():
+    home = make(store=FakeStore())
+
+    assert home.hasCurrentReview is False
+    assert (home.currentPrNumber, home.currentReviewRounds, home.currentCiAttempts) == (0, 0, 0)
+    assert home.currentPhase == ""
+
+
+def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
+    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
+    home = make(store=store)
+
+    assert (home.currentPrNumber, home.currentReviewRounds) == (57, 1)
+
+
+def test_the_current_autopilot_pr_wins_when_it_is_active():
+    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
+    home = make(store=store)
+    home.autopilotStatus("#56: reviewing")
+
+    assert (home.currentPrNumber, home.currentReviewRounds) == (56, 0)
 
 
 def test_default_auth_check_runs_the_token_provider(monkeypatch):

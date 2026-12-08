@@ -13,6 +13,27 @@ from tests.ui.test_settings_viewmodel import FakeStore
 ENGLISH_TAGLINE = "Your local PR companion"
 
 
+def test_home_review_round_labels_are_in_the_catalogue_for_every_language():
+    keys = {
+        "home.reviewRound",
+        "home.reReviewRound",
+        "home.reviewRoundAccessible",
+        "home.reReviewRoundAccessible",
+    }
+    translator = Translator()
+    assert keys <= set(translator.strings)
+    assert translator.strings["home.reviewRound"] == "Review {n} / {max}"
+    assert translator.strings["home.reReviewRound"] == "Re-review {n} / {max}"
+    assert (
+        translator.strings["home.reReviewRoundAccessible"]
+        == "Re-review round {n} of {max} for PR {pr}"
+    )
+
+    translator.set_language("es")
+    assert translator.strings["home.reReviewRound"] != "Re-review {n} / {max}"
+    assert all("{n}" in translator.strings[key] for key in keys)
+
+
 def test_english_is_the_default_and_unknown_codes_fall_back():
     translator = Translator()
     assert translator.strings["queue.many"].format(n=2) == "2 reviews"
