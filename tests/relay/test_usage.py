@@ -19,7 +19,11 @@ SERVER = (
     '"providerID": "opencode-go", "spent": 42.5}]}]}'
 )
 MODELS = '{"data": [{"id": "opencode-go/kimi-k3.1-pro", "go": {"monthly_usage": 200}}]}'
-AUTH = {"Authorization": "Bearer secret", "Accept": "application/json"}
+AUTH = {
+    "Authorization": "Bearer secret",
+    "Accept": "application/json",
+    "User-Agent": "GitKeeper/0.1.3",
+}
 
 
 def routed(routes):
