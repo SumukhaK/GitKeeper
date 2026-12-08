@@ -14,4 +14,5 @@ Live notes from running GitKeeper. Issues stay canonical; this file is for obser
 - #304 recovery work: review failures now return to `review_needed`; a no-push rotates to the
   next worker once before blocking; worker output is kept in `fix_output` events; poll errors
   surface once in the activity log.
-- Kitsune walk-cycle work is parked in #330/#331 until the quota resets.
+- Kitsune animation: the roam glided because the whole item translated with one bob and no leg
+  cycle. Replaced with four stepping legs, walk/trot/run gaits, sniff pauses and a run lean.
