@@ -391,6 +391,15 @@ def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
     engine.deleteLater()
 
 
+def test_quota_and_activity_text_use_readable_sizes():
+    application, engine, window, *_ = open_home_quota()
+
+    assert find_control(window, "quotaHeader").property("font").pixelSize() >= 11
+    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 10
+    assert find_control(window, "homeActivity").property("height") > 0
+    engine.deleteLater()
+
+
 def test_quota_footer_stays_inside_the_card_and_the_body_scrolls():
     application, engine, window, *_ = open_home_quota(
         ladders=(

@@ -195,7 +195,7 @@ Item {
                 delegate: Text {
                     width: activity.width; wrapMode: Text.Wrap
                     text: modelData.time + "  " + modelData.level + "  " + modelData.message
-                    color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 11
+                    color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
                 }
                 Text {
                     objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
