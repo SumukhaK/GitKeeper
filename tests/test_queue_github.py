@@ -865,6 +865,18 @@ def test_next_task_issue_skips_all_issues_linked_by_open_prs():
     ]
 
 
+def test_create_pull_request_posts_the_branch_and_returns_the_url():
+    client, opener = _client(_Response({"html_url": "https://github.com/x/pull/400"}))
+
+    url = client.create_pull_request(
+        REPOSITORY, title="t", body="b", head="feature/x", base="develop"
+    )
+
+    assert url == "https://github.com/x/pull/400"
+    assert opener.calls[0]["url"].endswith("/pulls")
+    assert opener.calls[0]["request"].get_method() == "POST"
+
+
 def test_blocked_by_issue_numbers_keeps_only_open_blockers():
     blocked = [
         _issue_payload(300),

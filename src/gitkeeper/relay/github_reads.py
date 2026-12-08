@@ -106,6 +106,15 @@ class GitHubReads:
                 result[name] = text
         return result
 
+    def default_branch(self, repository: str) -> str:
+        payload, _ = self._get(self._repository_url(repository))
+        if not isinstance(payload, Mapping):
+            raise GitHubResponseError()
+        branch = payload.get("default_branch")
+        if not isinstance(branch, str) or not branch.strip():
+            raise GitHubResponseError()
+        return branch
+
     def _default_branch_sha(self, repository: str) -> str | None:
         try:
             metadata, _ = self._get(
