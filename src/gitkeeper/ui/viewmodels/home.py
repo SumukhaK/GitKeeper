@@ -119,6 +119,7 @@ class HomeViewModel(QObject):
         self._current_pr_number, self._current_review_rounds = 0, 0
         self._current_ci_attempts, self._current_phase = 0, ""
         self._started_at, self._elapsed = None, "00:00"
+        self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
@@ -333,6 +334,9 @@ class HomeViewModel(QObject):
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
+        if self._progress_started is not None:
+            seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
+            self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self.changed.emit()
 
     def _pause(self, paused: bool) -> bool:
@@ -445,9 +449,20 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def autopilotStatus(self, status: str) -> None:
-        if not status or status == self._stage:
+        if not status:
             return
         lowered = status.lower()
+        running = (
+            " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
+        )
+        if status == self._stage or status == self._progress_label:
+            return
+        if running:
+            self._progress_label = status
+            self._progress_started = self._now()
+        else:
+            self._progress_label = ""
+            self._progress_started = None
         level = (
             "ERROR"
             if "error" in lowered

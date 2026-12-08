@@ -129,7 +129,12 @@ class Autopilot:
         return merged
 
     def _run(self, record: PrRecord, kind: str, now: datetime) -> str:
-        common = {"config": self.config, "runner": self.runner, "now": now}
+        common = {
+            "config": self.config,
+            "runner": self.runner,
+            "now": now,
+            "progress": self._progress,
+        }
         repository, number = record.repository, record.number
         try:
             if kind == "review":

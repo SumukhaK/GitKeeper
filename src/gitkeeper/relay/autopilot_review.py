@@ -48,8 +48,10 @@ def review_once(
     runner: Callable[..., RunResult] = run_opencode,
     now: datetime,
     folder_root: Path,
+    progress: Callable[[str], None] | None = None,
 ) -> str:
     autopilot = config.autopilot
+    notify = progress or (lambda _: None)
     models = ladder.review_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
@@ -64,6 +66,7 @@ def review_once(
     )
 
     while (model := ladder.next_model(models, store.resting_models(now), now)) is not None:
+        notify(f"#{number}: reviewing with {_short(model)}")
         argv = build_argv(
             model,
             autopilot_review_addendum(),
