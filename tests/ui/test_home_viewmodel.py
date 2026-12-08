@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
@@ -95,7 +96,11 @@ def test_refresh_connections_does_not_block_the_caller():
     home.refreshConnections()
 
     assert started.wait(2)
+    thread = home._connections_thread
     release.set()
+    if thread is not None:
+        thread.join(2)
+    QApplication.processEvents()
 
 
 def test_start_checks_auth_then_resumes_and_stop_pauses():
