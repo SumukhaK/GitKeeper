@@ -44,7 +44,15 @@ Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
 
 
-def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, autopilot=False):
+def make(
+    phase=R,
+    *,
+    templates=None,
+    required_checks=None,
+    worker_prompt=None,
+    autopilot=False,
+    translator=None,
+):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
     relay = Mock()
@@ -82,7 +90,9 @@ def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, a
     relay.last_model.return_value = ""
     templates = TEMPLATES if templates is None else templates
     checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
-    return relay, ReviewsViewModel(relay, relay, templates, checks, autopilot_enabled=autopilot)
+    return relay, ReviewsViewModel(
+        relay, relay, templates, checks, autopilot_enabled=autopilot, translator=translator
+    )
 
 
 def call(view_model, method, text=CHANGES):

@@ -1,19 +1,22 @@
 import base64
+import sqlite3
 import threading
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
+from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
 REPO = "SumukhaK/Setu-mobile"
@@ -272,6 +275,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         settings_view_model=composition.settings,
         home_view_model=composition.home,
         store=composition.store,
+        translator=composition.translator,
     )
     composition.close.assert_called_once_with()
 
@@ -284,13 +288,67 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
     monkeypatch.setattr(entrypoint, "config_path", lambda: path)
     monkeypatch.setattr(ui_app, "main", app_main)
     setup = Mock()
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
     monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
 
     assert main([]) == 17
-    assert app_main.call_args.kwargs == {"argv": [], "setup_view_model": setup}
+    assert app_main.call_args.kwargs == {
+        "argv": [],
+        "setup_view_model": setup,
+        "store": ANY,
+        "translator": ANY,
+    }
 
     path.write_text("not = [valid", encoding="utf-8")
     assert main([]) == 2
+
+
+def test_a_saved_language_reaches_the_first_run_setup(monkeypatch, tmp_path):
+    import gitkeeper.__main__ as entrypoint
+
+    database = tmp_path / "relay.sqlite3"
+    saved = RelayStore(database)
+    saved.set_setting("language", "de")
+    saved.close()
+    monkeypatch.setattr(entrypoint, "config_path", lambda: tmp_path / "config.toml")
+    monkeypatch.setattr(entrypoint, "store_path", lambda: database)
+    languages, stores = [], []
+
+    def app_main(**kwargs):
+        stores.append(kwargs["store"])
+        languages.append(Translator(store=kwargs["store"]).language)
+        return 0
+
+    monkeypatch.setattr(ui_app, "main", app_main)
+    monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=Mock()))
+
+    assert main([]) == 0
+    assert languages == ["de"]
+    with pytest.raises(sqlite3.ProgrammingError):
+        stores[0].get_setting("language", "")
+
+
+@pytest.mark.parametrize(
+    "failure", [sqlite3.OperationalError("database is locked"), SchemaMismatch()]
+)
+def test_first_run_survives_a_store_that_cannot_open(monkeypatch, tmp_path, failure):
+    import gitkeeper.__main__ as entrypoint
+
+    monkeypatch.setattr(entrypoint, "config_path", lambda: tmp_path / "config.toml")
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    monkeypatch.setattr(entrypoint, "RelayStore", Mock(side_effect=failure))
+    app_main = Mock(return_value=17)
+    monkeypatch.setattr(ui_app, "main", app_main)
+    setup = Mock()
+    monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
+
+    assert main([]) == 17
+    assert app_main.call_args.kwargs == {
+        "argv": [],
+        "setup_view_model": setup,
+        "store": None,
+        "translator": ANY,
+    }
 
 
 def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):

@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
@@ -6,9 +7,25 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 import pytest
 from PySide6.QtCore import QObject
 
+from gitkeeper.relay.config import (
+    ConfigError,
+    create_config,
+    parse_repository_input,
+    validate_models,
+)
+from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui.i18n import LANGUAGES, Translator
-from tests.ui.test_qml_accessibility import find_control, load_main_window, open_reviews
-from tests.ui.test_settings_viewmodel import FakeStore
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
+from tests.relay.test_update_check import Git as FakeGit
+from tests.relay.test_update_check import checker as make_checker
+from tests.ui.test_qml_accessibility import (
+    connection_status,
+    find_control,
+    load_main_window,
+    open_reviews,
+)
+from tests.ui.test_reviews_viewmodel import make as make_reviews
+from tests.ui.test_settings_viewmodel import FakeStore, make_config
 
 ENGLISH_TAGLINE = "Your local PR companion"
 
@@ -102,6 +119,72 @@ def test_settings_page_follows_the_chosen_language():
     engine.deleteLater()
 
 
+def test_setup_page_follows_the_chosen_language(tmp_path):
+    translator = Translator()
+    setup = SetupViewModel(tmp_path / "config.toml")
+    application, engine, window, *_ = load_main_window(
+        setup_view_model=setup, translator=translator
+    )
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "setupTitle").property("text") == "Configura GitKeeper"
+    assert find_control(window, "setupOwnerLabel").property("text") == "Propietario"
+    assert find_control(window, "setupSave").property("text") == "Guardar y reiniciar"
+    engine.deleteLater()
+
+
+def _configuration_errors(path):
+    checks = {"o/r": ("build",)}
+    return {
+        "empty repository": lambda: parse_repository_input(""),
+        "no slash": lambda: parse_repository_input("nonsense"),
+        "other host": lambda: parse_repository_input("https://gitlab.com/o/r"),
+        "no repository in url": lambda: parse_repository_input("https://github.com/owner"),
+        "unknown url kind": lambda: parse_repository_input("https://github.com/o/r/wiki"),
+        "bad pull number": lambda: parse_repository_input("https://github.com/o/r/pull/none"),
+        "invalid repository": lambda: parse_repository_input("bad owner/r"),
+        "invalid owner": lambda: create_config(path, "not a login", ["o/r"], checks),
+        "missing checks": lambda: create_config(path, "owner", ["o/r"], {}),
+        "empty models": lambda: validate_models("autopilot.review_models", []),
+    }
+
+
+def test_every_configuration_error_carries_a_catalogue_key(tmp_path):
+    calls = _configuration_errors(tmp_path / "config.toml")
+    for name, call in calls.items():
+        with pytest.raises(ConfigError) as caught:
+            call()
+        error = caught.value
+        assert error.key, name
+        assert Translator().message(error.key, error.values) == str(error), name
+
+
+def test_setup_errors_follow_the_chosen_language(tmp_path):
+    translator = Translator()
+    setup = SetupViewModel(tmp_path / "config.toml", translator=translator)
+    application, engine, window, *_ = load_main_window(
+        setup_view_model=setup, translator=translator
+    )
+    translator.select_language(1)
+    setup.setField("repository", "nonsense")
+    setup.save()
+    application.processEvents()
+
+    assert find_control(window, "setupError").property("text") == "Introduce owner/repo."
+    engine.deleteLater()
+
+
+def test_settings_repository_errors_follow_the_chosen_language():
+    translator = Translator()
+    settings = SettingsViewModel(FakeStore(), make_config(enabled=True), translator=translator)
+    translator.select_language(1)
+
+    settings.addRepository("nonsense", "")
+
+    assert settings.repositoryError == "Introduce owner/repo."
+
+
 def test_review_cards_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)
@@ -114,6 +197,84 @@ def test_review_cards_follow_the_chosen_language():
     dialog = window.findChild(QObject, "reviewMergeDialog")
     assert dialog.property("title") == "Confirmar fusión"
     engine.deleteLater()
+
+
+def test_connection_states_follow_the_language():
+    translator = Translator()
+    settings = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=connection_status, translator=translator
+    )
+    settings.refreshConnections()
+    assert settings.connections["github"] == "signed in"
+    seen = []
+    settings.changed.connect(lambda: seen.append(True))
+
+    translator.select_language(1)
+
+    assert settings.connections["github"] == "sesión iniciada"
+    assert seen
+
+
+def test_autopilot_status_follows_the_language():
+    translator = Translator()
+    _, reviews = make_reviews(translator=translator)
+    assert reviews.autopilotStatus == "autopilot off"
+
+    translator.select_language(1)
+
+    assert reviews.autopilotStatus == "piloto automático desactivado"
+
+
+def test_phase_chips_follow_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(translator=translator)
+    chip = find_control(window, "reviewsPhase56")
+    assert chip.property("text") == "review_needed"
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert chip.property("text") == "revisión necesaria"
+    engine.deleteLater()
+
+
+def test_update_messages_follow_the_language():
+    translator = Translator()
+    settings = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        updates=SimpleNamespace(check=lambda: None, update=lambda: None),
+        translator=translator,
+    )
+    assert settings.updateMessage == "Not checked yet."
+
+    translator.select_language(1)
+
+    assert settings.updateMessage == "Sin comprobar."
+    settings._apply_update_status(
+        UpdateStatus(
+            "behind",
+            "3 commits behind origin/main. Update, then restart.",
+            "",
+            3,
+            key="update.behindMany",
+            values={"n": 3, "upstream": "origin/main"},
+        )
+    )
+    assert settings.updateMessage == ("3 commits por detrás de origin/main. Actualiza y reinicia.")
+
+
+def test_english_update_templates_match_the_relay_messages(tmp_path):
+    translator = Translator()
+    gits = (FakeGit(), FakeGit(counts="0\t3"), FakeGit(status=" M file"), FakeGit(upstream_code=1))
+
+    statuses = [make_checker(tmp_path, git).check() for git in gits]
+    result = make_checker(tmp_path, FakeGit()).update()
+
+    for status in statuses:
+        assert status.key
+        assert translator.message(status.key, status.values) == status.message
+    assert translator.message(result.key, result.values) == result.message
 
 
 def test_activating_the_picker_switches_and_saves_the_language():
