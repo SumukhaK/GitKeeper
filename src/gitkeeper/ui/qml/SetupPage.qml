@@ -6,6 +6,7 @@ Rectangle {
     id: root
     objectName: "setupPage"
     property var setupViewModel: null
+    readonly property var t: i18n.strings
     visible: !!setupViewModel
     color: theme.canvas
     z: 20
@@ -24,27 +25,32 @@ Rectangle {
         width: Math.min(parent.width - 48, 420)
         spacing: 9
 
-        Label { text: "Set up GitKeeper"; color: theme.text; font.pixelSize: 20; font.weight: Font.DemiBold }
-        Label { text: "First run: enter your GitHub owner, one repository and its required checks."; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.muted; font.pixelSize: 12 }
-        Label { text: "Owner"; color: theme.muted; font.pixelSize: 11 }
+        Label { objectName: "setupTitle"; text: t["setup.title"]; color: theme.text
+            font.pixelSize: 20; font.weight: Font.DemiBold }
+        Label { objectName: "setupHint"; text: t["setup.hint"]; wrapMode: Text.Wrap
+            Layout.fillWidth: true; color: theme.muted; font.pixelSize: 12 }
+        Label { objectName: "setupOwnerLabel"; text: t["setup.owner"]; color: theme.muted
+            font.pixelSize: 11 }
         Field {
             objectName: "setupOwnerInput"; placeholderText: "SumukhaK"
             onTextChanged: root.setupViewModel.setField("owner", text)
         }
-        Label { text: "Repository URL"; color: theme.muted; font.pixelSize: 11 }
+        Label { objectName: "setupRepositoryLabel"; text: t["setup.repository"]; color: theme.muted
+            font.pixelSize: 11 }
         Field {
             objectName: "setupRepositoryInput"
-            placeholderText: "owner/repo or https://github.com/owner/repo"
+            placeholderText: t["settings.repositoryPlaceholder"]
             onTextChanged: root.setupViewModel.setField("repository", text)
         }
-        Label { text: "Required checks (comma separated)"; color: theme.muted; font.pixelSize: 11 }
+        Label { objectName: "setupChecksLabel"; text: t["setup.checks"]; color: theme.muted
+            font.pixelSize: 11 }
         Field {
-            objectName: "setupChecksInput"; placeholderText: "build, test"
+            objectName: "setupChecksInput"; placeholderText: t["settings.checksPlaceholder"]
             onTextChanged: root.setupViewModel.setField("checks", text)
         }
         GkButton {
-            objectName: "setupSave"; text: "Save and restart"; tone: "primary"; compact: true
-            property string accessibleLabel: "Save the first configuration"
+            objectName: "setupSave"; text: t["setup.save"]; tone: "primary"; compact: true
+            property string accessibleLabel: t["setup.saveAccessible"]
             Accessible.name: accessibleLabel
             onClicked: root.setupViewModel.save()
         }
@@ -57,7 +63,7 @@ Rectangle {
         Label {
             objectName: "setupSaved"; wrapMode: Text.Wrap; Layout.fillWidth: true
             visible: root.setupViewModel && root.setupViewModel.saved
-            text: "Saved. Restart GitKeeper to use the new configuration."
+            text: t["setup.saved"]
             color: theme.pass; font.pixelSize: 11
         }
     }

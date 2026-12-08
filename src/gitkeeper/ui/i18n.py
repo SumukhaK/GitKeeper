@@ -140,6 +140,14 @@ _ENGLISH = {
     "update.updated": "Updated to {sha} — restart GitKeeper.",
     "update.download": ("Download the release from GitHub; this build cannot update itself."),
     "settings.language": "Language",
+    "setup.title": "Set up GitKeeper",
+    "setup.hint": "First run: enter your GitHub owner, one repository and its required checks.",
+    "setup.owner": "Owner",
+    "setup.repository": "Repository URL",
+    "setup.checks": "Required checks (comma separated)",
+    "setup.save": "Save and restart",
+    "setup.saveAccessible": "Save the first configuration",
+    "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
     "tray.show": "Show GitKeeper",
     "tray.quit": "Quit GitKeeper",
 }
@@ -269,6 +277,17 @@ _SPANISH = {
         "Descarga la versión desde GitHub; esta compilación no puede actualizarse sola."
     ),
     "settings.language": "Idioma",
+    "setup.title": "Configura GitKeeper",
+    "setup.hint": (
+        "Primer uso: indica tu propietario de GitHub, un repositorio y sus comprobaciones "
+        "requeridas."
+    ),
+    "setup.owner": "Propietario",
+    "setup.repository": "URL del repositorio",
+    "setup.checks": "Comprobaciones requeridas (separadas por comas)",
+    "setup.save": "Guardar y reiniciar",
+    "setup.saveAccessible": "Guardar la primera configuración",
+    "setup.saved": "Guardado. Reinicia GitKeeper para usar la nueva configuración.",
     "tray.show": "Mostrar GitKeeper",
     "tray.quit": "Salir de GitKeeper",
 }
@@ -398,6 +417,17 @@ _FRENCH = {
         "Téléchargez la version depuis GitHub ; elle ne peut pas se mettre à jour seule."
     ),
     "settings.language": "Langue",
+    "setup.title": "Configurer GitKeeper",
+    "setup.hint": (
+        "Premier lancement : saisissez votre propriétaire GitHub, un dépôt et ses "
+        "vérifications requises."
+    ),
+    "setup.owner": "Propriétaire",
+    "setup.repository": "URL du dépôt",
+    "setup.checks": "Vérifications requises (séparées par des virgules)",
+    "setup.save": "Enregistrer et redémarrer",
+    "setup.saveAccessible": "Enregistrer la première configuration",
+    "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
     "tray.show": "Afficher GitKeeper",
     "tray.quit": "Quitter GitKeeper",
 }
@@ -528,6 +558,17 @@ _GERMAN = {
         "Lade das Release von GitHub herunter; dieser Build kann sich nicht selbst aktualisieren."
     ),
     "settings.language": "Sprache",
+    "setup.title": "GitKeeper einrichten",
+    "setup.hint": (
+        "Erster Start: gib deinen GitHub-Besitzer, ein Repository und dessen erforderliche "
+        "Checks ein."
+    ),
+    "setup.owner": "Besitzer",
+    "setup.repository": "Repository-URL",
+    "setup.checks": "Erforderliche Checks (kommagetrennt)",
+    "setup.save": "Speichern und neu starten",
+    "setup.saveAccessible": "Die erste Konfiguration speichern",
+    "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
     "tray.show": "GitKeeper anzeigen",
     "tray.quit": "GitKeeper beenden",
 }
@@ -655,6 +696,14 @@ _CHINESE = {
     "update.updated": "已更新到 {sha} — 请重启 GitKeeper。",
     "update.download": "请从 GitHub 下载版本；此版本无法自行更新。",
     "settings.language": "语言",
+    "setup.title": "设置 GitKeeper",
+    "setup.hint": "首次运行：输入你的 GitHub 所有者、一个仓库及其必需的检查。",
+    "setup.owner": "所有者",
+    "setup.repository": "仓库 URL",
+    "setup.checks": "必需的检查（用逗号分隔）",
+    "setup.save": "保存并重启",
+    "setup.saveAccessible": "保存首次配置",
+    "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
     "tray.show": "显示 GitKeeper",
     "tray.quit": "退出 GitKeeper",
 }
