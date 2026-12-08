@@ -203,7 +203,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         path = config_path()
         if not path.exists():
-            return ui_app.main(argv=argv, setup_view_model=SetupViewModel(path))
+            store = RelayStore(store_path())
+            try:
+                return ui_app.main(
+                    argv=argv, setup_view_model=SetupViewModel(path), store=store
+                )
+            finally:
+                store.close()
         composition = compose(load_config(path), database=store_path())
     except (ConfigError, QueueError, OSError, ValueError) as error:
         print(f"GitKeeper could not start: {error}", file=sys.stderr)
