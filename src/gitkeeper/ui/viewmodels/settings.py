@@ -87,6 +87,8 @@ class SettingsViewModel(QObject):
         self._update_message = (
             "Update check unavailable in this build." if updates is None else "Not checked yet."
         )
+        self._update_key = "update.unavailable" if updates is None else "update.notChecked"
+        self._update_values: dict = {}
         self._update_detail = ""
         self._update_busy = False
         self._update_available = False
@@ -122,7 +124,13 @@ class SettingsViewModel(QObject):
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
     updateState = Property(str, lambda self: self._update_state, notify=changed)
-    updateMessage = Property(str, lambda self: self._update_message, notify=changed)
+
+    @Property(str, notify=changed)
+    def updateMessage(self) -> str:
+        if self._translator is not None and self._update_key:
+            return self._translator.message(self._update_key, self._update_values)
+        return self._update_message
+
     updateDetail = Property(str, lambda self: self._update_detail, notify=changed)
     updateBusy = Property(bool, lambda self: self._update_busy, notify=changed)
     updateAvailable = Property(bool, lambda self: self._update_available, notify=changed)
@@ -357,6 +365,8 @@ class SettingsViewModel(QObject):
         self._update_available = False
         self._update_state = "checking"
         self._update_message = "Checking for updates…"
+        self._update_key = "update.checking"
+        self._update_values = {}
         self.changed.emit()
         threading.Thread(
             target=self._check_updates, name="gitkeeper-update-check", daemon=True
@@ -373,6 +383,8 @@ class SettingsViewModel(QObject):
         self._update_busy = False
         self._update_state = status.state
         self._update_message = status.message
+        self._update_key = status.key
+        self._update_values = dict(status.values)
         self._update_detail = status.detail
         self._update_url = status.url
         self._update_available = status.state == "behind"
@@ -385,6 +397,8 @@ class SettingsViewModel(QObject):
         self._update_busy = True
         self._update_state = "updating"
         self._update_message = "Updating…"
+        self._update_key = "update.updating"
+        self._update_values = {}
         self.changed.emit()
         threading.Thread(target=self._apply_update, name="gitkeeper-update", daemon=True).start()
 
@@ -399,6 +413,8 @@ class SettingsViewModel(QObject):
         self._update_busy = False
         self._update_state = result.state
         self._update_message = result.message
+        self._update_key = result.key
+        self._update_values = dict(result.values)
         self._update_detail = result.detail or self._update_detail
         self._update_available = False
         self.changed.emit()

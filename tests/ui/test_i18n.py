@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
@@ -6,8 +7,11 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 import pytest
 from PySide6.QtCore import QObject
 
+from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui.i18n import LANGUAGES, Translator
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
+from tests.relay.test_update_check import Git as FakeGit
+from tests.relay.test_update_check import checker as make_checker
 from tests.ui.test_qml_accessibility import (
     connection_status,
     find_control,
@@ -139,6 +143,45 @@ def test_phase_chips_follow_the_chosen_language():
 
     assert chip.property("text") == "revisión necesaria"
     engine.deleteLater()
+
+
+def test_update_messages_follow_the_language():
+    translator = Translator()
+    settings = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        updates=SimpleNamespace(check=lambda: None, update=lambda: None),
+        translator=translator,
+    )
+    assert settings.updateMessage == "Not checked yet."
+
+    translator.select_language(1)
+
+    assert settings.updateMessage == "Sin comprobar."
+    settings._apply_update_status(
+        UpdateStatus(
+            "behind",
+            "3 commits behind origin/main. Update, then restart.",
+            "",
+            3,
+            key="update.behindMany",
+            values={"n": 3, "upstream": "origin/main"},
+        )
+    )
+    assert settings.updateMessage == ("3 commits por detrás de origin/main. Actualiza y reinicia.")
+
+
+def test_english_update_templates_match_the_relay_messages(tmp_path):
+    translator = Translator()
+    gits = (FakeGit(), FakeGit(counts="0\t3"), FakeGit(status=" M file"), FakeGit(upstream_code=1))
+
+    statuses = [make_checker(tmp_path, git).check() for git in gits]
+    result = make_checker(tmp_path, FakeGit()).update()
+
+    for status in statuses:
+        assert status.key
+        assert translator.message(status.key, status.values) == status.message
+    assert translator.message(result.key, result.values) == result.message
 
 
 def test_activating_the_picker_switches_and_saves_the_language():
