@@ -44,7 +44,15 @@ Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
 
 
-def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, autopilot=False):
+def make(
+    phase=R,
+    *,
+    templates=None,
+    required_checks=None,
+    worker_prompt=None,
+    autopilot=False,
+    translator=None,
+):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
     relay = Mock()
@@ -82,7 +90,9 @@ def make(phase=R, *, templates=None, required_checks=None, worker_prompt=None, a
     relay.last_model.return_value = ""
     templates = TEMPLATES if templates is None else templates
     checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
-    return relay, ReviewsViewModel(relay, relay, templates, checks, autopilot_enabled=autopilot)
+    return relay, ReviewsViewModel(
+        relay, relay, templates, checks, autopilot_enabled=autopilot, translator=translator
+    )
 
 
 def call(view_model, method, text=CHANGES):
@@ -312,14 +322,24 @@ def test_autopilot_status_follows_the_posted_step_status():
     assert view_model.autopilotStatus == "#18: approved by kimi-k3.1-pro"
 
 
-def test_pause_persists_through_the_store():
-    relay, view_model = make(autopilot=True)
+def test_autopilot_switch_state_is_set_from_outside():
+    _, view_model = make(autopilot=False)
+
+    view_model.setAutopilotOn(True)
+    assert view_model.autopilotEnabled is True
+    view_model.setAutopilotOn(False)
+    assert view_model.autopilotEnabled is False
     assert view_model.autopilotPaused is False
-    assert view_model.setAutopilotPaused(True) is True
-    assert relay.settings == {"autopilot_paused": "true"}
-    assert view_model.autopilotPaused is True
-    view_model.setAutopilotPaused(False)
-    assert view_model.autopilotPaused is False
+
+
+def test_worker_prompt_only_survives_while_it_is_actionable():
+    relay, view_model = make(phase=Phase.changes_requested, worker_prompt="Fix the fox.")
+    view_model.refresh()
+    assert view_model.items[0]["worker_prompt"] == "Fix the fox."
+
+    relay.put(replace(relay.record, head_sha=NEW_HEAD, phase=Phase.ci_pending))
+    view_model.refresh()
+    assert view_model.items[0]["worker_prompt"] == ""
 
 
 def test_resting_models_list_short_names_and_local_resume_times():
@@ -334,7 +354,8 @@ def test_resting_models_list_short_names_and_local_resume_times():
 
 def test_paused_is_cached_so_a_storage_error_never_reaches_qml():
     relay, view_model = make(autopilot=True)
-    view_model.setAutopilotPaused(True)
+    relay.settings["autopilot_paused"] = "true"
+    view_model.setAutopilotOn(True)
     relay.get_setting.side_effect = sqlite3.OperationalError("database is locked")
     assert view_model.autopilotPaused is True
     assert view_model.refresh() is False

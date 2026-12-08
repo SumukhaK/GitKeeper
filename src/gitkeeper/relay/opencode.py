@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
+
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 @dataclass(frozen=True)
@@ -44,9 +45,9 @@ def build_argv(
         argv.extend(("--agent", agent))
     if auto:
         argv.append("--auto")
+    argv.append(message)
     for item in files:
         argv.extend(("-f", item))
-    argv.append(message)
     return argv
 
 
@@ -117,12 +118,17 @@ def parse_events(
 
 
 def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
+    command = list(argv)
+    resolved = shutil.which(command[0]) if command else None
+    if resolved:
+        command[0] = resolved
     process = subprocess.Popen(
-        argv,
+        command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         shell=False,
+        creationflags=_NO_WINDOW,
     )
     try:
         stdout, stderr = process.communicate(timeout=timeout)
@@ -131,6 +137,7 @@ def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.Co
             ["taskkill", "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             shell=False,
+            creationflags=_NO_WINDOW,
         )
         raise
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
@@ -159,15 +166,3 @@ def run_opencode(
         completed.returncode,
         limit_patterns,
     )
-
-
-def log_unmatched(
-    result: RunResult,
-    path: Path,
-    *,
-    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-) -> None:
-    if result.error_kind != "other":
-        return
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write(f"{now().isoformat()} {result.raw_error}\n")

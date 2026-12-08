@@ -1,19 +1,23 @@
 import base64
+import sqlite3
 import threading
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
+from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
+from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
 REPO = "SumukhaK/Setu-mobile"
@@ -53,6 +57,7 @@ def github_client():
         title="Setu-mobile pilot", is_open=True, is_merged=False
     )
     client.next_task_issue.return_value = None
+    client.blocked_by_issue_numbers.return_value = ()
     return client
 
 
@@ -271,6 +276,8 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         reviews_view_model=composition.reviews,
         settings_view_model=composition.settings,
         home_view_model=composition.home,
+        store=composition.store,
+        translator=composition.translator,
     )
     composition.close.assert_called_once_with()
 
@@ -283,13 +290,67 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
     monkeypatch.setattr(entrypoint, "config_path", lambda: path)
     monkeypatch.setattr(ui_app, "main", app_main)
     setup = Mock()
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
     monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
 
     assert main([]) == 17
-    assert app_main.call_args.kwargs == {"argv": [], "setup_view_model": setup}
+    assert app_main.call_args.kwargs == {
+        "argv": [],
+        "setup_view_model": setup,
+        "store": ANY,
+        "translator": ANY,
+    }
 
     path.write_text("not = [valid", encoding="utf-8")
     assert main([]) == 2
+
+
+def test_a_saved_language_reaches_the_first_run_setup(monkeypatch, tmp_path):
+    import gitkeeper.__main__ as entrypoint
+
+    database = tmp_path / "relay.sqlite3"
+    saved = RelayStore(database)
+    saved.set_setting("language", "de")
+    saved.close()
+    monkeypatch.setattr(entrypoint, "config_path", lambda: tmp_path / "config.toml")
+    monkeypatch.setattr(entrypoint, "store_path", lambda: database)
+    languages, stores = [], []
+
+    def app_main(**kwargs):
+        stores.append(kwargs["store"])
+        languages.append(Translator(store=kwargs["store"]).language)
+        return 0
+
+    monkeypatch.setattr(ui_app, "main", app_main)
+    monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=Mock()))
+
+    assert main([]) == 0
+    assert languages == ["de"]
+    with pytest.raises(sqlite3.ProgrammingError):
+        stores[0].get_setting("language", "")
+
+
+@pytest.mark.parametrize(
+    "failure", [sqlite3.OperationalError("database is locked"), SchemaMismatch()]
+)
+def test_first_run_survives_a_store_that_cannot_open(monkeypatch, tmp_path, failure):
+    import gitkeeper.__main__ as entrypoint
+
+    monkeypatch.setattr(entrypoint, "config_path", lambda: tmp_path / "config.toml")
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    monkeypatch.setattr(entrypoint, "RelayStore", Mock(side_effect=failure))
+    app_main = Mock(return_value=17)
+    monkeypatch.setattr(ui_app, "main", app_main)
+    setup = Mock()
+    monkeypatch.setattr(entrypoint, "SetupViewModel", Mock(return_value=setup))
+
+    assert main([]) == 17
+    assert app_main.call_args.kwargs == {
+        "argv": [],
+        "setup_view_model": setup,
+        "store": None,
+        "translator": ANY,
+    }
 
 
 def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
@@ -300,12 +361,14 @@ def test_app_exposes_reviews_without_a_legacy_queue_service(monkeypatch):
     application = Mock()
     application.exec.return_value = 23
     for name, value in {
-        "QGuiApplication": application,
+        "QApplication": application,
         "QQmlApplicationEngine": engine,
     }.items():
         monkeypatch.setattr(ui_app, name, Mock(return_value=value))
     icon = Mock()
     monkeypatch.setattr(ui_app, "window_icon", icon)
+    monkeypatch.setattr(ui_app, "TrayIcon", Mock())
+    monkeypatch.setattr(ui_app, "taskbar", Mock())
     monkeypatch.setattr(ui_app.QQuickStyle, "setStyle", Mock())
 
     assert ui_app.main(argv=[], reviews_view_model=reviews, settings_view_model=settings) == 23
@@ -335,3 +398,21 @@ def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalo
         assert [row["id"] for row in composed.settings.reviewModels] == list(
             config.autopilot.review_models
         )
+
+
+def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
+    config, store = relay
+    github = github_client()
+    github.next_task_issue.side_effect = lambda repository: (
+        IssueDetails(306, "Home: expose next task state", "Scope", True)
+        if repository == REPO
+        else None
+    )
+
+    with closing(compose(config, github=github, store=store, database=store.path)) as composed:
+        task = composed.home._next_task()
+
+    assert task.repository == REPO
+    assert task.number == 306
+    assert task.branch == "feature/home-expose-next-task-state"
+    assert "Scope" in task.prompt

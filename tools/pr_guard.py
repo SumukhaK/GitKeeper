@@ -172,7 +172,9 @@ def check_verification(body: str) -> list[str]:
 
 
 def check_protected(paths: list[str], branch: str, config: Config) -> list[str]:
-    if branch.startswith(config.guardrail_branch_prefix):
+    # Integration branches only carry protected edits that already passed review on an
+    # upkeep/ PR; without this exemption a develop -> main release PR can never pass.
+    if branch.startswith(config.guardrail_branch_prefix) or branch in config.integration_branches:
         return []
     touched = sorted(p for p in paths if matches(p, config.protected_globs))
     if not touched:

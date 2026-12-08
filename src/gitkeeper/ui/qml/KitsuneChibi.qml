@@ -5,11 +5,13 @@ Item {
     property string pose: "sit"
     property bool motionEnabled: true
     property bool active: true
+    property bool walking: false
+    property bool sniffing: false
     readonly property bool animating: motionEnabled && active && visible
     readonly property bool sleeping: pose === "sleep" || pose === "sleepy"
     readonly property bool drooping: pose === "droop"
     readonly property bool alert: pose === "tilt" || pose === "stretch" || pose === "leap"
-    readonly property int headTilt: pose === "tilt" ? -14 : drooping ? 12 : 0
+    readonly property int headTilt: sniffing ? 10 : pose === "tilt" ? -14 : drooping ? 12 : 0
     readonly property real lift: pose === "leap" ? -12 : drooping ? 6 : 0
     readonly property string bubble: ({
         tilt: "?", stretch: "!", scroll: "review", wrench: "fix", gear: "CI",
@@ -25,10 +27,10 @@ Item {
         running: root.animating
         loops: Animation.Infinite
         NumberAnimation {
-            to: -3; duration: root.sleeping ? 1800 : 1100; easing.type: Easing.InOutSine
+            to: -3; duration: root.sleeping ? 1800 : root.walking ? 420 : 1100; easing.type: Easing.InOutSine
         }
         NumberAnimation {
-            to: 0; duration: root.sleeping ? 1800 : 1100; easing.type: Easing.InOutSine
+            to: 0; duration: root.sleeping ? 1800 : root.walking ? 420 : 1100; easing.type: Easing.InOutSine
         }
     }
 

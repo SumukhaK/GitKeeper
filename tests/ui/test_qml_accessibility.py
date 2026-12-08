@@ -10,10 +10,15 @@ from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
+from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
+from tests.ui.test_home_viewmodel import record as home_record
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_settings_viewmodel import (
@@ -53,8 +58,12 @@ def load_main_window(
     connection_check=None,
     home_connection_check=None,
     setup_view_model=None,
+    translator=None,
+    home_store=None,
+    quota_provider=None,
+    quota_ladders=((), ()),
 ):
-    application = QGuiApplication.instance() or QGuiApplication([])
+    application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
     if catalog_error:
         run = failing_run(catalog_error, calls=catalog_calls)
@@ -64,12 +73,22 @@ def load_main_window(
         FakeStore(), config, run=run, connection_check=connection_check or connection_status
     )
     load_catalog(settings_view_model)
-    home_view_model = HomeViewModel(auth_check=lambda: "", connection_check=home_connection_check)
+    home_view_model = HomeViewModel(
+        home_store,
+        auth_check=lambda: "",
+        connection_check=home_connection_check,
+        quota_provider=quota_provider,
+        ladders=lambda: quota_ladders,
+        quota_async=False,
+    )
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
+    translator = translator or Translator()
+    translator.setParent(engine)
+    context.setContextProperty("i18n", translator)
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(
@@ -105,6 +124,43 @@ def load_main_window(
         settings_view_model,
         reviews_view_model,
     )
+
+
+def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
+    application, engine, window, settings, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    window._home_view_model._state = "working"
+    window._home_view_model._stage = "reviewing"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    status = find_control(window, "homeStatusContent")
+    prey = find_control(window, "homeKitsunePrey")
+
+    assert stage.property("roaming") is True
+    assert fox.property("z") < plate.property("z") < status.property("z")
+
+    QTest.qWait(800)
+    assert 0 < fox.property("x") <= stage.property("foxMax")
+
+    # The walk is 7 s; the 900 ms pause at the far end keeps the fox at foxMax.
+    QTest.qWait(6500)
+    fox_max = stage.property("foxMax")
+    assert abs(fox.property("x") - fox_max) <= 1
+
+    # Shrinking the row clamps the fox inside the new bounds.
+    window.setWidth(700)
+    application.processEvents()
+    assert fox.property("x") <= stage.property("foxMax")
+
+    settings.set_motion_preference("reduced")
+    application.processEvents()
+    assert stage.property("roaming") is False
+    assert fox.property("x") == 0
+    assert prey.property("opacity") == 0
+    engine.deleteLater()
 
 
 def test_pet_opens_and_closes_handscroll_panel():
@@ -204,7 +260,7 @@ def open_reviews(phase=Phase.review_needed, **kwargs):
 
 def click(window, object_name):
     QMetaObject.invokeMethod(find_control(window, object_name), "clicked")
-    application = QGuiApplication.instance()
+    application = QApplication.instance()
     application.processEvents()
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
@@ -233,6 +289,186 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     engine.deleteLater()
 
 
+def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
+    store = HomeFakeStore(active=[home_record(56, Phase.review_needed, 0, 0)])
+    application, engine, window, *_ = load_main_window(home_store=store)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    chip = find_control(window, "homeReviewChip")
+    text = find_control(window, "homeReviewChipText")
+    assert chip.property("visible") is True
+    assert chip.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
+    assert text.property("text") == "Review 1 / 3"
+    assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
+
+    store.active = [home_record(56, Phase.changes_requested, 1, 2)]
+    window._home_view_model.tick()
+    application.processEvents()
+    assert text.property("text") == "Re-review 2 / 3"
+    assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
+
+    store.active = [home_record(56, Phase.blocked, 3, 2)]
+    window._home_view_model.tick()
+    application.processEvents()
+    assert text.property("text") == "Re-review 3 / 3"
+    assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
+
+    store.active = []
+    window._home_view_model.tick()
+    application.processEvents()
+    assert chip.property("visible") is False
+    engine.deleteLater()
+
+
+def test_home_re_review_chip_stays_visible_with_reduced_motion():
+    store = HomeFakeStore(active=[home_record(56, Phase.awaiting_verdict, 1, 0)])
+    application, engine, window, *_ = load_main_window(home_store=store)
+    window.setProperty("motionPreference", "reduced")
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    chip = find_control(window, "homeReviewChip")
+    assert chip.property("visible") is True
+    assert find_control(window, "homeReviewChipText").property("text") == "Re-review 2 / 3"
+    engine.deleteLater()
+
+
+class QuotaProvider:
+    def __init__(self, snapshot):
+        self.snapshot_value, self.calls = snapshot, []
+
+    def snapshot(self, refresh=False, key=None):
+        self.calls.append(refresh)
+        return self.snapshot_value
+
+
+QUOTA = UsageSnapshot(
+    meters=(
+        Meter("rolling", 32, False, "2026-12-08T12:14:00Z"),
+        Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
+        Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
+    ),
+    models=(
+        ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
+        ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
+    ),
+    source="official",
+)
+
+
+def open_home_quota(
+    snapshot=QUOTA, ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
+):
+    provider = QuotaProvider(snapshot)
+    application, engine, window, settings, _ = load_main_window(
+        quota_provider=provider,
+        quota_ladders=ladders,
+    )
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    return application, engine, window, settings, provider
+
+
+def test_home_quota_panel_names_meters_rows_and_refresh():
+    application, engine, window, _, provider = open_home_quota()
+
+    assert find_control(window, "quotaPanel").property("stacked") is False
+    assert find_control(window, "quotaHeader").property("text") == "OPENCODE GO · live"
+    expected = (
+        ("32% used", "resets "),
+        ("48% used", "resets Mon 00:00 UTC"),
+        ("61% used", "resets 1 Jan"),
+    )
+    for index, (percent, reset) in enumerate(expected):
+        meter = find_control(window, f"quotaMeter{index}")
+        assert percent in meter.property("accessibleLabel")
+        assert reset in meter.property("accessibleLabel")
+    assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
+    assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
+    assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
+
+    before = len(provider.calls)
+    click(window, "quotaRefresh")
+    assert provider.calls[before:] == [True]
+    engine.deleteLater()
+
+
+def test_home_quota_panel_stacks_above_the_log_when_narrow():
+    application, engine, window, *_ = open_home_quota()
+    panel = find_control(window, "quotaPanel")
+    log = find_control(window, "homeActivity")
+    assert panel.property("stacked") is False
+    window.setWidth(700)
+    application.processEvents()
+    assert panel.property("stacked") is True
+    assert panel.property("y") < log.property("y")
+    assert panel.property("y") + panel.property("height") <= log.property("y")
+    engine.deleteLater()
+
+
+def test_home_quota_panel_shows_one_inline_error_without_bars():
+    application, engine, window, *_ = open_home_quota(UsageSnapshot(error="missing key"))
+    error = find_control(window, "quotaError")
+    assert error.property("visible") is True
+    assert "Settings" in error.property("text")
+    assert find_control(window, "quotaMeters").property("visible") is False
+    engine.deleteLater()
+
+
+def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
+    application, engine, window, settings, provider = open_home_quota()
+    settings.set_motion_preference("reduced")
+    application.processEvents()
+    assert find_control(window, "quotaPanel").property("motionEnabled") is False
+    before = len(provider.calls)
+    click(window, "quotaRefresh")
+    assert len(provider.calls) == before + 1
+    assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
+    engine.deleteLater()
+
+
+def test_quota_and_activity_text_use_readable_sizes():
+    application, engine, window, *_ = open_home_quota()
+
+    assert find_control(window, "quotaHeader").property("font").pixelSize() >= 11
+    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 10
+    assert find_control(window, "homeActivity").property("height") > 0
+    engine.deleteLater()
+
+
+def test_quota_footer_stays_inside_the_card_and_the_body_scrolls():
+    application, engine, window, *_ = open_home_quota(
+        ladders=(
+            (
+                "opencode-go/deepseek-v4-pro",
+                "opencode-go/kimi-k3.1-pro",
+                "opencode-go/gemini-4-argon",
+            ),
+            (
+                "opencode-go/subq-savant-1.4-free",
+                "opencode-go/deepseek-v4.1-flash",
+                "opencode-go/deepseek-v4-pro",
+                "opencode-go/glm-5.3",
+                "opencode-go/glm-5.3-flash",
+            ),
+        )
+    )
+    window.resize(720, 500)
+    application.processEvents()
+
+    panel = find_control(window, "quotaPanel")
+    body = find_control(window, "quotaBody")
+    frame = panel.mapRectToScene(panel.boundingRect())
+    for name in ("quotaUpdated", "quotaRefresh"):
+        item = find_control(window, name)
+        rect = item.mapRectToScene(item.boundingRect())
+        assert frame.contains(rect.topLeft()), name
+        assert frame.contains(rect.bottomRight()), name
+    assert body.property("contentHeight") > body.property("height")
+    engine.deleteLater()
+
+
 def test_home_auth_fallback_exposes_commands_terminal_and_retry_controls():
     application, engine, window, _, _ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
@@ -248,6 +484,15 @@ def test_home_auth_fallback_exposes_commands_terminal_and_retry_controls():
         c.property("accessibleLabel") or c.property("text") for c in controls
     )
     engine.deleteLater()
+
+
+def test_review_card_shows_the_current_head():
+    application, _, window, _ = open_reviews()
+
+    head = find_control(window, "reviewsHead56")
+    assert head.property("text") == "HEAD aaaaaaa"
+    assert head.property("accessibleLabel") == ("Current head " + "a" * 40)
+    application.processEvents()
 
 
 def test_reviews_page_exposes_named_pr_controls():
@@ -392,6 +637,18 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
     assert dialog.property("visible") is False
 
 
+def test_merge_dialog_reads_as_a_ninja_scroll():
+    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+    click(window, "reviewMerge56Button")
+
+    assert find_control(window, "reviewMergeDialog").property("title") == "Confirm merge"
+    assert find_control(window, "reviewMergeTitleText").property("text") == "Confirm merge"
+    assert find_control(window, "reviewMergeHankoText").property("text") == "忍"
+    confirm = find_control(window, "reviewMergeConfirm56Button")
+    assert confirm.property("fill").name() == "#e0432f"
+    assert confirm.property("foreground").name() == "#f8f4ec"
+
+
 def test_blocked_review_can_be_reset_from_the_page():
     _, _, window, reviews_view_model = open_reviews(Phase.blocked)
     reset_button = find_control(window, "reviewReset56Button")
@@ -418,20 +675,14 @@ def test_autopilot_line_is_hidden_when_autopilot_is_off():
     assert find_control(window, "autopilotBar").property("visible") is False
 
 
-def test_autopilot_line_shows_status_and_pause_switch_with_text_state():
+def test_autopilot_line_shows_status_without_a_second_switch():
     application, _, window, reviews = open_reviews(autopilot=True)
     reviews.autopilot_status_posted.emit("#56: approved by kimi-k3.1-pro")
     application.processEvents()
     assert find_control(window, "autopilotBar").property("visible") is True
     status = find_control(window, "autopilotStatusText")
     assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
-    switch = find_control(window, "autopilotPauseSwitch")
-    assert switch.property("text") == "Pause autopilot"
-    QMetaObject.invokeMethod(switch, "click")
-    application.processEvents()
-    assert reviews.autopilotPaused is True
-    assert status.property("text").startswith("Autopilot: paused")
-    assert switch.property("text") == "Resume autopilot"
+    assert window.findChild(QObject, "autopilotPauseSwitch") is None
 
 
 def test_reviews_empty_state_and_absent_model_are_safe():
@@ -566,6 +817,30 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         assert add_label.property("visible") is True, object_name
         assert add_label.property("text") == "Add model", object_name
     assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
+    engine.deleteLater()
+
+
+def test_go_key_controls_are_masked_named_and_drive_the_store():
+    application, engine, window, settings = open_settings()
+    field = find_control(window, "settingsGoKeyInput")
+    assert field.property("masked") is True and field.property("accessibleLabel")
+    assert find_control(window, "settingsGoKeyLabel").property("text") == "OpenCode Go API key"
+    state = find_control(window, "settingsGoKeyState")
+    assert state.property("text") == "No key"
+
+    for name in ("settingsGoKeySave", "settingsGoKeyClear"):
+        assert find_control(window, name).property("accessibleLabel")
+    field.setProperty("text", "sk-secret-value")
+    click(window, "settingsGoKeySave")
+    status = find_control(window, "settingsGoKeyStatus").property("text")
+    assert (settings.goKeySet, status, state.property("text")) == (
+        True,
+        "Key saved locally.",
+        "Key configured",
+    )
+
+    click(window, "settingsGoKeyClear")
+    assert (settings.goKeySet, state.property("text")) == (False, "No key")
     engine.deleteLater()
 
 
@@ -712,12 +987,12 @@ def test_settings_page_scrolls_inside_the_panel():
     engine.deleteLater()
 
 
-def test_settings_autopilot_switch_is_named_and_reflects_the_config():
+def test_autopilot_switch_lives_in_the_drawer_header():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilot").property("visible") is True
-    assert find_control(window, "settingsAutopilotSwitch").property("checked") is False
-    assert find_control(window, "settingsAutopilotState").property("text") == "Off"
+    assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
+    assert window.findChild(QObject, "settingsAutopilotSwitch") is None
+    assert window.findChild(QObject, "autopilotPauseSwitch") is None
     assert find_control(window, "settingsAutopilotModels").property("visible") is False
     engine.deleteLater()
 
@@ -821,4 +1096,18 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     assert calls == ["logout"] and paused == [True] and not dialog.property("visible")
     assert "Signed out" in find_control(window, "settingsSignOutFeedback").property("text")
     assert "not signed in" in find_control(window, "settingsGithubStatus").property("text")
+    engine.deleteLater()
+
+
+def test_worker_prompt_is_collapsed_and_toggles_per_pr():
+    application, engine, window, _ = open_reviews(Phase.awaiting_verdict)
+    find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
+    click(window, "reviewVerdictRecord56Button")
+    prompt = find_control(window, "reviewWorkerPrompt56Text")
+
+    assert prompt.property("visible") is False
+    click(window, "reviewWorkerPromptToggle56Button")
+    assert prompt.property("visible") is True
+    click(window, "reviewWorkerPromptToggle56Button")
+    assert prompt.property("visible") is False
     engine.deleteLater()

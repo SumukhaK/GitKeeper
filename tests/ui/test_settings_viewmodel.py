@@ -7,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
@@ -70,8 +70,8 @@ def wait_catalog(view_model):
 
 
 def load_catalog(view_model):
-    if QGuiApplication.instance() is None:
-        QGuiApplication([])
+    if QApplication.instance() is None:
+        QApplication([])
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
@@ -390,22 +390,53 @@ def test_packaged_updates_expose_the_release_url():
     assert view_model.updateUrl.endswith("v0.2.0")
 
 
-def test_autopilot_switch_persists_and_marks_pending(tmp_path):
+def test_autopilot_switch_persists_and_resumes(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(EXAMPLE, encoding="utf-8")
+    calls = []
+    store = FakeStore()
+
+    def resume():
+        store.settings["autopilot_paused"] = "false"
+        calls.append("resume")
+
     view_model = SettingsViewModel(
-        FakeStore(), make_config(enabled=False), run=fake_run(), config_path=path
+        store,
+        make_config(enabled=False),
+        run=fake_run(),
+        config_path=path,
+        resume_runtime=resume,
+        pause_runtime=lambda: calls.append("pause"),
     )
 
     view_model.setAutopilotEnabled(True)
     assert view_model.autopilotEnabled is True
-    assert view_model.autopilotPending is True
     assert view_model.autopilotError == ""
+    assert calls == ["resume"]
     assert load_config(path).autopilot.enabled is True
 
     view_model.setAutopilotEnabled(False)
-    assert view_model.autopilotPending is False
+    assert view_model.autopilotEnabled is False
+    assert calls == ["resume", "pause"]
     assert load_config(path).autopilot.enabled is False
+
+
+def test_a_persisted_pause_shows_off_and_the_switch_resumes_it(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    store = FakeStore()
+    store.settings["autopilot_paused"] = "true"
+    view_model = SettingsViewModel(
+        store,
+        make_config(enabled=True),
+        run=fake_run(),
+        config_path=path,
+        resume_runtime=lambda: store.settings.__setitem__("autopilot_paused", "false"),
+    )
+
+    assert view_model.autopilotEnabled is False
+    view_model.setAutopilotEnabled(True)
+    assert view_model.autopilotEnabled is True
 
 
 def test_autopilot_switch_reports_write_errors(tmp_path):
@@ -418,7 +449,6 @@ def test_autopilot_switch_reports_write_errors(tmp_path):
 
     view_model.setAutopilotEnabled(True)
     assert view_model.autopilotEnabled is False
-    assert view_model.autopilotPending is False
     assert view_model.autopilotError
 
 
@@ -493,6 +523,20 @@ def test_connections_status_and_sign_in_are_injected():
     failing = SettingsViewModel(FakeStore(), make_config(), connection_check=missing)
     failing.refreshConnections()
     assert "gh missing" in failing.connectionsError
+
+
+def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config())
+
+    view_model.saveGoKey("sk-secret-value")
+    assert store.get_setting("opencode_go_key", "") == "sk-secret-value"
+    assert (view_model.goKeySet, view_model.goKeyNoticeKey) == (True, "settings.goKeySaved")
+    assert "sk-secret-value" not in caplog.text
+
+    view_model.clearGoKey()
+    assert (store.get_setting("opencode_go_key", ""), view_model.goKeySet) == ("", False)
+    assert view_model.goKeyNoticeKey == "settings.goKeyCleared"
 
 
 def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):

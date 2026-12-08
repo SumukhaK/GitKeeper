@@ -10,7 +10,6 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from uuid import UUID
 
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _CHECK_RUN_PATTERN = re.compile(r"[0-9]+")

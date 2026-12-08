@@ -1,14 +1,34 @@
 import sqlite3
 import subprocess
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.queue.errors import GitHubUnavailable
+from gitkeeper.relay.state import Phase
+from gitkeeper.relay.tasks import NextTask
+from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
 NOW = datetime(2026, 12, 7, 10, 0, 0)
+
+
+def record(
+    number=56,
+    phase=Phase.review_needed,
+    review_rounds=0,
+    ci_attempts=0,
+    repository="repo",
+):
+    return SimpleNamespace(
+        repository=repository,
+        number=number,
+        phase=phase,
+        review_rounds=review_rounds,
+        ci_attempts=ci_attempts,
+    )
 
 
 @pytest.mark.parametrize(
@@ -37,8 +57,9 @@ def test_mascot_pose_maps_every_state(state, stage, queue, pose):
 
 
 class FakeStore:
-    def __init__(self, active=(), fail=False):
+    def __init__(self, active=(), fail=False, focus=None):
         self.settings, self.active, self.fail = {}, list(active), fail
+        self.focus = focus
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -50,6 +71,9 @@ class FakeStore:
 
     def list_active(self):
         return self.active
+
+    def focus_pr(self):
+        return self.focus
 
 
 def make(auth="", store=None, times=None, **kwargs):
@@ -70,6 +94,21 @@ def test_start_checks_auth_then_resumes_and_stop_pauses():
     home.stop()
     assert (home.state, store.settings["autopilot_paused"]) == ("paused", "true")
     assert runtime == ["start", "stop"]
+
+
+def test_resume_clears_the_pause_and_starts_the_runtime():
+    store, runtime = FakeStore(), []
+    home = make(
+        store=store,
+        start_runtime=lambda: runtime.append("start"),
+        stop_runtime=lambda: runtime.append("stop"),
+    )
+    home.stop()
+
+    home.resume()
+
+    assert (home.state, store.settings["autopilot_paused"]) == ("working", "false")
+    assert runtime == ["stop", "start"]
 
 
 def test_two_failures_show_commands_and_open_the_terminal():
@@ -171,13 +210,77 @@ def test_auth_action_and_start_report_inline():
 
 
 def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
-    home = make(store=FakeStore(active=[object(), object()]))
+    home = make(store=FakeStore(active=[record(56), record(57)]))
     assert home.queue == 2
     home.autopilotStatus("#57: approved by kimi-k3.1-pro")
     assert home.stage == "#57: approved by kimi-k3.1-pro"
     assert (home.currentPr, home.queue, home.activity[-1]["level"]) == ("#57", 2, "OK")
+    assert home.currentPrNumber == 57
     home.autopilotStatus("autopilot error: boom")
     assert home.activity[-1]["level"] == "ERROR"
+
+
+def test_in_progress_status_shows_elapsed_time():
+    current = [NOW]
+    home = HomeViewModel(None, auth_check=lambda: "", now=lambda: current[0])
+
+    home.autopilotStatus("#18: reviewing with deepseek-v4-pro")
+    assert home.stage == "#18: reviewing with deepseek-v4-pro · 0:00"
+
+    current[0] = NOW + timedelta(seconds=65)
+    home.tick()
+    assert home.stage == "#18: reviewing with deepseek-v4-pro · 1:05"
+
+    home.autopilotStatus("#18: approved by deepseek-v4-pro")
+    assert home.stage == "#18: approved by deepseek-v4-pro"
+
+
+def test_repeated_autopilot_status_is_logged_once():
+    home = make()
+    home.autopilotStatus("idle: nothing to do")
+    logged = len(home.activity)
+
+    home.autopilotStatus("idle: nothing to do")
+
+    assert len(home.activity) == logged
+    home.autopilotStatus("#18: CI green")
+    assert home.activity[-1]["message"] == "#18: CI green"
+
+
+def test_current_review_metrics_follow_the_active_store_record():
+    store = FakeStore(active=[record(56, Phase.changes_requested, 1, 2)])
+    home = make(store=store)
+
+    assert home.hasCurrentReview is True
+    assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
+    assert (home.currentReviewRounds, home.currentCiAttempts) == (1, 2)
+
+    store.active = [record(56, Phase.review_needed, 2, 3)]
+    home.tick()
+    assert (home.currentReviewRounds, home.currentCiAttempts) == (2, 3)
+
+
+def test_current_review_metrics_are_empty_without_an_active_pr():
+    home = make(store=FakeStore())
+
+    assert home.hasCurrentReview is False
+    assert (home.currentPrNumber, home.currentReviewRounds, home.currentCiAttempts) == (0, 0, 0)
+    assert home.currentPhase == ""
+
+
+def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
+    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
+    home = make(store=store)
+
+    assert (home.currentPrNumber, home.currentReviewRounds) == (57, 1)
+
+
+def test_the_current_autopilot_pr_wins_when_it_is_active():
+    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
+    home = make(store=store)
+    home.autopilotStatus("#56: reviewing")
+
+    assert (home.currentPrNumber, home.currentReviewRounds) == (56, 0)
 
 
 def test_default_auth_check_runs_the_token_provider(monkeypatch):
@@ -205,6 +308,98 @@ def test_default_auth_check_runs_the_token_provider(monkeypatch):
     assert (view_model.state, view_model.activity[-1]["level"]) == ("auth_needed", "ERROR")
 
 
+class FakeQuota:
+    def __init__(self, *snapshots):
+        self.snapshots, self.calls, self.keys = list(snapshots), [], []
+
+    def snapshot(self, refresh=False, key=None):
+        self.calls.append(refresh)
+        self.keys.append(key)
+        return self.snapshots.pop(0) if self.snapshots else UsageSnapshot()
+
+
+def quota_home(provider, ladders=((), ()), quota_key=None):
+    return HomeViewModel(
+        None,
+        auth_check=lambda: "",
+        now=lambda: NOW,
+        quota_provider=provider,
+        quota_key=quota_key,
+        ladders=lambda: ladders,
+        quota_async=False,
+        utcnow=lambda: datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc),
+    )
+
+
+def quota_snapshot(**overrides):
+    values = dict(
+        meters=(
+            Meter("rolling", 32, False, "2026-12-08T12:14:00Z"),
+            Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
+            Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
+        ),
+        models=(
+            ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
+            ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
+        ),
+        source="official",
+    )
+    values.update(overrides)
+    return UsageSnapshot(**values)
+
+
+def test_quota_refresh_maps_meters_and_ladder_rows():
+    home = quota_home(
+        FakeQuota(quota_snapshot()), (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
+    )
+    home.refreshQuota()
+    assert (home.quotaLoading, home.quotaSource, home.quotaUpdated) == (
+        False,
+        "official",
+        "10:00:00",
+    )
+    assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
+        ("32% used", "resets 2h14m", 32),
+        ("48% used", "resets Mon 00:00 UTC", 48),
+        ("61% used", "resets 1 Jan", 61),
+    ]
+    assert [(r["model"], r["value"], r["bar"]) for r in home.quotaReviewRows] == [
+        ("kimi-k3.1-pro", "42% used · 58% left", 42)
+    ]
+    assert home.quotaWorkerRows[0]["value"] == "usage unknown"
+
+
+def test_quota_refresh_and_poll_use_the_provider_cache_contract():
+    provider = FakeQuota(quota_snapshot(), quota_snapshot(meters=(Meter("rolling", 5, False),)))
+    home = quota_home(provider)
+    home.refreshQuota()
+    home.pollQuota()
+    assert provider.calls == [True, False] and home.quotaMeters[0]["percent"] == "5% used"
+
+
+def test_quota_errors_are_inline_and_keep_the_last_reading():
+    home = quota_home(FakeQuota(quota_snapshot(), UsageSnapshot(error="unauthorized")))
+    home.refreshQuota()
+    home.refreshQuota()
+    assert home.quotaError == "OpenCode Go rejected the key. Update it in Settings."
+    assert home.quotaStale is True and home.quotaMeters[0]["percent"] == "32% used"
+
+
+def test_quota_unknown_usage_and_limit_are_explicit():
+    snapshot = UsageSnapshot(
+        meters=(Meter("rolling", None, False),),
+        models=(ModelUsage("opencode-go/kimi-k3.1-pro", None, 100, "static"),),
+        source="official",
+    )
+    home = quota_home(FakeQuota(snapshot), (("opencode-go/kimi-k3.1-pro", "opencode-go/rogue"), ()))
+    home.refreshQuota()
+    assert home.quotaMeters[0]["percent"] == "limit unknown"
+    assert [row["value"] for row in home.quotaReviewRows] == [
+        "usage unknown",
+        "limit unknown",
+    ]
+
+
 def test_elapsed_log_cap_and_auto_follow():
     times = [NOW]
     home = make(times=times)
@@ -220,3 +415,99 @@ def test_elapsed_log_cap_and_auto_follow():
     assert home.autoFollow is False
     assert len(home.activity) == 200
     assert home.activity[-1]["message"] == "line 204"
+
+
+def test_quota_key_is_read_on_the_calling_thread_and_passed_to_the_provider():
+    provider = FakeQuota(quota_snapshot())
+    home = quota_home(provider, quota_key=lambda: "secret")
+    home.refreshQuota()
+    assert provider.keys == ["secret"]
+
+
+def next_task(number=306, state="ready", blocked_by=()):
+    return NextTask(
+        "repo",
+        number,
+        "Home next task",
+        "Body",
+        f"https://github.com/repo/issues/{number}",
+        state,
+        blocked_by,
+        "feature/home-next-task",
+        f"# {number}",
+        True,
+    )
+
+
+def test_next_task_refresh_publishes_the_contract():
+    home = make(next_task=next_task, next_task_async=False)
+
+    home.refreshNextTask()
+
+    assert (home.nextTaskRepository, home.nextTaskNumber, home.nextTaskTitle) == (
+        "repo",
+        306,
+        "Home next task",
+    )
+    assert (home.nextTaskBody, home.nextTaskUrl) == (
+        "Body",
+        "https://github.com/repo/issues/306",
+    )
+    assert (home.nextTaskState, list(home.nextTaskBlockedBy), home.nextTaskPromptAvailable) == (
+        "ready",
+        [],
+        True,
+    )
+    assert (home.nextTaskBranch, home.nextTaskPrompt) == ("feature/home-next-task", "# 306")
+    assert (home.hasNextTask, home.nextTaskLoading, home.nextTaskError) == (True, False, "")
+
+    blocked = make(
+        next_task=lambda: next_task(state="blocked", blocked_by=(300, 305)),
+        next_task_async=False,
+    )
+    blocked.refreshNextTask()
+    assert (blocked.nextTaskState, list(blocked.nextTaskBlockedBy)) == ("blocked", [300, 305])
+
+    empty = make(next_task=lambda: None, next_task_async=False)
+    empty.refreshNextTask()
+    assert (empty.nextTaskState, empty.hasNextTask, empty.nextTaskNumber) == ("none", False, 0)
+
+
+def test_next_task_error_is_inline_and_keeps_the_last_task():
+    results = iter([next_task(), GitHubUnavailable()])
+
+    def load():
+        result = next(results)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    home = make(next_task=load, next_task_async=False, next_task_interval=0)
+    home.refreshNextTask()
+    home.refreshNextTask()
+
+    assert (home.nextTaskError, home.nextTaskState) == ("GitHub is unavailable.", "error")
+    assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
+
+
+def test_next_task_refreshes_are_throttled_until_forced():
+    now, calls = [100.0], []
+
+    def load():
+        calls.append(1)
+        return next_task()
+
+    home = make(
+        next_task=load,
+        next_task_async=False,
+        next_task_interval=60,
+        next_task_clock=lambda: now[0],
+    )
+    home.refreshNextTask()
+    home.refreshNextTask()
+    assert calls == [1]
+
+    now[0] = 161.0
+    home.refreshNextTask()
+    home.reloadNextTask()
+    assert calls == [1, 1, 1]

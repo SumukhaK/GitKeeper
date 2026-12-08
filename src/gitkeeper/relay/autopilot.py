@@ -15,9 +15,10 @@ from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.workspace import WorkspaceError
 
 # Errors that become a status line instead of ending the relay thread.
-_HANDLED = (QueueError, sqlite3.Error)
+_HANDLED = (QueueError, sqlite3.Error, WorkspaceError)
 _ORDER = (
     (Phase.review_needed, "review"),
     (Phase.changes_requested, "fix"),
@@ -39,6 +40,7 @@ class Autopilot:
         fix: Callable[..., str] = fix_once,
         review_root: Path | None = None,
         runtime=None,
+        progress: Callable[[str], None] | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -50,6 +52,7 @@ class Autopilot:
         self.review = review
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
+        self._progress = progress or (lambda _: None)
 
     def step(self, now: datetime) -> str:
         if self.runtime is not None:
@@ -68,6 +71,7 @@ class Autopilot:
         if chosen is None:
             return f"{notice}idle: nothing to do"
         kind, record = chosen
+        self._progress(f"#{record.number}: {kind} in progress")
         status = self._merge(record) if kind == "merge" else self._run(record, kind, now)
         return f"{notice}{status}"
 
@@ -126,7 +130,12 @@ class Autopilot:
         return merged
 
     def _run(self, record: PrRecord, kind: str, now: datetime) -> str:
-        common = {"config": self.config, "runner": self.runner, "now": now}
+        common = {
+            "config": self.config,
+            "runner": self.runner,
+            "now": now,
+            "progress": self._progress,
+        }
         repository, number = record.repository, record.number
         try:
             if kind == "review":

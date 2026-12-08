@@ -15,6 +15,7 @@ Rectangle {
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
     readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
+    readonly property var t: i18n.strings
     signal closeRequested()
 
     Theme { id: theme }
@@ -61,9 +62,37 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
+            RowLayout {
+                objectName: "handscrollAutopilot"
+                spacing: 6
+
+                Text {
+                    text: t["settings.autopilot"]
+                    color: theme.muted
+                    font.family: theme.mono
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.4
+                    Accessible.name: text
+                }
+
+                Switch {
+                    objectName: "handscrollAutopilotSwitch"
+                    checked: root.settingsViewModel
+                        ? root.settingsViewModel.autopilotEnabled : false
+                    Accessible.name: t["settings.autopilot"]
+                    palette.highlight: theme.accent
+                    palette.text: theme.text
+                    onToggled: {
+                        if (root.settingsViewModel) {
+                            root.settingsViewModel.setAutopilotEnabled(checked)
+                        }
+                    }
+                }
+            }
+
             GkButton {
                 objectName: "handscrollCloseButton"
-                text: "Close"
+                text: t["panel.close"]
                 Accessible.name: "Close handscroll"
                 tone: "ghost"
                 compact: true
@@ -88,7 +117,7 @@ Rectangle {
                 GkButton {
                     id: homeTab
                     objectName: "homeTabButton"
-                    text: "Home"
+                    text: t["nav.home"]
                     property string accessibleLabel: "Show home"
                     Accessible.name: accessibleLabel
                     tone: "tab"
@@ -111,7 +140,7 @@ Rectangle {
                 GkButton {
                     id: reviewsTab
                     objectName: "reviewsTabButton"
-                    text: "Reviews"
+                    text: t["nav.reviews"]
                     property string accessibleLabel: "Show reviews"
                     Accessible.name: accessibleLabel
                     tone: "tab"
@@ -136,7 +165,7 @@ Rectangle {
                 GkButton {
                     id: settingsTab
                     objectName: "settingsTabButton"
-                    text: "Settings"
+                    text: t["nav.settings"]
                     property string accessibleLabel: "Show settings"
                     Accessible.name: accessibleLabel
                     tone: "tab"
@@ -218,9 +247,9 @@ Rectangle {
 
             Text {
                 objectName: "panelQueueCount"
-                text: root.queueCount === 0
-                    ? "queue empty"
-                    : root.queueCount === 1 ? "1 review" : root.queueCount + " reviews"
+                text: root.queueCount === 0 ? t["queue.empty"]
+                    : root.queueCount === 1 ? t["queue.one"]
+                    : t["queue.many"].replace("{n}", root.queueCount)
                 color: theme.dim
                 font.family: theme.mono
                 font.pixelSize: 10

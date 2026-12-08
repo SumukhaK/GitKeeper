@@ -149,16 +149,6 @@ class RelayStore:
         ).fetchall()
         return [self._record(row) for row in rows]
 
-    def metrics(self, repo: str, number: int) -> dict[str, int]:
-        row = self._db.execute(
-            "SELECT review_rounds, ci_attempts FROM pull_requests "
-            "WHERE repository = ? AND number = ?",
-            (repo, number),
-        ).fetchone()
-        if row is None:
-            return {"review_rounds": 0, "ci_attempts": 0}
-        return {"review_rounds": row["review_rounds"], "ci_attempts": row["ci_attempts"]}
-
     def rest_model(self, model: str, until: datetime) -> None:
         with self._db:
             self._db.execute(

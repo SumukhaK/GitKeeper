@@ -5,18 +5,33 @@ from __future__ import annotations
 import re
 import sqlite3
 import subprocess
+import threading
+import time
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog
+from gitkeeper.relay import ladder, model_catalog, process, state, usage
 from gitkeeper.relay.token import gh_token_provider
+from gitkeeper.ui.i18n import Translator
 
 _MAX_ENTRIES = 200
 _AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+_METER_KEYS = {
+    "rolling": "quota.plan5h",
+    "weekly": "quota.planWeek",
+    "monthly": "quota.planMonth",
+}
+_ERROR_KEYS = {
+    "missing key": "quota.error.missingKey",
+    "unauthorized": "quota.error.unauthorized",
+    "unreachable": "quota.error.unreachable",
+    "malformed response": "quota.error.unreachable",
+}
+_GO_PREFIX = "opencode-go/"
 
 
 def default_auth_check() -> str:
@@ -40,7 +55,7 @@ def default_open_terminal(commands: str) -> str:
 
 
 def default_run_command(command: str, timeout: int):
-    return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
+    return process.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
 
 
 def mascot_pose(state: str, stage: str, queue: int) -> str:
@@ -69,6 +84,8 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
 
 class HomeViewModel(QObject):
     changed = Signal()
+    _quota_loaded = Signal(object)
+    _next_task_loaded = Signal(object, str)
 
     def __init__(
         self,
@@ -81,6 +98,16 @@ class HomeViewModel(QObject):
         run_command=None,
         connection_check=None,
         retry_timeout=120,
+        quota_provider=None,
+        quota_key=None,
+        ladders=None,
+        translator=None,
+        quota_async=True,
+        next_task=None,
+        next_task_async=True,
+        next_task_interval=60.0,
+        next_task_clock=None,
+        utcnow=None,
     ) -> None:
         super().__init__()
         self._store = store
@@ -95,16 +122,47 @@ class HomeViewModel(QObject):
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
+        self._current_pr_number, self._current_review_rounds = 0, 0
+        self._current_ci_attempts, self._current_phase = 0, ""
         self._started_at, self._elapsed = None, "00:00"
+        self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
+        self._quota_provider, self._ladders = quota_provider, ladders
+        self._quota_key = quota_key
+        self._quota_async, self._quota_thread = quota_async, None
+        self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
+        self._translator = translator or Translator()
+        self._quota = usage.UsageSnapshot()
+        self._quota_rows: list[dict] = []
+        self._quota_error = self._quota_updated = self._quota_source = ""
+        self._quota_loading = False
+        self._next_task = next_task
+        self._next_task_async = next_task_async
+        self._next_task_interval = next_task_interval
+        self._next_task_clock = next_task_clock or time.monotonic
+        self._next_task_fetched_at = None
+        self._next_task_thread = None
+        self._next_task_value = None
+        self._next_task_loading = False
+        self._next_task_error = ""
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
+        self._quota_loaded.connect(self._apply_quota)
+        self._next_task_loaded.connect(self._apply_next_task)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
+    currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
+    currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
+    currentCiAttempts = Property(int, lambda self: self._current_ci_attempts, notify=changed)
+    currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
+    maxReviewRounds = Property(int, lambda self: state.MAX_REVIEW_ROUNDS, notify=changed)
+    hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
     queue = Property(int, lambda self: self._queue, notify=changed)
     elapsed = Property(str, lambda self: self._elapsed, notify=changed)
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
@@ -119,6 +177,205 @@ class HomeViewModel(QObject):
     mascotPose = Property(
         str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
     )
+    quotaLoading = Property(bool, lambda self: self._quota_loading, notify=changed)
+    quotaError = Property(str, lambda self: self._quota_error, notify=changed)
+    quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
+    quotaStale = Property(
+        bool, lambda self: bool(self._quota_error and self._quota.meters), notify=changed
+    )
+    quotaMeters = Property("QVariantList", lambda self: self._meters(), notify=changed)
+    quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
+    quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
+    quotaSource = Property(str, lambda self: self._source(), notify=changed)
+    nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
+    nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
+    nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
+    nextTaskBody = Property(str, lambda self: self._task("body", ""), notify=changed)
+    nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
+    nextTaskState = Property(
+        str,
+        lambda self: "error" if self._next_task_error else self._task("state", "none"),
+        notify=changed,
+    )
+    nextTaskBlockedBy = Property(
+        "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
+    )
+    nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
+    nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
+    nextTaskPromptAvailable = Property(
+        bool, lambda self: self._task("prompt_available", False), notify=changed
+    )
+    nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
+    nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
+    hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
+
+    def _task(self, name: str, default):
+        return getattr(self._next_task_value, name, default) if self._next_task_value else default
+
+    def _source(self) -> str:
+        source = self._quota_source
+        return (
+            self._translator.text(f"quota.source.{source}")
+            if source in ("official", "server")
+            else ""
+        )
+
+    def _meters(self) -> list[dict]:
+        t = self._translator.text
+        rows = []
+        for meter in self._quota.meters:
+            percent = t("quota.limitUnknown")
+            if meter.percent is not None:
+                percent = t("quota.percent").replace("{percent}", f"{meter.percent:.0f}")
+            rows.append(
+                {
+                    "id": meter.name,
+                    "label": t(_METER_KEYS[meter.name]),
+                    "percent": percent,
+                    "reset": self._reset(meter),
+                    "bar": min(100.0, max(0.0, meter.percent or 0.0)),
+                }
+            )
+        return rows
+
+    def _reset(self, meter) -> str:
+        t = self._translator.text
+        if not meter.resets_at:
+            return t("quota.resetUnknown")
+        try:
+            when = datetime.fromisoformat(meter.resets_at.replace("Z", "+00:00"))
+        except ValueError:
+            return t("quota.reset").replace("{time}", meter.resets_at)
+        when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        if meter.name == "rolling":
+            minutes = max(0, int((when - self._utcnow()).total_seconds() // 60))
+            value = f"{minutes // 60}h{minutes % 60:02d}m"
+        elif meter.name == "weekly":
+            value = when.strftime("%a %H:%M UTC")
+        else:
+            value = when.strftime("%d %b").lstrip("0")
+        return t("quota.reset").replace("{time}", value)
+
+    def _rows(self, role: str) -> list[dict]:
+        t, rows = self._translator.text, []
+        for row in self._quota_rows:
+            if row["role"] != role:
+                continue
+            spent, limit = row["spent"], row["limit"]
+            if not row["known"] or limit in (None, 0):
+                value, bar = t("quota.limitUnknown"), 0.0
+            elif spent is None:
+                value, bar = t("quota.usageUnknown"), 0.0
+            else:
+                used = min(100, round(spent / limit * 100))
+                value = (
+                    t("quota.usedLeft")
+                    .replace("{used}", str(used))
+                    .replace("{left}", str(100 - used))
+                )
+                bar = float(used)
+            rows.append(
+                {
+                    "role": role,
+                    "model": row["model"].removeprefix(_GO_PREFIX),
+                    "value": value,
+                    "bar": bar,
+                }
+            )
+        return rows
+
+    def _snapshot(self, refresh: bool, key: str | None = None):
+        try:
+            return self._quota_provider.snapshot(refresh=refresh, key=key)
+        except (OSError, ValueError, sqlite3.Error):
+            return usage.UsageSnapshot(error="unreachable")
+
+    def _fetch_quota(self, refresh: bool) -> None:
+        if self._quota_provider is None or self._quota_loading:
+            return
+        key = self._quota_key() if self._quota_key is not None else None
+        self._quota_loading = True
+        self.changed.emit()
+        if not self._quota_async:
+            return self._apply_quota(self._snapshot(refresh, key))
+        self._quota_thread = threading.Thread(
+            target=lambda: self._quota_loaded.emit(self._snapshot(refresh, key)),
+            name="gitkeeper-quota",
+            daemon=True,
+        )
+        self._quota_thread.start()
+
+    def _apply_quota(self, snapshot) -> None:
+        self._quota_loading = False
+        if snapshot.error:
+            self._quota_error = self._translator.text(
+                _ERROR_KEYS.get(snapshot.error, "quota.error.unreachable")
+            )
+        else:
+            self._quota, self._quota_error = snapshot, ""
+            self._quota_source = snapshot.source
+            self._quota_updated = self._now().strftime("%H:%M:%S")
+            review, worker = self._ladders() if self._ladders else ((), ())
+            self._quota_rows = usage.ladder_rows(snapshot, review, worker)
+        self.changed.emit()
+
+    @Slot()
+    def refreshQuota(self) -> None:
+        self._fetch_quota(True)
+
+    @Slot()
+    def pollQuota(self) -> None:
+        self._fetch_quota(False)
+
+    def _load_next_task(self, load):
+        try:
+            return load(), ""
+        except QueueError as error:
+            return None, str(error)
+        except (OSError, ValueError):
+            return None, "The next task could not be loaded."
+
+    def _fetch_next_task(self, *, force: bool = False) -> None:
+        if self._next_task is None or self._next_task_loading:
+            return
+        now = self._next_task_clock()
+        if (
+            not force
+            and self._next_task_fetched_at is not None
+            and now - self._next_task_fetched_at < self._next_task_interval
+        ):
+            return
+        self._next_task_fetched_at = now
+        self._next_task_loading = True
+        self.changed.emit()
+        load = self._next_task
+        if not self._next_task_async:
+            return self._apply_next_task(*self._load_next_task(load))
+        self._next_task_thread = threading.Thread(
+            target=lambda: self._next_task_loaded.emit(*self._load_next_task(load)),
+            name="gitkeeper-next-task",
+            daemon=True,
+        )
+        self._next_task_thread.start()
+
+    def _apply_next_task(self, task, error: str) -> None:
+        self._next_task_loading = False
+        self._next_task_thread = None
+        if error:
+            self._next_task_error = error
+        else:
+            self._next_task_value, self._next_task_error = task, ""
+        self.changed.emit()
+
+    @Slot()
+    def refreshNextTask(self) -> None:
+        """Poll-tick refresh: at most one lookup per configured interval."""
+        self._fetch_next_task()
+
+    @Slot()
+    def reloadNextTask(self) -> None:
+        """Owner refresh: ignore the interval and look up the task now."""
+        self._fetch_next_task(force=True)
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
@@ -131,14 +388,45 @@ class HomeViewModel(QObject):
         self._auto_follow = follow
         self.changed.emit()
 
+    def _current_record(self, active):
+        if not active:
+            return None
+        number = self._current_pr.lstrip("#")
+        if number.isdigit():
+            for record in active:
+                if record.number == int(number):
+                    return record
+        with suppress(sqlite3.Error):
+            focus = self._store.focus_pr()
+        if focus is not None:
+            for record in active:
+                if (record.repository, record.number) == focus:
+                    return record
+        return active[0]
+
+    def _apply_current_record(self, record) -> None:
+        if record is None:
+            self._current_pr_number, self._current_review_rounds = 0, 0
+            self._current_ci_attempts, self._current_phase = 0, ""
+            return
+        self._current_pr_number = record.number
+        self._current_review_rounds = record.review_rounds
+        self._current_ci_attempts = record.ci_attempts
+        self._current_phase = record.phase.value
+
     @Slot()
     def tick(self) -> None:
         if self._store is not None:
             with suppress(sqlite3.Error):
-                self._queue = len(self._store.list_active())
+                active = self._store.list_active()
+                self._queue = len(active)
+                self._apply_current_record(self._current_record(active))
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
+        if self._progress_started is not None:
+            seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
+            self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self.changed.emit()
 
     def _pause(self, paused: bool) -> bool:
@@ -200,6 +488,17 @@ class HomeViewModel(QObject):
         self.tick()
 
     @Slot()
+    def resume(self) -> None:
+        if not self._pause(False):
+            return self.tick()
+        if self._start_runtime is not None:
+            self._start_runtime()
+        self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
+        self._started_at, self._elapsed = self._now(), "00:00"
+        self.append("OK", "Autopilot resumed.")
+        self.tick()
+
+    @Slot()
     def stop(self) -> None:
         if self._stop_runtime is not None:
             self._stop_runtime()
@@ -243,6 +542,17 @@ class HomeViewModel(QObject):
         if not status:
             return
         lowered = status.lower()
+        running = (
+            " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
+        )
+        if status == self._stage or status == self._progress_label:
+            return
+        if running:
+            self._progress_label = status
+            self._progress_started = self._now()
+        else:
+            self._progress_label = ""
+            self._progress_started = None
         level = (
             "ERROR"
             if "error" in lowered

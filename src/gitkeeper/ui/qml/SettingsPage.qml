@@ -6,6 +6,7 @@ Item {
     id: root
     property var settingsViewModel: null
     property bool active: false
+    readonly property var t: i18n.strings
     onActiveChanged: if (active && root.settingsViewModel) root.settingsViewModel.refreshConnections()
 
     Theme { id: theme }
@@ -46,6 +47,21 @@ Item {
             width: settingsScroll.width - 12
             spacing: 14
 
+            Label {
+                text: t["settings.language"]
+                color: theme.muted
+                font.pixelSize: 12
+                Accessible.name: text
+            }
+            GkComboBox {
+                objectName: "settingsLanguage"
+                Layout.fillWidth: true
+                model: i18n.languageLabels
+                currentIndex: i18n.languageIndex
+                Accessible.name: t["settings.language"]
+                onActivated: i18n.select_language(currentIndex)
+            }
+
             ColumnLayout {
                 id: repositories
                 objectName: "settingsRepositories"
@@ -53,13 +69,13 @@ Item {
                 spacing: 6
 
                 Label {
-                    text: "Repositories"
+                    text: t["settings.repositories"]
                     color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
                     Accessible.name: text
                 }
                 Label {
                     objectName: "settingsRepositoryWatchedNote"
-                    text: "All configured repositories are watched."
+                    text: t["settings.repositoriesNote"]
                     textFormat: Text.PlainText
                     color: theme.muted; font.pixelSize: 11
                     Accessible.name: text
@@ -78,7 +94,7 @@ Item {
                             }
                             GkButton {
                                 objectName: "settingsRepositoryRemove" + index
-                                text: "Remove"; tone: "secondary"; compact: true
+                                text: t["settings.remove"]; tone: "secondary"; compact: true
                                 property string accessibleLabel: "Remove " + modelData.name
                                 Accessible.name: accessibleLabel
                                 onClicked: root.settingsViewModel.removeRepository(modelData.name)
@@ -90,17 +106,17 @@ Item {
                     id: repositoryInput; objectName: "settingsRepositoryInput"
                     property string accessibleLabel: "Repository or pull request URL"
                     Accessible.name: accessibleLabel
-                    placeholderText: "owner/repo or https://github.com/owner/repo"
+                    placeholderText: t["settings.repositoryPlaceholder"]
                 }
                 GkField {
                     id: repositoryChecks; objectName: "settingsRepositoryChecksInput"
                     property string accessibleLabel: "Required check names"
                     Accessible.name: accessibleLabel
-                    placeholderText: "build, test"
+                    placeholderText: t["settings.checksPlaceholder"]
                 }
                 GkButton {
                     objectName: "settingsRepositoryAdd"
-                    text: "Add repository"
+                    text: t["settings.addRepository"]
                     property string accessibleLabel: "Add the repository"
                     Accessible.name: accessibleLabel
                     tone: "primary"; compact: true
@@ -125,11 +141,13 @@ Item {
                 Layout.fillWidth: true; spacing: 6
 
                 Label {
-                    text: "Connections"; Accessible.name: text
+                    text: t["settings.connections"]; Accessible.name: text
                     color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
                 }
-                Label { objectName: "settingsGithubStatus"; Accessible.name: text; color: theme.muted; font.family: theme.mono; font.pixelSize: 10
-                    text: "GitHub: " + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\nOpenCode: " + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "") }
+                Label {
+                    objectName: "settingsGithubStatus"; Accessible.name: text; color: theme.muted; font.family: theme.mono; font.pixelSize: 10
+                    text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
+                }
                 Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
                     text: "Config owner: " + (root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
                 Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
@@ -141,13 +159,13 @@ Item {
                 RowLayout {
                     spacing: 6
                     GkButton {
-                        objectName: "settingsRefreshConnections"; text: "Check again"
+                        objectName: "settingsRefreshConnections"; text: t["settings.checkAgain"]
                         property string accessibleLabel: "Check the GitHub and OpenCode connections"
                         Accessible.name: accessibleLabel; tone: "secondary"; compact: true
                         onClicked: root.settingsViewModel.refreshConnections()
                     }
                     GkButton {
-                        objectName: "settingsSignIn"; text: "Sign in"
+                        objectName: "settingsSignIn"; text: t["settings.signIn"]
                         property string accessibleLabel: "Open a terminal to sign in"
                         Accessible.name: accessibleLabel; tone: "primary"; compact: true
                         onClicked: root.settingsViewModel.signIn()
@@ -163,10 +181,35 @@ Item {
                     visible: text !== ""
                     text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
+                Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKey"]; Accessible.name: text
+                    color: theme.text; font.pixelSize: 11; Layout.topMargin: 4 }
+                Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
+                    text: root.settingsViewModel && root.settingsViewModel.goKeySet
+                        ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
+                    color: root.settingsViewModel && root.settingsViewModel.goKeySet
+                        ? theme.pass : theme.muted }
+                RowLayout { Layout.fillWidth: true; spacing: 6
+                    GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
+                        readonly property bool masked: echoMode === TextInput.Password
+                        property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
+                        placeholderText: t["settings.goKey"] }
+                    GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
+                        property string accessibleLabel: t["settings.goKeySaveAccessible"]
+                        Accessible.name: accessibleLabel; tone: "primary"; compact: true
+                        onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
+                    GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
+                        property string accessibleLabel: t["settings.goKeyClearAccessible"]
+                        Accessible.name: accessibleLabel; tone: "secondary"; compact: true
+                        onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
+                }
+                Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
+                    color: theme.pass; font.pixelSize: 10
+                    text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
+                        ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
             }
 
             Label {
-                text: "Motion preference"
+                text: t["settings.motion"]
                 color: theme.muted
                 font.pixelSize: 12
                 Accessible.name: text
@@ -175,9 +218,11 @@ Item {
                 id: motionPreference
                 objectName: "settingsMotionPreference"
                 Layout.fillWidth: true
-                model: ["system", "reduced", "disabled"]
-                Accessible.name: "Motion preference"
-                onActivated: root.settingsViewModel.set_motion_preference(currentText)
+                model: [t["settings.motionSystem"], t["settings.motionReduced"],
+                    t["settings.motionDisabled"]]
+                Accessible.name: t["settings.motion"]
+                onActivated: root.settingsViewModel.set_motion_preference(
+                    ["system", "reduced", "disabled"][currentIndex])
             }
 
             ColumnLayout {
@@ -187,7 +232,7 @@ Item {
                 spacing: 6
 
                 Label {
-                    text: "Updates"
+                    text: t["settings.updates"]
                     color: theme.text
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -219,7 +264,7 @@ Item {
                     spacing: 6
                     GkButton {
                         objectName: "settingsCheckUpdates"
-                        text: "Check for updates"
+                        text: t["settings.checkForUpdates"]
                         property string accessibleLabel: "Check for updates"
                         Accessible.name: accessibleLabel
                         tone: "secondary"
@@ -230,7 +275,7 @@ Item {
                     }
                     GkButton {
                         objectName: "settingsUpdateNow"
-                        text: "Update now"
+                        text: t["settings.updateNow"]
                         property string accessibleLabel: "Update GitKeeper now"
                         Accessible.name: accessibleLabel
                         tone: "primary"
@@ -243,7 +288,7 @@ Item {
                     }
                     GkButton {
                         objectName: "settingsOpenRelease"
-                        text: "Open release page"
+                        text: t["settings.openRelease"]
                         property string accessibleLabel: "Open the GitKeeper release page"
                         Accessible.name: accessibleLabel
                         tone: "primary"
@@ -261,49 +306,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Label {
-                        text: "Autopilot"
-                        color: theme.text
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        Accessible.name: text
-                    }
-                    Item { Layout.fillWidth: true }
-                    Label {
-                        objectName: "settingsAutopilotState"
-                        text: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
-                            ? "On" : "Off"
-                        color: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
-                            ? theme.pass : theme.muted
-                        font.pixelSize: 11
-                        Accessible.name: text
-                    }
-                    Switch {
-                        objectName: "settingsAutopilotSwitch"
-                        checked: root.settingsViewModel
-                            ? root.settingsViewModel.autopilotEnabled : false
-                        Accessible.name: "Autopilot"
-                        palette.highlight: theme.accent
-                        palette.text: theme.text
-                        onToggled: {
-                            if (root.settingsViewModel) {
-                                root.settingsViewModel.setAutopilotEnabled(checked)
-                            }
-                        }
-                    }
-                }
-                Label {
-                    objectName: "settingsAutopilotPending"
-                    visible: root.settingsViewModel && root.settingsViewModel.autopilotPending
-                    text: "Restart GitKeeper to apply."
-                    color: theme.accent
-                    font.pixelSize: 10
-                    Accessible.name: text
-                }
                 Label {
                     objectName: "settingsAutopilotError"
                     visible: root.settingsViewModel
@@ -326,7 +328,7 @@ Item {
                 spacing: 10
 
                 Label {
-                    text: "Autopilot models"
+                    text: t["settings.autopilotModels"]
                     color: theme.text
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -334,7 +336,8 @@ Item {
                 }
                 Label {
                     objectName: "settingsLadderSource"
-                    text: "Ladders: " + (root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
+                    text: t["settings.ladders"].replace("{source}",
+                        root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
                     textFormat: Text.PlainText
                     color: theme.dim
                     font.family: theme.mono
@@ -345,7 +348,7 @@ Item {
                     objectName: "settingsCatalogError"
                     visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
                     text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
-                        + "  Run `opencode auth login`, then Refresh, to load your Go plan."
+                        + t["settings.catalogHint"]
                     textFormat: Text.PlainText
                     color: theme.fail
                     font.pixelSize: 11
@@ -362,7 +365,7 @@ Item {
                 }
 
                 Label {
-                    text: "Review models"
+                    text: t["settings.reviewModels"]
                     color: theme.text
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -388,7 +391,7 @@ Item {
                         }
                         Label {
                             objectName: "settingsReviewNotInPlan" + index
-                            text: "not in your Go plan"
+                            text: t["settings.notInPlan"]
                             visible: !modelData.inGoPlan
                             color: theme.fail
                             font.pixelSize: 11
@@ -398,7 +401,7 @@ Item {
                             tone: "secondary"
                             compact: true
                             objectName: "settingsReviewMoveUp" + index
-                            text: "Move up"
+                            text: t["settings.moveUp"]
                             property string accessibleLabel: "Review models move up " + modelData.id
                             enabled: index > 0
                             Accessible.name: accessibleLabel
@@ -408,7 +411,7 @@ Item {
                             tone: "secondary"
                             compact: true
                             objectName: "settingsReviewMoveDown" + index
-                            text: "Move down"
+                            text: t["settings.moveDown"]
                             property string accessibleLabel: "Review models move down " + modelData.id
                             enabled: index
                                 < (root.settingsViewModel ? root.settingsViewModel.reviewModels.length - 1 : 0)
@@ -419,7 +422,7 @@ Item {
                             tone: "secondary"
                             compact: true
                             objectName: "settingsReviewRemove" + index
-                            text: "Remove"
+                            text: t["settings.remove"]
                             property string accessibleLabel: "Review models remove " + modelData.id
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.removeModel("review", index)
@@ -428,7 +431,7 @@ Item {
                 }
                 Label {
                     objectName: "settingsReviewAddLabel"
-                    text: "Add model"
+                    text: t["settings.addModel"]
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     color: theme.muted
                     font.pixelSize: 11
@@ -445,7 +448,7 @@ Item {
                 }
 
                 Label {
-                    text: "Fix models"
+                    text: t["settings.fixModels"]
                     color: theme.text
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -471,7 +474,7 @@ Item {
                         }
                         Label {
                             objectName: "settingsWorkerNotInPlan" + index
-                            text: "not in your Go plan"
+                            text: t["settings.notInPlan"]
                             visible: !modelData.inGoPlan
                             color: theme.fail
                             font.pixelSize: 11
@@ -481,7 +484,7 @@ Item {
                             tone: "secondary"
                             compact: true
                             objectName: "settingsWorkerMoveUp" + index
-                            text: "Move up"
+                            text: t["settings.moveUp"]
                             property string accessibleLabel: "Fix models move up " + modelData.id
                             enabled: index > 0
                             Accessible.name: accessibleLabel
@@ -491,7 +494,7 @@ Item {
                             tone: "secondary"
                             compact: true
                             objectName: "settingsWorkerMoveDown" + index
-                            text: "Move down"
+                            text: t["settings.moveDown"]
                             property string accessibleLabel: "Fix models move down " + modelData.id
                             enabled: index
                                 < (root.settingsViewModel ? root.settingsViewModel.workerModels.length - 1 : 0)
@@ -502,7 +505,7 @@ Item {
                             tone: "secondary"
                             compact: true
                             objectName: "settingsWorkerRemove" + index
-                            text: "Remove"
+                            text: t["settings.remove"]
                             property string accessibleLabel: "Fix models remove " + modelData.id
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.removeModel("worker", index)
@@ -511,7 +514,7 @@ Item {
                 }
                 Label {
                     objectName: "settingsWorkerAddLabel"
-                    text: "Add model"
+                    text: t["settings.addModel"]
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     color: theme.muted
                     font.pixelSize: 11
@@ -532,7 +535,7 @@ Item {
                     Layout.topMargin: 6
                     GkButton {
                         objectName: "settingsRefreshCatalog"
-                        text: "Refresh"
+                        text: t["settings.refresh"]
                         property string accessibleLabel: "Refresh the OpenCode Go model list"
                         Accessible.name: accessibleLabel
                         tone: "secondary"
@@ -541,7 +544,7 @@ Item {
                     }
                     GkButton {
                         objectName: "settingsSaveLadders"
-                        text: "Save"
+                        text: t["settings.save"]
                         property string accessibleLabel: "Save the model ladders"
                         Accessible.name: accessibleLabel
                         tone: "primary"
@@ -550,7 +553,7 @@ Item {
                     }
                     GkButton {
                         objectName: "settingsResetLadders"
-                        text: "Reset to config file"
+                        text: t["settings.reset"]
                         property string accessibleLabel: "Reset the model ladders to the config file"
                         Accessible.name: accessibleLabel
                         tone: "ghost"

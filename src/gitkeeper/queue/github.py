@@ -10,17 +10,16 @@ and response shapes at the boundary.
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.client import HTTPException
-from typing import NoReturn, Protocol
+from typing import NoReturn
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from gitkeeper.queue.errors import (
     GitHubAuthorizationError,
@@ -36,6 +35,7 @@ from gitkeeper.queue.checks import (
     PullRequestSnapshot,
 )
 from gitkeeper.relay.github_reads import GitHubReads
+from gitkeeper.relay.http import https_open
 
 _ACCEPT = "application/vnd.github+json"
 _USER_AGENT = "GitKeeper"
@@ -49,28 +49,7 @@ _CONCLUSIONS = {
     "timed_out": CheckConclusion.timed_out,
     "action_required": CheckConclusion.action_required,
 }
-class GitHubControlPlane(Protocol):
-    """GitHub surface consumed by the queue poller.
 
-    The concrete client implements both the read/config half and worker-label
-    desired-state convergence.
-    """
-
-    def list_open_pull_requests(
-        self, repository: str
-    ) -> list[PullRequestSnapshot]: ...
-
-    def get_pull_request(
-        self, repository: str, pr_number: int
-    ) -> PullRequestSnapshot: ...
-
-    def get_check_state(
-        self,
-        repository: str,
-        pr_number: int,
-        head_sha: str,
-        required_check_ids: tuple[str, ...],
-    ) -> CheckState: ...
 
 @dataclass(frozen=True)
 class _CheckRun:
@@ -88,7 +67,7 @@ class GitHubRestClient(GitHubReads):
         self,
         api_url: str,
         token_provider: Callable[[], str],
-        opener: Callable[..., object] = urlopen,
+        opener: Callable[..., object] = https_open,
         timeout_seconds: float = 20.0,
     ) -> None:
         self._api_url = api_url.rstrip("/")
@@ -131,18 +110,6 @@ class GitHubRestClient(GitHubReads):
                 snapshots.append(_snapshot(item, repository, observed_at))
             url = _next_link(_header(headers, "Link"))
         return snapshots
-
-    def get_pull_request(
-        self, repository: str, pr_number: int
-    ) -> PullRequestSnapshot:
-        owner, name = _repository_parts(repository)
-        number = _pr_number(pr_number)
-        observed_at = _now()
-        payload, _ = self._get(
-            f"{self._api_url}/repos/{owner}/{name}/pulls/{number}",
-            not_found_is_missing=True,
-        )
-        return _snapshot(payload, repository, observed_at)
 
     def get_check_state(
         self,

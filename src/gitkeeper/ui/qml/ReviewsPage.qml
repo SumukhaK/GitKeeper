@@ -6,18 +6,30 @@ Item {
     id: root
     property var reviewsViewModel
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
+    property var workerPromptExpanded: ({})
+    readonly property var t: i18n.strings
 
     Theme { id: theme }
 
     TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
     function itemKey(item) { return item.repository + "#" + item.pr_number }
+    function promptIsOpen(item) {
+        return root.workerPromptExpanded[root.itemKey(item)] === true
+    }
+    function togglePrompt(item) {
+        var key = root.itemKey(item)
+        var next = {}
+        for (var existing in root.workerPromptExpanded) next[existing] = root.workerPromptExpanded[existing]
+        next[key] = !root.promptIsOpen(item)
+        root.workerPromptExpanded = next
+    }
     function allows(item, action) { return item.allowed_actions.indexOf(action) !== -1 }
     function remember(store, key, value) {
         var updated = Object.assign({}, root[store]); updated[key] = value; root[store] = updated
     }
     function copyText(item, value) {
         copyBuffer.text = value; copyBuffer.selectAll(); copyBuffer.copy()
-        remember("copyFeedback", itemKey(item), "Copied")
+        remember("copyFeedback", itemKey(item), root.t["reviews.copied"])
     }
     function copyPacket(item) {
         var packet = reviewsViewModel.review_packet(item.repository, item.pr_number)
@@ -77,32 +89,19 @@ Item {
             Text {
                 objectName: "autopilotStatusText"
                 Layout.fillWidth: true
-                text: reviewsViewModel ? "Autopilot: " + (autopilotBar.paused ? "paused" : "on") + " · " + reviewsViewModel.autopilotStatus : ""
+                text: reviewsViewModel ? t["reviews.autopilotState"].replace("{state}",
+                    autopilotBar.paused ? t["reviews.statePaused"] : t["reviews.stateOn"])
+                    + " · " + reviewsViewModel.autopilotStatus : ""
                 textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
                 color: theme.text; font.pixelSize: 12
-            }
-            Switch {
-                objectName: "autopilotPauseSwitch"
-                checked: autopilotBar.paused
-                text: checked ? "Resume autopilot" : "Pause autopilot"
-                Accessible.name: text
-                font.pixelSize: 11
-                palette.window: theme.canvas
-                palette.windowText: theme.text
-                palette.text: theme.text
-                palette.button: theme.raised
-                palette.buttonText: theme.text
-                palette.mid: theme.buttonLine
-                palette.highlight: theme.accent
-                palette.highlightedText: theme.accentInk
-                onToggled: reviewsViewModel.setAutopilotPaused(checked)
             }
         }
         Text {
             objectName: "autopilotRestingText"
             Layout.fillWidth: true
             visible: !!reviewsViewModel && reviewsViewModel.restingModels !== ""
-            text: reviewsViewModel ? "Resting: " + reviewsViewModel.restingModels : ""
+            text: reviewsViewModel
+                ? t["reviews.resting"].replace("{models}", reviewsViewModel.restingModels) : ""
             textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
             color: theme.dim; font.family: theme.mono; font.pixelSize: 10
         }
@@ -117,8 +116,8 @@ Item {
         objectName: !reviewsViewModel ? "reviewsUnavailableText"
             : reviewsViewModel.error_message !== "" ? "reviewsErrorText"
             : reviewsViewModel.focusNotice !== "" ? "reviewsFocusNotice" : "reviewsEmptyText"
-        text: !reviewsViewModel ? "Reviews are unavailable in this application session."
-            : reviewsViewModel.error_message || reviewsViewModel.focusNotice || "No reviews waiting."
+        text: !reviewsViewModel ? t["reviews.sessionUnavailable"]
+            : reviewsViewModel.error_message || reviewsViewModel.focusNotice || t["reviews.empty"]
         textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
         color: reviewsViewModel && reviewsViewModel.error_message !== "" ? theme.fail
             : reviewsViewModel && reviewsViewModel.focusNotice !== "" ? theme.accent : theme.muted
@@ -141,7 +140,9 @@ Item {
             id: card
             property var item: modelData; property string key: root.itemKey(item)
             property string accessibleLabel: "Review for " + item.repository + " PR #" + item.pr_number
-            readonly property string prompt: root.workerPrompts[key] || item.worker_prompt || ""; readonly property string notice: root.copyFeedback[key] || ""
+            readonly property string prompt: item.worker_prompt !== ""
+                ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
+            readonly property bool promptOpen: root.promptIsOpen(item)
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: theme.radius
             color: theme.surface; border.color: theme.hairline; border.width: 1
@@ -177,7 +178,8 @@ Item {
                             id: phaseChip
                             objectName: "reviewsPhase" + item.pr_number
                             anchors.centerIn: parent
-                            text: item.phase; textFormat: Text.PlainText; Accessible.name: text
+                            text: t["phase." + item.phase]
+                            textFormat: Text.PlainText; Accessible.name: text
                             color: root.phaseColor(item)
                             font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
                             font.capitalization: Font.AllUppercase
@@ -195,7 +197,7 @@ Item {
                         Text {
                             id: focusChip
                             anchors.centerIn: parent
-                            text: "focus"; Accessible.name: "Focused pull request"
+                            text: t["reviews.focus"]; Accessible.name: "Focused pull request"
                             color: theme.accent
                             font.family: theme.mono; font.pixelSize: 9
                             font.letterSpacing: 1.2
@@ -219,15 +221,22 @@ Item {
                 Text {
                     objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
                     visible: item.last_model !== ""
-                    text: "Last autopilot model: " + item.last_model
+                    text: t["reviews.lastModel"].replace("{model}", item.last_model)
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                }
+                Text {
+                    objectName: "reviewsHead" + item.pr_number; Layout.fillWidth: true
+                    property string accessibleLabel: "Current head " + item.head_sha
+                    text: "HEAD " + item.head_sha.substring(0, 7)
+                    color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                    Accessible.name: accessibleLabel
                 }
                 TextArea {
                     id: verdictInput
                     objectName: "reviewVerdict" + item.pr_number + "Input"; Layout.fillWidth: true
                     Layout.preferredHeight: 54; visible: root.allows(item, "submit_verdict"); textFormat: TextArea.PlainText
-                    placeholderText: "Paste the reviewer's reply — the VERDICT: line is read"
+                    placeholderText: t["reviews.verdictPlaceholder"]
                     property string accessibleLabel: "Review verdict for PR #" + item.pr_number
                     Accessible.name: accessibleLabel
                     color: theme.text
@@ -243,7 +252,7 @@ Item {
                 }
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: promptColumn.implicitHeight + 18
+                    implicitHeight: promptOpen ? promptColumn.implicitHeight + 18 : 42
                     visible: prompt !== ""
                     radius: theme.radiusSmall
                     color: theme.inset
@@ -255,15 +264,32 @@ Item {
                         x: 10; y: 9
                         width: parent.width - 20
                         spacing: 5
-                        Text {
-                            text: "Worker prompt"
-                            color: theme.dim
-                            font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
-                            font.capitalization: Font.AllUppercase
+                        RowLayout {
+                            width: parent.width
+                            spacing: 6
+                            Text {
+                                Layout.fillWidth: true
+                                text: t["reviews.workerPrompt"]
+                                color: theme.dim
+                                font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
+                                font.capitalization: Font.AllUppercase
+                            }
+                            GkButton {
+                                objectName: "reviewWorkerPromptToggle" + item.pr_number + "Button"
+                                text: promptOpen ? "▾" : "▸"
+                                Accessible.name: promptOpen
+                                    ? "Collapse worker prompt for PR #" + item.pr_number
+                                    : "Expand worker prompt for PR #" + item.pr_number
+                                tone: "ghost"; compact: true
+                                implicitWidth: 24; implicitHeight: 20
+                                onClicked: root.togglePrompt(item)
+                            }
                         }
                         Text {
                             id: promptLabel
                             objectName: "reviewWorkerPrompt" + item.pr_number + "Text"
+                            visible: promptOpen
+                            height: promptOpen ? implicitHeight : 0
                             width: parent.width
                             text: prompt; textFormat: Text.PlainText; wrapMode: Text.Wrap
                             color: theme.mutedSoft
@@ -276,12 +302,15 @@ Item {
                     Layout.fillWidth: true; spacing: 8
                     Repeater {
                         readonly property var actions: [
-                            ["reviewPacket", "Copy review packet", root.allows(item, "review_packet")],
-                            ["reviewVerdictRecord", "Record verdict", root.allows(item, "submit_verdict")],
-                            ["reviewCiPrompt", "Copy CI-fix prompt", root.allows(item, "ci_fix_prompt")],
-                            ["reviewWorkerPrompt", "Copy worker prompt", prompt !== ""],
-                            ["reviewMerge", "Merge", root.allows(item, "merge")],
-                            ["reviewReset", "Reset", root.allows(item, "reset")]
+                            ["reviewPacket", t["reviews.action.packet"],
+                                root.allows(item, "review_packet")],
+                            ["reviewVerdictRecord", t["reviews.action.verdict"],
+                                root.allows(item, "submit_verdict")],
+                            ["reviewCiPrompt", t["reviews.action.ciPrompt"],
+                                root.allows(item, "ci_fix_prompt")],
+                            ["reviewWorkerPrompt", t["reviews.action.workerPrompt"], prompt !== ""],
+                            ["reviewMerge", t["reviews.action.merge"], root.allows(item, "merge")],
+                            ["reviewReset", t["reviews.action.reset"], root.allows(item, "reset")]
                         ]
                         model: actions
                         delegate: GkButton {
@@ -310,39 +339,179 @@ Item {
         }
     }
 
+    // A handscroll: ink-washi paper between two rollers, closed with a hanko.
     Dialog {
-        id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: "Confirm merge"
-        width: 480; standardButtons: Dialog.NoButton
-        palette.window: theme.surface
-        palette.windowText: theme.text
-        palette.text: theme.text
-        palette.button: theme.raised
-        palette.buttonText: theme.text
-        palette.mid: theme.buttonLine
-        palette.highlight: theme.accent
-        palette.highlightedText: theme.accentInk
-        contentItem: Text {
-            objectName: "reviewMergeHeadShaText"
-            text: root.mergeItem ? "PR #" + root.mergeItem.pr_number + " reviewed head SHA: " + root.mergeItem.reviewed_sha + ". Merge revalidates the reviewed head SHA before GitHub accepts it." : "No pull request selected."
-            textFormat: Text.PlainText; wrapMode: Text.Wrap
-            color: theme.text
-            font.pixelSize: 12
-        }
-        footer: RowLayout {
-            spacing: 8
-            Item { Layout.fillWidth: true }
-            GkButton {
-                objectName: "reviewMergeCancel" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                text: "Cancel"; Accessible.name: "Cancel merge"; tone: "ghost"; compact: true
-                onClicked: mergeDialog.close()
+        id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: t["reviews.mergeTitle"]
+        width: 460; standardButtons: Dialog.NoButton
+        padding: 0
+        palette.window: "#17120D"
+        palette.windowText: "#E8DCC8"
+        palette.text: "#E8DCC8"
+        palette.button: "#2B2118"
+        palette.buttonText: "#E8DCC8"
+        palette.mid: "#3A2B1E"
+        palette.highlight: "#E0432F"
+        palette.highlightedText: "#F8F4EC"
+
+        background: Item {
+            Rectangle {
+                id: mergePaper
+                anchors.fill: parent
+                radius: 4
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#1C1610" }
+                    GradientStop { position: 0.5; color: "#17120D" }
+                    GradientStop { position: 1.0; color: "#120E0A" }
+                }
+                border.width: 1
+                border.color: "#3A2B1E"
             }
-            GkButton {
-                objectName: "reviewMergeConfirm" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                text: "Confirm merge"; Accessible.name: "Confirm merge"; tone: "merge"; compact: true
-                enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
-                onClicked: {
-                    if (reviewsViewModel.merge(root.mergeItem.repository, root.mergeItem.pr_number)) root.mergeItem = null
-                    mergeDialog.close()
+
+            // Faint fibres in the paper. Static: nothing moves at rest.
+            Canvas {
+                anchors.fill: mergePaper
+                renderStrategy: Canvas.Immediate
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = "rgba(240, 225, 200, 0.045)"
+                    ctx.lineWidth = 1
+                    var seed = 17
+                    function rnd() {
+                        seed = (seed * 1103515245 + 12345) % 2147483648
+                        return seed / 2147483648
+                    }
+                    for (var i = 0; i < 46; i++) {
+                        var y = rnd() * height
+                        var x = rnd() * width * 0.5
+                        var len = width * (0.12 + rnd() * 0.5)
+                        ctx.beginPath()
+                        ctx.moveTo(x, y)
+                        ctx.lineTo(x + len, y + rnd() * 2 - 1)
+                        ctx.stroke()
+                    }
+                }
+            }
+
+            // Rollers down each side, with dark end caps.
+            Rectangle {
+                width: 8; height: parent.height + 24
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left; anchors.leftMargin: -5
+                radius: 3; color: "#2B2118"; border.width: 1; border.color: "#4A3828"
+                Rectangle {
+                    width: parent.width; height: 3; radius: 1.5
+                    anchors.top: parent.top; anchors.topMargin: 4
+                    color: "#4A3828"; opacity: 0.7
+                }
+            }
+            Rectangle {
+                width: 8; height: parent.height + 24
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right; anchors.rightMargin: -5
+                radius: 3; color: "#2B2118"; border.width: 1; border.color: "#4A3828"
+                Rectangle {
+                    width: parent.width; height: 3; radius: 1.5
+                    anchors.top: parent.top; anchors.topMargin: 4
+                    color: "#4A3828"; opacity: 0.7
+                }
+            }
+            Rectangle {
+                width: 14; height: 8; radius: 3
+                anchors.left: parent.left; anchors.leftMargin: -7; anchors.top: parent.top; anchors.topMargin: -5
+                color: "#3A2B1E"
+            }
+            Rectangle {
+                width: 14; height: 8; radius: 3
+                anchors.right: parent.right; anchors.rightMargin: -7; anchors.top: parent.top; anchors.topMargin: -5
+                color: "#3A2B1E"
+            }
+            Rectangle {
+                width: 14; height: 8; radius: 3
+                anchors.left: parent.left; anchors.leftMargin: -7; anchors.bottom: parent.bottom; anchors.bottomMargin: -5
+                color: "#3A2B1E"
+            }
+            Rectangle {
+                width: 14; height: 8; radius: 3
+                anchors.right: parent.right; anchors.rightMargin: -7; anchors.bottom: parent.bottom; anchors.bottomMargin: -5
+                color: "#3A2B1E"
+            }
+        }
+
+        header: Item {
+            implicitHeight: 78
+            Row {
+                anchors.left: parent.left; anchors.leftMargin: 30
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 14
+                Rectangle {
+                    width: 40; height: 40; radius: 5
+                    color: "#E0432F"; border.width: 1; border.color: "#F8F4EC"
+                    Text {
+                        objectName: "reviewMergeHankoText"
+                        anchors.centerIn: parent
+                        text: "忍"; color: "#F8F4EC"
+                        font.family: "MS Gothic"; font.pixelSize: 23
+                        Accessible.name: "Hanko seal"
+                    }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Text {
+                        objectName: "reviewMergeTitleText"
+                        text: mergeDialog.title
+                        color: "#F1E7D6"
+                        font.family: "Georgia"; font.pixelSize: 19; font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        width: 72; height: 2; radius: 1
+                        color: "#E0432F"; opacity: 0.9
+                    }
+                }
+            }
+        }
+
+        contentItem: Item {
+            implicitHeight: mergeBody.implicitHeight + 16
+            Text {
+                id: mergeBody
+                objectName: "reviewMergeHeadShaText"
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                anchors.leftMargin: 30; anchors.rightMargin: 30; anchors.topMargin: 2
+                text: root.mergeItem
+                    ? t["reviews.mergeBody"].replace("{pr}", root.mergeItem.pr_number)
+                        .replace("{sha}", root.mergeItem.reviewed_sha)
+                    : t["reviews.mergeNone"]
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                color: "#D9CDB6"
+                font.family: "Georgia"; font.pixelSize: 13; lineHeight: 1.35
+            }
+        }
+
+        footer: Item {
+            implicitHeight: 64
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 30; anchors.rightMargin: 26
+                anchors.topMargin: 6; anchors.bottomMargin: 16
+                spacing: 10
+                Item { Layout.fillWidth: true }
+                GkButton {
+                    objectName: "reviewMergeCancel" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
+                    text: t["reviews.cancel"]; Accessible.name: "Cancel merge"; tone: "ghost"; compact: true
+                    foreground: "#B7A88F"
+                    onClicked: mergeDialog.close()
+                }
+                GkButton {
+                    objectName: "reviewMergeConfirm" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
+                    text: t["reviews.mergeConfirm"]; Accessible.name: "Confirm merge"; tone: "merge"; compact: true
+                    fill: "#E0432F"; foreground: "#F8F4EC"
+                    enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
+                    onClicked: {
+                        if (reviewsViewModel.merge(root.mergeItem.repository, root.mergeItem.pr_number)) root.mergeItem = null
+                        mergeDialog.close()
+                    }
                 }
             }
         }

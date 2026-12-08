@@ -1,0 +1,303 @@
+import os
+from types import SimpleNamespace
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+
+import pytest
+from PySide6.QtCore import QObject
+
+from gitkeeper.relay.config import (
+    ConfigError,
+    create_config,
+    parse_repository_input,
+    validate_models,
+)
+from gitkeeper.relay.update_check import UpdateStatus
+from gitkeeper.ui.i18n import LANGUAGES, Translator
+from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
+from tests.relay.test_update_check import Git as FakeGit
+from tests.relay.test_update_check import checker as make_checker
+from tests.ui.test_qml_accessibility import (
+    connection_status,
+    find_control,
+    load_main_window,
+    open_reviews,
+)
+from tests.ui.test_reviews_viewmodel import make as make_reviews
+from tests.ui.test_settings_viewmodel import FakeStore, make_config
+
+ENGLISH_TAGLINE = "Your local PR companion"
+
+
+def test_home_review_round_labels_are_in_the_catalogue_for_every_language():
+    keys = {
+        "home.reviewRound",
+        "home.reReviewRound",
+        "home.reviewRoundAccessible",
+        "home.reReviewRoundAccessible",
+    }
+    translator = Translator()
+    assert keys <= set(translator.strings)
+    assert translator.strings["home.reviewRound"] == "Review {n} / {max}"
+    assert translator.strings["home.reReviewRound"] == "Re-review {n} / {max}"
+    assert (
+        translator.strings["home.reReviewRoundAccessible"]
+        == "Re-review round {n} of {max} for PR {pr}"
+    )
+
+    translator.set_language("es")
+    assert translator.strings["home.reReviewRound"] != "Re-review {n} / {max}"
+    assert all("{n}" in translator.strings[key] for key in keys)
+
+
+def test_home_quota_labels_are_in_every_catalogue():
+    translator, english = Translator(), Translator().strings
+    keys = {key for key in english if key.startswith("quota.")}
+    assert len(keys) == 20 and english["quota.header"] == "OPENCODE GO · live"
+    assert english["quota.usageUnknown"] == "usage unknown"
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        assert {key for key in translator.strings if key.startswith("quota.")} == keys, code
+        assert all(translator.strings[key].strip() for key in keys), code
+    translator.set_language("es")
+    assert translator.strings["quota.reviewer"] != "Reviewer"
+
+
+def test_english_is_the_default_and_unknown_codes_fall_back():
+    translator = Translator()
+    assert translator.strings["queue.many"].format(n=2) == "2 reviews"
+    translator.set_language("xx")
+    assert translator.language == "en"
+
+
+@pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
+def test_every_language_defines_and_translates_every_english_string(code):
+    translator = Translator()
+    translator.set_language(code)
+    english = Translator().strings
+    assert set(translator.strings) == set(english)
+    assert all(value.strip() for value in translator.strings.values())
+    assert code == "en" or translator.strings["app.tagline"] != ENGLISH_TAGLINE
+
+
+@pytest.mark.parametrize(("saved", "expected"), [("fr", "fr"), ("xx", "en")])
+def test_the_saved_language_is_restored_at_startup(saved, expected):
+    store = FakeStore()
+    store.set_setting("language", saved)
+    assert Translator(store=store).language == expected
+
+
+def test_a_restarted_window_opens_in_the_saved_language():
+    store = FakeStore()
+    store.set_setting("language", "es")
+    application, engine, window, *_ = load_main_window(translator=Translator(store=store))
+    assert window.findChild(QObject, "settingsTabButton").property("text") == "Ajustes"
+    assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
+    engine.deleteLater()
+
+
+def test_the_picker_lists_each_language_in_its_own_words():
+    translator = Translator()
+    assert translator.languageLabels == ["English", "Español", "Français", "Deutsch", "简体中文"]
+    translator.select_language(2)
+    assert (translator.language, translator.languageIndex) == ("fr", 2)
+
+
+def test_switching_language_retranslates_the_open_window():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    reviews_tab = window.findChild(QObject, "reviewsTabButton")
+    assert reviews_tab.property("text") == "Reviews"
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert reviews_tab.property("text") == "Revisiones"
+    idle = window.findChild(QObject, "idleStatusText")
+    assert idle.property("text") == "no hay revisiones pendientes"
+    assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
+    engine.deleteLater()
+
+
+def test_settings_page_follows_the_chosen_language():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
+    assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
+    assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
+    engine.deleteLater()
+
+
+def test_setup_page_follows_the_chosen_language(tmp_path):
+    translator = Translator()
+    setup = SetupViewModel(tmp_path / "config.toml")
+    application, engine, window, *_ = load_main_window(
+        setup_view_model=setup, translator=translator
+    )
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "setupTitle").property("text") == "Configura GitKeeper"
+    assert find_control(window, "setupOwnerLabel").property("text") == "Propietario"
+    assert find_control(window, "setupSave").property("text") == "Guardar y reiniciar"
+    engine.deleteLater()
+
+
+def _configuration_errors(path):
+    checks = {"o/r": ("build",)}
+    return {
+        "empty repository": lambda: parse_repository_input(""),
+        "no slash": lambda: parse_repository_input("nonsense"),
+        "other host": lambda: parse_repository_input("https://gitlab.com/o/r"),
+        "no repository in url": lambda: parse_repository_input("https://github.com/owner"),
+        "unknown url kind": lambda: parse_repository_input("https://github.com/o/r/wiki"),
+        "bad pull number": lambda: parse_repository_input("https://github.com/o/r/pull/none"),
+        "invalid repository": lambda: parse_repository_input("bad owner/r"),
+        "invalid owner": lambda: create_config(path, "not a login", ["o/r"], checks),
+        "missing checks": lambda: create_config(path, "owner", ["o/r"], {}),
+        "empty models": lambda: validate_models("autopilot.review_models", []),
+    }
+
+
+def test_every_configuration_error_carries_a_catalogue_key(tmp_path):
+    calls = _configuration_errors(tmp_path / "config.toml")
+    for name, call in calls.items():
+        with pytest.raises(ConfigError) as caught:
+            call()
+        error = caught.value
+        assert error.key, name
+        assert Translator().message(error.key, error.values) == str(error), name
+
+
+def test_setup_errors_follow_the_chosen_language(tmp_path):
+    translator = Translator()
+    setup = SetupViewModel(tmp_path / "config.toml", translator=translator)
+    application, engine, window, *_ = load_main_window(
+        setup_view_model=setup, translator=translator
+    )
+    translator.select_language(1)
+    setup.setField("repository", "nonsense")
+    setup.save()
+    application.processEvents()
+
+    assert find_control(window, "setupError").property("text") == "Introduce owner/repo."
+    engine.deleteLater()
+
+
+def test_settings_repository_errors_follow_the_chosen_language():
+    translator = Translator()
+    settings = SettingsViewModel(FakeStore(), make_config(enabled=True), translator=translator)
+    translator.select_language(1)
+
+    settings.addRepository("nonsense", "")
+
+    assert settings.repositoryError == "Introduce owner/repo."
+
+
+def test_review_cards_follow_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(translator=translator)
+    translator.select_language(1)
+    application.processEvents()
+
+    packet = find_control(window, "reviewPacket56Button")
+    assert packet.property("text") == "Copiar paquete de revisión"
+    assert find_control(window, "reviewMerge56Button").property("text") == "Fusionar"
+    dialog = window.findChild(QObject, "reviewMergeDialog")
+    assert dialog.property("title") == "Confirmar fusión"
+    engine.deleteLater()
+
+
+def test_connection_states_follow_the_language():
+    translator = Translator()
+    settings = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=connection_status, translator=translator
+    )
+    settings.refreshConnections()
+    assert settings.connections["github"] == "signed in"
+    seen = []
+    settings.changed.connect(lambda: seen.append(True))
+
+    translator.select_language(1)
+
+    assert settings.connections["github"] == "sesión iniciada"
+    assert seen
+
+
+def test_autopilot_status_follows_the_language():
+    translator = Translator()
+    _, reviews = make_reviews(translator=translator)
+    assert reviews.autopilotStatus == "autopilot off"
+
+    translator.select_language(1)
+
+    assert reviews.autopilotStatus == "piloto automático desactivado"
+
+
+def test_phase_chips_follow_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(translator=translator)
+    chip = find_control(window, "reviewsPhase56")
+    assert chip.property("text") == "review_needed"
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert chip.property("text") == "revisión necesaria"
+    engine.deleteLater()
+
+
+def test_update_messages_follow_the_language():
+    translator = Translator()
+    settings = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        updates=SimpleNamespace(check=lambda: None, update=lambda: None),
+        translator=translator,
+    )
+    assert settings.updateMessage == "Not checked yet."
+
+    translator.select_language(1)
+
+    assert settings.updateMessage == "Sin comprobar."
+    settings._apply_update_status(
+        UpdateStatus(
+            "behind",
+            "3 commits behind origin/main. Update, then restart.",
+            "",
+            3,
+            key="update.behindMany",
+            values={"n": 3, "upstream": "origin/main"},
+        )
+    )
+    assert settings.updateMessage == ("3 commits por detrás de origin/main. Actualiza y reinicia.")
+
+
+def test_english_update_templates_match_the_relay_messages(tmp_path):
+    translator = Translator()
+    gits = (FakeGit(), FakeGit(counts="0\t3"), FakeGit(status=" M file"), FakeGit(upstream_code=1))
+
+    statuses = [make_checker(tmp_path, git).check() for git in gits]
+    result = make_checker(tmp_path, FakeGit()).update()
+
+    for status in statuses:
+        assert status.key
+        assert translator.message(status.key, status.values) == status.message
+    assert translator.message(result.key, result.values) == result.message
+
+
+def test_activating_the_picker_switches_and_saves_the_language():
+    store = FakeStore()
+    application, engine, window, *_ = load_main_window(translator=Translator(store=store))
+    picker = window.findChild(QObject, "settingsLanguage")
+    picker.setProperty("currentIndex", 3)
+    picker.activated.emit(3)
+    application.processEvents()
+
+    assert window.findChild(QObject, "settingsTabButton").property("text") == "Einstellungen"
+    assert store.get_setting("language", "") == "de"
+    engine.deleteLater()

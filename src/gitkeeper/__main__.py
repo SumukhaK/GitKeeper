@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 import threading
 import time
@@ -14,22 +15,45 @@ from typing import Any
 
 from PySide6.QtCore import QMetaObject, Qt
 
-from gitkeeper.queue.errors import QueueError
+from gitkeeper.queue.errors import QueueError, SchemaMismatch
 from gitkeeper.queue.github import GitHubRestClient
+from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
-from gitkeeper.relay.update_check import UpdateChecker
-from gitkeeper.relay.workspace import Workspace
+from gitkeeper.relay.state import Phase
+from gitkeeper.relay.tasks import find_next_task
 from gitkeeper.relay.token import connection_status, gh_token_provider
+from gitkeeper.relay.update_check import UpdateChecker
+from gitkeeper.relay.usage import KEY_SETTING, UsageProvider
+from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 _PROMPTS = ("review", "changes", "task")
+
+_PHASE_STATUS = {
+    Phase.ci_pending: "CI running",
+    Phase.review_needed: "CI green",
+    Phase.ci_failed: "CI failed",
+    Phase.changes_requested: "changes requested",
+    Phase.ready_to_merge: "ready to merge",
+    Phase.awaiting_verdict: "review in progress",
+    Phase.done: "done",
+}
+
+
+def _phase_status(record) -> str:
+    if record.phase is Phase.blocked:
+        reason = f" ({record.blocked_reason})" if record.blocked_reason else ""
+        return f"#{record.number}: blocked{reason}"
+    text = _PHASE_STATUS.get(record.phase, record.phase.value)
+    return f"#{record.number}: {text}"
 
 
 def bundled_templates() -> dict[str, str]:
@@ -76,6 +100,7 @@ class Composition:
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
+    translator: Any = None
 
     def refresh(self, *_: object) -> None:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -137,12 +162,14 @@ def compose(
     if database is None:
         database = getattr(store, "path", None) or store_path()
     database = Path(database)
+    translator = Translator(store=store)
     reviews = ReviewsViewModel(
         github,
         store,
         templates,
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
+        translator=translator,
     )
     settings = SettingsViewModel(
         store,
@@ -151,7 +178,11 @@ def compose(
         updates=UpdateChecker(),
         github=github,
         pause_runtime=lambda: home.stop(),
+        resume_runtime=lambda: home.resume(),
+        translator=translator,
     )
+    settings.autopilot_changed.connect(reviews.setAutopilotOn)
+    reviews.setAutopilotOn(settings.autopilotEnabled)
     runtime, wake = threading.Event(), threading.Event()
     if config.autopilot.enabled:
         runtime.set()
@@ -163,15 +194,32 @@ def compose(
     def stop_runtime() -> None:
         runtime.clear()
 
+    def next_task():
+        for repository in config.repositories:
+            task = find_next_task(repository, github, templates)
+            if task is not None:
+                return task
+        return None
+
     home = HomeViewModel(
         store,
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
         connection_check=connection_status,
+        quota_provider=UsageProvider(),
+        quota_key=lambda: store.get_setting(KEY_SETTING, ""),
+        ladders=lambda: (
+            ladder.review_models(config, store),
+            ladder.worker_models(config, store),
+        ),
+        next_task=next_task,
+        translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
 
-    def changed(_: Any) -> None:
+    def changed(result: Any) -> None:
+        for record in result.changed:
+            reviews.autopilot_status_posted.emit(_phase_status(record))
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     poller = RelayPoller(github, store, config, clock, changed)
@@ -185,12 +233,31 @@ def compose(
 
     def default_autopilot(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(github, worker_store, templates, config.required_checks)
-        return Autopilot(actions, worker_store, Workspace(), github, config, runtime=runtime)
+        return Autopilot(
+            actions,
+            worker_store,
+            Workspace(),
+            github,
+            config,
+            runtime=runtime,
+            progress=reviews.autopilot_status_posted.emit,
+        )
 
     factory = autopilot_factory or default_autopilot
     return Composition(
-        github, store, poller, reviews, settings, home, config, database, clock, factory,
-        runtime=runtime, wake=wake,
+        github,
+        store,
+        poller,
+        reviews,
+        settings,
+        home,
+        config,
+        database,
+        clock,
+        factory,
+        runtime=runtime,
+        wake=wake,
+        translator=translator,
     )
 
 
@@ -198,7 +265,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         path = config_path()
         if not path.exists():
-            return ui_app.main(argv=argv, setup_view_model=SetupViewModel(path))
+            try:
+                store = RelayStore(store_path())
+            except (sqlite3.Error, SchemaMismatch):
+                store = None
+            translator = Translator(store=store)
+            setup = SetupViewModel(path, translator=translator)
+            try:
+                return ui_app.main(
+                    argv=argv, setup_view_model=setup, store=store, translator=translator
+                )
+            finally:
+                if store is not None:
+                    store.close()
         composition = compose(load_config(path), database=store_path())
     except (ConfigError, QueueError, OSError, ValueError) as error:
         print(f"GitKeeper could not start: {error}", file=sys.stderr)
@@ -211,6 +290,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             reviews_view_model=composition.reviews,
             settings_view_model=composition.settings,
             home_view_model=composition.home,
+            store=composition.store,
+            translator=composition.translator,
         )
     finally:
         composition.close()

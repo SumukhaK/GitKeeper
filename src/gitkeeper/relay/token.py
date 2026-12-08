@@ -6,6 +6,8 @@ from collections.abc import Callable
 from gitkeeper.queue.errors import GitHubAuthorizationError, QueueError
 from gitkeeper.relay import model_catalog
 
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 class GitHubCliMissing(OSError):
     """The GitHub CLI binary is not installed on this machine."""
@@ -23,6 +25,7 @@ def gh_token_provider(
                 check=True,
                 shell=False,
                 timeout=10,
+                creationflags=_NO_WINDOW,
             )
         except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
             completed = None
@@ -35,7 +38,14 @@ def gh_token_provider(
 
 def _gh(argv: list[str], run: Callable[..., subprocess.CompletedProcess[str]]):
     try:
-        return run(argv, capture_output=True, text=True, shell=False, timeout=10)
+        return run(
+            argv,
+            capture_output=True,
+            text=True,
+            shell=False,
+            timeout=10,
+            creationflags=_NO_WINDOW,
+        )
     except FileNotFoundError:
         raise GitHubCliMissing("GitHub CLI is not installed.") from None
     except subprocess.TimeoutExpired:

@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-orange">
+  <img alt="release: v0.1.4" src="https://img.shields.io/badge/release-v0.1.4-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -34,13 +34,13 @@ that defines the rules, prompts and verdict format this relay depends on.
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
 
-### Planned Home scoreboard — concept, not shipped
+### Live OpenCode Go quota scoreboard
 
 <p align="center">
-  <a href="docs/home-quota-concept.png"><img src="docs/home-quota-concept.png" alt="Concept mockup of GitKeeper Home: kitsune hero with a Re-review 2 / 3 chip, activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
+  <a href="docs/home-quota.png"><img src="docs/home-quota.png" alt="GitKeeper Home showing the activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
 </p>
 
-*The planned Home scoreboard (a concept mockup, not shipped): the existing kitsune and status, a text `Re-review 2 / 3` chip, and an OpenCode Go quota panel beside the activity log. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds). All shown numbers are representative.*
+*Home shows the OpenCode Go 5-hour, weekly and monthly windows beside the activity log, with the configured reviewer and worker models. Numbers are representative. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds).*
 
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
 
@@ -54,6 +54,21 @@ and captioned. The real black-UI app, showing the Home update:
 The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
 
+## What's new in v0.1.4
+
+- **Quota scoreboard.** Home now shows the OpenCode Go 5-hour, weekly and monthly windows,
+  their reset times and the reviewer/worker model rows beside the activity log.
+- **Five languages.** English, Español, Français, Deutsch and 中文, switchable in Settings
+  and remembered across restarts.
+- **Live progress.** A running review or fix shows its elapsed time and model in the
+  activity log; stale worker prompts are hidden and the current head is named.
+- **A roaming kitsune.** On Home she walks the whole status row, sniffs near the edge and
+  passes behind the status text. Reduced motion keeps her still.
+- **Review polish.** Worker prompts collapse behind a chevron, and the merge confirmation
+  reads as a ninja scroll closed with a hanko seal.
+- **More resilient relay.** A worktree error no longer stops polling, a green rerun clears
+  `ci_failed`, console windows stay hidden, and next-task data is exposed for the Home card.
+
 ## Home, first run and connections
 
 The first launch opens a setup screen for your GitHub owner, first repository and required
@@ -65,6 +80,19 @@ sign-in status with a **Sign in** action for Windows Terminal.
 shows what autopilot is doing, and Start/Stop control the runtime without a restart. Start checks
 authentication first; Stop lets the current action finish and starts nothing new. The Reviews
 tab keeps the per-PR detail and Pause switch.
+
+## Languages
+
+The interface ships in English, Español, Français, Deutsch and 简体中文. Pick one in
+**Settings → Language**: it applies as soon as you choose it, and the choice is kept in the local
+store (`relay.sqlite3` under `%LOCALAPPDATA%\GitKeeper`), so the next start opens in the same
+language. It is a display setting — nothing in your repos, PRs or prompts is translated.
+
+The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
+English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
+headings from it, and a key a translation leaves out falls back to English. Two places are not
+wired up yet: the first-run setup screen draws its own text in QML, and the Home status, stage
+and activity log with some error and notice lines come from the Python view models.
 
 ## How a review round works (autopilot off)
 

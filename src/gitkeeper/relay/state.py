@@ -86,13 +86,13 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
         return record
     if facts.head_sha != record.head_sha:
         current = replace(record, head_sha=facts.head_sha, reviewed_sha=None)
-        if current.phase is Phase.blocked and facts.checks != "infra":
-            return current
         return _from_checks(current, facts.checks)
     if facts.checks == "infra":
         return replace(record, phase=Phase.blocked, blocked_reason="ci_infrastructure")
     if record.phase is Phase.ci_pending:
         return _from_checks(record, facts.checks)
+    if record.phase is Phase.ci_failed and facts.checks == "passed":
+        return replace(record, phase=Phase.review_needed, blocked_reason=None)
     return record
 
 

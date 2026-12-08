@@ -1,5 +1,7 @@
 import re
+import sqlite3
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -18,15 +20,31 @@ from gitkeeper.relay.config import (
 )
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
+from gitkeeper.relay.usage import KEY_SETTING
 from gitkeeper.ui.viewmodels.home import default_open_terminal
 
 _COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+
+_STATE_KEYS = {
+    "signed in": "state.signedIn",
+    "not signed in": "state.signedOut",
+    "unknown": "state.unknown",
+}
+
+
+def translated_error(error: BaseException, translator) -> str:
+    """The error's catalogue text when there is one, else its English message."""
+    key = getattr(error, "key", "")
+    if translator is None or not key:
+        return str(error)
+    return translator.message(key, getattr(error, "values", {}))
 
 
 class SettingsViewModel(QObject):
     """Local-only settings state for the v1 desktop companion."""
 
     changed = Signal()
+    autopilot_changed = Signal(bool)
     _catalog_loaded = Signal(object, str)
     _update_checked = Signal(object)
     _update_applied = Signal(object)
@@ -41,8 +59,10 @@ class SettingsViewModel(QObject):
         github=None,
         connection_check=None,
         open_terminal=None,
+        translator=None,
         sign_out=None,
         pause_runtime=None,
+        resume_runtime=None,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -58,25 +78,35 @@ class SettingsViewModel(QObject):
             if config_path is not None
             else default_config_path()
         )
-        self._autopilot_enabled = config.autopilot.enabled if config is not None else False
+        running = config.autopilot.enabled if config is not None else False
+        if running and store is not None:
+            with suppress(sqlite3.Error, QueueError):
+                running = not ladder.is_paused(store)
+        self._autopilot_enabled = running
         self._repositories = list(config.repositories) if config is not None else []
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
         self._repository_error = self._repository_notice = ""
         self._connection_check = connection_check or connection_status
         self._open_terminal = open_terminal
+        self._translator = translator
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
         self._sign_out = sign_out
         self._pause_runtime = pause_runtime
+        self._resume_runtime = resume_runtime
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_error = self._sign_in_notice = ""
         self._sign_out_notice = self._sign_out_error = ""
-        self._autopilot_pending = False
+        self._go_key_notice = ""
         self._autopilot_error = ""
         self._updates = updates
         self._update_state = "unavailable" if updates is None else "idle"
         self._update_message = (
             "Update check unavailable in this build." if updates is None else "Not checked yet."
         )
+        self._update_key = "update.unavailable" if updates is None else "update.notChecked"
+        self._update_values: dict = {}
         self._update_detail = ""
         self._update_busy = False
         self._update_available = False
@@ -112,7 +142,13 @@ class SettingsViewModel(QObject):
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
     updateState = Property(str, lambda self: self._update_state, notify=changed)
-    updateMessage = Property(str, lambda self: self._update_message, notify=changed)
+
+    @Property(str, notify=changed)
+    def updateMessage(self) -> str:
+        if self._translator is not None and self._update_key:
+            return self._translator.message(self._update_key, self._update_values)
+        return self._update_message
+
     updateDetail = Property(str, lambda self: self._update_detail, notify=changed)
     updateBusy = Property(bool, lambda self: self._update_busy, notify=changed)
     updateAvailable = Property(bool, lambda self: self._update_available, notify=changed)
@@ -123,7 +159,6 @@ class SettingsViewModel(QObject):
     def autopilotEnabled(self) -> bool:
         return self._autopilot_enabled
 
-    autopilotPending = Property(bool, lambda self: self._autopilot_pending, notify=changed)
     autopilotError = Property(str, lambda self: self._autopilot_error, notify=changed)
     repositories = Property(
         "QVariantList",
@@ -134,8 +169,27 @@ class SettingsViewModel(QObject):
     )
     repositoryError = Property(str, lambda self: self._repository_error, notify=changed)
     repositoryNotice = Property(str, lambda self: self._repository_notice, notify=changed)
-    connections = Property("QVariantMap", lambda self: self._connections, notify=changed)
+
+    @Property("QVariantMap", notify=changed)
+    def connections(self) -> dict:
+        return {
+            "github": self._state_text(self._connections["github"]),
+            "account": self._connections["account"],
+            "opencode": self._state_text(self._connections["opencode"]),
+            "error": self._connections.get("error", ""),
+            "github_error": self._connections.get("github_error", ""),
+            "opencode_error": self._connections.get("opencode_error", ""),
+        }
+
+    def _state_text(self, value: str) -> str:
+        key = _STATE_KEYS.get(value)
+        if key is None or self._translator is None:
+            return value
+        return self._translator.text(key)
+
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
+    goKeySet = Property(bool, lambda self: self._go_key_set(), notify=changed)
+    goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
     signOutNotice = Property(str, lambda self: self._sign_out_notice, notify=changed)
@@ -148,12 +202,26 @@ class SettingsViewModel(QObject):
         try:
             set_autopilot_enabled(self._config_path, enabled)
         except (OSError, ConfigError) as error:
-            self._autopilot_error = str(error)
-        else:
-            self._autopilot_error = ""
-            self._autopilot_enabled = enabled
-            self._autopilot_pending = enabled != self._config.autopilot.enabled
+            self._autopilot_error = translated_error(error, self._translator)
+            self.changed.emit()
+            return
+        self._autopilot_error = ""
+        if enabled:
+            if self._resume_runtime is not None:
+                self._resume_runtime()
+        elif self._pause_runtime is not None:
+            self._pause_runtime()
+        self._autopilot_enabled = self._running(enabled)
+        self.autopilot_changed.emit(self._autopilot_enabled)
         self.changed.emit()
+
+    def _running(self, enabled: bool) -> bool:
+        if self._store is None:
+            return enabled
+        try:
+            return enabled and not ladder.is_paused(self._store)
+        except (sqlite3.Error, QueueError):
+            return enabled
 
     def _repository_message(self, error="", notice=""):
         self._repository_error, self._repository_notice = error, notice
@@ -163,7 +231,7 @@ class SettingsViewModel(QObject):
         try:
             save_repositories(self._config_path, repositories, checks)
         except (OSError, ConfigError) as error:
-            self._repository_error = str(error)
+            self._repository_error = translated_error(error, self._translator)
             self.changed.emit()
             return False
         return True
@@ -192,7 +260,7 @@ class SettingsViewModel(QObject):
             if parsed.pr_number is not None:
                 names, notice = self._pr_focus(parsed.repository, parsed.pr_number, names)
         except (ConfigError, QueueError) as error:
-            self._repository_message(error=str(error))
+            self._repository_message(error=translated_error(error, self._translator))
             return
         if parsed.repository not in self._repositories and not names:
             self._repository_message(error="Enter at least one required check.")
@@ -268,6 +336,23 @@ class SettingsViewModel(QObject):
             self._connections, self._connections_error = status, ""
         self.changed.emit()
 
+    def _go_key_set(self) -> bool:
+        return bool(self._store and self._store.get_setting(KEY_SETTING, ""))
+
+    @Slot(str)
+    def saveGoKey(self, text: str) -> None:
+        if self._store is not None and text.strip():
+            self._store.set_setting(KEY_SETTING, text.strip())
+            self._go_key_notice = "settings.goKeySaved"
+            self.changed.emit()
+
+    @Slot()
+    def clearGoKey(self) -> None:
+        if self._store is not None:
+            self._store.set_setting(KEY_SETTING, "")
+            self._go_key_notice = "settings.goKeyCleared"
+            self.changed.emit()
+
     @Slot()
     def signIn(self) -> None:
         try:
@@ -281,6 +366,7 @@ class SettingsViewModel(QObject):
         self._sign_out_notice = self._sign_out_error = ""
         if self._pause_runtime is not None:
             self._pause_runtime()
+        self._autopilot_enabled = self._running(self._autopilot_enabled)
         try:
             (self._sign_out or gh_sign_out)()
         except GitHubCliMissing as error:
@@ -330,6 +416,8 @@ class SettingsViewModel(QObject):
         self._update_available = False
         self._update_state = "checking"
         self._update_message = "Checking for updates…"
+        self._update_key = "update.checking"
+        self._update_values = {}
         self.changed.emit()
         threading.Thread(
             target=self._check_updates, name="gitkeeper-update-check", daemon=True
@@ -346,6 +434,8 @@ class SettingsViewModel(QObject):
         self._update_busy = False
         self._update_state = status.state
         self._update_message = status.message
+        self._update_key = status.key
+        self._update_values = dict(status.values)
         self._update_detail = status.detail
         self._update_url = status.url
         self._update_available = status.state == "behind"
@@ -358,6 +448,8 @@ class SettingsViewModel(QObject):
         self._update_busy = True
         self._update_state = "updating"
         self._update_message = "Updating…"
+        self._update_key = "update.updating"
+        self._update_values = {}
         self.changed.emit()
         threading.Thread(target=self._apply_update, name="gitkeeper-update", daemon=True).start()
 
@@ -372,6 +464,8 @@ class SettingsViewModel(QObject):
         self._update_busy = False
         self._update_state = result.state
         self._update_message = result.message
+        self._update_key = result.key
+        self._update_values = dict(result.values)
         self._update_detail = result.detail or self._update_detail
         self._update_available = False
         self.changed.emit()
@@ -385,7 +479,7 @@ class SettingsViewModel(QObject):
             catalog = model_catalog.Catalog(tuple(self._catalog))
             ladder.save_ladders(self._store, self._review, self._worker, catalog)
         except ConfigError as error:
-            self._validation_error = str(error)
+            self._validation_error = translated_error(error, self._translator)
         else:
             self._ladder_source = "set in the app"
         self.changed.emit()
@@ -407,9 +501,12 @@ class SetupViewModel(QObject):
 
     changed = Signal()
 
-    def __init__(self, config_path) -> None:
+    def __init__(self, config_path, translator=None) -> None:
         super().__init__()
         self._path = Path(config_path)
+        self._translator = translator
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
         self._owner = self._repository = self._checks = ""
         self._error = ""
         self._saved = False
@@ -433,7 +530,7 @@ class SetupViewModel(QObject):
             names = tuple(part.strip() for part in re.split(r"[,\n]", self._checks) if part.strip())
             create_config(self._path, self._owner, [parsed.repository], {parsed.repository: names})
         except (ConfigError, OSError) as error:
-            self._error = str(error)
+            self._error = translated_error(error, self._translator)
         else:
             self._error = ""
             self._saved = True

@@ -33,8 +33,10 @@ def fix_once(
     config: Config,
     runner: Callable[..., RunResult] = run_opencode,
     now: datetime,
+    progress: Callable[[str], None] | None = None,
 ) -> str:
     autopilot = config.autopilot
+    notify = progress or (lambda _: None)
     models = ladder.worker_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
@@ -51,6 +53,7 @@ def fix_once(
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
     while (model := ladder.next_model(models, store.resting_models(now), now)) is not None:
+        notify(f"#{number}: fixing with {_short(model)}")
         argv = build_argv(model, message, directory=str(worktree), auto=True)
         result = runner(
             argv, timeout_s=autopilot.fix_timeout_s, limit_patterns=autopilot.limit_patterns
