@@ -215,7 +215,11 @@ def test_review_cards_follow_the_chosen_language():
 def test_connection_states_follow_the_language():
     translator = Translator()
     settings = SettingsViewModel(
-        FakeStore(), make_config(), connection_check=connection_status, translator=translator
+        FakeStore(),
+        make_config(),
+        connection_check=connection_status,
+        connections_async=False,
+        translator=translator,
     )
     settings.refreshConnections()
     assert settings.connections["github"] == "signed in"
