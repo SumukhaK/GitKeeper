@@ -122,7 +122,11 @@ class ReviewsViewModel(QObject):
                 "allowed_actions": list(_ACTIONS.get(record.phase, ())),
                 "head_sha": record.head_sha,
                 "reviewed_sha": record.reviewed_sha,
-                "worker_prompt": self._store.get_prompt(record.repository, record.number) or "",
+                "worker_prompt": (
+                    self._store.get_prompt(record.repository, record.number) or ""
+                    if record.phase in (state.Phase.changes_requested, state.Phase.ci_failed)
+                    else ""
+                ),
                 "last_model": self._store.last_model(record.repository, record.number).split(
                     "/", 1
                 )[-1],

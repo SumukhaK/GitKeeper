@@ -129,7 +129,8 @@ Item {
             id: card
             property var item: modelData; property string key: root.itemKey(item)
             property string accessibleLabel: "Review for " + item.repository + " PR #" + item.pr_number
-            readonly property string prompt: root.workerPrompts[key] || item.worker_prompt || ""; readonly property string notice: root.copyFeedback[key] || ""
+            readonly property string prompt: item.worker_prompt !== ""
+                ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: theme.radius
             color: theme.surface; border.color: theme.hairline; border.width: 1
@@ -211,6 +212,13 @@ Item {
                     text: t["reviews.lastModel"].replace("{model}", item.last_model)
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                }
+                Text {
+                    objectName: "reviewsHead" + item.pr_number; Layout.fillWidth: true
+                    property string accessibleLabel: "Current head " + item.head_sha
+                    text: "HEAD " + item.head_sha.substring(0, 7)
+                    color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                    Accessible.name: accessibleLabel
                 }
                 TextArea {
                     id: verdictInput

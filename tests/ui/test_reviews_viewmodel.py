@@ -332,6 +332,16 @@ def test_autopilot_switch_state_is_set_from_outside():
     assert view_model.autopilotPaused is False
 
 
+def test_worker_prompt_only_survives_while_it_is_actionable():
+    relay, view_model = make(phase=Phase.changes_requested, worker_prompt="Fix the fox.")
+    view_model.refresh()
+    assert view_model.items[0]["worker_prompt"] == "Fix the fox."
+
+    relay.put(replace(relay.record, head_sha=NEW_HEAD, phase=Phase.ci_pending))
+    view_model.refresh()
+    assert view_model.items[0]["worker_prompt"] == ""
+
+
 def test_resting_models_list_short_names_and_local_resume_times():
     from datetime import datetime, timezone
 
