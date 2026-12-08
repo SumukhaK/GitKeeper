@@ -7,7 +7,7 @@
 - `src/gitkeeper/queue/__init__.py`
 - `src/gitkeeper/queue/checks.py`: `def is_repository_name`, `class CheckConclusion`, `class CheckOutcome`, `class CheckResult`, `class CheckState`, `class PullRequestSnapshot`
 - `src/gitkeeper/queue/errors.py`: `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class MergeRefused`, `class StaleHead`
-- `src/gitkeeper/queue/github.py`: `class GitHubControlPlane`, `class GitHubRestClient`
+- `src/gitkeeper/queue/github.py`: `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`
 - `src/gitkeeper/relay/actions.py`: `class RelayActions`
 - `src/gitkeeper/relay/autopilot.py`: `class Autopilot`
@@ -18,7 +18,7 @@
 - `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`
 - `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: `class Catalog`, `def list_models`
-- `src/gitkeeper/relay/opencode.py`: `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def log_unmatched`
+- `src/gitkeeper/relay/opencode.py`: `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: `def run`
@@ -32,10 +32,8 @@
 - `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`
 - `src/gitkeeper/ui/app.py`: `def main`
-- `src/gitkeeper/ui/errors.py`: `class QueueServiceError`, `class TelemetryServiceError`
 - `src/gitkeeper/ui/i18n.py`: `class Translator`
 - `src/gitkeeper/ui/icon.py`: `def mark_path`, `def pixmap`, `def window_icon`
-- `src/gitkeeper/ui/services/__init__.py`
 - `src/gitkeeper/ui/taskbar.py`: `def png`, `def apply`
 - `src/gitkeeper/ui/tray.py`: `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`

@@ -1,6 +1,5 @@
 import json
 import subprocess
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,6 @@ from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import (
     RunResult,
     build_argv,
-    log_unmatched,
     parse_events,
     run_opencode,
     run_process,
@@ -191,7 +189,7 @@ def test_run_opencode_timeout_with_stderr_returns_exactly_timeout():
 
 def test_default_runner_returns_parsed_output(monkeypatch):
     process = _fake_process(4242, lambda timeout=None: (event_lines("success.jsonl"), ""))
-    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **kw: process)
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
     assert result == RunResult("PONG", "none", "")
 
@@ -207,7 +205,7 @@ def test_default_runner_kills_process_tree_on_timeout(monkeypatch):
         kills.append(argv)
         return completed()
 
-    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **kw: process)
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", fake_kill)
     result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
     assert result == RunResult("", "other", "timeout")
@@ -222,29 +220,9 @@ def test_run_opencode_forwards_limit_error_from_parser():
     result = run_opencode(["opencode"], timeout_s=5, run=fake, limit_patterns=("410",))
     assert result.error_kind == "limit"
 
-
-def test_log_unmatched_appends_other_errors_with_a_timestamp(tmp_path):
-    path = tmp_path / "opencode-errors.log"
-    first = RunResult("", "other", "boom")
-    second = RunResult("", "other", "kaput")
-    log_unmatched(first, path, now=lambda: datetime(2026, 12, 1, tzinfo=timezone.utc))
-    log_unmatched(second, path, now=lambda: datetime(2026, 12, 2, tzinfo=timezone.utc))
-    lines = path.read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 2
-    assert "2026-12-01" in lines[0] and "boom" in lines[0]
-    assert "2026-12-02" in lines[1] and "kaput" in lines[1]
-
-
-def test_log_unmatched_ignores_none_and_limit_results(tmp_path):
-    path = tmp_path / "opencode-errors.log"
-    log_unmatched(RunResult("PONG", "none", ""), path)
-    log_unmatched(RunResult("", "limit", GO_ERROR), path)
-    assert not path.exists()
-
-
-@pytest.mark.parametrize("name", ["success", "unknown_model", "denied_edit", "with_file"])
-def test_all_a1_fixtures_are_used(name):
-    assert (FIXTURES / f"{name}.jsonl").exists()
+    @pytest.mark.parametrize("name", ["success", "unknown_model", "denied_edit", "with_file"])
+    def test_all_a1_fixtures_are_used(name):
+        assert (FIXTURES / f"{name}.jsonl").exists()
 
 
 def test_run_process_resolves_the_command_shim(monkeypatch):

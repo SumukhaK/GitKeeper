@@ -7,8 +7,6 @@ import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
@@ -168,15 +166,3 @@ def run_opencode(
         completed.returncode,
         limit_patterns,
     )
-
-
-def log_unmatched(
-    result: RunResult,
-    path: Path,
-    *,
-    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-) -> None:
-    if result.error_kind != "other":
-        return
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write(f"{now().isoformat()} {result.raw_error}\n")

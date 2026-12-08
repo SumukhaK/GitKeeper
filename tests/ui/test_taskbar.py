@@ -29,7 +29,7 @@ def test_the_window_class_gets_the_app_icon(monkeypatch):
     created = iter([111, 222])
     calls = []
 
-    def create(data, length, is_icon, version, cx, cy, flags):
+    def create(data, length, _is_icon, version, cx, _cy, _flags):
         calls.append(("create", cx, length > 0))
         return next(created)
 

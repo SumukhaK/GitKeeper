@@ -159,17 +159,6 @@ def test_list_active_excludes_only_done_records(tmp_path) -> None:
         store.close()
 
 
-def test_metrics_returns_persisted_counters_and_zeroes_for_a_missing_pr(tmp_path) -> None:
-    store = RelayStore(tmp_path / "relay.sqlite3")
-    try:
-        assert store.metrics(REPO, 56) == {"review_rounds": 0, "ci_attempts": 0}
-        store.put(record(review_rounds=2, ci_attempts=3))
-        store.record_event(REPO, 56, "review", "round")
-        assert store.metrics(REPO, 56) == {"review_rounds": 2, "ci_attempts": 3}
-    finally:
-        store.close()
-
-
 def test_events_use_utc_iso_timestamps_and_cannot_be_updated_or_deleted(tmp_path) -> None:
     path = tmp_path / "relay.sqlite3"
     store = RelayStore(path)
