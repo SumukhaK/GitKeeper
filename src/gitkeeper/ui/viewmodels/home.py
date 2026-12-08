@@ -79,6 +79,7 @@ class HomeViewModel(QObject):
         stop_runtime=None,
         open_terminal=None,
         run_command=None,
+        connection_check=None,
         retry_timeout=120,
     ) -> None:
         super().__init__()
@@ -89,8 +90,9 @@ class HomeViewModel(QObject):
         self._stop_runtime = stop_runtime
         self._open_terminal = open_terminal
         self._run_command = run_command
+        self._connection_check = connection_check
         self._retry_timeout = retry_timeout
-        self._auth_failures = 0
+        self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
         self._started_at, self._elapsed = None, "00:00"
@@ -108,6 +110,10 @@ class HomeViewModel(QObject):
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
+    githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
+    opencodeError = Property(
+        str, lambda self: self._status_map.get("opencode_error", ""), notify=changed
+    )
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
     authCommands = Property(str, lambda self: _AUTH_COMMANDS, notify=changed)
     mascotPose = Property(
@@ -146,10 +152,21 @@ class HomeViewModel(QObject):
             return False
         return True
 
+    def _apply_connection_status(self) -> str:
+        if self._connection_check is None:
+            return self._auth_check()
+        self._status_map = dict(self._connection_check())
+        return self._status_map.get("github_error", "")
+
+    @Slot()
+    def refreshConnections(self) -> None:
+        self._apply_connection_status()
+        self.changed.emit()
+
     def _sign_in(self) -> str:
         self._auth = "checking"
         self.changed.emit()
-        error = self._auth_check()
+        error = self._apply_connection_status()
         self._auth = "signed_out" if error else "signed_in"
         self._auth_failures = 0 if not error else self._auth_failures + 1
         if error:

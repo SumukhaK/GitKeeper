@@ -23,7 +23,7 @@
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
-- `src/gitkeeper/relay/token.py`: `def gh_token_provider`
+- `src/gitkeeper/relay/token.py`: `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
@@ -33,7 +33,9 @@
 - `src/gitkeeper/ui/i18n.py`: `class Translator`
 - `src/gitkeeper/ui/icon.py`: `def mark_path`, `def pixmap`, `def window_icon`
 - `src/gitkeeper/ui/services/__init__.py`
+- `src/gitkeeper/ui/taskbar.py`: `def png`, `def apply`
+- `src/gitkeeper/ui/tray.py`: `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`
 - `src/gitkeeper/ui/viewmodels/home.py`: `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: `class ReviewsViewModel`
-- `src/gitkeeper/ui/viewmodels/settings.py`: `def default_connection_status`, `class SettingsViewModel`, `class SetupViewModel`
+- `src/gitkeeper/ui/viewmodels/settings.py`: `class SettingsViewModel`, `class SetupViewModel`

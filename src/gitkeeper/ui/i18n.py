@@ -140,6 +140,8 @@ _ENGLISH = {
     "update.updated": "Updated to {sha} — restart GitKeeper.",
     "update.download": ("Download the release from GitHub; this build cannot update itself."),
     "settings.language": "Language",
+    "tray.show": "Show GitKeeper",
+    "tray.quit": "Quit GitKeeper",
 }
 
 _SPANISH = {
@@ -267,6 +269,8 @@ _SPANISH = {
         "Descarga la versión desde GitHub; esta compilación no puede actualizarse sola."
     ),
     "settings.language": "Idioma",
+    "tray.show": "Mostrar GitKeeper",
+    "tray.quit": "Salir de GitKeeper",
 }
 
 _FRENCH = {
@@ -394,6 +398,8 @@ _FRENCH = {
         "Téléchargez la version depuis GitHub ; elle ne peut pas se mettre à jour seule."
     ),
     "settings.language": "Langue",
+    "tray.show": "Afficher GitKeeper",
+    "tray.quit": "Quitter GitKeeper",
 }
 
 _GERMAN = {
@@ -522,6 +528,8 @@ _GERMAN = {
         "Lade das Release von GitHub herunter; dieser Build kann sich nicht selbst aktualisieren."
     ),
     "settings.language": "Sprache",
+    "tray.show": "GitKeeper anzeigen",
+    "tray.quit": "GitKeeper beenden",
 }
 
 _CHINESE = {
@@ -647,6 +655,8 @@ _CHINESE = {
     "update.updated": "已更新到 {sha} — 请重启 GitKeeper。",
     "update.download": "请从 GitHub 下载版本；此版本无法自行更新。",
     "settings.language": "语言",
+    "tray.show": "显示 GitKeeper",
+    "tray.quit": "退出 GitKeeper",
 }
 
 _CATALOGUES = {
