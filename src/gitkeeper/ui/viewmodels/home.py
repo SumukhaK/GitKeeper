@@ -13,7 +13,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, state, usage
+from gitkeeper.relay import ladder, model_catalog, process, state, usage
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 
@@ -54,7 +54,7 @@ def default_open_terminal(commands: str) -> str:
 
 
 def default_run_command(command: str, timeout: int):
-    return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
+    return process.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
 
 
 def mascot_pose(state: str, stage: str, queue: int) -> str:

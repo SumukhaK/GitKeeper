@@ -10,6 +10,7 @@ import urllib.error
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from gitkeeper.relay import process
 from gitkeeper.relay.http import https_open
 
 TIMEOUT_S = 20
@@ -42,12 +43,12 @@ class UpdateChecker:
     def __init__(
         self,
         root: Path | str | None = None,
-        run=subprocess.run,
+        run=None,
         release=None,
         version: str | None = None,
     ) -> None:
         self._root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
-        self._run = run
+        self._run = run or process.run
         self._release = release or _latest_release
         self._version = version or _installed_version()
 
