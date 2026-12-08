@@ -615,3 +615,14 @@ def test_sign_out_pauses_refreshes_and_reports_failures():
     )
     failing.signOut()
     assert "sign-out failed" in failing.signOutError and failing.signOutNotice == ""
+
+
+def test_settings_publishes_the_installed_version():
+    view_model = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        run=fake_run(),
+        updates=SimpleNamespace(mode="source", version="0.1.4"),
+    )
+
+    assert view_model.version == "0.1.4"

@@ -562,6 +562,13 @@ Item {
                     }
                 }
             }
+            Label {
+                objectName: "settingsVersion"
+                text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
+                visible: root.settingsViewModel && root.settingsViewModel.version !== ""
+                color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                Accessible.name: text
+            }
         }
     }
 

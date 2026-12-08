@@ -56,6 +56,10 @@ class UpdateChecker:
     def mode(self) -> str:
         return "source" if (self._root / ".git").exists() else "packaged"
 
+    @property
+    def version(self) -> str:
+        return self._version
+
     def _git(self, *args: str, timeout: int = TIMEOUT_S):
         return self._run(
             ["git", "-C", str(self._root), *args],
