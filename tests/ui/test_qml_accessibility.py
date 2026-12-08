@@ -253,6 +253,7 @@ def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
     chip = find_control(window, "homeReviewChip")
     text = find_control(window, "homeReviewChipText")
     assert chip.property("visible") is True
+    assert chip.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
     assert text.property("text") == "Review 1 / 3"
     assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
 
@@ -261,6 +262,12 @@ def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
     application.processEvents()
     assert text.property("text") == "Re-review 2 / 3"
     assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
+
+    store.active = [home_record(56, Phase.blocked, 3, 2)]
+    window._home_view_model.tick()
+    application.processEvents()
+    assert text.property("text") == "Re-review 3 / 3"
+    assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
 
     store.active = []
     window._home_view_model.tick()

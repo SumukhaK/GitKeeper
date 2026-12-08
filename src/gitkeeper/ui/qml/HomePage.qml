@@ -46,6 +46,52 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
+            Rectangle {
+                id: reviewChip
+                objectName: "homeReviewChip"
+                readonly property int roundNumber: root.homeViewModel
+                    ? Math.min(root.homeViewModel.currentReviewRounds + 1,
+                        root.homeViewModel.maxReviewRounds) : 0
+                readonly property bool reReview: root.homeViewModel
+                    ? root.homeViewModel.currentReviewRounds > 0 : false
+                property string accessibleLabel: {
+                    var pattern = reReview ? t["home.reReviewRoundAccessible"]
+                        : t["home.reviewRoundAccessible"]
+                    return pattern.replace("{n}", roundNumber)
+                        .replace("{max}", root.homeViewModel ? root.homeViewModel.maxReviewRounds : 0)
+                        .replace("{pr}", root.homeViewModel ? root.homeViewModel.currentPrNumber : 0)
+                }
+                visible: root.homeViewModel?.hasCurrentReview ?? false
+                implicitWidth: reviewChipText.implicitWidth + 16
+                implicitHeight: 18
+                radius: 4
+                color: root.homeViewModel?.currentPhase === "blocked"
+                    ? theme.chipFailFill : theme.chipAccentFill
+                border.color: root.homeViewModel?.currentPhase === "blocked"
+                    ? theme.chipFailStroke : theme.chipAccentStroke
+                Accessible.name: accessibleLabel
+                Text {
+                    id: reviewChipText
+                    objectName: "homeReviewChipText"
+                    anchors.centerIn: parent
+                    property string accessibleLabel: reviewChip.accessibleLabel
+                    text: {
+                        var pattern = reviewChip.reReview ? t["home.reReviewRound"]
+                            : t["home.reviewRound"]
+                        return pattern.replace("{n}", reviewChip.roundNumber)
+                            .replace("{max}", root.homeViewModel.maxReviewRounds)
+                    }
+                    color: root.homeViewModel?.currentPhase === "blocked"
+                        ? theme.fail : theme.accent
+                    font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
+                    font.capitalization: Font.AllUppercase
+                    Accessible.name: accessibleLabel
+                }
+            }
+            Item { Layout.fillWidth: true }
+        }
+        RowLayout {
+            Layout.fillWidth: true
             Repeater {
                 model: [
                     { name: "homeStart", label: t["home.start"], action: "start",

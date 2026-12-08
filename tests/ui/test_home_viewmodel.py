@@ -12,8 +12,15 @@ from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 NOW = datetime(2026, 12, 7, 10, 0, 0)
 
 
-def record(number=56, phase=Phase.review_needed, review_rounds=0, ci_attempts=0):
+def record(
+    number=56,
+    phase=Phase.review_needed,
+    review_rounds=0,
+    ci_attempts=0,
+    repository="repo",
+):
     return SimpleNamespace(
+        repository=repository,
         number=number,
         phase=phase,
         review_rounds=review_rounds,
