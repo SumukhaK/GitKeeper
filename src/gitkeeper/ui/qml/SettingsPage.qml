@@ -48,6 +48,13 @@ Item {
             spacing: 14
 
             Label {
+                objectName: "settingsVersion"
+                text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
+                visible: root.settingsViewModel && root.settingsViewModel.version !== ""
+                color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                Accessible.name: text
+            }
+            Label {
                 text: t["settings.language"]
                 color: theme.muted
                 font.pixelSize: 12
@@ -561,13 +568,6 @@ Item {
                         onClicked: root.settingsViewModel.resetToConfig()
                     }
                 }
-            }
-            Label {
-                objectName: "settingsVersion"
-                text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
-                visible: root.settingsViewModel && root.settingsViewModel.version !== ""
-                color: theme.dim; font.family: theme.mono; font.pixelSize: 10
-                Accessible.name: text
             }
         }
     }
