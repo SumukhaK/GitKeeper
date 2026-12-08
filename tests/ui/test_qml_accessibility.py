@@ -1026,10 +1026,10 @@ def test_repositories_section_lists_and_names_its_controls():
     engine.deleteLater()
 
 
-def test_autopilot_models_section_is_hidden_when_autopilot_is_disabled():
+def test_autopilot_models_section_stays_visible_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
     engine.deleteLater()
 
 
@@ -1158,7 +1158,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
     assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
     assert window.findChild(QObject, "settingsAutopilotSwitch") is None
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
-    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
     engine.deleteLater()
 
 
