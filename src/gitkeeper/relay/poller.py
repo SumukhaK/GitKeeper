@@ -39,6 +39,14 @@ def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
     return pr.author == owner and pr.head_repository == repository and not pr.is_draft
 
 
+def poll_error_line(error: object, previous: str) -> tuple[str, str]:
+    """Return (activity line, next previous); a repeated failure produces no line."""
+    if error is None:
+        return "", ""
+    line = f"poll failed: {error}"
+    return ("", previous) if line == previous else (line, line)
+
+
 def _check_outcome(state: CheckState, missing_expired: bool = False) -> str:
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:

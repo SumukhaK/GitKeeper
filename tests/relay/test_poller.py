@@ -9,7 +9,7 @@ from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.github_reads import IssueDetails
-from gitkeeper.relay.poller import PollResult, RelayPoller
+from gitkeeper.relay.poller import PollResult, RelayPoller, poll_error_line
 from gitkeeper.relay.state import Phase, PrRecord
 
 REPO = "SumukhaK/Setu-mobile"
@@ -28,6 +28,12 @@ def snapshot(number=42, **changes):
 
 def details(**changes):
     return SimpleNamespace(**{"is_open": True, "is_merged": False, "is_draft": False, **changes})
+
+
+def test_poll_errors_are_deduplicated():
+    assert poll_error_line("tls", "") == ("poll failed: tls", "poll failed: tls")
+    assert poll_error_line("tls", "poll failed: tls") == ("", "poll failed: tls")
+    assert poll_error_line(None, "poll failed: tls") == ("", "")
 
 
 def record(number=42, phase=Phase.ci_pending, **changes):

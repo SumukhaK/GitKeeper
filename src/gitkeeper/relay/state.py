@@ -102,6 +102,12 @@ def packet_copied(record: PrRecord) -> PrRecord:
     return replace(record, phase=Phase.awaiting_verdict)
 
 
+def unreviewed(record: PrRecord) -> PrRecord:
+    if record.phase is not Phase.awaiting_verdict:
+        raise ValueError(f"review reset is not allowed from {record.phase.value}")
+    return replace(record, phase=Phase.review_needed, blocked_reason=None)
+
+
 def verdict_recorded(record: PrRecord, approved: bool) -> PrRecord:
     if record.phase is not Phase.awaiting_verdict:
         raise ValueError(f"verdict is not allowed from {record.phase.value}")

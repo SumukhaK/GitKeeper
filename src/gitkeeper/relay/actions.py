@@ -123,6 +123,12 @@ class RelayActions:
             raise ValueError("no next task")
         return render_task_prompt(self._template(repository, "task"), issue)
 
+    def review_failed(self, repository: str, pr_number: int) -> None:
+        """Return an autopilot review that produced no verdict to the queue."""
+        record = self.store.get(repository, pr_number)
+        if record is not None and record.phase is state.Phase.awaiting_verdict:
+            self.store.put(state.unreviewed(record))
+
     def block(self, repository: str, number: int, reason: str) -> None:
         record = self._record(repository, number)
         self.store.put(state.block(record, reason))
