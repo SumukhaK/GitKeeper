@@ -84,6 +84,7 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
 class HomeViewModel(QObject):
     changed = Signal()
     _quota_loaded = Signal(object)
+    _next_task_loaded = Signal(object, str)
 
     def __init__(
         self,
@@ -101,6 +102,8 @@ class HomeViewModel(QObject):
         ladders=None,
         translator=None,
         quota_async=True,
+        next_task=None,
+        next_task_async=True,
         utcnow=None,
     ) -> None:
         super().__init__()
@@ -132,9 +135,16 @@ class HomeViewModel(QObject):
         self._quota_rows: list[dict] = []
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
+        self._next_task = next_task
+        self._next_task_async = next_task_async
+        self._next_task_thread = None
+        self._next_task_value = None
+        self._next_task_loading = False
+        self._next_task_error = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
+        self._next_task_loaded.connect(self._apply_next_task)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -171,6 +181,17 @@ class HomeViewModel(QObject):
     quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
     quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
     quotaSource = Property(str, lambda self: self._source(), notify=changed)
+    nextTaskRepository = Property(str, lambda self: self._task("repository"), notify=changed)
+    nextTaskNumber = Property(int, lambda self: self._task("number") or 0, notify=changed)
+    nextTaskTitle = Property(str, lambda self: self._task("title"), notify=changed)
+    nextTaskBranch = Property(str, lambda self: self._task("branch"), notify=changed)
+    nextTaskPrompt = Property(str, lambda self: self._task("prompt"), notify=changed)
+    nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
+    nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
+    hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
+
+    def _task(self, name: str):
+        return getattr(self._next_task_value, name, "") if self._next_task_value else ""
 
     def _source(self) -> str:
         source = self._quota_source
@@ -286,6 +307,41 @@ class HomeViewModel(QObject):
     @Slot()
     def pollQuota(self) -> None:
         self._fetch_quota(False)
+
+    def _load_next_task(self, load):
+        try:
+            return load(), ""
+        except QueueError as error:
+            return None, str(error)
+        except (OSError, ValueError):
+            return None, "The next task could not be loaded."
+
+    def _fetch_next_task(self) -> None:
+        if self._next_task is None or self._next_task_loading:
+            return
+        self._next_task_loading = True
+        self.changed.emit()
+        load = self._next_task
+        if not self._next_task_async:
+            return self._apply_next_task(*self._load_next_task(load))
+        self._next_task_thread = threading.Thread(
+            target=lambda: self._next_task_loaded.emit(*self._load_next_task(load)),
+            name="gitkeeper-next-task",
+            daemon=True,
+        )
+        self._next_task_thread.start()
+
+    def _apply_next_task(self, task, error: str) -> None:
+        self._next_task_loading = False
+        if error:
+            self._next_task_error = error
+        else:
+            self._next_task_value, self._next_task_error = task, ""
+        self.changed.emit()
+
+    @Slot()
+    def refreshNextTask(self) -> None:
+        self._fetch_next_task()
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
