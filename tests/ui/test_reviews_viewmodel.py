@@ -1,10 +1,13 @@
 import sqlite3
+import threading
 from collections import namedtuple
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import call as mock_call
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
@@ -42,6 +45,27 @@ NEW_HEAD = "b" * 40
 Pr = namedtuple("Pr", "number title body url head_sha head_ref linked_issue is_open is_merged")
 Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
+
+
+def test_refresh_runs_off_the_ui_thread(tmp_path):
+    from gitkeeper.relay.store import RelayStore
+    from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(PrRecord(REPO, 56, HEAD, Phase.review_needed, 0, 0, None, None))
+    threads = []
+    github = Mock()
+    github.get_pr_details.side_effect = lambda repository, number: (
+        threads.append(threading.current_thread().name) or SimpleNamespace(title="T")
+    )
+    try:
+        view_model = ReviewsViewModel(github, store, {}, {REPO: ()}, refresh_async=True)
+        view_model.refresh()
+        view_model._refresh_thread.join(2)
+        QApplication.processEvents()
+        assert threads == ["gitkeeper-reviews-refresh"]
+    finally:
+        store.close()
 
 
 def make(

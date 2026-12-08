@@ -157,6 +157,7 @@ def compose(
     database: Path | None = None,
     autopilot_factory: Callable[[RelayStore], Any] | None = None,
     catalog_run: Callable[..., Any] | None = None,
+    reviews_async: bool = True,
 ) -> Composition:
     clock = clock or SimpleNamespace(monotonic=time.monotonic, wait=threading.Event.wait)
     github = github or GitHubRestClient("https://api.github.com", gh_token_provider())
@@ -174,6 +175,7 @@ def compose(
         templates,
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
+        refresh_async=reviews_async,
         translator=translator,
     )
     settings = SettingsViewModel(
