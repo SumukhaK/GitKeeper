@@ -129,6 +129,7 @@ class HomeViewModel(QObject):
         self._connection_check = connection_check
         self._connections_async = connections_async
         self._connections_loading = False
+        self._connections_thread = None
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
@@ -546,11 +547,12 @@ class HomeViewModel(QObject):
         if not self._connections_async:
             self._connections_refreshed(*self._check_connection())
             return
-        threading.Thread(
+        self._connections_thread = threading.Thread(
             target=lambda: self._connections_loaded.emit(*self._check_connection()),
             name="gitkeeper-connections",
             daemon=True,
-        ).start()
+        )
+        self._connections_thread.start()
 
     def _begin_sign_in(self) -> None:
         self._auth = "checking"
