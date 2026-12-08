@@ -184,15 +184,15 @@ def test_new_head_failure_applies_ci_cap() -> None:
     assert result.ci_attempts == MAX_CI_ATTEMPTS
 
 
-def test_new_head_keeps_blocked_pr_blocked() -> None:
+def test_new_head_rechecks_a_blocked_pr() -> None:
     result = advance(
         record(Phase.blocked, blocked_reason="ci_infrastructure", reviewed_sha="old"),
         facts("passed", head_sha="new"),
     )
-    assert result.phase is Phase.blocked
+    assert result.phase is Phase.review_needed
     assert result.head_sha == "new"
     assert result.reviewed_sha is None
-    assert result.blocked_reason == "ci_infrastructure"
+    assert result.blocked_reason is None
 
 
 def test_owner_reset_restarts_blocked_pr() -> None:
@@ -261,3 +261,28 @@ def test_new_head_invalidates_approval_without_merge_action() -> None:
     result = advance(current, facts("passed", head_sha="new"))
     assert result.phase is Phase.review_needed
     assert result.reviewed_sha is None
+
+
+def test_ci_failed_recovers_when_a_rerun_passes() -> None:
+    current = record(Phase.ci_failed, ci_attempts=1)
+
+    result = advance(current, facts("passed"))
+
+    assert result.phase is Phase.review_needed
+    assert result.ci_attempts == 1
+    assert result.blocked_reason is None
+
+
+def test_ci_failed_stays_failed_when_the_rerun_fails() -> None:
+    current = record(Phase.ci_failed, ci_attempts=1)
+
+    assert advance(current, facts("failed")) is current
+
+
+def test_blocked_record_rechecks_checks_on_a_new_head() -> None:
+    current = record(Phase.blocked, blocked_reason="ci_infrastructure")
+
+    result = advance(current, facts("passed", head_sha="new"))
+
+    assert result.phase is Phase.review_needed
+    assert result.blocked_reason is None
