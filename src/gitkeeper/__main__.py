@@ -18,6 +18,7 @@ from PySide6.QtCore import QMetaObject, Qt
 from gitkeeper.queue.errors import QueueError, SchemaMismatch
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
+from gitkeeper.relay.builder import build_once
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
@@ -205,6 +206,17 @@ def compose(
                 return task
         return None
 
+    def start_builder(task, progress):
+        return build_once(
+            task,
+            store,
+            Workspace(),
+            github,
+            config=config,
+            progress=progress,
+            paused=lambda: ladder.is_paused(store) or not runtime.is_set(),
+        )
+
     home = HomeViewModel(
         store,
         start_runtime=start_runtime,
@@ -217,6 +229,7 @@ def compose(
             ladder.worker_models(config, store),
         ),
         next_task=next_task,
+        start_builder=start_builder,
         translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)

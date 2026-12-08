@@ -86,6 +86,8 @@ class HomeViewModel(QObject):
     changed = Signal()
     _quota_loaded = Signal(object)
     _next_task_loaded = Signal(object, str)
+    _builder_progress = Signal(str)
+    _builder_finished = Signal(str, str)
 
     def __init__(
         self,
@@ -107,6 +109,8 @@ class HomeViewModel(QObject):
         next_task_async=True,
         next_task_interval=60.0,
         next_task_clock=None,
+        start_builder=None,
+        builder_async=True,
         utcnow=None,
     ) -> None:
         super().__init__()
@@ -147,10 +151,17 @@ class HomeViewModel(QObject):
         self._next_task_value = None
         self._next_task_loading = False
         self._next_task_error = ""
+        self._start_builder = start_builder
+        self._builder_async = builder_async
+        self._builder_thread = None
+        self._builder_state = "idle"
+        self._builder_message = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
         self._next_task_loaded.connect(self._apply_next_task)
+        self._builder_progress.connect(self._builder_line)
+        self._builder_finished.connect(self._apply_builder)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -209,6 +220,8 @@ class HomeViewModel(QObject):
     nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
     nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
     hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
+    builderState = Property(str, lambda self: self._builder_state, notify=changed)
+    builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -381,6 +394,57 @@ class HomeViewModel(QObject):
     def reloadNextTask(self) -> None:
         """Owner refresh: ignore the interval and look up the task now."""
         self._fetch_next_task(force=True)
+
+    @Slot(str, int)
+    def startBuilder(self, repository: str, number: int) -> None:
+        if self._start_builder is None or self._builder_thread is not None:
+            return
+        task = self._next_task_value
+        if task is None or task.repository != repository or task.number != number:
+            self._builder_state, self._builder_message = (
+                "failed",
+                ("The task is no longer available."),
+            )
+            self.changed.emit()
+            return
+        self._builder_state, self._builder_message = "starting", ""
+        self.changed.emit()
+        if not self._builder_async:
+            self._apply_builder(*self._run_builder(task))
+            return
+        self._builder_thread = threading.Thread(
+            target=lambda: self._builder_finished.emit(*self._run_builder(task)),
+            name="gitkeeper-builder",
+            daemon=True,
+        )
+        self._builder_thread.start()
+
+    def _run_builder(self, task) -> tuple[str, str]:
+        try:
+            return self._start_builder(task, self._builder_progress.emit), ""
+        except (QueueError, OSError, ValueError) as error:
+            return "", str(error)
+
+    @Slot(str)
+    def _builder_line(self, message: str) -> None:
+        self._builder_state = "running"
+        self._builder_message = message
+        self.append("INFO", message)
+        self.changed.emit()
+
+    def _apply_builder(self, status: str, error: str) -> None:
+        self._builder_thread = None
+        if error:
+            self._builder_state, self._builder_message = "failed", error
+            self.append("ERROR", f"Builder failed: {error}")
+        else:
+            done = status.startswith("opened")
+            self._builder_state = "done" if done else "failed"
+            self._builder_message = status
+            self.append("OK" if done else "WARN", f"Builder: {status}")
+            if done:
+                self.reloadNextTask()
+        self.changed.emit()
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:

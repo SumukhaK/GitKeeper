@@ -265,7 +265,7 @@ Item {
             Layout.fillWidth: true
             homeViewModel: root.homeViewModel
             onStartRequested: function(repository, number) {
-                root.homeViewModel.append("INFO", "Builder requested for #" + number)
+                root.homeViewModel.startBuilder(repository, number)
             }
         }
 
