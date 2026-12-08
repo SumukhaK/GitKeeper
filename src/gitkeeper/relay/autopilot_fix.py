@@ -7,9 +7,10 @@ from datetime import datetime, timedelta
 
 from gitkeeper.relay import ladder
 from gitkeeper.relay.config import Config
-from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
+from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.worker import run_worker
 
 NO_PUSH_REST_MINUTES = 10
 
@@ -22,41 +23,6 @@ def _waiting(store, models, now: datetime) -> str:
     resting = store.resting_models(now)
     until = min(resting[model] for model in models if model in resting)
     return f"waiting: all worker models resting until {until.astimezone():%H:%M}"
-
-
-def _attempt_models(
-    store, repository, number, models, message, worktree, runner, autopilot, now, notify
-) -> tuple[str | None, str, str]:
-    """Try each worker once; return (model, output, failure)."""
-    tried: set[str] = set()
-    failure = ""
-    while True:
-        candidate = ladder.next_model(
-            [m for m in models if m not in tried], store.resting_models(now), now
-        )
-        if candidate is None:
-            return None, "", failure
-        tried.add(candidate)
-        notify(f"#{number}: fixing with {_short(candidate)}")
-        argv = build_argv(candidate, message, directory=str(worktree), auto=True)
-        result = runner(
-            argv, timeout_s=autopilot.fix_timeout_s, limit_patterns=autopilot.limit_patterns
-        )
-        if result.error_kind == "limit":
-            ladder.on_result(store, candidate, result, now, autopilot.retry_after_minutes)
-            continue
-        if result.error_kind != "none":
-            failure = result.raw_error or result.text or "worker error"
-            store.record_event(
-                repository,
-                number,
-                "fix_output",
-                f"{_short(candidate)}: {failure}"[-800:],
-                at=now,
-            )
-            continue
-        store.set_last_model(repository, number, candidate)
-        return candidate, (result.text or "").strip(), ""
 
 
 def fix_once(
@@ -89,8 +55,18 @@ def fix_once(
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
-    model, output, failure = _attempt_models(
-        store, repository, number, models, message, worktree, runner, autopilot, now, notify
+    model, output, failure = run_worker(
+        store,
+        repository,
+        number,
+        models,
+        message,
+        worktree,
+        runner,
+        autopilot,
+        now,
+        notify,
+        output_kind="fix_output",
     )
 
     if model is None:
