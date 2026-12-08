@@ -35,21 +35,103 @@ Item {
         anchors.fill: parent
         RowLayout {
             Layout.fillWidth: true
-            KitsuneChibi {
-                objectName: "homeKitsune"
-                width: 84; height: 84
-                pose: root.homeViewModel ? root.homeViewModel.mascotPose : "sleep"
-                motionEnabled: root.motionEnabled
-                active: root.active
-            }
-            Rectangle {
-                width: 9; height: 9; radius: 4.5
-                color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
-            }
-            Label {
-                objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
-                font.weight: Font.DemiBold
-                text: (root.homeViewModel ? root.homeViewModel.status : "Idle") + (root.homeViewModel?.stage ? " · " + root.homeViewModel.stage : "")
+            Item {
+                id: statusStage
+                objectName: "homeStatusStage"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 84
+                readonly property var roamPoses: ["stretch", "scroll", "wrench", "gear", "clock", "leap"]
+                readonly property string pose: root.homeViewModel ? root.homeViewModel.mascotPose : "sleep"
+                readonly property bool roaming: root.motionEnabled && root.active
+                    && roamPoses.indexOf(pose) >= 0
+                readonly property real foxMax: Math.max(0, width - homeFox.width - 4)
+
+                onRoamingChanged: {
+                    if (!roaming) {
+                        roam.stop()
+                        homeFox.x = 0
+                    }
+                }
+                onWidthChanged: homeFox.x = Math.min(homeFox.x, foxMax)
+
+                KitsuneChibi {
+                    id: homeFox
+                    objectName: "homeKitsune"
+                    width: 84; height: 84
+                    x: 0; y: 0
+                    z: 0
+                    pose: statusStage.pose
+                    walking: statusStage.roaming
+                    sniffing: statusStage.roaming && x > statusStage.foxMax - 48
+                    motionEnabled: root.motionEnabled
+                    active: root.active
+                }
+
+                Rectangle {
+                    objectName: "homeKitsunePrey"
+                    z: 1
+                    width: 5; height: 5; radius: 2.5
+                    x: Math.min(statusStage.foxMax + 48, homeFox.x + 42)
+                    y: 20
+                    color: theme.accent
+                    opacity: statusStage.roaming && homeFox.x < statusStage.foxMax - 36 ? 0.85 : 0
+                    Behavior on opacity {
+                        enabled: root.motionEnabled
+                        NumberAnimation { duration: 220 }
+                    }
+                }
+
+                Rectangle {
+                    objectName: "homeStatusPlate"
+                    z: 2
+                    x: 100
+                    width: Math.min(statusStage.width - x, homeStatus.width + 33)
+                    height: 48
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: theme.canvas
+                    radius: theme.radiusSmall
+                }
+
+                Row {
+                    id: statusContent
+                    objectName: "homeStatusContent"
+                    z: 3
+                    x: 108
+                    width: Math.max(0, statusStage.width - x - 8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Rectangle {
+                        width: 9; height: 9; radius: 4.5
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
+                    }
+                    Label {
+                        objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                        width: Math.min(implicitWidth, Math.max(0, statusContent.width - 17))
+                        elide: Text.ElideRight
+                        text: (root.homeViewModel ? root.homeViewModel.status : "Idle") + (root.homeViewModel?.stage ? " · " + root.homeViewModel.stage : "")
+                    }
+                }
+
+                SequentialAnimation {
+                    id: roam
+                    running: statusStage.roaming
+                    loops: Animation.Infinite
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        from: 0; to: statusStage.foxMax
+                        duration: 7000; easing.type: Easing.InOutSine
+                    }
+                    PauseAnimation { duration: 900 }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        from: statusStage.foxMax; to: 0
+                        duration: 8000; easing.type: Easing.InOutSine
+                    }
+                    PauseAnimation { duration: 1200 }
+                }
             }
         }
         RowLayout {
