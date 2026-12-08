@@ -630,16 +630,22 @@ def test_go_key_controls_are_masked_named_and_drive_the_store():
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
     assert find_control(window, "settingsGoKeyLabel").property("text") == "OpenCode Go API key"
+    state = find_control(window, "settingsGoKeyState")
+    assert state.property("text") == "No key"
 
     for name in ("settingsGoKeySave", "settingsGoKeyClear"):
         assert find_control(window, name).property("accessibleLabel")
     field.setProperty("text", "sk-secret-value")
     click(window, "settingsGoKeySave")
     status = find_control(window, "settingsGoKeyStatus").property("text")
-    assert (settings.goKeySet, status) == (True, "Key saved locally.")
+    assert (settings.goKeySet, status, state.property("text")) == (
+        True,
+        "Key saved locally.",
+        "Key configured",
+    )
 
     click(window, "settingsGoKeyClear")
-    assert settings.goKeySet is False
+    assert (settings.goKeySet, state.property("text")) == (False, "No key")
     engine.deleteLater()
 
 

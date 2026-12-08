@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -105,12 +103,6 @@ def _parse_limits(text: str) -> dict[str, float]:
     return limits
 
 
-def _parse_estimates(stdout: str) -> tuple[ModelUsage, ...]:
-    pattern = r"(" + re.escape(_GO_PREFIX) + r"\S+).*?\$?\s*(\d+(?:\.\d+)?)\s*$"
-    found = (re.search(pattern, line) for line in stdout.splitlines())
-    return tuple(ModelUsage(m[1], float(m[2]), None, "estimate") for m in found if m)
-
-
 def _default_http(url: str, headers: Mapping[str, str]) -> HttpResponse:
     request = urllib.request.Request(url, headers=dict(headers))
     try:
@@ -123,8 +115,8 @@ def _default_http(url: str, headers: Mapping[str, str]) -> HttpResponse:
 
 
 class UsageProvider:
-    def __init__(self, key=None, *, http=None, run=None, clock=time.monotonic, ttl_s=180) -> None:
-        self._key, self._http, self._run = key or (lambda: ""), http or _default_http, run
+    def __init__(self, key=None, *, http=None, clock=time.monotonic, ttl_s=180) -> None:
+        self._key, self._http = key or (lambda: ""), http or _default_http
         self._clock, self._ttl_s, self._cache, self._cached_at = clock, ttl_s, None, 0.0
 
     def snapshot(self, *, refresh: bool = False) -> UsageSnapshot:
@@ -154,8 +146,6 @@ class UsageProvider:
                 return self._with_limits(parse_server(response.text), headers, key)
             except ValueError:
                 error = "malformed response"
-        if self._run is not None and (models := self._estimates()):
-            return UsageSnapshot(models=models, source="estimate")
         return UsageSnapshot(error=error)
 
     def _with_limits(self, snapshot, headers, key) -> UsageSnapshot:
@@ -176,19 +166,6 @@ class UsageProvider:
             spent, source = (existing.spent, existing.source) if existing else (None, "static")
             models.append(ModelUsage(name, spent, limit, source))
         return snapshot._replace(models=tuple(models + list(named.values())))
-
-    def _estimates(self) -> tuple[ModelUsage, ...]:
-        try:
-            completed = self._run(
-                ["opencode", "stats", "--models", "--days", "7"],
-                capture_output=True,
-                text=True,
-                shell=False,
-                timeout=20,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return ()
-        return _parse_estimates(completed.stdout or "")
 
 
 def ladder_rows(snapshot, review: Sequence[str], worker: Sequence[str]) -> list[dict]:

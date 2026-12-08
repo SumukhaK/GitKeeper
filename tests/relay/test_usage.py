@@ -1,5 +1,3 @@
-import subprocess
-
 from gitkeeper.relay.usage import (
     MODELS_URL,
     SERVER_URL,
@@ -90,12 +88,3 @@ def test_cache_ttl_and_manual_refresh():
     provider.snapshot()
     provider.snapshot(refresh=True)
     assert len(calls) == 3
-
-
-def test_local_cli_costs_are_estimates():
-    def run(argv, **_):
-        return subprocess.CompletedProcess(argv, 0, "opencode-go/glm-5.3  10  $1.25\n", "")
-
-    http, _ = routed({})
-    snapshot = UsageProvider(key=lambda: "", http=http, run=run).snapshot()
-    assert (snapshot.source, snapshot.models[0].spent) == ("estimate", 1.25)

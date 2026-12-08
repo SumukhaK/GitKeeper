@@ -183,17 +183,22 @@ Item {
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
                 Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKey"]; Accessible.name: text
                     color: theme.text; font.pixelSize: 11; Layout.topMargin: 4 }
+                Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
+                    text: root.settingsViewModel && root.settingsViewModel.goKeySet
+                        ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
+                    color: root.settingsViewModel && root.settingsViewModel.goKeySet
+                        ? theme.pass : theme.muted }
                 RowLayout { Layout.fillWidth: true; spacing: 6
                     GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
                         readonly property bool masked: echoMode === TextInput.Password
                         property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
                         placeholderText: t["settings.goKey"] }
                     GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
-                        property string accessibleLabel: "Save the OpenCode Go API key"
+                        property string accessibleLabel: t["settings.goKeySaveAccessible"]
                         Accessible.name: accessibleLabel; tone: "primary"; compact: true
                         onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
                     GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
-                        property string accessibleLabel: "Clear the OpenCode Go API key"
+                        property string accessibleLabel: t["settings.goKeyClearAccessible"]
                         Accessible.name: accessibleLabel; tone: "secondary"; compact: true
                         onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
                 }
