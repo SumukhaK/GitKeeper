@@ -9,6 +9,7 @@ Item {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
+    readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
     Theme { id: theme }
 
@@ -21,6 +22,13 @@ Item {
     Timer {
         objectName: "homeClock"; interval: 1000; repeat: true; running: root.visible
         onTriggered: root.homeViewModel?.tick()
+    }
+
+    Timer {
+        objectName: "quotaRefreshTimer"; interval: 180000; repeat: true
+        running: root.active && root.homeViewModel !== null
+        triggeredOnStart: true
+        onTriggered: root.homeViewModel?.pollQuota()
     }
 
     ColumnLayout {
@@ -167,22 +175,46 @@ Item {
             }
         }
 
-        ListView {
-            id: activity
-            objectName: "homeActivity"
-            property string accessibleLabel: "Activity log"
-            Accessible.name: accessibleLabel
-            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-            model: root.homeViewModel ? root.homeViewModel.activity : []
-            onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
-            delegate: Text {
-                width: activity.width; wrapMode: Text.Wrap
-                text: modelData.time + "  " + modelData.level + "  " + modelData.message
-                color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 11
+        GridLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            columns: root.quotaStacked ? 1 : 2
+            columnSpacing: 12; rowSpacing: 12
+
+            ListView {
+                id: activity
+                objectName: "homeActivity"
+                property string accessibleLabel: "Activity log"
+                Accessible.name: accessibleLabel
+                Layout.row: root.quotaStacked ? 1 : 0
+                Layout.column: 0
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Layout.preferredWidth: 3
+                clip: true
+                model: root.homeViewModel ? root.homeViewModel.activity : []
+                onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
+                delegate: Text {
+                    width: activity.width; wrapMode: Text.Wrap
+                    text: modelData.time + "  " + modelData.level + "  " + modelData.message
+                    color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 11
+                }
+                Text {
+                    objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
+                    visible: activity.count === 0; text: t["home.noActivity"]; font.pixelSize: 11
+                }
             }
-            Text {
-                objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
-                visible: activity.count === 0; text: t["home.noActivity"]; font.pixelSize: 11
+
+            QuotaPanel {
+                objectName: "quotaPanel"
+                homeViewModel: root.homeViewModel
+                motionEnabled: root.motionEnabled
+                stacked: root.quotaStacked
+                Layout.row: 0
+                Layout.column: root.quotaStacked ? 0 : 1
+                Layout.fillWidth: true
+                Layout.fillHeight: !root.quotaStacked
+                Layout.preferredWidth: root.quotaStacked ? -1 : 2
+                Layout.preferredHeight: root.quotaStacked ? 250 : -1
+                Layout.minimumHeight: root.quotaStacked ? 250 : 0
             }
         }
     }

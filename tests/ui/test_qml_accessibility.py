@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -59,6 +60,8 @@ def load_main_window(
     setup_view_model=None,
     translator=None,
     home_store=None,
+    quota_provider=None,
+    quota_ladders=((), ()),
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -71,7 +74,12 @@ def load_main_window(
     )
     load_catalog(settings_view_model)
     home_view_model = HomeViewModel(
-        home_store, auth_check=lambda: "", connection_check=home_connection_check
+        home_store,
+        auth_check=lambda: "",
+        connection_check=home_connection_check,
+        quota_provider=quota_provider,
+        ladders=lambda: quota_ladders,
+        quota_async=False,
     )
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
@@ -286,6 +294,98 @@ def test_home_re_review_chip_stays_visible_with_reduced_motion():
     chip = find_control(window, "homeReviewChip")
     assert chip.property("visible") is True
     assert find_control(window, "homeReviewChipText").property("text") == "Re-review 2 / 3"
+    engine.deleteLater()
+
+
+class QuotaProvider:
+    def __init__(self, snapshot):
+        self.snapshot_value, self.calls = snapshot, []
+
+    def snapshot(self, refresh=False):
+        self.calls.append(refresh)
+        return self.snapshot_value
+
+
+QUOTA = UsageSnapshot(
+    meters=(
+        Meter("rolling", 32, False, "2026-12-08T12:14:00Z"),
+        Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
+        Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
+    ),
+    models=(
+        ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
+        ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
+    ),
+    source="official",
+)
+
+
+def open_home_quota(snapshot=QUOTA):
+    provider = QuotaProvider(snapshot)
+    application, engine, window, settings, _ = load_main_window(
+        quota_provider=provider,
+        quota_ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",)),
+    )
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    return application, engine, window, settings, provider
+
+
+def test_home_quota_panel_names_meters_rows_and_refresh():
+    application, engine, window, _, provider = open_home_quota()
+
+    assert find_control(window, "quotaPanel").property("stacked") is False
+    assert find_control(window, "quotaHeader").property("text") == "OPENCODE GO · live"
+    expected = (
+        ("32% used", "resets "),
+        ("48% used", "resets Mon 00:00 UTC"),
+        ("61% used", "resets 1 Jan"),
+    )
+    for index, (percent, reset) in enumerate(expected):
+        meter = find_control(window, f"quotaMeter{index}")
+        assert percent in meter.property("accessibleLabel")
+        assert reset in meter.property("accessibleLabel")
+    assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
+    assert find_control(window, "quotaworkerValue0").property("text") == "local estimate"
+    assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
+
+    before = len(provider.calls)
+    click(window, "quotaRefresh")
+    assert provider.calls[before:] == [True]
+    engine.deleteLater()
+
+
+def test_home_quota_panel_stacks_above_the_log_when_narrow():
+    application, engine, window, *_ = open_home_quota()
+    panel = find_control(window, "quotaPanel")
+    log = find_control(window, "homeActivity")
+    assert panel.property("stacked") is False
+    window.setWidth(700)
+    application.processEvents()
+    assert panel.property("stacked") is True
+    assert panel.property("y") < log.property("y")
+    assert panel.property("y") + panel.property("height") <= log.property("y")
+    engine.deleteLater()
+
+
+def test_home_quota_panel_shows_one_inline_error_without_bars():
+    application, engine, window, *_ = open_home_quota(UsageSnapshot(error="missing key"))
+    error = find_control(window, "quotaError")
+    assert error.property("visible") is True
+    assert "Settings" in error.property("text")
+    assert find_control(window, "quotaMeters").property("visible") is False
+    engine.deleteLater()
+
+
+def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
+    application, engine, window, settings, provider = open_home_quota()
+    settings.set_motion_preference("reduced")
+    application.processEvents()
+    assert find_control(window, "quotaPanel").property("motionEnabled") is False
+    before = len(provider.calls)
+    click(window, "quotaRefresh")
+    assert len(provider.calls) == before + 1
+    assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
     engine.deleteLater()
 
 

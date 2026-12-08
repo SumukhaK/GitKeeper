@@ -34,13 +34,13 @@ that defines the rules, prompts and verdict format this relay depends on.
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
 
-### Planned Home scoreboard — concept, not shipped
+### Live OpenCode Go quota scoreboard
 
 <p align="center">
-  <a href="docs/home-quota-concept.png"><img src="docs/home-quota-concept.png" alt="Concept mockup of GitKeeper Home: kitsune hero with a Re-review 2 / 3 chip, activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
+  <a href="docs/home-quota.png"><img src="docs/home-quota.png" alt="GitKeeper Home showing the activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
 </p>
 
-*The planned Home scoreboard (a concept mockup, not shipped): the existing kitsune and status, a text `Re-review 2 / 3` chip, and an OpenCode Go quota panel beside the activity log. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds). All shown numbers are representative.*
+*Home shows the OpenCode Go 5-hour, weekly and monthly windows beside the activity log, with the configured reviewer and worker models. Numbers are representative. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds).*
 
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
 
