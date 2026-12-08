@@ -12,6 +12,7 @@ from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import set_paused
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.workspace import WorkspaceError
 
 REPO = "SumukhaK/Setu-mobile"
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
@@ -78,7 +79,7 @@ def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
 
 
-def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=None):
+def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=None, fix=None):
     calls = []
     return Autopilot(
         actions or FakeActions(),
@@ -88,9 +89,19 @@ def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=
         config=cfg or config(),
         runtime=runtime,
         review=recorder("review", calls),
-        fix=recorder("fix", calls),
+        fix=fix or recorder("fix", calls),
         progress=progress,
     ), calls
+
+
+def test_workspace_error_is_reported_not_raised(store):
+    put(store, 1, Phase.changes_requested)
+
+    def broken(*args, **kwargs):
+        raise WorkspaceError("fatal: branch is already used by worktree")
+
+    autopilot, _ = pilot(store, fix=broken)
+    assert autopilot.step(NOW) == "#1: fix failed: fatal: branch is already used by worktree"
 
 
 def test_progress_reports_the_started_action(store):
