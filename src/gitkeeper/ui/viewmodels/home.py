@@ -88,6 +88,10 @@ class HomeViewModel(QObject):
     _next_task_loaded = Signal(object, str)
     _builder_progress = Signal(str)
     _builder_finished = Signal(str, str)
+    _connections_loaded = Signal(object, str)
+    _start_checked = Signal(str)
+    _auth_checked = Signal(str)
+    _retry_done = Signal(object, object)
 
     def __init__(
         self,
@@ -100,6 +104,7 @@ class HomeViewModel(QObject):
         run_command=None,
         connection_check=None,
         retry_timeout=120,
+        connections_async=False,
         quota_provider=None,
         quota_key=None,
         ladders=None,
@@ -122,6 +127,8 @@ class HomeViewModel(QObject):
         self._open_terminal = open_terminal
         self._run_command = run_command
         self._connection_check = connection_check
+        self._connections_async = connections_async
+        self._connections_loading = False
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
@@ -162,6 +169,10 @@ class HomeViewModel(QObject):
         self._next_task_loaded.connect(self._apply_next_task)
         self._builder_progress.connect(self._builder_line)
         self._builder_finished.connect(self._apply_builder)
+        self._connections_loaded.connect(self._connections_refreshed)
+        self._start_checked.connect(self._finish_start)
+        self._auth_checked.connect(self._finish_check_auth)
+        self._retry_done.connect(self._finish_retry)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -509,30 +520,66 @@ class HomeViewModel(QObject):
             return False
         return True
 
-    def _apply_connection_status(self) -> str:
-        if self._connection_check is None:
-            return self._auth_check()
-        self._status_map = dict(self._connection_check())
-        return self._status_map.get("github_error", "")
+    def _check_connection(self) -> tuple[dict, str]:
+        try:
+            if self._connection_check is None:
+                return {}, self._auth_check()
+            return dict(self._connection_check()), ""
+        except (OSError, QueueError, ValueError) as error:
+            return {}, str(error)
+
+    def _apply_connection(self, status: dict, error: str) -> str:
+        if status:
+            self._status_map = status
+        return error
+
+    def _connections_refreshed(self, status: dict, error: str) -> None:
+        self._connections_loading = False
+        self._apply_connection(status, error)
+        self.changed.emit()
 
     @Slot()
     def refreshConnections(self) -> None:
-        self._apply_connection_status()
-        self.changed.emit()
+        if self._connections_loading:
+            return
+        self._connections_loading = True
+        if not self._connections_async:
+            self._connections_refreshed(*self._check_connection())
+            return
+        threading.Thread(
+            target=lambda: self._connections_loaded.emit(*self._check_connection()),
+            name="gitkeeper-connections",
+            daemon=True,
+        ).start()
 
-    def _sign_in(self) -> str:
+    def _begin_sign_in(self) -> None:
         self._auth = "checking"
         self.changed.emit()
-        error = self._apply_connection_status()
+
+    def _apply_sign_in(self, error: str) -> str:
         self._auth = "signed_out" if error else "signed_in"
         self._auth_failures = 0 if not error else self._auth_failures + 1
         if error:
             self.append("ERROR", f"Auth failed: {error}")
         return error
 
+    def _sign_in_check(self) -> str:
+        return self._apply_connection(*self._check_connection())
+
     @Slot()
     def checkAuth(self) -> None:
-        if not self._sign_in():
+        self._begin_sign_in()
+        if not self._connections_async:
+            self._finish_check_auth(self._sign_in_check())
+            return
+        threading.Thread(
+            target=lambda: self._auth_checked.emit(self._sign_in_check()),
+            name="gitkeeper-auth-check",
+            daemon=True,
+        ).start()
+
+    def _finish_check_auth(self, error: str) -> None:
+        if not self._apply_sign_in(error):
             self.append("OK", "GitHub and OpenCode Go are signed in.")
         self.changed.emit()
 
@@ -540,7 +587,18 @@ class HomeViewModel(QObject):
     def start(self) -> None:
         self._state, self._status, self._stage = "authenticating", "Authenticating", "Checking"
         self.append("INFO", "Checking authentication…")
-        if self._sign_in():
+        self._begin_sign_in()
+        if not self._connections_async:
+            self._finish_start(self._sign_in_check())
+            return
+        threading.Thread(
+            target=lambda: self._start_checked.emit(self._sign_in_check()),
+            name="gitkeeper-start-auth",
+            daemon=True,
+        ).start()
+
+    def _finish_start(self, error: str) -> None:
+        if self._apply_sign_in(error):
             if self._stop_runtime is not None:
                 self._stop_runtime()
             self._started_at = None
@@ -592,11 +650,25 @@ class HomeViewModel(QObject):
         if not command:
             return self.append("ERROR", "Enter a command to run.")
         self.append("WARN", "This command runs locally on your machine.")
+        if not self._connections_async:
+            self._finish_retry(*self._run_retry(command))
+            return
+        threading.Thread(
+            target=lambda: self._retry_done.emit(*self._run_retry(command)),
+            name="gitkeeper-auth-retry",
+            daemon=True,
+        ).start()
+
+    def _run_retry(self, command: str) -> tuple[object, object]:
         try:
-            result = (self._run_command or default_run_command)(command, self._retry_timeout)
-        except subprocess.TimeoutExpired:
+            return (self._run_command or default_run_command)(command, self._retry_timeout), None
+        except (subprocess.TimeoutExpired, OSError) as error:
+            return None, error
+
+    def _finish_retry(self, result, error) -> None:
+        if isinstance(error, subprocess.TimeoutExpired):
             self.append("ERROR", f"Command timed out after {self._retry_timeout} seconds.")
-        except OSError as error:
+        elif error is not None:
             self.append("ERROR", f"Command could not run: {error}")
         else:
             output = ((result.stdout or "") + (result.stderr or "")).strip()

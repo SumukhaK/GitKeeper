@@ -1,5 +1,6 @@
 import sqlite3
 import subprocess
+import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -79,6 +80,22 @@ class FakeStore:
 def make(auth="", store=None, times=None, **kwargs):
     times = times or [NOW]
     return HomeViewModel(store, auth_check=lambda: auth, now=lambda: times[0], **kwargs)
+
+
+def test_refresh_connections_does_not_block_the_caller():
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+    home = make(connection_check=check, connections_async=True)
+
+    home.refreshConnections()
+
+    assert started.wait(2)
+    release.set()
 
 
 def test_start_checks_auth_then_resumes_and_stop_pauses():

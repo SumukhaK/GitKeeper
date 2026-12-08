@@ -47,6 +47,7 @@ class SettingsViewModel(QObject):
     autopilot_changed = Signal(bool)
     _catalog_loaded = Signal(object, str)
     _connections_loaded = Signal(object, str)
+    _sign_out_done = Signal(str, str)
     _update_checked = Signal(object)
     _update_applied = Signal(object)
 
@@ -134,6 +135,7 @@ class SettingsViewModel(QObject):
         self._validation_error = ""
         self._catalog_loaded.connect(self._apply_catalog)
         self._connections_loaded.connect(self._apply_connections)
+        self._sign_out_done.connect(self._finish_sign_out)
         self._update_checked.connect(self._apply_update_status)
         self._update_applied.connect(self._apply_update_result)
 
@@ -392,15 +394,28 @@ class SettingsViewModel(QObject):
         if self._pause_runtime is not None:
             self._pause_runtime()
         self._autopilot_enabled = self._running(self._autopilot_enabled)
+        if not self._connections_async:
+            self._finish_sign_out(*self._run_sign_out())
+            return
+        threading.Thread(
+            target=lambda: self._sign_out_done.emit(*self._run_sign_out()),
+            name="gitkeeper-gh-sign-out",
+            daemon=True,
+        ).start()
+
+    def _run_sign_out(self) -> tuple[str, str]:
         try:
             (self._sign_out or gh_sign_out)()
         except GitHubCliMissing as error:
-            self._sign_out_error = str(error)
+            return "", str(error)
         except (QueueError, OSError):
-            self._sign_out_error = "GitHub sign-out failed; check gh auth status."
-        else:
-            self._sign_out_notice = "Signed out of the GitHub CLI."
+            return "", "GitHub sign-out failed; check gh auth status."
+        return "Signed out of the GitHub CLI.", ""
+
+    def _finish_sign_out(self, notice: str, error: str) -> None:
+        self._sign_out_notice, self._sign_out_error = notice, error
         self.refreshConnections()
+        self.changed.emit()
 
     @Slot(str, int, int)
     def moveModel(self, ladder_name: str, index: int, delta: int) -> None:

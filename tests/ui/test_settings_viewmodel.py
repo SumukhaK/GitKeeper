@@ -632,7 +632,11 @@ def test_sign_out_pauses_refreshes_and_reports_failures():
         raise GitHubAuthorizationError()
 
     failing = SettingsViewModel(
-        FakeStore(), make_config(), connection_check=lambda: _status(), sign_out=fail
+        FakeStore(),
+        make_config(),
+        connection_check=lambda: _status(),
+        sign_out=fail,
+        connections_async=False,
     )
     failing.signOut()
     assert "sign-out failed" in failing.signOutError and failing.signOutNotice == ""
