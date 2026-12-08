@@ -137,17 +137,29 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     fox = find_control(window, "homeKitsune")
     plate = find_control(window, "homeStatusPlate")
     status = find_control(window, "homeStatusContent")
+    prey = find_control(window, "homeKitsunePrey")
 
     assert stage.property("roaming") is True
     assert fox.property("z") < plate.property("z") < status.property("z")
 
     QTest.qWait(800)
-    assert fox.property("x") > 0
+    assert 0 < fox.property("x") <= stage.property("foxMax")
+
+    # The walk is 7 s; the 900 ms pause at the far end keeps the fox at foxMax.
+    QTest.qWait(6500)
+    fox_max = stage.property("foxMax")
+    assert abs(fox.property("x") - fox_max) <= 1
+
+    # Shrinking the row clamps the fox inside the new bounds.
+    window.setWidth(700)
+    application.processEvents()
+    assert fox.property("x") <= stage.property("foxMax")
 
     settings.set_motion_preference("reduced")
     application.processEvents()
     assert stage.property("roaming") is False
     assert fox.property("x") == 0
+    assert prey.property("opacity") == 0
     engine.deleteLater()
 
 

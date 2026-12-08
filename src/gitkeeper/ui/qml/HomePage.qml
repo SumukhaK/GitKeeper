@@ -75,7 +75,10 @@ Item {
                     y: 20
                     color: theme.accent
                     opacity: statusStage.roaming && homeFox.x < statusStage.foxMax - 36 ? 0.85 : 0
-                    Behavior on opacity { NumberAnimation { duration: 220 } }
+                    Behavior on opacity {
+                        enabled: root.motionEnabled
+                        NumberAnimation { duration: 220 }
+                    }
                 }
 
                 Rectangle {
