@@ -7,9 +7,10 @@ import json
 import re
 import subprocess
 import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from gitkeeper.relay.http import https_open
 
 TIMEOUT_S = 20
 RELEASES = "https://api.github.com/repos/SumukhaK/GitKeeper/releases/latest"
@@ -230,7 +231,7 @@ def _latest_release():
         RELEASES, headers={"Accept": "application/vnd.github+json", "User-Agent": "GitKeeper"}
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        with https_open(request, timeout=TIMEOUT_S) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
         if error.code == 404:

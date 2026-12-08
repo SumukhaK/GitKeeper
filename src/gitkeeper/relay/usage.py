@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
-import urllib.request
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple
+
+from gitkeeper.relay.http import https_open
 
 USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
 MODELS_URL = "https://opencode.ai/inference/go/v1/models"
@@ -107,7 +108,7 @@ def _parse_limits(text: str) -> dict[str, float]:
 def _default_http(url: str, headers: Mapping[str, str]) -> HttpResponse:
     request = urllib.request.Request(url, headers=dict(headers))
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with https_open(request, timeout=20) as response:
             return HttpResponse(response.status, response.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as error:
         return HttpResponse(error.code, "")
