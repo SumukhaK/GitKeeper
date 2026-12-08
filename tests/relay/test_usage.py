@@ -88,3 +88,8 @@ def test_cache_ttl_and_manual_refresh():
     provider.snapshot()
     provider.snapshot(refresh=True)
     assert len(calls) == 3
+
+
+def test_missing_key_is_not_masked_by_an_invalid_local_server():
+    http, _ = routed({SERVER_URL: HttpResponse(200, "<html>not json</html>")})
+    assert UsageProvider(key=lambda: "", http=http).snapshot().error == "missing key"

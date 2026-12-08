@@ -12,6 +12,7 @@ from gitkeeper.relay.opencode import (
     log_unmatched,
     parse_events,
     run_opencode,
+    run_process,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "opencode"
@@ -223,3 +224,26 @@ def test_log_unmatched_ignores_none_and_limit_results(tmp_path):
 @pytest.mark.parametrize("name", ["success", "unknown_model", "denied_edit", "with_file"])
 def test_all_a1_fixtures_are_used(name):
     assert (FIXTURES / f"{name}.jsonl").exists()
+
+
+def test_run_process_resolves_the_command_shim(monkeypatch):
+    seen = {}
+
+    class Process:
+        pid = 1
+        returncode = 0
+
+        def communicate(self, timeout=None):
+            return "ok", ""
+
+    def fake_popen(argv, **kwargs):
+        seen["argv"] = argv
+        return Process()
+
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", fake_popen)
+    monkeypatch.setattr(
+        "gitkeeper.relay.opencode.shutil.which", lambda name: r"C:\npm\opencode.CMD"
+    )
+    result = run_process(["opencode", "models", "opencode-go"], timeout=5)
+    assert seen["argv"][0] == r"C:\npm\opencode.CMD"
+    assert result.args == ["opencode", "models", "opencode-go"]

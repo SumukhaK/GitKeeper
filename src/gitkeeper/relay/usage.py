@@ -145,7 +145,8 @@ class UsageProvider:
             try:
                 return self._with_limits(parse_server(response.text), headers, key)
             except ValueError:
-                error = "malformed response"
+                if key:
+                    error = "malformed response"
         return UsageSnapshot(error=error)
 
     def _with_limits(self, snapshot, headers, key) -> UsageSnapshot:

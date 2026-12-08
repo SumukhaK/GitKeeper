@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -117,8 +118,12 @@ def parse_events(
 
 
 def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
+    command = list(argv)
+    resolved = shutil.which(command[0]) if command else None
+    if resolved:
+        command[0] = resolved
     process = subprocess.Popen(
-        argv,
+        command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
