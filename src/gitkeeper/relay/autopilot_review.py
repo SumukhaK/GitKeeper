@@ -83,6 +83,7 @@ def review_once(
                 break
             store.set_last_model(repository, number, model)
             if result.error_kind != "none":
+                actions.review_failed(repository, number)
                 return f"review failed on {_short(model)}: {result.raw_error}"
             try:
                 verdict = parse_verdict(result.text)
@@ -95,6 +96,7 @@ def review_once(
         else:
             actions.block(repository, number, "review_unreadable")
             return "blocked: review_unreadable"
+    actions.review_failed(repository, number)
     return _waiting(store, models, now)
 
 

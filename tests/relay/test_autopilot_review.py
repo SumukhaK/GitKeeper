@@ -191,6 +191,7 @@ def test_a_failed_review_run_still_records_the_model_that_ran(env):
     status = run(env, runner)
     assert status == "review failed on claude-opus-5-5: timeout"
     assert env.store.last_model(REPO, 18) == OPUS
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
 def test_all_models_resting_waits_without_calling(env):
@@ -208,6 +209,7 @@ def test_both_models_limited_waits(env):
     status = run(env, FakeRunner(LIMIT, LIMIT))
     assert status.startswith("waiting: all review models resting until")
     assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
 def test_unreadable_verdict_retries_same_model_then_blocks(env):
