@@ -218,6 +218,18 @@ def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
     assert home.activity[-1]["level"] == "ERROR"
 
 
+def test_repeated_autopilot_status_is_logged_once():
+    home = make()
+    home.autopilotStatus("idle: nothing to do")
+    logged = len(home.activity)
+
+    home.autopilotStatus("idle: nothing to do")
+
+    assert len(home.activity) == logged
+    home.autopilotStatus("#18: CI green")
+    assert home.activity[-1]["message"] == "#18: CI green"
+
+
 def test_current_review_metrics_follow_the_active_store_record():
     store = FakeStore(active=[record(56, Phase.changes_requested, 1, 2)])
     home = make(store=store)

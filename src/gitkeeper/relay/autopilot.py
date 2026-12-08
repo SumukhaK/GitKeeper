@@ -39,6 +39,7 @@ class Autopilot:
         fix: Callable[..., str] = fix_once,
         review_root: Path | None = None,
         runtime=None,
+        progress: Callable[[str], None] | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -50,6 +51,7 @@ class Autopilot:
         self.review = review
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
+        self._progress = progress or (lambda _: None)
 
     def step(self, now: datetime) -> str:
         if self.runtime is not None:
@@ -68,6 +70,7 @@ class Autopilot:
         if chosen is None:
             return f"{notice}idle: nothing to do"
         kind, record = chosen
+        self._progress(f"#{record.number}: {kind} in progress")
         status = self._merge(record) if kind == "merge" else self._run(record, kind, now)
         return f"{notice}{status}"
 

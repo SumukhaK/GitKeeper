@@ -445,7 +445,7 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def autopilotStatus(self, status: str) -> None:
-        if not status:
+        if not status or status == self._stage:
             return
         lowered = status.lower()
         level = (

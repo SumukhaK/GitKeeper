@@ -23,6 +23,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.state import Phase
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import KEY_SETTING, UsageProvider
@@ -34,6 +35,24 @@ from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 _PROMPTS = ("review", "changes", "task")
+
+_PHASE_STATUS = {
+    Phase.ci_pending: "CI running",
+    Phase.review_needed: "CI green",
+    Phase.ci_failed: "CI failed",
+    Phase.changes_requested: "changes requested",
+    Phase.ready_to_merge: "ready to merge",
+    Phase.awaiting_verdict: "review in progress",
+    Phase.done: "done",
+}
+
+
+def _phase_status(record) -> str:
+    if record.phase is Phase.blocked:
+        reason = f" ({record.blocked_reason})" if record.blocked_reason else ""
+        return f"#{record.number}: blocked{reason}"
+    text = _PHASE_STATUS.get(record.phase, record.phase.value)
+    return f"#{record.number}: {text}"
 
 
 def bundled_templates() -> dict[str, str]:
@@ -189,7 +208,9 @@ def compose(
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
 
-    def changed(_: Any) -> None:
+    def changed(result: Any) -> None:
+        for record in result.changed:
+            reviews.autopilot_status_posted.emit(_phase_status(record))
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     poller = RelayPoller(github, store, config, clock, changed)
@@ -203,7 +224,15 @@ def compose(
 
     def default_autopilot(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(github, worker_store, templates, config.required_checks)
-        return Autopilot(actions, worker_store, Workspace(), github, config, runtime=runtime)
+        return Autopilot(
+            actions,
+            worker_store,
+            Workspace(),
+            github,
+            config,
+            runtime=runtime,
+            progress=reviews.autopilot_status_posted.emit,
+        )
 
     factory = autopilot_factory or default_autopilot
     return Composition(

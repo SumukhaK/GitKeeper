@@ -78,7 +78,7 @@ def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
 
 
-def pilot(store, cfg=None, *, github=None, actions=None, runtime=None):
+def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=None):
     calls = []
     return Autopilot(
         actions or FakeActions(),
@@ -89,7 +89,19 @@ def pilot(store, cfg=None, *, github=None, actions=None, runtime=None):
         runtime=runtime,
         review=recorder("review", calls),
         fix=recorder("fix", calls),
+        progress=progress,
     ), calls
+
+
+def test_progress_reports_the_started_action(store):
+    put(store, 1, Phase.review_needed)
+    progress = []
+    autopilot, calls = pilot(store, progress=progress.append)
+
+    autopilot.step(NOW)
+
+    assert progress == ["#1: review in progress"]
+    assert calls == [("review", 1)]
 
 
 @pytest.mark.parametrize(
