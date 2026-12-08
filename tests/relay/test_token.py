@@ -20,6 +20,7 @@ _OPTIONS = {
     "check": True,
     "shell": False,
     "timeout": 10,
+    "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
 }
 _STDOUT_SECRET = "stdout-secret-must-not-leak"
 _STDERR_SECRET = "stderr-secret-must-not-leak"

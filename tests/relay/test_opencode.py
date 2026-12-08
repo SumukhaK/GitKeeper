@@ -238,6 +238,7 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
 
     def fake_popen(argv, **kwargs):
         seen["argv"] = argv
+        seen["kwargs"] = kwargs
         return Process()
 
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", fake_popen)
@@ -246,4 +247,5 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
     )
     result = run_process(["opencode", "models", "opencode-go"], timeout=5)
     assert seen["argv"][0] == r"C:\npm\opencode.CMD"
+    assert seen["kwargs"]["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
     assert result.args == ["opencode", "models", "opencode-go"]

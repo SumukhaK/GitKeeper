@@ -13,6 +13,8 @@ from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
 
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 @dataclass(frozen=True)
 class RunResult:
@@ -128,6 +130,7 @@ def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.Co
         stderr=subprocess.PIPE,
         text=True,
         shell=False,
+        creationflags=_NO_WINDOW,
     )
     try:
         stdout, stderr = process.communicate(timeout=timeout)
@@ -136,6 +139,7 @@ def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.Co
             ["taskkill", "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             shell=False,
+            creationflags=_NO_WINDOW,
         )
         raise
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
