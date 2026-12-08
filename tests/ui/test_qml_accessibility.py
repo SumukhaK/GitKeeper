@@ -62,6 +62,7 @@ def load_main_window(
     home_store=None,
     quota_provider=None,
     quota_ladders=((), ()),
+    settings_updates=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -70,7 +71,11 @@ def load_main_window(
     else:
         run = fake_run(calls=catalog_calls)
     settings_view_model = SettingsViewModel(
-        FakeStore(), config, run=run, connection_check=connection_check or connection_status
+        FakeStore(),
+        config,
+        run=run,
+        connection_check=connection_check or connection_status,
+        updates=settings_updates,
     )
     load_catalog(settings_view_model)
     home_view_model = HomeViewModel(
@@ -160,6 +165,19 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     assert stage.property("roaming") is False
     assert fox.property("x") == 0
     assert prey.property("opacity") == 0
+    engine.deleteLater()
+
+
+def test_settings_shows_the_current_version():
+    from types import SimpleNamespace
+
+    application, engine, window, *_ = load_main_window(
+        settings_updates=SimpleNamespace(mode="source", version="0.1.4")
+    )
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+
+    assert find_control(window, "settingsVersion").property("text") == "GitKeeper v0.1.4"
     engine.deleteLater()
 
 
