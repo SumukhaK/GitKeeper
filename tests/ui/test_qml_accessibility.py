@@ -346,7 +346,7 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         assert percent in meter.property("accessibleLabel")
         assert reset in meter.property("accessibleLabel")
     assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
-    assert find_control(window, "quotaworkerValue0").property("text") == "local estimate"
+    assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
