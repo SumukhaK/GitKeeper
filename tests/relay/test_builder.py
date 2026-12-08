@@ -1,0 +1,168 @@
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from gitkeeper.relay.builder import build_once, builder_branch, claim
+from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.tasks import NextTask
+
+REPO = "SumukhaK/GitKeeper"
+NOW = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
+FLASH = "opencode-go/deepseek-v4.1-flash"
+TITLE = "Owner-triggered Start builder orchestration"
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.pulls = []
+
+    def default_branch(self, repository):
+        return "develop"
+
+    def create_pull_request(self, repository, *, title, body, head, base):
+        self.pulls.append((repository, title, body, head, base))
+        return "https://github.com/SumukhaK/GitKeeper/pull/400"
+
+
+class FakeWorkspace:
+    def __init__(self, head="head"):
+        self.head_sha = head
+        self.prepared = []
+        self.pushed = []
+
+    def prepare_new(self, repository, branch, base):
+        self.prepared.append((repository, branch, base))
+        return Path("worktree"), "base"
+
+    def head(self, worktree):
+        return self.head_sha
+
+    def push(self, worktree, branch):
+        self.pushed.append((str(worktree), branch))
+
+
+class FakeRunner:
+    def __init__(self, *results):
+        self.results = list(results)
+        self.calls = []
+
+    def __call__(self, argv, *, timeout_s, limit_patterns):
+        self.calls.append(argv)
+        return self.results.pop(0)
+
+
+def task():
+    return NextTask(
+        repository=REPO,
+        number=308,
+        title=TITLE,
+        body="Body",
+        url="https://github.com/SumukhaK/GitKeeper/issues/308",
+        state="ready",
+        blocked_by=(),
+        branch="feature/owner-triggered-start-builder-orchestration",
+        prompt="TASK PROMPT",
+        prompt_available=True,
+    )
+
+
+CONFIG = Config(
+    owner="SumukhaK",
+    repositories=(REPO,),
+    required_checks={REPO: ("CI",)},
+    autopilot=AutopilotConfig(enabled=True, worker_models=(FLASH,)),
+)
+
+
+@pytest.fixture
+def store(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    yield store
+    store.close()
+
+
+def run(store, workspace=None, github=None, runner=None, paused=None):
+    return build_once(
+        task(),
+        store,
+        workspace or FakeWorkspace(),
+        github or FakeGitHub(),
+        config=CONFIG,
+        runner=runner or FakeRunner(RunResult("Implemented.", "none", "")),
+        now=NOW,
+        paused=paused,
+    )
+
+
+def test_build_claims_opens_one_pr_and_releases(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    status = run(store, workspace, github)
+
+    assert status == "opened https://github.com/SumukhaK/GitKeeper/pull/400"
+    branch = builder_branch(task())
+    assert branch.startswith("feature/308-owner-triggered-start")
+    assert workspace.prepared == [(REPO, branch, "develop")]
+    assert workspace.pushed == [("worktree", branch)]
+    assert claim(store, REPO) is None
+    repo, title, body, head, base = github.pulls[0]
+    assert (repo, title, head, base) == (REPO, f"#308 {TITLE}", branch, "develop")
+    assert "Closes #308" in body and "## Verification" in body
+
+
+def test_second_start_is_refused_while_claimed(store):
+    store.set_setting(f"builder_claim/{REPO}", json.dumps({"number": 308}))
+    runner = FakeRunner()
+
+    assert run(store, runner=runner) == "already building"
+    assert runner.calls == []
+
+
+def test_worker_error_keeps_the_claim_and_opens_no_pr(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    status = run(store, workspace, github, FakeRunner(RunResult("", "other", "timeout")))
+
+    assert status == "failed: timeout"
+    assert workspace.pushed == [] and github.pulls == []
+    saved = claim(store, REPO)
+    assert saved["status"] == "failed" and saved["reason"] == "timeout"
+
+
+def test_no_commit_keeps_the_claim_and_opens_no_pr(store):
+    github, workspace = FakeGitHub(), FakeWorkspace(head="base")
+
+    assert run(store, workspace, github) == "no commit"
+    assert workspace.pushed == [] and github.pulls == []
+    assert claim(store, REPO)["status"] == "no_commit"
+
+
+def test_paused_refuses_without_claiming(store):
+    assert run(store, paused=lambda: True) == "paused"
+    assert claim(store, REPO) is None
+
+
+def test_prompt_carries_the_task_and_the_branch(store):
+    runner = FakeRunner(RunResult("Implemented.", "none", ""))
+
+    run(store, runner=runner)
+
+    message = runner.calls[0][-1]
+    assert "TASK PROMPT" in message
+    assert "owner-triggered builder" in message
+    assert builder_branch(task()) in message
+
+
+def test_never_pushes_to_the_default_branch(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    run(store, workspace, github)
+
+    branch = workspace.pushed[0][1]
+    assert branch.startswith("feature/")
+    assert branch != "develop"
+    assert github.pulls[0][3] == branch and github.pulls[0][4] == "develop"

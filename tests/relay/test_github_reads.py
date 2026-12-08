@@ -56,6 +56,12 @@ def _content(text):
     }
 
 
+def test_default_branch_reads_repository_metadata():
+    client = _client(_Response({"default_branch": "develop"}))
+
+    assert client.default_branch(REPOSITORY) == "develop"
+
+
 def test_get_prompt_templates_reads_default_branch_templates():
     metadata = {"default_branch": "main"}
     ref = {"object": {"type": "commit", "sha": SHA}}
