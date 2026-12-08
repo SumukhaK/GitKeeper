@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-orange">
+  <img alt="release: v0.1.4" src="https://img.shields.io/badge/release-v0.1.4-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -53,6 +53,21 @@ and captioned. The real black-UI app, showing the Home update:
 
 The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
+
+## What's new in v0.1.4
+
+- **Quota scoreboard.** Home now shows the OpenCode Go 5-hour, weekly and monthly windows,
+  their reset times and the reviewer/worker model rows beside the activity log.
+- **Five languages.** English, Español, Français, Deutsch and 中文, switchable in Settings
+  and remembered across restarts.
+- **Live progress.** A running review or fix shows its elapsed time and model in the
+  activity log; stale worker prompts are hidden and the current head is named.
+- **A roaming kitsune.** On Home she walks the whole status row, sniffs near the edge and
+  passes behind the status text. Reduced motion keeps her still.
+- **Review polish.** Worker prompts collapse behind a chevron, and the merge confirmation
+  reads as a ninja scroll closed with a hanko seal.
+- **More resilient relay.** A worktree error no longer stops polling, a green rerun clears
+  `ci_failed`, console windows stay hidden, and next-task data is exposed for the Home card.
 
 ## Home, first run and connections
 
