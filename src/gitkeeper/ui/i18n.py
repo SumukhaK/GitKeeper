@@ -160,6 +160,8 @@ _ENGLISH = {
     ),
     "config.ownerLogin": "owner must be a valid GitHub login.",
     "config.models": "{field} must be non-empty unique provider/model strings.",
+    "tray.show": "Show GitKeeper",
+    "tray.quit": "Quit GitKeeper",
 }
 
 _SPANISH = {
@@ -312,6 +314,8 @@ _SPANISH = {
     ),
     "config.ownerLogin": "owner debe ser un inicio de sesión de GitHub válido.",
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
+    "tray.show": "Mostrar GitKeeper",
+    "tray.quit": "Salir de GitKeeper",
 }
 
 _FRENCH = {
@@ -462,6 +466,8 @@ _FRENCH = {
     ),
     "config.ownerLogin": "owner doit être un identifiant GitHub valide.",
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
+    "tray.show": "Afficher GitKeeper",
+    "tray.quit": "Quitter GitKeeper",
 }
 
 _GERMAN = {
@@ -613,6 +619,8 @@ _GERMAN = {
     "config.checksPerRepository": "required_checks braucht nicht-leere Namen für jedes Repository.",
     "config.ownerLogin": "owner muss ein gültiger GitHub-Login sein.",
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
+    "tray.show": "GitKeeper anzeigen",
+    "tray.quit": "GitKeeper beenden",
 }
 
 _CHINESE = {
@@ -756,6 +764,8 @@ _CHINESE = {
     "config.checksPerRepository": "required_checks 必须为每个仓库提供非空名称。",
     "config.ownerLogin": "owner 必须是有效的 GitHub 登录名。",
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
+    "tray.show": "显示 GitKeeper",
+    "tray.quit": "退出 GitKeeper",
 }
 
 _CATALOGUES = {

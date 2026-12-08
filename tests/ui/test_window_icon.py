@@ -3,13 +3,14 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QColor, QGuiApplication, QIcon  # noqa: E402
+from PySide6.QtGui import QColor, QIcon  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from gitkeeper.ui.icon import INK, pixmap, window_icon  # noqa: E402
 
 
 def application():
-    return QGuiApplication.instance() or QGuiApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 def test_window_icon_ships_the_sizes_the_taskbar_asks_for():

@@ -7,11 +7,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
+from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.ui import app
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 GO_KIMI = "opencode-go/kimi-k3.1-pro"
@@ -68,8 +70,8 @@ def wait_catalog(view_model):
 
 
 def load_catalog(view_model):
-    if QGuiApplication.instance() is None:
-        QGuiApplication([])
+    if QApplication.instance() is None:
+        QApplication([])
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
@@ -531,3 +533,41 @@ def test_catalog_recovers_from_a_non_oserror_failure():
     while not view_model.catalogModels:
         assert time.monotonic() < deadline, "catalog did not reload"
         QTest.qWait(10)
+
+
+def _status(github="signed in", account="Octo-Dev"):
+    return dict(
+        github=github, account=account, github_error="", opencode="not signed in", opencode_error=""
+    )
+
+
+def test_home_keeps_github_signed_in_when_opencode_is_missing():
+    status = dict(_status(), opencode_error="OpenCode is not installed.")
+    home = HomeViewModel(connection_check=lambda: status)
+    home.checkAuth()
+    assert (home.authStatus, home.githubAccount) == ("signed_in", "Octo-Dev")
+    assert home.opencodeError == "OpenCode is not installed."
+
+
+def test_sign_out_pauses_refreshes_and_reports_failures():
+    calls, paused = [], []
+    states = iter([_status(), _status(github="not signed in", account="")])
+    view_model = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        connection_check=lambda: next(states),
+        sign_out=lambda: calls.append("logout"),
+        pause_runtime=lambda: paused.append(True),
+    )
+    view_model.refreshConnections()
+    view_model.signOut()
+    assert calls == ["logout"] and paused == [True] and "Signed out" in view_model.signOutNotice
+
+    def fail():
+        raise GitHubAuthorizationError()
+
+    failing = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=lambda: _status(), sign_out=fail
+    )
+    failing.signOut()
+    assert "sign-out failed" in failing.signOutError and failing.signOutNotice == ""
