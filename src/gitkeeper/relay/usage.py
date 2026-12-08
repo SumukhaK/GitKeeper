@@ -14,7 +14,7 @@ USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
 MODELS_URL = "https://opencode.ai/inference/go/v1/models"
 SERVER_URL = "http://127.0.0.1:4096/api/experimental/usage/limits"
 KEY_SETTING = "opencode_go_key"
-USER_AGENT = "GitKeeper/0.1.3"
+USER_AGENT = "GitKeeper/0.1.4"
 _METERS = ("rolling", "weekly", "monthly")
 _GO_PREFIX = "opencode-go/"
 
