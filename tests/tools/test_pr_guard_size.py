@@ -33,6 +33,14 @@ def test_develop_integration_prs_skip_the_size_limit():
     assert pr_guard.check_size(changes, CONFIG, branch="develop") == []
 
 
+def test_develop_integration_prs_skip_the_protected_file_rule():
+    assert pr_guard.check_protected(["pyproject.toml"], "develop", CONFIG) == []
+
+
+def test_feature_branches_still_hit_the_protected_file_rule():
+    assert pr_guard.check_protected(["pyproject.toml"], "feature/x", CONFIG)
+
+
 def test_feature_branches_still_hit_the_size_limit():
     changes = [pr_guard.Change("src/big.py", 500, 0)]
     problems = pr_guard.check_size(changes, CONFIG, branch="feature/big")
