@@ -11,6 +11,9 @@ Item {
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
     readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
+    Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
+    onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
+
     Theme { id: theme }
 
     function tone(value) {

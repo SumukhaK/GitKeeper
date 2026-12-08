@@ -64,6 +64,7 @@ def load_main_window(
     quota_provider=None,
     quota_ladders=((), ()),
     settings_updates=None,
+    home_next_task=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -86,6 +87,8 @@ def load_main_window(
         quota_provider=quota_provider,
         ladders=lambda: quota_ladders,
         quota_async=False,
+        next_task=home_next_task,
+        next_task_async=home_next_task is None,
     )
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
@@ -193,6 +196,27 @@ def show_next_task(window, task=None, error="", loading=False):
     card = find_control(window, "nextTaskCard")
     if card is not None and card.property("visible") is False:
         window.findChild(QObject, "foxPetButton").click()
+
+
+def test_next_task_card_loads_on_startup():
+    task = NextTask(
+        "SumukhaK/Setu-mobile",
+        306,
+        "AT-07 · Connected desktops",
+        "Body",
+        "https://github.com/SumukhaK/Setu-mobile/issues/306",
+        "ready",
+        (),
+        "feature/AT-07-connected-desktops",
+        "# prompt",
+        True,
+    )
+    application, engine, window, *_ = load_main_window(home_next_task=lambda: task)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    engine.deleteLater()
 
 
 def test_next_task_card_ready_shows_the_task_and_actions():

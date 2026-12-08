@@ -224,6 +224,8 @@ def compose(
     def changed(result: Any) -> None:
         for record in result.changed:
             reviews.autopilot_status_posted.emit(_phase_status(record))
+        if any(record.phase is Phase.done for record in result.changed):
+            home.reloadNextTask()
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     poller = RelayPoller(github, store, config, clock, changed)
