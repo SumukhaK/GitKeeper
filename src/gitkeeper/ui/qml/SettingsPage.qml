@@ -330,7 +330,7 @@ Item {
             ColumnLayout {
                 id: autopilotModels
                 objectName: "settingsAutopilotModels"
-                visible: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
+                visible: root.settingsViewModel !== null
                 Layout.fillWidth: true
                 spacing: 10
 
