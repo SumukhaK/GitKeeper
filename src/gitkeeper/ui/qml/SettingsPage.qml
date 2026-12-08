@@ -306,49 +306,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Label {
-                        text: t["settings.autopilot"]
-                        color: theme.text
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        Accessible.name: text
-                    }
-                    Item { Layout.fillWidth: true }
-                    Label {
-                        objectName: "settingsAutopilotState"
-                        text: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
-                            ? t["settings.on"] : t["settings.off"]
-                        color: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
-                            ? theme.pass : theme.muted
-                        font.pixelSize: 11
-                        Accessible.name: text
-                    }
-                    Switch {
-                        objectName: "settingsAutopilotSwitch"
-                        checked: root.settingsViewModel
-                            ? root.settingsViewModel.autopilotEnabled : false
-                        Accessible.name: "Autopilot"
-                        palette.highlight: theme.accent
-                        palette.text: theme.text
-                        onToggled: {
-                            if (root.settingsViewModel) {
-                                root.settingsViewModel.setAutopilotEnabled(checked)
-                            }
-                        }
-                    }
-                }
-                Label {
-                    objectName: "settingsAutopilotPending"
-                    visible: root.settingsViewModel && root.settingsViewModel.autopilotPending
-                    text: t["settings.restartToApply"]
-                    color: theme.accent
-                    font.pixelSize: 10
-                    Accessible.name: text
-                }
                 Label {
                     objectName: "settingsAutopilotError"
                     visible: root.settingsViewModel

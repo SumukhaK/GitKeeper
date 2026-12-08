@@ -1,5 +1,7 @@
 import re
+import sqlite3
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -42,6 +44,7 @@ class SettingsViewModel(QObject):
     """Local-only settings state for the v1 desktop companion."""
 
     changed = Signal()
+    autopilot_changed = Signal(bool)
     _catalog_loaded = Signal(object, str)
     _update_checked = Signal(object)
     _update_applied = Signal(object)
@@ -59,6 +62,7 @@ class SettingsViewModel(QObject):
         translator=None,
         sign_out=None,
         pause_runtime=None,
+        resume_runtime=None,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -74,7 +78,11 @@ class SettingsViewModel(QObject):
             if config_path is not None
             else default_config_path()
         )
-        self._autopilot_enabled = config.autopilot.enabled if config is not None else False
+        running = config.autopilot.enabled if config is not None else False
+        if running and store is not None:
+            with suppress(sqlite3.Error, QueueError):
+                running = not ladder.is_paused(store)
+        self._autopilot_enabled = running
         self._repositories = list(config.repositories) if config is not None else []
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
@@ -86,11 +94,11 @@ class SettingsViewModel(QObject):
             translator.changed.connect(self.changed.emit)
         self._sign_out = sign_out
         self._pause_runtime = pause_runtime
+        self._resume_runtime = resume_runtime
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_error = self._sign_in_notice = ""
         self._sign_out_notice = self._sign_out_error = ""
         self._go_key_notice = ""
-        self._autopilot_pending = False
         self._autopilot_error = ""
         self._updates = updates
         self._update_state = "unavailable" if updates is None else "idle"
@@ -151,7 +159,6 @@ class SettingsViewModel(QObject):
     def autopilotEnabled(self) -> bool:
         return self._autopilot_enabled
 
-    autopilotPending = Property(bool, lambda self: self._autopilot_pending, notify=changed)
     autopilotError = Property(str, lambda self: self._autopilot_error, notify=changed)
     repositories = Property(
         "QVariantList",
@@ -196,11 +203,25 @@ class SettingsViewModel(QObject):
             set_autopilot_enabled(self._config_path, enabled)
         except (OSError, ConfigError) as error:
             self._autopilot_error = translated_error(error, self._translator)
-        else:
-            self._autopilot_error = ""
-            self._autopilot_enabled = enabled
-            self._autopilot_pending = enabled != self._config.autopilot.enabled
+            self.changed.emit()
+            return
+        self._autopilot_error = ""
+        if enabled:
+            if self._resume_runtime is not None:
+                self._resume_runtime()
+        elif self._pause_runtime is not None:
+            self._pause_runtime()
+        self._autopilot_enabled = self._running(enabled)
+        self.autopilot_changed.emit(self._autopilot_enabled)
         self.changed.emit()
+
+    def _running(self, enabled: bool) -> bool:
+        if self._store is None:
+            return enabled
+        try:
+            return enabled and not ladder.is_paused(self._store)
+        except (sqlite3.Error, QueueError):
+            return enabled
 
     def _repository_message(self, error="", notice=""):
         self._repository_error, self._repository_notice = error, notice
@@ -345,6 +366,7 @@ class SettingsViewModel(QObject):
         self._sign_out_notice = self._sign_out_error = ""
         if self._pause_runtime is not None:
             self._pause_runtime()
+        self._autopilot_enabled = self._running(self._autopilot_enabled)
         try:
             (self._sign_out or gh_sign_out)()
         except GitHubCliMissing as error:

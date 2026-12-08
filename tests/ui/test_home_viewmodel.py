@@ -94,6 +94,21 @@ def test_start_checks_auth_then_resumes_and_stop_pauses():
     assert runtime == ["start", "stop"]
 
 
+def test_resume_clears_the_pause_and_starts_the_runtime():
+    store, runtime = FakeStore(), []
+    home = make(
+        store=store,
+        start_runtime=lambda: runtime.append("start"),
+        stop_runtime=lambda: runtime.append("stop"),
+    )
+    home.stop()
+
+    home.resume()
+
+    assert (home.state, store.settings["autopilot_paused"]) == ("working", "false")
+    assert runtime == ["stop", "start"]
+
+
 def test_two_failures_show_commands_and_open_the_terminal():
     opened = []
     home = make("gh: not logged in", open_terminal=opened.append)

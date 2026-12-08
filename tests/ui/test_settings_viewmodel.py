@@ -390,22 +390,53 @@ def test_packaged_updates_expose_the_release_url():
     assert view_model.updateUrl.endswith("v0.2.0")
 
 
-def test_autopilot_switch_persists_and_marks_pending(tmp_path):
+def test_autopilot_switch_persists_and_resumes(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(EXAMPLE, encoding="utf-8")
+    calls = []
+    store = FakeStore()
+
+    def resume():
+        store.settings["autopilot_paused"] = "false"
+        calls.append("resume")
+
     view_model = SettingsViewModel(
-        FakeStore(), make_config(enabled=False), run=fake_run(), config_path=path
+        store,
+        make_config(enabled=False),
+        run=fake_run(),
+        config_path=path,
+        resume_runtime=resume,
+        pause_runtime=lambda: calls.append("pause"),
     )
 
     view_model.setAutopilotEnabled(True)
     assert view_model.autopilotEnabled is True
-    assert view_model.autopilotPending is True
     assert view_model.autopilotError == ""
+    assert calls == ["resume"]
     assert load_config(path).autopilot.enabled is True
 
     view_model.setAutopilotEnabled(False)
-    assert view_model.autopilotPending is False
+    assert view_model.autopilotEnabled is False
+    assert calls == ["resume", "pause"]
     assert load_config(path).autopilot.enabled is False
+
+
+def test_a_persisted_pause_shows_off_and_the_switch_resumes_it(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    store = FakeStore()
+    store.settings["autopilot_paused"] = "true"
+    view_model = SettingsViewModel(
+        store,
+        make_config(enabled=True),
+        run=fake_run(),
+        config_path=path,
+        resume_runtime=lambda: store.settings.__setitem__("autopilot_paused", "false"),
+    )
+
+    assert view_model.autopilotEnabled is False
+    view_model.setAutopilotEnabled(True)
+    assert view_model.autopilotEnabled is True
 
 
 def test_autopilot_switch_reports_write_errors(tmp_path):
@@ -418,7 +449,6 @@ def test_autopilot_switch_reports_write_errors(tmp_path):
 
     view_model.setAutopilotEnabled(True)
     assert view_model.autopilotEnabled is False
-    assert view_model.autopilotPending is False
     assert view_model.autopilotError
 
 

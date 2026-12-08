@@ -394,6 +394,17 @@ class HomeViewModel(QObject):
         self.tick()
 
     @Slot()
+    def resume(self) -> None:
+        if not self._pause(False):
+            return self.tick()
+        if self._start_runtime is not None:
+            self._start_runtime()
+        self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
+        self._started_at, self._elapsed = self._now(), "00:00"
+        self.append("OK", "Autopilot resumed.")
+        self.tick()
+
+    @Slot()
     def stop(self) -> None:
         if self._stop_runtime is not None:
             self._stop_runtime()

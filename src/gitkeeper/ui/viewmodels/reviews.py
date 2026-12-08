@@ -103,9 +103,9 @@ class ReviewsViewModel(QObject):
 
     @_safe
     @Slot(bool, result=bool)
-    def setAutopilotPaused(self, paused: bool) -> bool:
-        ladder.set_paused(self._store, paused)
-        self._paused = paused
+    def setAutopilotOn(self, enabled: bool) -> bool:
+        self._autopilot_enabled = enabled
+        self._paused = enabled and ladder.is_paused(self._store)
         return True
 
     @_safe

@@ -158,8 +158,11 @@ def compose(
         updates=UpdateChecker(),
         github=github,
         pause_runtime=lambda: home.stop(),
+        resume_runtime=lambda: home.resume(),
         translator=translator,
     )
+    settings.autopilot_changed.connect(reviews.setAutopilotOn)
+    reviews.setAutopilotOn(settings.autopilotEnabled)
     runtime, wake = threading.Event(), threading.Event()
     if config.autopilot.enabled:
         runtime.set()

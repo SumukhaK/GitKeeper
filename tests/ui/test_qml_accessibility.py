@@ -574,20 +574,14 @@ def test_autopilot_line_is_hidden_when_autopilot_is_off():
     assert find_control(window, "autopilotBar").property("visible") is False
 
 
-def test_autopilot_line_shows_status_and_pause_switch_with_text_state():
+def test_autopilot_line_shows_status_without_a_second_switch():
     application, _, window, reviews = open_reviews(autopilot=True)
     reviews.autopilot_status_posted.emit("#56: approved by kimi-k3.1-pro")
     application.processEvents()
     assert find_control(window, "autopilotBar").property("visible") is True
     status = find_control(window, "autopilotStatusText")
     assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
-    switch = find_control(window, "autopilotPauseSwitch")
-    assert switch.property("text") == "Pause autopilot"
-    QMetaObject.invokeMethod(switch, "click")
-    application.processEvents()
-    assert reviews.autopilotPaused is True
-    assert status.property("text").startswith("Autopilot: paused")
-    assert switch.property("text") == "Resume autopilot"
+    assert window.findChild(QObject, "autopilotPauseSwitch") is None
 
 
 def test_reviews_empty_state_and_absent_model_are_safe():
@@ -892,12 +886,12 @@ def test_settings_page_scrolls_inside_the_panel():
     engine.deleteLater()
 
 
-def test_settings_autopilot_switch_is_named_and_reflects_the_config():
+def test_autopilot_switch_lives_in_the_drawer_header():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilot").property("visible") is True
-    assert find_control(window, "settingsAutopilotSwitch").property("checked") is False
-    assert find_control(window, "settingsAutopilotState").property("text") == "Off"
+    assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
+    assert window.findChild(QObject, "settingsAutopilotSwitch") is None
+    assert window.findChild(QObject, "autopilotPauseSwitch") is None
     assert find_control(window, "settingsAutopilotModels").property("visible") is False
     engine.deleteLater()
 
