@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from collections import namedtuple
 from dataclasses import replace
 from types import SimpleNamespace
@@ -59,6 +60,43 @@ def test_build_items_uses_the_store_it_is_given(tmp_path):
         assert data["items"][0]["title"] == "T"
     finally:
         store.close()
+
+
+def test_review_actions_run_off_the_caller_thread(tmp_path, monkeypatch):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    started, release = threading.Event(), threading.Event()
+    names = []
+
+    class FakeStore:
+        def __init__(self, path):
+            pass
+
+        def close(self):
+            pass
+
+    class FakeActions:
+        def __init__(self, *args):
+            pass
+
+        def merge(self, repository, pr_number):
+            names.append(threading.current_thread().name)
+            started.set()
+            release.wait(2)
+            return True
+
+    _, view_model = make()
+    monkeypatch.setattr(reviews_module, "RelayStore", FakeStore)
+    monkeypatch.setattr(reviews_module, "RelayActions", FakeActions)
+    view_model._actions_async = True
+
+    assert view_model.merge(REPO, 56) is False
+    assert started.wait(2)
+    thread = view_model._action_thread
+    release.set()
+    if thread is not None:
+        thread.join(2)
+    assert names == ["gitkeeper-review-merge"]
 
 
 def make(

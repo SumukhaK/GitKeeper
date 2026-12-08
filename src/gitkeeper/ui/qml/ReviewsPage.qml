@@ -12,6 +12,31 @@ Item {
     Theme { id: theme }
 
     TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
+    Connections {
+        target: reviewsViewModel
+        function onActionCompleted(action, repository, prNumber, result) {
+            var item = { repository: repository, pr_number: prNumber }
+            var text = result ? result : ""
+            if (action === "review_packet") {
+                if (text) {
+                    root.copyText(item, text)
+                    reviewsViewModel.refresh()
+                }
+            } else if (action === "submit_verdict") {
+                if (reviewsViewModel.error_message === "") {
+                    if (text) root.remember("workerPrompts", root.itemKey(item), text)
+                    reviewsViewModel.refresh()
+                }
+            } else if (action === "ci_fix_prompt") {
+                if (text) {
+                    root.remember("workerPrompts", root.itemKey(item), text)
+                    root.copyText(item, text)
+                }
+            } else {
+                reviewsViewModel.refresh()
+            }
+        }
+    }
     function itemKey(item) { return item.repository + "#" + item.pr_number }
     function promptIsOpen(item) {
         return root.workerPromptExpanded[root.itemKey(item)] === true
@@ -32,22 +57,13 @@ Item {
         remember("copyFeedback", itemKey(item), root.t["reviews.copied"])
     }
     function copyPacket(item) {
-        var packet = reviewsViewModel.review_packet(item.repository, item.pr_number)
-        if (packet) {
-            copyText(item, packet)
-            reviewsViewModel.refresh()
-        }
+        reviewsViewModel.review_packet(item.repository, item.pr_number)
     }
     function recordVerdict(item, text) {
-        var prompt = reviewsViewModel.submit_verdict(item.repository, item.pr_number, text)
-        if (reviewsViewModel.error_message === "") {
-            if (prompt) remember("workerPrompts", itemKey(item), prompt)
-            reviewsViewModel.refresh()
-        }
+        reviewsViewModel.submit_verdict(item.repository, item.pr_number, text)
     }
     function copyCiPrompt(item) {
-        var prompt = reviewsViewModel.ci_fix_prompt(item.repository, item.pr_number)
-        if (prompt) { remember("workerPrompts", itemKey(item), prompt); copyText(item, prompt) }
+        reviewsViewModel.ci_fix_prompt(item.repository, item.pr_number)
     }
     function failed(item) {
         return item.phase === "changes_requested" || item.phase === "ci_failed" || item.phase === "blocked"
@@ -325,7 +341,7 @@ Item {
                                 else if (modelData[0] === "reviewCiPrompt") root.copyCiPrompt(item)
                                 else if (modelData[0] === "reviewWorkerPrompt") root.copyText(item, prompt)
                                 else if (modelData[0] === "reviewMerge") { root.mergeItem = item; mergeDialog.open() }
-                                else if (reviewsViewModel.reset(item.repository, item.pr_number)) reviewsViewModel.refresh()
+                                else if (modelData[0] === "reviewReset") reviewsViewModel.reset(item.repository, item.pr_number)
                             }
                         }
                     }
@@ -509,8 +525,10 @@ Item {
                     fill: "#E0432F"; foreground: "#F8F4EC"
                     enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
                     onClicked: {
-                        if (reviewsViewModel.merge(root.mergeItem.repository, root.mergeItem.pr_number)) root.mergeItem = null
+                        var item = root.mergeItem
                         mergeDialog.close()
+                        root.mergeItem = null
+                        if (item) reviewsViewModel.merge(item.repository, item.pr_number)
                     }
                 }
             }

@@ -176,6 +176,7 @@ def compose(
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
         refresh_async=reviews_async,
+        actions_async=reviews_async,
         translator=translator,
     )
     settings = SettingsViewModel(

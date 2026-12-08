@@ -49,6 +49,7 @@ def _safe(method):
 class ReviewsViewModel(QObject):
     changed = Signal()
     autopilot_status_posted = Signal(str)
+    actionCompleted = Signal(str, str, int, str)
     _items_loaded = Signal(object)
 
     def __init__(
@@ -60,12 +61,15 @@ class ReviewsViewModel(QObject):
         *,
         autopilot_enabled=False,
         refresh_async=False,
+        actions_async=False,
         translator=None,
     ) -> None:
         super().__init__()
         self._actions = RelayActions(github, store, templates, required_checks)
         self._github = self._actions.github
         self._store = self._actions.store
+        self._templates = templates
+        self._required_checks = required_checks
         self._items = []
         self._error = ""
         self._autopilot_enabled = autopilot_enabled
@@ -78,6 +82,8 @@ class ReviewsViewModel(QObject):
         self._refresh_async = refresh_async
         self._refresh_loading = False
         self._refresh_thread = None
+        self._actions_async = actions_async
+        self._action_thread = None
         self._items_loaded.connect(self._apply_items)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
@@ -206,32 +212,85 @@ class ReviewsViewModel(QObject):
         self.changed.emit()
         return True
 
-    @_safe
+    def _call_action(self, work):
+        try:
+            return work(), ""
+        except QueueError as error:
+            return None, str(error)
+        except (VerdictError, ValueError, KeyError, sqlite3.Error):
+            return None, "The request could not be completed."
+
+    def _action_worker(self, action, repository, pr_number, method, args):
+        store = None
+        try:
+            store = RelayStore(self._store.path)
+            actions = RelayActions(self._github, store, self._templates, self._required_checks)
+            result, error = self._call_action(lambda: getattr(actions, method)(*args))
+        except (sqlite3.Error, OSError) as failure:
+            result, error = None, str(failure)
+        finally:
+            if store is not None:
+                store.close()
+        self._finish_action(action, repository, pr_number, result, error)
+
+    def _run_action(self, action, repository, pr_number, method, args, default):
+        if not self._actions_async:
+            result, error = self._call_action(lambda: getattr(self._actions, method)(*args))
+            self._finish_action(action, repository, pr_number, result, error)
+            return default if error else result
+        self._action_thread = threading.Thread(
+            target=self._action_worker,
+            args=(action, repository, pr_number, method, args),
+            name=f"gitkeeper-review-{action}",
+            daemon=True,
+        )
+        self._action_thread.start()
+        return default
+
+    def _finish_action(self, action, repository, pr_number, result, error):
+        self._action_thread = None
+        self._error = error
+        self.changed.emit()
+        text = result if isinstance(result, str) else "1" if result else ""
+        self.actionCompleted.emit(action, repository, pr_number, text)
+
     @Slot(str, int, result=str)
     def review_packet(self, repository: str, pr_number: int) -> str:
-        return self._actions.review_packet(repository, pr_number)
+        return self._run_action(
+            "review_packet", repository, pr_number, "review_packet", (repository, pr_number), ""
+        )
 
-    @_safe
     @Slot(str, int, str, result=str)
     def submit_verdict(self, repository: str, pr_number: int, text: str) -> str:
-        return self._actions.submit_verdict(repository, pr_number, text)
+        return self._run_action(
+            "submit_verdict",
+            repository,
+            pr_number,
+            "submit_verdict",
+            (repository, pr_number, text),
+            "",
+        )
 
-    @_safe
     @Slot(str, int, result=str)
     def ci_fix_prompt(self, repository: str, pr_number: int) -> str:
-        return self._actions.ci_fix_prompt(repository, pr_number)
+        return self._run_action(
+            "ci_fix_prompt", repository, pr_number, "ci_fix_prompt", (repository, pr_number), ""
+        )
 
-    @_safe
     @Slot(str, int, result=bool)
     def merge(self, repository: str, pr_number: int) -> bool:
-        return self._actions.merge(repository, pr_number)
+        return self._run_action(
+            "merge", repository, pr_number, "merge", (repository, pr_number), False
+        )
 
-    @_safe
     @Slot(str, int, result=bool)
     def reset(self, repository: str, pr_number: int) -> bool:
-        return self._actions.reset(repository, pr_number)
+        return self._run_action(
+            "reset", repository, pr_number, "reset", (repository, pr_number), False
+        )
 
-    @_safe
     @Slot(str, result=str)
     def next_task_prompt(self, repository: str) -> str:
-        return self._actions.next_task_prompt(repository)
+        return self._run_action(
+            "next_task_prompt", repository, 0, "next_task_prompt", (repository,), ""
+        )
