@@ -1,4 +1,4 @@
-import QtQuick
+﻿import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -25,23 +25,23 @@ Rectangle {
     Component {
         id: modelRow
         ColumnLayout {
-            Layout.fillWidth: true; spacing: 2
+            Layout.fillWidth: true; spacing: 3
             property string accessibleLabel: modelData.model + ", " + modelData.value
             Accessible.name: accessibleLabel
             RowLayout {
                 Layout.fillWidth: true
                 Text {
                     Layout.fillWidth: true; text: modelData.model; elide: Text.ElideRight
-                    color: theme.muted; font.family: theme.mono; font.pixelSize: 9
+                    color: theme.muted; font.family: theme.mono; font.pixelSize: 11
                 }
                 Text {
                     objectName: "quota" + modelData.role + "Value" + index
                     text: modelData.value; color: theme.text
-                    font.family: theme.mono; font.pixelSize: 9
+                    font.family: theme.mono; font.pixelSize: 11
                 }
             }
             Rectangle {
-                Layout.fillWidth: true; height: 2; color: theme.inset
+                Layout.fillWidth: true; height: 3; color: theme.inset
                 Rectangle {
                     width: parent.width * modelData.bar / 100; height: parent.height
                     color: root.barColor(modelData.bar)
@@ -57,21 +57,21 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
-        spacing: 8
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
             Rectangle { width: 6; height: 6; radius: 3; color: theme.pass }
             Text {
                 objectName: "quotaHeader"; text: t["quota.header"]; color: theme.text
-                font.family: theme.mono; font.pixelSize: 10; font.letterSpacing: 1.1
+                font.family: theme.mono; font.pixelSize: 11; font.letterSpacing: 1.0
                 font.capitalization: Font.AllUppercase; Accessible.name: text
             }
             Item { Layout.fillWidth: true }
             Text {
                 objectName: "quotaSource"; visible: text !== ""
                 text: root.homeViewModel ? root.homeViewModel.quotaSource : ""
-                color: theme.dim; font.family: theme.mono; font.pixelSize: 9
+                color: theme.dim; font.family: theme.mono; font.pixelSize: 11
             }
         }
 
@@ -95,11 +95,11 @@ Rectangle {
 
             ColumnLayout {
                 width: body.availableWidth
-                spacing: 8
+                spacing: 10
 
                 ColumnLayout {
                     objectName: "quotaMeters"; visible: root.hasData
-                    Layout.fillWidth: true; spacing: 6
+                    Layout.fillWidth: true; spacing: 8
                     Repeater {
                         model: root.meters
                         delegate: Item {
@@ -110,18 +110,18 @@ Rectangle {
                             Accessible.name: accessibleLabel
                             ColumnLayout {
                                 id: meterBody
-                                anchors.left: parent.left; anchors.right: parent.right; spacing: 2
+                                anchors.left: parent.left; anchors.right: parent.right; spacing: 3
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Text {
                                         text: modelData.label; color: theme.muted
-                                        font.family: theme.mono; font.pixelSize: 9
+                                        font.family: theme.mono; font.pixelSize: 11
                                         font.capitalization: Font.AllUppercase
                                     }
                                     Item { Layout.fillWidth: true }
                                     Text {
                                         text: modelData.percent; color: theme.text
-                                        font.family: theme.mono; font.pixelSize: 9
+                                        font.family: theme.mono; font.pixelSize: 11
                                     }
                                 }
                                 Rectangle {
@@ -137,7 +137,7 @@ Rectangle {
                                 }
                                 Text {
                                     text: modelData.reset; color: theme.dim
-                                    font.family: theme.mono; font.pixelSize: 8
+                                    font.family: theme.mono; font.pixelSize: 10
                                 }
                             }
                         }
@@ -146,7 +146,7 @@ Rectangle {
 
                 Text {
                     objectName: "quotaReviewerLabel"; text: t["quota.reviewer"]; color: theme.mutedSoft
-                    font.family: theme.mono; font.pixelSize: 8; font.capitalization: Font.AllUppercase
+                    font.family: theme.mono; font.pixelSize: 10; font.capitalization: Font.AllUppercase
                 }
                 Repeater {
                     model: root.homeViewModel ? root.homeViewModel.quotaReviewRows : []
@@ -154,7 +154,7 @@ Rectangle {
                 }
                 Text {
                     objectName: "quotaWorkersLabel"; text: t["quota.workers"]; color: theme.mutedSoft
-                    font.family: theme.mono; font.pixelSize: 8; font.capitalization: Font.AllUppercase
+                    font.family: theme.mono; font.pixelSize: 10; font.capitalization: Font.AllUppercase
                 }
                 Repeater {
                     model: root.homeViewModel ? root.homeViewModel.quotaWorkerRows : []
@@ -164,12 +164,12 @@ Rectangle {
                 Text {
                     objectName: "quotaError"; visible: root.error !== ""; Layout.fillWidth: true
                     wrapMode: Text.Wrap; text: root.error; color: theme.fail
-                    font.family: theme.mono; font.pixelSize: 9; Accessible.name: text
+                    font.family: theme.mono; font.pixelSize: 11; Accessible.name: text
                 }
                 Text {
                     objectName: "quotaStale"; visible: root.homeViewModel && root.homeViewModel.quotaStale
                     Layout.fillWidth: true; wrapMode: Text.Wrap; text: t["quota.stale"]
-                    color: theme.accent; font.family: theme.mono; font.pixelSize: 8
+                    color: theme.accent; font.family: theme.mono; font.pixelSize: 10
                     Accessible.name: text
                 }
             }
@@ -185,7 +185,7 @@ Rectangle {
             Layout.fillWidth: true
             Text {
                 objectName: "quotaUpdated"; color: theme.dim
-                font.family: theme.mono; font.pixelSize: 8
+                font.family: theme.mono; font.pixelSize: 10
                 text: root.homeViewModel && root.homeViewModel.quotaUpdated
                     ? t["quota.updated"].replace("{time}", root.homeViewModel.quotaUpdated) : ""
                 Accessible.name: text
@@ -201,3 +201,4 @@ Rectangle {
         }
     }
 }
+
