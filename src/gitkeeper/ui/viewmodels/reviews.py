@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from functools import wraps
 
@@ -7,6 +8,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, state
 from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 
 _ACTIONS = {
@@ -47,6 +49,7 @@ def _safe(method):
 class ReviewsViewModel(QObject):
     changed = Signal()
     autopilot_status_posted = Signal(str)
+    _items_loaded = Signal(object)
 
     def __init__(
         self,
@@ -56,6 +59,7 @@ class ReviewsViewModel(QObject):
         required_checks,
         *,
         autopilot_enabled=False,
+        refresh_async=False,
         translator=None,
     ) -> None:
         super().__init__()
@@ -71,6 +75,10 @@ class ReviewsViewModel(QObject):
         self._focus_pr = ""
         self._focus_notice = ""
         self._translator = translator
+        self._refresh_async = refresh_async
+        self._refresh_loading = False
+        self._refresh_thread = None
+        self._items_loaded.connect(self._apply_items)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self.autopilot_status_posted.connect(self._show_autopilot_status)
@@ -111,7 +119,33 @@ class ReviewsViewModel(QObject):
     @_safe
     @Slot(result=bool)
     def refresh(self) -> bool:
-        self._items = [
+        if self._refresh_loading:
+            return False
+        if not self._refresh_async:
+            return self._apply_items(self._build_items(self._store))
+        self._refresh_loading = True
+        self._refresh_thread = threading.Thread(
+            target=self._refresh_worker,
+            name="gitkeeper-reviews-refresh",
+            daemon=True,
+        )
+        self._refresh_thread.start()
+        return True
+
+    def _refresh_worker(self) -> None:
+        store = None
+        try:
+            store = RelayStore(self._store.path)
+            data = self._build_items(store)
+        except (sqlite3.Error, QueueError, OSError) as error:
+            data = {"error": str(error)}
+        finally:
+            if store is not None:
+                store.close()
+        self._items_loaded.emit(data)
+
+    def _build_items(self, store) -> dict:
+        items = [
             {
                 "repository": record.repository,
                 "pr_number": record.number,
@@ -123,33 +157,53 @@ class ReviewsViewModel(QObject):
                 "head_sha": record.head_sha,
                 "reviewed_sha": record.reviewed_sha,
                 "worker_prompt": (
-                    self._store.get_prompt(record.repository, record.number) or ""
+                    store.get_prompt(record.repository, record.number) or ""
                     if record.phase in (state.Phase.changes_requested, state.Phase.ci_failed)
                     else ""
                 ),
-                "last_model": self._store.last_model(record.repository, record.number).split(
-                    "/", 1
-                )[-1],
+                "last_model": store.last_model(record.repository, record.number).split("/", 1)[-1],
             }
-            for record in self._store.list_active()
+            for record in store.list_active()
         ]
-        focus = self._store.focus_pr()
-        self._focus_pr = "" if focus is None else f"{focus[0]}#{focus[1]}"
-        self._focus_notice = ""
+        focus = store.focus_pr()
+        focus_pr = "" if focus is None else f"{focus[0]}#{focus[1]}"
+        focus_notice = ""
         if focus is not None and not any(
-            f"{i['repository']}#{i['pr_number']}" == self._focus_pr for i in self._items
+            f"{i['repository']}#{i['pr_number']}" == focus_pr for i in items
         ):
-            self._store.clear_focus_pr()
-            self._focus_notice = f"Focused PR {self._focus_pr} is no longer open; focus cleared."
-            self._focus_pr = ""
-        self._items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != self._focus_pr)
+            store.clear_focus_pr()
+            focus_notice = f"Focused PR {focus_pr} is no longer open; focus cleared."
+            focus_pr = ""
+        items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != focus_pr)
+        paused, resting_text = self._paused, self._resting
         if self._autopilot_enabled:
-            self._paused = ladder.is_paused(self._store)
-            resting = self._store.resting_models(datetime.now(timezone.utc))
-            self._resting = ", ".join(
+            paused = ladder.is_paused(store)
+            resting = store.resting_models(datetime.now(timezone.utc))
+            resting_text = ", ".join(
                 f"{model.split('/', 1)[-1]} until {until.astimezone():%H:%M}"
                 for model, until in sorted(resting.items())
             )
+        return {
+            "items": items,
+            "focus_pr": focus_pr,
+            "focus_notice": focus_notice,
+            "paused": paused,
+            "resting": resting_text,
+        }
+
+    def _apply_items(self, data: dict) -> bool:
+        self._refresh_loading = False
+        self._refresh_thread = None
+        if "error" in data:
+            self._error = data["error"]
+            self.changed.emit()
+            return False
+        self._items = data["items"]
+        self._focus_pr = data["focus_pr"]
+        self._focus_notice = data["focus_notice"]
+        self._paused = data["paused"]
+        self._resting = data["resting"]
+        self.changed.emit()
         return True
 
     @_safe

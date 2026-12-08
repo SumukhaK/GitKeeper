@@ -102,6 +102,7 @@ def test_composition_polls_once_and_exposes_live_reviews(relay):
             store=store,
             clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
             database=relay[1].path,
+            reviews_async=False,
         )
     ) as app:
         assert app.github is github
