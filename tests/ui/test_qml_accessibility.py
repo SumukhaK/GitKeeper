@@ -1,4 +1,5 @@
 import os
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -160,6 +161,35 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     assert stage.property("roaming") is False
     assert fox.property("x") == 0
     assert prey.property("opacity") == 0
+    engine.deleteLater()
+
+
+def test_kitsune_steps_sniffs_and_runs():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    window._home_view_model._state = "working"
+    window._home_view_model._stage = "reviewing"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    leg = find_control(window, "homeKitsuneLeg0")
+
+    QTest.qWait(600)
+    assert stage.property("gait") == "walk"
+    before = leg.property("y")
+    QTest.qWait(200)
+    assert leg.property("y") != before
+
+    deadline = time.time() + 4
+    while time.time() < deadline and stage.property("gait") != "sniff":
+        QTest.qWait(100)
+    assert stage.property("gait") == "sniff"
+    assert find_control(window, "homeKitsuneHead").property("rotation") > 0
+
+    deadline = time.time() + 5
+    while time.time() < deadline and stage.property("gait") != "run":
+        QTest.qWait(100)
+    assert stage.property("gait") == "run"
     engine.deleteLater()
 
 
