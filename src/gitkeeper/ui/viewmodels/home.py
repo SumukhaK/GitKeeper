@@ -97,6 +97,7 @@ class HomeViewModel(QObject):
         connection_check=None,
         retry_timeout=120,
         quota_provider=None,
+        quota_key=None,
         ladders=None,
         translator=None,
         quota_async=True,
@@ -122,6 +123,7 @@ class HomeViewModel(QObject):
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
         self._quota_provider, self._ladders = quota_provider, ladders
+        self._quota_key = quota_key
         self._quota_async, self._quota_thread = quota_async, None
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
@@ -241,21 +243,22 @@ class HomeViewModel(QObject):
             )
         return rows
 
-    def _snapshot(self, refresh: bool):
+    def _snapshot(self, refresh: bool, key: str | None = None):
         try:
-            return self._quota_provider.snapshot(refresh=refresh)
+            return self._quota_provider.snapshot(refresh=refresh, key=key)
         except (OSError, ValueError, sqlite3.Error):
             return usage.UsageSnapshot(error="unreachable")
 
     def _fetch_quota(self, refresh: bool) -> None:
         if self._quota_provider is None or self._quota_loading:
             return
+        key = self._quota_key() if self._quota_key is not None else None
         self._quota_loading = True
         self.changed.emit()
         if not self._quota_async:
-            return self._apply_quota(self._snapshot(refresh))
+            return self._apply_quota(self._snapshot(refresh, key))
         self._quota_thread = threading.Thread(
-            target=lambda: self._quota_loaded.emit(self._snapshot(refresh)),
+            target=lambda: self._quota_loaded.emit(self._snapshot(refresh, key)),
             name="gitkeeper-quota",
             daemon=True,
         )

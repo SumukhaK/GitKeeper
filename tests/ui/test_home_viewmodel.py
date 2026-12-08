@@ -266,19 +266,21 @@ def test_default_auth_check_runs_the_token_provider(monkeypatch):
 
 class FakeQuota:
     def __init__(self, *snapshots):
-        self.snapshots, self.calls = list(snapshots), []
+        self.snapshots, self.calls, self.keys = list(snapshots), [], []
 
-    def snapshot(self, refresh=False):
+    def snapshot(self, refresh=False, key=None):
         self.calls.append(refresh)
+        self.keys.append(key)
         return self.snapshots.pop(0) if self.snapshots else UsageSnapshot()
 
 
-def quota_home(provider, ladders=((), ())):
+def quota_home(provider, ladders=((), ()), quota_key=None):
     return HomeViewModel(
         None,
         auth_check=lambda: "",
         now=lambda: NOW,
         quota_provider=provider,
+        quota_key=quota_key,
         ladders=lambda: ladders,
         quota_async=False,
         utcnow=lambda: datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc),
@@ -369,3 +371,10 @@ def test_elapsed_log_cap_and_auto_follow():
     assert home.autoFollow is False
     assert len(home.activity) == 200
     assert home.activity[-1]["message"] == "line 204"
+
+
+def test_quota_key_is_read_on_the_calling_thread_and_passed_to_the_provider():
+    provider = FakeQuota(quota_snapshot())
+    home = quota_home(provider, quota_key=lambda: "secret")
+    home.refreshQuota()
+    assert provider.keys == ["secret"]
