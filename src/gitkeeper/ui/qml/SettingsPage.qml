@@ -181,6 +181,22 @@ Item {
                     visible: text !== ""
                     text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
+                RowLayout { Layout.fillWidth: true; spacing: 6
+                    GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
+                        readonly property bool masked: echoMode === TextInput.Password
+                        property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
+                        placeholderText: t["settings.goKey"] }
+                    GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
+                        property string accessibleLabel: "Save the OpenCode Go API key"
+                        Accessible.name: accessibleLabel; tone: "primary"; compact: true
+                        onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
+                    GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
+                        property string accessibleLabel: "Clear the OpenCode Go API key"
+                        Accessible.name: accessibleLabel; tone: "secondary"; compact: true
+                        onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
+                }
+                Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
+                    color: theme.pass; font.pixelSize: 10; text: root.settingsViewModel ? root.settingsViewModel.goKeyNotice : "" }
             }
 
             Label {

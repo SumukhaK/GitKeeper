@@ -18,6 +18,7 @@ from gitkeeper.relay.config import (
 )
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
+from gitkeeper.relay.usage import KEY_SETTING
 from gitkeeper.ui.viewmodels.home import default_open_terminal
 
 _COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -88,6 +89,7 @@ class SettingsViewModel(QObject):
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_error = self._sign_in_notice = ""
         self._sign_out_notice = self._sign_out_error = ""
+        self._go_key_notice = ""
         self._autopilot_pending = False
         self._autopilot_error = ""
         self._updates = updates
@@ -179,6 +181,8 @@ class SettingsViewModel(QObject):
         return self._translator.text(key)
 
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
+    goKeySet = Property(bool, lambda self: self._go_key_set(), notify=changed)
+    goKeyNotice = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
     signOutNotice = Property(str, lambda self: self._sign_out_notice, notify=changed)
@@ -310,6 +314,23 @@ class SettingsViewModel(QObject):
         else:
             self._connections, self._connections_error = status, ""
         self.changed.emit()
+
+    def _go_key_set(self) -> bool:
+        return bool(self._store and self._store.get_setting(KEY_SETTING, ""))
+
+    @Slot(str)
+    def saveGoKey(self, text: str) -> None:
+        if self._store is not None and text.strip():
+            self._store.set_setting(KEY_SETTING, text.strip())
+            self._go_key_notice = "Key saved locally."
+            self.changed.emit()
+
+    @Slot()
+    def clearGoKey(self) -> None:
+        if self._store is not None:
+            self._store.set_setting(KEY_SETTING, "")
+            self._go_key_notice = "Key cleared."
+            self.changed.emit()
 
     @Slot()
     def signIn(self) -> None:

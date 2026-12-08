@@ -495,6 +495,21 @@ def test_connections_status_and_sign_in_are_injected():
     assert "gh missing" in failing.connectionsError
 
 
+def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config())
+
+    view_model.saveGoKey("   ")
+    assert view_model.goKeySet is False
+    view_model.saveGoKey("sk-secret-value")
+    assert store.get_setting("opencode_go_key", "") == "sk-secret-value"
+    assert (view_model.goKeySet, view_model.goKeyNotice) == (True, "Key saved locally.")
+    assert "sk-secret-value" not in caplog.text
+
+    view_model.clearGoKey()
+    assert (store.get_setting("opencode_go_key", ""), view_model.goKeySet) == ("", False)
+
+
 def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
     path = tmp_path / "config.toml"
     setup = SetupViewModel(path)

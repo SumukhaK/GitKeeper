@@ -625,6 +625,23 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     engine.deleteLater()
 
 
+def test_go_key_controls_are_masked_named_and_drive_the_store():
+    application, engine, window, settings = open_settings()
+    field = find_control(window, "settingsGoKeyInput")
+    assert field.property("masked") is True and field.property("accessibleLabel")
+
+    for name in ("settingsGoKeySave", "settingsGoKeyClear"):
+        assert find_control(window, name).property("accessibleLabel")
+    field.setProperty("text", "sk-secret-value")
+    click(window, "settingsGoKeySave")
+    status = find_control(window, "settingsGoKeyStatus").property("text")
+    assert (settings.goKeySet, status) == (True, "Key saved locally.")
+
+    click(window, "settingsGoKeyClear")
+    assert settings.goKeySet is False
+    engine.deleteLater()
+
+
 def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
     assert find_control(window, "settingsRepositories").property("visible") is True
