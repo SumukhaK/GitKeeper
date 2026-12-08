@@ -5,18 +5,32 @@ from __future__ import annotations
 import re
 import sqlite3
 import subprocess
+import threading
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, state
+from gitkeeper.relay import ladder, model_catalog, state, usage
 from gitkeeper.relay.token import gh_token_provider
+from gitkeeper.ui.i18n import Translator
 
 _MAX_ENTRIES = 200
 _AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+_METER_KEYS = {
+    "rolling": "quota.plan5h",
+    "weekly": "quota.planWeek",
+    "monthly": "quota.planMonth",
+}
+_ERROR_KEYS = {
+    "missing key": "quota.error.missingKey",
+    "unauthorized": "quota.error.unauthorized",
+    "unreachable": "quota.error.unreachable",
+    "malformed response": "quota.error.unreachable",
+}
+_GO_PREFIX = "opencode-go/"
 
 
 def default_auth_check() -> str:
@@ -69,6 +83,7 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
 
 class HomeViewModel(QObject):
     changed = Signal()
+    _quota_loaded = Signal(object)
 
     def __init__(
         self,
@@ -81,6 +96,11 @@ class HomeViewModel(QObject):
         run_command=None,
         connection_check=None,
         retry_timeout=120,
+        quota_provider=None,
+        ladders=None,
+        translator=None,
+        quota_async=True,
+        utcnow=None,
     ) -> None:
         super().__init__()
         self._store = store
@@ -101,6 +121,17 @@ class HomeViewModel(QObject):
         self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
+        self._quota_provider, self._ladders = quota_provider, ladders
+        self._quota_async, self._quota_thread = quota_async, None
+        self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
+        self._translator = translator or Translator()
+        self._quota = usage.UsageSnapshot()
+        self._quota_rows: list[dict] = []
+        self._quota_error = self._quota_updated = self._quota_source = ""
+        self._quota_loading = False
+        if translator is not None:
+            translator.changed.connect(self.changed.emit)
+        self._quota_loaded.connect(self._apply_quota)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -127,6 +158,130 @@ class HomeViewModel(QObject):
     mascotPose = Property(
         str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
     )
+    quotaLoading = Property(bool, lambda self: self._quota_loading, notify=changed)
+    quotaError = Property(str, lambda self: self._quota_error, notify=changed)
+    quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
+    quotaStale = Property(
+        bool, lambda self: bool(self._quota_error and self._quota.meters), notify=changed
+    )
+    quotaMeters = Property("QVariantList", lambda self: self._meters(), notify=changed)
+    quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
+    quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
+    quotaSource = Property(str, lambda self: self._source(), notify=changed)
+
+    def _source(self) -> str:
+        source = self._quota_source
+        return (
+            self._translator.text(f"quota.source.{source}")
+            if source in ("official", "server")
+            else ""
+        )
+
+    def _meters(self) -> list[dict]:
+        t = self._translator.text
+        rows = []
+        for meter in self._quota.meters:
+            percent = t("quota.limitUnknown")
+            if meter.percent is not None:
+                percent = t("quota.percent").replace("{percent}", f"{meter.percent:.0f}")
+            rows.append(
+                {
+                    "id": meter.name,
+                    "label": t(_METER_KEYS[meter.name]),
+                    "percent": percent,
+                    "reset": self._reset(meter),
+                    "bar": min(100.0, max(0.0, meter.percent or 0.0)),
+                }
+            )
+        return rows
+
+    def _reset(self, meter) -> str:
+        t = self._translator.text
+        if not meter.resets_at:
+            return t("quota.resetUnknown")
+        try:
+            when = datetime.fromisoformat(meter.resets_at.replace("Z", "+00:00"))
+        except ValueError:
+            return t("quota.reset").replace("{time}", meter.resets_at)
+        when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        if meter.name == "rolling":
+            minutes = max(0, int((when - self._utcnow()).total_seconds() // 60))
+            value = f"{minutes // 60}h{minutes % 60:02d}m"
+        elif meter.name == "weekly":
+            value = when.strftime("%a %H:%M UTC")
+        else:
+            value = when.strftime("%d %b").lstrip("0")
+        return t("quota.reset").replace("{time}", value)
+
+    def _rows(self, role: str) -> list[dict]:
+        t, rows = self._translator.text, []
+        for row in self._quota_rows:
+            if row["role"] != role:
+                continue
+            spent, limit = row["spent"], row["limit"]
+            if not row["known"] or limit in (None, 0):
+                value, bar = t("quota.limitUnknown"), 0.0
+            elif spent is None:
+                value, bar = t("quota.usageUnknown"), 0.0
+            else:
+                used = min(100, round(spent / limit * 100))
+                value = (
+                    t("quota.usedLeft")
+                    .replace("{used}", str(used))
+                    .replace("{left}", str(100 - used))
+                )
+                bar = float(used)
+            rows.append(
+                {
+                    "role": role,
+                    "model": row["model"].removeprefix(_GO_PREFIX),
+                    "value": value,
+                    "bar": bar,
+                }
+            )
+        return rows
+
+    def _snapshot(self, refresh: bool):
+        try:
+            return self._quota_provider.snapshot(refresh=refresh)
+        except (OSError, ValueError, sqlite3.Error):
+            return usage.UsageSnapshot(error="unreachable")
+
+    def _fetch_quota(self, refresh: bool) -> None:
+        if self._quota_provider is None or self._quota_loading:
+            return
+        self._quota_loading = True
+        self.changed.emit()
+        if not self._quota_async:
+            return self._apply_quota(self._snapshot(refresh))
+        self._quota_thread = threading.Thread(
+            target=lambda: self._quota_loaded.emit(self._snapshot(refresh)),
+            name="gitkeeper-quota",
+            daemon=True,
+        )
+        self._quota_thread.start()
+
+    def _apply_quota(self, snapshot) -> None:
+        self._quota_loading = False
+        if snapshot.error:
+            self._quota_error = self._translator.text(
+                _ERROR_KEYS.get(snapshot.error, "quota.error.unreachable")
+            )
+        else:
+            self._quota, self._quota_error = snapshot, ""
+            self._quota_source = snapshot.source
+            self._quota_updated = self._now().strftime("%H:%M:%S")
+            review, worker = self._ladders() if self._ladders else ((), ())
+            self._quota_rows = usage.ladder_rows(snapshot, review, worker)
+        self.changed.emit()
+
+    @Slot()
+    def refreshQuota(self) -> None:
+        self._fetch_quota(True)
+
+    @Slot()
+    def pollQuota(self) -> None:
+        self._fetch_quota(False)
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
