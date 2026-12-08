@@ -25,6 +25,7 @@
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
 - `src/gitkeeper/relay/token.py`: `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
+- `src/gitkeeper/relay/usage.py`: `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def ladder_rows`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`
