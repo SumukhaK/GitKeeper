@@ -176,7 +176,8 @@ def compose(
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
         connection_check=connection_status,
-        quota_provider=UsageProvider(key=lambda: store.get_setting(KEY_SETTING, "")),
+        quota_provider=UsageProvider(),
+        quota_key=lambda: store.get_setting(KEY_SETTING, ""),
         ladders=lambda: (
             ladder.review_models(config, store),
             ladder.worker_models(config, store),

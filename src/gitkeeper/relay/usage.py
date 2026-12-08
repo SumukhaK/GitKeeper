@@ -120,16 +120,17 @@ class UsageProvider:
         self._key, self._http = key or (lambda: ""), http or _default_http
         self._clock, self._ttl_s, self._cache, self._cached_at = clock, ttl_s, None, 0.0
 
-    def snapshot(self, *, refresh: bool = False) -> UsageSnapshot:
+    def snapshot(self, *, refresh: bool = False, key: str | None = None) -> UsageSnapshot:
         now = self._clock()
         if not refresh and self._cache is not None and now - self._cached_at < self._ttl_s:
             return self._cache
-        snapshot = self._fetch()._replace(fetched_at=now)
+        snapshot = self._fetch(key)._replace(fetched_at=now)
         self._cache, self._cached_at = snapshot, now
         return snapshot
 
-    def _fetch(self) -> UsageSnapshot:
-        key = (self._key() or "").strip()
+    def _fetch(self, key: str | None = None) -> UsageSnapshot:
+        key = (self._key() if key is None else key) or ""
+        key = key.strip()
         headers = {
             "Authorization": f"Bearer {key}",
             "Accept": "application/json",

@@ -301,7 +301,7 @@ class QuotaProvider:
     def __init__(self, snapshot):
         self.snapshot_value, self.calls = snapshot, []
 
-    def snapshot(self, refresh=False):
+    def snapshot(self, refresh=False, key=None):
         self.calls.append(refresh)
         return self.snapshot_value
 
