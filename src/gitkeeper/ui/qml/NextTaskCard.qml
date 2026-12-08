@@ -7,7 +7,6 @@ Item {
     property var homeViewModel: null
     signal startRequested(string repository, int number)
     readonly property var t: i18n.strings
-    Accessible.name: "Next task"
     readonly property string state: homeViewModel
         ? (homeViewModel.nextTaskLoading ? "loading" : homeViewModel.nextTaskState) : "none"
     readonly property bool hasTask: homeViewModel ? homeViewModel.hasNextTask : false
@@ -36,8 +35,7 @@ Item {
         ? t["nextTask.dialogBody"].replace("{repo}", homeViewModel.nextTaskRepository)
             .replace("{n}", homeViewModel.nextTaskNumber)
             .replace("{branch}", homeViewModel.nextTaskBranch)
-            .replace("{model}", homeViewModel.quotaWorkerRows.length > 0
-                ? homeViewModel.quotaWorkerRows[0].model : "")
+            .replace("{model}", homeViewModel.nextTaskModel)
         : ""
     implicitHeight: content.implicitHeight + 24
     visible: homeViewModel !== null && (activeReview ? hasTask : true)
@@ -59,7 +57,7 @@ Item {
             spacing: 8
             Label {
                 Layout.fillWidth: true
-                text: t["nextTask.eyebrow"] + " · "
+                text: "NEXT UP · "
                     + (root.homeViewModel ? root.homeViewModel.nextTaskRepository : "")
                 color: theme.dim
                 font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
@@ -147,7 +145,7 @@ Item {
         GkButton {
             objectName: root.state === "none" ? "nextTaskRefresh" : "nextTaskRetry"
             visible: (root.state === "none" || root.state === "error") && !root.activeReview
-            text: root.state === "none" ? t["quota.refresh"] : t["nextTask.tryAgain"]
+            text: t["quota.refresh"]
             tone: "ghost"; compact: true
             onClicked: root.homeViewModel.reloadNextTask()
         }
@@ -176,6 +174,7 @@ Item {
         width: 420
         standardButtons: Dialog.NoButton
         contentItem: Label {
+            objectName: "nextTaskDialogText"
             text: root.dialogText
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             color: theme.text; font.pixelSize: 12

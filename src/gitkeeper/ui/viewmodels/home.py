@@ -202,6 +202,11 @@ class HomeViewModel(QObject):
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
     nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
+    nextTaskModel = Property(
+        str,
+        lambda self: (self._ladders()[1] or ("",))[0] if self._ladders else "",
+        notify=changed,
+    )
     nextTaskPromptAvailable = Property(
         bool, lambda self: self._task("prompt_available", False), notify=changed
     )

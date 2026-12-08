@@ -165,7 +165,7 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     engine.deleteLater()
 
 
-def next_task_card_task(number=306, state="ready", blocked_by=()):
+def next_task_card_task(number=306, state="ready", blocked_by=(), prompt_available=True):
     return NextTask(
         repository="SumukhaK/Setu-mobile",
         number=number,
@@ -176,7 +176,7 @@ def next_task_card_task(number=306, state="ready", blocked_by=()):
         blocked_by=blocked_by,
         branch="feature/AT-07-connected-desktops",
         prompt="# prompt",
-        prompt_available=True,
+        prompt_available=prompt_available,
     )
 
 
@@ -218,6 +218,12 @@ def test_next_task_card_ready_shows_the_task_and_actions():
     start = find_control(window, "nextTaskStart")
     assert start.property("enabled") is False
     assert "Autopilot is paused." in start.property("accessibleLabel")
+
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task(prompt_available=False))
+    application.processEvents()
+    assert start.property("enabled") is False
+    assert "No worker prompt" in start.property("accessibleLabel")
     engine.deleteLater()
 
 
@@ -248,7 +254,7 @@ def test_next_task_card_none_and_error_states_offer_a_refresh():
 
 
 def test_next_task_start_requires_confirmation():
-    application, engine, window, *_ = load_main_window()
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
     application.processEvents()
@@ -256,6 +262,7 @@ def test_next_task_start_requires_confirmation():
 
     click(window, "nextTaskStart")
     assert dialog.property("visible") is True
+    assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
     click(window, "nextTaskDialogCancel")
     assert dialog.property("visible") is False
 
