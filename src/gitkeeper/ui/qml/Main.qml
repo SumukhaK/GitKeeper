@@ -16,6 +16,8 @@ ApplicationWindow {
     property bool panelVisible: false
     property string motionPreference: "reduced"
     readonly property var t: i18n.strings
+    readonly property string account: typeof appHomeViewModel !== "undefined" && appHomeViewModel ? appHomeViewModel.githubAccount : ""
+    Timer { interval: 50; running: true; repeat: false; onTriggered: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.refreshConnections() }
 
     Theme { id: theme }
 
@@ -88,6 +90,26 @@ ApplicationWindow {
                     font.pixelSize: 11
                     Accessible.name: text
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 10; spacing: 8
+
+            Text {
+                objectName: "launchGithubStatus"; visible: text !== ""
+                text: window.account ? "GitHub: @" + window.account : ""
+                color: theme.muted; font.family: theme.mono; font.pixelSize: 11
+                Accessible.name: text
+            }
+            GkButton {
+                objectName: "launchGithubButton"
+                property string accessibleLabel: window.account ? "Switch GitHub account" : "Sign in to GitHub"
+                text: window.account ? "Switch account" : "GitHub: Sign in"
+                Accessible.name: accessibleLabel
+                tone: "ghost"; compact: true
+                implicitHeight: 32; activeFocusOnTab: true
+                onClicked: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.openTerminal()
             }
         }
 

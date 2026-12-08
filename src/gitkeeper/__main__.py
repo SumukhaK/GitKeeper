@@ -23,7 +23,7 @@ from gitkeeper.relay.poller import RelayPoller
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.workspace import Workspace
-from gitkeeper.relay.token import gh_token_provider
+from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
@@ -149,7 +149,12 @@ def compose(
         translator=translator,
     )
     settings = SettingsViewModel(
-        store, config, run=catalog_run, updates=UpdateChecker(), github=github,
+        store,
+        config,
+        run=catalog_run,
+        updates=UpdateChecker(),
+        github=github,
+        pause_runtime=lambda: home.stop(),
         translator=translator,
     )
     runtime, wake = threading.Event(), threading.Event()
@@ -163,7 +168,12 @@ def compose(
     def stop_runtime() -> None:
         runtime.clear()
 
-    home = HomeViewModel(store, start_runtime=start_runtime, stop_runtime=stop_runtime)
+    home = HomeViewModel(
+        store,
+        start_runtime=start_runtime,
+        stop_runtime=stop_runtime,
+        connection_check=connection_status,
+    )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
 
     def changed(_: Any) -> None:

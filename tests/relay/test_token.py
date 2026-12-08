@@ -1,10 +1,17 @@
 import subprocess
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import pytest
 
 from gitkeeper.queue.errors import ErrorCategory, GitHubAuthorizationError
-from gitkeeper.relay.token import gh_token_provider
+from gitkeeper.relay.token import (
+    GitHubCliMissing,
+    connection_status,
+    gh_account,
+    gh_sign_out,
+    gh_token_provider,
+)
 
 _COMMAND = ["gh", "auth", "token"]
 _OPTIONS = {
@@ -103,3 +110,42 @@ def test_provider_raises_redacted_authorization_error_for_every_failure(
     assert _STDERR_SECRET not in repr(error)
     assert error.__cause__ is None
     assert error.__context__ is None
+
+
+_GH_USER = ["gh", "api", "user", "--jq", ".login"]
+_GH_LOGOUT = ["gh", "auth", "logout", "--hostname", "github.com"]
+_CATALOG = SimpleNamespace(models=(), error="")
+
+
+def test_account_and_sign_out_parse_the_cli_without_echoing_output() -> None:
+    run = FakeRun([_success('  "Octo-Dev" \n', stderr=_STDERR_SECRET)])
+    assert gh_account(run=run) == "Octo-Dev"
+    assert run.calls[0][0] == _GH_USER and run.calls[0][1]["shell"] is False
+    sign_out = FakeRun([_success("")])
+    gh_sign_out(run=sign_out)
+    assert sign_out.calls[0][0] == _GH_LOGOUT
+    for action, command in ((gh_account, _GH_USER), (gh_sign_out, _GH_LOGOUT)):
+        with pytest.raises(GitHubCliMissing):
+            action(run=FakeRun([FileNotFoundError("gh")]))
+        failed = subprocess.CompletedProcess(command, 1, "", _STDERR_SECRET)
+        with pytest.raises(GitHubAuthorizationError) as raised:
+            action(run=FakeRun([failed]))
+        assert _STDERR_SECRET not in str(raised.value)
+
+
+def test_status_keeps_the_cli_account_and_opencode_errors_apart() -> None:
+    ok = connection_status(account=lambda: "Octo-Dev", catalog=lambda: _CATALOG)
+    assert (ok["github"], ok["account"]) == ("signed in", "Octo-Dev")
+
+    def missing_opencode():
+        raise FileNotFoundError("x")
+
+    def expired():
+        raise GitHubAuthorizationError()
+
+    mixed = connection_status(account=lambda: "Octo-Dev", catalog=missing_opencode)
+    assert (
+        mixed["github"] == "signed in" and mixed["opencode_error"] == "OpenCode is not installed."
+    )
+    bad = connection_status(account=expired, catalog=lambda: _CATALOG)
+    assert "expired" in bad["github_error"] and bad["account"] == ""

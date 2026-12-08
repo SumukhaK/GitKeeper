@@ -148,6 +148,8 @@ _ENGLISH = {
     "setup.save": "Save and restart",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
+    "tray.show": "Show GitKeeper",
+    "tray.quit": "Quit GitKeeper",
 }
 
 _SPANISH = {
@@ -286,6 +288,8 @@ _SPANISH = {
     "setup.save": "Guardar y reiniciar",
     "setup.saveAccessible": "Guardar la primera configuración",
     "setup.saved": "Guardado. Reinicia GitKeeper para usar la nueva configuración.",
+    "tray.show": "Mostrar GitKeeper",
+    "tray.quit": "Salir de GitKeeper",
 }
 
 _FRENCH = {
@@ -424,6 +428,8 @@ _FRENCH = {
     "setup.save": "Enregistrer et redémarrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
     "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
+    "tray.show": "Afficher GitKeeper",
+    "tray.quit": "Quitter GitKeeper",
 }
 
 _GERMAN = {
@@ -563,6 +569,8 @@ _GERMAN = {
     "setup.save": "Speichern und neu starten",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
     "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
+    "tray.show": "GitKeeper anzeigen",
+    "tray.quit": "GitKeeper beenden",
 }
 
 _CHINESE = {
@@ -696,6 +704,8 @@ _CHINESE = {
     "setup.save": "保存并重启",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
+    "tray.show": "显示 GitKeeper",
+    "tray.quit": "退出 GitKeeper",
 }
 
 _CATALOGUES = {

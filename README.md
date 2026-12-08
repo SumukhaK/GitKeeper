@@ -1,7 +1,20 @@
-# GitKeeper
+<p align="center">
+  <img src="docs/kitsune-icon.png" alt="GitKeeper original nine-tailed kitsune app icon" width="128">
+</p>
 
-**A desktop companion that runs the pull-request loop between your AI reviewer and your AI
-workers. Do it by hand, or turn on autopilot and let OpenCode review, fix and merge, headless.**
+<h1 align="center">GitKeeper</h1>
+
+---
+
+<p align="center"><strong>A desktop companion that runs the pull-request loop between your AI reviewer and your AI workers. Do it by hand, or turn on autopilot and let OpenCode review, fix and merge, headless.</strong></p>
+
+<p align="center">
+  <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
+  <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
+  <img alt="release: v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-orange">
+  <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
+</p>
 
 I build with one strong model as reviewer (Claude) and cheaper agents as workers (OpenCode,
 Copilot). Reviewing is valuable; carrying text back and forth between them on every round
@@ -20,6 +33,14 @@ that defines the rules, prompts and verdict format this relay depends on.
 > ([PRD](docs/PRD.md)). The v1 relay (R1–R19) and autopilot (A1–A13) were built from small
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
+
+### Planned Home scoreboard — concept, not shipped
+
+<p align="center">
+  <a href="docs/home-quota-concept.png"><img src="docs/home-quota-concept.png" alt="Concept mockup of GitKeeper Home: kitsune hero with a Re-review 2 / 3 chip, activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
+</p>
+
+*The planned Home scoreboard (a concept mockup, not shipped): the existing kitsune and status, a text `Re-review 2 / 3` chip, and an OpenCode Go quota panel beside the activity log. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds). All shown numbers are representative.*
 
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
 
@@ -44,6 +65,19 @@ sign-in status with a **Sign in** action for Windows Terminal.
 shows what autopilot is doing, and Start/Stop control the runtime without a restart. Start checks
 authentication first; Stop lets the current action finish and starts nothing new. The Reviews
 tab keeps the per-PR detail and Pause switch.
+
+## Languages
+
+The interface ships in English, Español, Français, Deutsch and 简体中文. Pick one in
+**Settings → Language**: it applies as soon as you choose it, and the choice is kept in the local
+store (`relay.sqlite3` under `%LOCALAPPDATA%\GitKeeper`), so the next start opens in the same
+language. It is a display setting — nothing in your repos, PRs or prompts is translated.
+
+The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
+English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
+headings from it, and a key a translation leaves out falls back to English. Two places are not
+wired up yet: the first-run setup screen draws its own text in QML, and the Home status, stage
+and activity log with some error and notice lines come from the Python view models.
 
 ## How a review round works (autopilot off)
 
