@@ -201,6 +201,8 @@ _ENGLISH = {
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nOne task, no merge. Worker opens PR.",
     "nextTask.after": "Next after this: {title} #{n}",
     "nextTask.eyebrow": "NEXT UP · {repo}",
+    "nextTask.starting": "Starting…",
+    "nextTask.busy": "Builder is running.",
 }
 
 _SPANISH = {
@@ -394,6 +396,8 @@ _SPANISH = {
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUna tarea, sin fusión. Abre un PR.",
     "nextTask.after": "Siguiente después de esto: {title} #{n}",
     "nextTask.eyebrow": "PRÓXIMO · {repo}",
+    "nextTask.starting": "Iniciando…",
+    "nextTask.busy": "El constructor está en marcha.",
 }
 
 _FRENCH = {
@@ -585,6 +589,8 @@ _FRENCH = {
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUne tâche, sans fusion. Ouvre un PR.",
     "nextTask.after": "Ensuite : {title} #{n}",
     "nextTask.eyebrow": "À SUIVRE · {repo}",
+    "nextTask.starting": "Démarrage…",
+    "nextTask.busy": "Le builder est en cours.",
 }
 
 _GERMAN = {
@@ -777,6 +783,8 @@ _GERMAN = {
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nEine Aufgabe, kein Merge. Öffnet PR.",
     "nextTask.after": "Danach: {title} #{n}",
     "nextTask.eyebrow": "ALS NÄCHSTES · {repo}",
+    "nextTask.starting": "Startet…",
+    "nextTask.busy": "Builder läuft.",
 }
 
 _CHINESE = {
@@ -961,6 +969,8 @@ _CHINESE = {
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\n一个任务，不合并。worker 开 PR。",
     "nextTask.after": "此任务之后：{title} #{n}",
     "nextTask.eyebrow": "接下来 · {repo}",
+    "nextTask.starting": "正在启动…",
+    "nextTask.busy": "构建器正在运行。",
 }
 
 _CATALOGUES = {

@@ -219,6 +219,23 @@ def test_next_task_card_loads_on_startup():
     engine.deleteLater()
 
 
+def test_next_task_card_shows_builder_progress():
+    application, engine, window, *_ = load_main_window()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    home = window._home_view_model
+    home._builder_state = "running"
+    home._builder_message = "building with worker-x"
+    home.changed.emit()
+    application.processEvents()
+
+    status = find_control(window, "nextTaskBuilderStatus")
+    assert status.property("visible") is True
+    assert status.property("text") == "building with worker-x"
+    assert find_control(window, "nextTaskStart").property("enabled") is False
+    engine.deleteLater()
+
+
 def test_next_task_card_ready_shows_the_task_and_actions():
     application, engine, window, *_ = load_main_window()
     window._home_view_model._state = "working"

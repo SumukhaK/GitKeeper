@@ -496,6 +496,46 @@ def test_next_task_model_handles_short_ladders():
     assert make(ladders=lambda: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
 
 
+def test_start_builder_reports_progress_and_done():
+    calls = []
+
+    def start(task, progress):
+        calls.append(task.number)
+        progress("building with worker-x")
+        return "opened https://github.com/x/pull/1"
+
+    home = make(start_builder=start, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert calls == [306]
+    assert home.builderState == "done"
+    assert "opened" in home.builderMessage
+    assert any("Builder: opened" in entry["message"] for entry in home.activity)
+
+
+def test_start_builder_surfaces_a_failure():
+    def start(task, progress):
+        raise ValueError("no branch")
+
+    home = make(start_builder=start, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert (home.builderState, home.builderMessage) == ("failed", "no branch")
+
+
+def test_start_builder_refuses_a_stale_task():
+    home = make(start_builder=lambda task, progress: "opened", builder_async=False)
+
+    home.startBuilder("repo", 999)
+
+    assert home.builderState == "failed"
+    assert "no longer available" in home.builderMessage
+
+
 def test_next_task_refreshes_are_throttled_until_forced():
     now, calls = [100.0], []
 

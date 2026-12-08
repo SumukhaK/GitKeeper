@@ -16,14 +16,18 @@ Item {
     readonly property bool stacked: width < 760
     readonly property bool promptAvailable: homeViewModel
         ? homeViewModel.nextTaskPromptAvailable : false
+    readonly property string builderState: homeViewModel ? homeViewModel.builderState : "idle"
+    readonly property string builderMessage: homeViewModel ? homeViewModel.builderMessage : ""
+    readonly property bool busy: builderState === "starting" || builderState === "running"
     readonly property string ticket: homeViewModel ? "#" + homeViewModel.nextTaskNumber : ""
     readonly property string blockers: homeViewModel
         ? homeViewModel.nextTaskBlockedBy.map(function(n) { return "#" + n }).join(", ") : ""
     readonly property string startReason: !hasTask ? t["nextTask.none"]
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
+        : busy ? t["nextTask.busy"]
         : paused ? t["nextTask.paused"]
         : !promptAvailable ? t["nextTask.noPrompt"] : ""
-    readonly property bool canStart: hasTask && !blocked && !paused && promptAvailable
+    readonly property bool canStart: hasTask && !blocked && !paused && promptAvailable && !busy
     readonly property string meta: !hasTask ? ""
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
         : (homeViewModel ? homeViewModel.nextTaskBranch : "")
@@ -94,6 +98,16 @@ Item {
             elide: Text.ElideRight
             Accessible.name: text
         }
+        Label {
+            objectName: "nextTaskBuilderStatus"
+            Layout.fillWidth: true
+            visible: root.busy || root.builderState === "failed" || root.builderState === "done"
+            text: root.builderState === "starting" ? t["nextTask.starting"] : root.builderMessage
+            color: root.builderState === "failed" ? theme.fail : theme.muted
+            font.pixelSize: 11; wrapMode: Text.Wrap; elide: Text.ElideRight
+            Accessible.name: text
+        }
+
         GridLayout {
             Layout.fillWidth: true
             visible: root.hasTask && !root.activeReview
