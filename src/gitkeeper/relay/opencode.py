@@ -47,9 +47,9 @@ def build_argv(
         argv.extend(("--agent", agent))
     if auto:
         argv.append("--auto")
+    argv.append(message)
     for item in files:
         argv.extend(("-f", item))
-    argv.append(message)
     return argv
 
 
