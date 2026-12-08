@@ -21,6 +21,7 @@
 - `src/gitkeeper/relay/opencode.py`: `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def log_unmatched`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `class RelayPoller`
+- `src/gitkeeper/relay/process.py`: `def run`
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`

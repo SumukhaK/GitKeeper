@@ -6,13 +6,14 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from gitkeeper.relay import process
 from gitkeeper.relay.config import data_dir
 
 GitCommand = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
 
 def _git(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(argv, capture_output=True, text=True, shell=False)
+    return process.run(argv, capture_output=True, text=True, shell=False)
 
 
 def _clone_name(repository: str) -> str:
