@@ -32,6 +32,7 @@ def record(
     repository: str = REPO,
     review_rounds: int = 0,
     ci_attempts: int = 0,
+    title: str = "",
 ) -> PrRecord:
     return PrRecord(
         repository=repository,
@@ -42,10 +43,11 @@ def record(
         ci_attempts=ci_attempts,
         reviewed_sha="reviewed" if phase is Phase.ready_to_merge else None,
         blocked_reason="ci_infrastructure" if phase is Phase.blocked else None,
+        title=title,
     )
 
 
-def test_creates_one_wal_database_with_version_two_and_the_required_schema(
+def test_creates_one_wal_database_with_version_three_and_the_required_schema(
     tmp_path,
 ) -> None:
     path = tmp_path / "state" / "relay.sqlite3"
@@ -53,7 +55,7 @@ def test_creates_one_wal_database_with_version_two_and_the_required_schema(
     try:
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 3
             columns = {row[1] for row in db.execute("PRAGMA table_info(pull_requests)").fetchall()}
             assert columns == {
                 "repository",
@@ -66,6 +68,7 @@ def test_creates_one_wal_database_with_version_two_and_the_required_schema(
                 "blocked_reason",
                 "worker_prompt",
                 "updated_at",
+                "title",
             }
             primary_key = [
                 row[1]
@@ -116,7 +119,7 @@ def test_refuses_a_database_inside_a_git_checkout_without_creating_it(
 @pytest.mark.parametrize("phase", [Phase.ready_to_merge, Phase.blocked])
 def test_round_trips_every_record_field_and_a_worker_prompt(tmp_path, phase: Phase) -> None:
     path = tmp_path / "relay.sqlite3"
-    expected = record(phase=phase, review_rounds=2, ci_attempts=3)
+    expected = record(phase=phase, review_rounds=2, ci_attempts=3, title="Fix the fox")
     store = RelayStore(path)
     try:
         assert store.get(REPO, 56) is None
@@ -217,7 +220,7 @@ def test_migrates_a_version_one_database_and_keeps_its_data(tmp_path) -> None:
         assert store.get(REPO, 56) == record()
         assert store.get_prompt(REPO, 56) == "stored prompt"
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 3
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
         now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
         store.rest_model("a/model", now + timedelta(minutes=30))
@@ -342,7 +345,7 @@ def test_focus_pr_round_trips_clears_and_rejects_garbage(tmp_path) -> None:
         store.close()
 
 
-@pytest.mark.parametrize("version", [0, 3])
+@pytest.mark.parametrize("version", [0, 4])
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
 ) -> None:

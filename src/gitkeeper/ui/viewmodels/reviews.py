@@ -155,7 +155,8 @@ class ReviewsViewModel(QObject):
             {
                 "repository": record.repository,
                 "pr_number": record.number,
-                "title": self._github.get_pr_details(record.repository, record.number).title,
+                "title": record.title
+                or self._github.get_pr_details(record.repository, record.number).title,
                 "phase": record.phase.value,
                 "review_rounds": record.review_rounds,
                 "ci_attempts": record.ci_attempts,

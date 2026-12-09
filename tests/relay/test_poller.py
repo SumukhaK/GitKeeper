@@ -49,6 +49,16 @@ def test_dependency_429_blocks_as_infrastructure():
     assert (current.phase, current.blocked_reason) == (Phase.blocked, "ci_infrastructure")
 
 
+def test_poll_stores_the_pull_request_title():
+    github = FakeGitHub()
+    github.pulls[REPO] = [replace(snapshot(), title="Fix the fox")]
+    store = FakeStore()
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).title == "Fix the fox"
+
+
 def test_real_assertion_failure_stays_ci_failed():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]

@@ -448,6 +448,9 @@ def _snapshot(
     number = item.get("number")
     if type(number) is not int:
         raise GitHubResponseError()
+    title = item.get("title", "")
+    if not isinstance(title, str):
+        raise GitHubResponseError()
     author: str | None = None
     user = item.get("user")
     if user is not None:
@@ -488,6 +491,7 @@ def _snapshot(
             is_open=state == "open",
             is_draft=draft,
             observed_at=observed_at,
+            title=title,
         )
     except (TypeError, ValueError):
         raise GitHubResponseError() from None
