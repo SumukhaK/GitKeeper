@@ -574,6 +574,18 @@ def test_start_builder_surfaces_a_failure():
     assert (home.builderState, home.builderMessage) == ("failed", "no branch")
 
 
+def test_start_builder_surfaces_a_storage_failure():
+    def start(task, progress):
+        raise sqlite3.ProgrammingError("cross-thread store")
+
+    home = make(start_builder=start, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert (home.builderState, home.builderMessage) == ("failed", "cross-thread store")
+
+
 def test_start_builder_refuses_a_stale_task():
     home = make(start_builder=lambda task, progress: "opened", builder_async=False)
 
