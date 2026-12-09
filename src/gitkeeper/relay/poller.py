@@ -112,7 +112,16 @@ class RelayPoller:
                     now - first_seen >= 600,
                     _failed_text(state, self._github, repo),
                 )
-                facts = PrFacts(pr.head_sha, True, False, False, outcome, repo, pr.pr_number)
+                facts = PrFacts(
+                    pr.head_sha,
+                    True,
+                    False,
+                    False,
+                    outcome,
+                    repo,
+                    pr.pr_number,
+                    pr.title,
+                )
                 updates.append(advance(self._store.get(repo, pr.pr_number), facts))
         return updates
 

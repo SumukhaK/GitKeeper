@@ -62,6 +62,48 @@ def test_build_items_uses_the_store_it_is_given(tmp_path):
         store.close()
 
 
+def test_build_items_uses_the_cached_title_and_skips_github(tmp_path):
+    from gitkeeper.relay.store import RelayStore
+    from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(PrRecord(REPO, 56, HEAD, Phase.review_needed, 0, 0, None, None, "Cached title"))
+    github = Mock()
+    try:
+        view_model = ReviewsViewModel(github, store, {}, {REPO: ()})
+        data = view_model._build_items(store)
+        assert data["items"][0]["title"] == "Cached title"
+        github.get_pr_details.assert_not_called()
+    finally:
+        store.close()
+
+
+def test_refresh_worker_uses_its_own_store_connection(tmp_path):
+    from PySide6.QtCore import Qt
+
+    from gitkeeper.relay.store import RelayStore
+    from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
+
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(PrRecord(REPO, 56, HEAD, Phase.review_needed, 0, 0, None, None, "Cached title"))
+    github = Mock()
+    results, done = [], threading.Event()
+    try:
+        view_model = ReviewsViewModel(github, store, {}, {REPO: ()}, refresh_async=True)
+        view_model._items_loaded.disconnect(view_model._apply_items)
+        view_model._items_loaded.connect(
+            lambda data: (results.append(data), done.set()), Qt.DirectConnection
+        )
+        thread = threading.Thread(target=view_model._refresh_worker)
+        thread.start()
+        thread.join(2)
+        assert done.is_set()
+        assert results[0]["items"][0]["title"] == "Cached title"
+        github.get_pr_details.assert_not_called()
+    finally:
+        store.close()
+
+
 def test_review_actions_run_off_the_caller_thread(tmp_path, monkeypatch):
     import gitkeeper.ui.viewmodels.reviews as reviews_module
 

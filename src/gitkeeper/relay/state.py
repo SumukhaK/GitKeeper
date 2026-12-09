@@ -29,6 +29,7 @@ class PrRecord:
     ci_attempts: int
     reviewed_sha: str | None
     blocked_reason: str | None
+    title: str = ""
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class PrFacts:
     checks: Literal["pending", "passed", "failed", "infra"]
     repository: str = ""
     number: int = 0
+    title: str = ""
 
 
 def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
@@ -52,6 +54,7 @@ def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
         ci_attempts=0,
         reviewed_sha=None,
         blocked_reason=None,
+        title=facts.title,
     )
 
 
@@ -76,6 +79,8 @@ def _from_checks(record: PrRecord, checks: str) -> PrRecord:
 
 
 def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
+    if record is not None and facts.title and facts.title != record.title:
+        record = replace(record, title=facts.title)
     if facts.is_merged or not facts.is_open:
         if record is None:
             return _new_record(facts, Phase.done)

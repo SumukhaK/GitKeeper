@@ -173,6 +173,7 @@ class PullRequestSnapshot:
     is_open: bool
     is_draft: bool
     observed_at: datetime
+    title: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "repository", _repository(self.repository))
@@ -183,6 +184,8 @@ class PullRequestSnapshot:
         object.__setattr__(self, "is_open", _boolean(self.is_open, "is_open"))
         object.__setattr__(self, "is_draft", _boolean(self.is_draft, "is_draft"))
         object.__setattr__(self, "observed_at", _utc(self.observed_at, "observed_at"))
+        if not isinstance(self.title, str):
+            raise _invalid("title")
 
     @property
     def same_repository(self) -> bool:

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS pull_requests (
     head_sha TEXT NOT NULL, phase TEXT NOT NULL,
     review_rounds INTEGER NOT NULL, ci_attempts INTEGER NOT NULL,
     reviewed_sha TEXT, blocked_reason TEXT, worker_prompt TEXT, updated_at TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (repository, number)
 );
 CREATE TABLE IF NOT EXISTS events (
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 _RECORD_COLUMNS = (
-    "repository, number, head_sha, phase, review_rounds, ci_attempts, reviewed_sha, blocked_reason"
+    "repository, number, head_sha, phase, review_rounds, ci_attempts, reviewed_sha, "
+    "blocked_reason, title"
 )
 
 
@@ -54,11 +56,19 @@ class RelayStore:
                 ).fetchone()
             ):
                 raise SchemaMismatch()
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3):
                 raise SchemaMismatch()
             self._db.execute("PRAGMA journal_mode = WAL")
             self._db.executescript(_SCHEMA)
-            self._db.execute("PRAGMA user_version = 2")
+            columns = {
+                row["name"]
+                for row in self._db.execute("PRAGMA table_info(pull_requests)").fetchall()
+            }
+            if "title" not in columns:
+                self._db.execute(
+                    "ALTER TABLE pull_requests ADD COLUMN title TEXT NOT NULL DEFAULT ''"
+                )
+            self._db.execute("PRAGMA user_version = 3")
             self._db.commit()
         except Exception:
             self._db.close()
@@ -75,6 +85,7 @@ class RelayStore:
             ci_attempts=row["ci_attempts"],
             reviewed_sha=row["reviewed_sha"],
             blocked_reason=row["blocked_reason"],
+            title=row["title"],
         )
 
     def get(self, repo: str, number: int) -> PrRecord | None:
@@ -103,10 +114,14 @@ class RelayStore:
             record.blocked_reason,
             worker_prompt,
             datetime.now(timezone.utc).isoformat(),
+            record.title,
         )
         with self._db:
             self._db.execute(
-                "INSERT INTO pull_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "INSERT INTO pull_requests "
+                "(repository, number, head_sha, phase, review_rounds, ci_attempts, "
+                "reviewed_sha, blocked_reason, worker_prompt, updated_at, title) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(repository, number) DO UPDATE SET "
                 "head_sha = excluded.head_sha, phase = excluded.phase, "
                 "review_rounds = excluded.review_rounds, "
@@ -114,7 +129,8 @@ class RelayStore:
                 "reviewed_sha = excluded.reviewed_sha, "
                 "blocked_reason = excluded.blocked_reason, "
                 "worker_prompt = COALESCE(excluded.worker_prompt, worker_prompt), "
-                "updated_at = excluded.updated_at",
+                "updated_at = excluded.updated_at, "
+                "title = excluded.title",
                 values,
             )
 

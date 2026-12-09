@@ -130,9 +130,11 @@ def _pull(
     draft=False,
     author="SumukhaK",
     head_repository=REPOSITORY,
+    title="A pull request",
 ):
     return {
         "number": number,
+        "title": title,
         "state": state,
         "draft": draft,
         "user": None if author is None else {"login": author},
@@ -323,6 +325,7 @@ def test_list_open_pull_requests_maps_fields_and_follows_next_links():
     )
     opened, forked, closed = snapshots
     assert opened.repository == REPOSITORY
+    assert opened.title == "A pull request"
     assert opened.author == "SumukhaK"
     assert opened.head_repository == REPOSITORY
     assert opened.head_sha == HEAD_SHA
