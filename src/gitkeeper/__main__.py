@@ -218,6 +218,7 @@ def compose(
                 Workspace(),
                 github,
                 config=config,
+                now=datetime.now(timezone.utc),
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
             )
