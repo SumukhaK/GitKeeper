@@ -342,6 +342,25 @@ def test_next_task_start_requires_confirmation():
     engine.deleteLater()
 
 
+def test_next_task_dialog_reads_as_an_indigo_handscroll():
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    click(window, "nextTaskStart")
+
+    dialog = find_control(window, "nextTaskDialog")
+    assert dialog.property("visible") is True
+    assert find_control(window, "nextTaskBuilderTitleText").property("text") == dialog.property(
+        "title"
+    )
+    assert find_control(window, "nextTaskBuilderHankoText").property("text") == "建"
+    start = find_control(window, "nextTaskDialogStart")
+    assert start.property("fill").name() == "#4f7cc9"
+    assert start.property("foreground").name() == "#f4f7fd"
+    engine.deleteLater()
+
+
 def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
     application, engine, window, *_ = load_main_window()
     show_next_task(window, next_task_card_task())
