@@ -436,7 +436,7 @@ class HomeViewModel(QObject):
     def _run_builder(self, task) -> tuple[str, str]:
         try:
             return self._start_builder(task, self._builder_progress.emit), ""
-        except (QueueError, OSError, ValueError) as error:
+        except (QueueError, OSError, ValueError, sqlite3.Error) as error:
             return "", str(error)
 
     @Slot(str)

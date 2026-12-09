@@ -112,6 +112,35 @@ def test_composition_polls_once_and_exposes_live_reviews(relay):
         assert app.reviews.items[0]["title"] == "Setu-mobile pilot"
 
 
+def test_builder_worker_opens_its_own_store(relay, monkeypatch):
+    config, store = relay
+    store.set_setting("marker", "value")
+    seen = []
+
+    def fake_build_once(task, worker_store, workspace, github, **kwargs):
+        seen.append(worker_store is not store)
+        return f"opened {worker_store.get_setting('marker', '')}"
+
+    monkeypatch.setattr("gitkeeper.__main__.build_once", fake_build_once)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        thread = threading.Thread(
+            target=app.home._start_builder, args=(object(), lambda line: None)
+        )
+        thread.start()
+        thread.join(2)
+
+    assert not thread.is_alive()
+    assert seen == [True]
+
+
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
     config, store = relay
     errors = []

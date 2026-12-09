@@ -210,15 +210,19 @@ def compose(
         return None
 
     def start_builder(task, progress):
-        return build_once(
-            task,
-            store,
-            Workspace(),
-            github,
-            config=config,
-            progress=progress,
-            paused=lambda: ladder.is_paused(store) or not runtime.is_set(),
-        )
+        worker_store = RelayStore(store.path)
+        try:
+            return build_once(
+                task,
+                worker_store,
+                Workspace(),
+                github,
+                config=config,
+                progress=progress,
+                paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
+            )
+        finally:
+            worker_store.close()
 
     home = HomeViewModel(
         store,
