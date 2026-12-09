@@ -3,15 +3,39 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
+
+
+def _resolve_executable(command: str) -> str:
+    """Avoid npm .cmd shims: cmd.exe truncates multi-line arguments.
+
+    A .cmd is launched through cmd.exe, where a newline inside an argument ends
+    the command. The OpenCode npm shim simply calls a real .exe, so run that
+    executable directly and the full prompt survives.
+    """
+    resolved = shutil.which(command)
+    if resolved is None or not resolved.lower().endswith((".cmd", ".bat")):
+        return resolved or command
+    try:
+        text = Path(resolved).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return resolved
+    for match in _CMD_TARGET.finditer(text):
+        candidate = Path(match.group(1).replace("%dp0%", str(Path(resolved).parent)))
+        if candidate.is_file():
+            return str(candidate)
+    return resolved
 
 
 @dataclass(frozen=True)
@@ -119,9 +143,8 @@ def parse_events(
 
 def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
     command = list(argv)
-    resolved = shutil.which(command[0]) if command else None
-    if resolved:
-        command[0] = resolved
+    if command:
+        command[0] = _resolve_executable(command[0])
     process = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,

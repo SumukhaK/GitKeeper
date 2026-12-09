@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import (
     RunResult,
+    _resolve_executable,
     build_argv,
     parse_events,
     run_opencode,
@@ -223,6 +225,24 @@ def test_run_opencode_forwards_limit_error_from_parser():
     @pytest.mark.parametrize("name", ["success", "unknown_model", "denied_edit", "with_file"])
     def test_all_a1_fixtures_are_used(name):
         assert (FIXTURES / f"{name}.jsonl").exists()
+
+
+def test_cmd_shim_resolves_to_the_exe_it_calls(tmp_path, monkeypatch):
+    exe = tmp_path / "tool.exe"
+    exe.write_bytes(b"")
+    shim = tmp_path / "tool.cmd"
+    target = "%dp0%\\tool.exe" if os.name == "nt" else "%dp0%/tool.exe"
+    shim.write_text(f'@ECHO off\r\n"{target}" %*\r\n', encoding="utf-8")
+    monkeypatch.setattr("gitkeeper.relay.opencode.shutil.which", lambda name: str(shim))
+
+    assert _resolve_executable("tool") == str(exe)
+
+
+def test_missing_cmd_shim_keeps_the_resolved_path(tmp_path, monkeypatch):
+    shim = tmp_path / "tool.cmd"
+    monkeypatch.setattr("gitkeeper.relay.opencode.shutil.which", lambda name: str(shim))
+
+    assert _resolve_executable("tool") == str(shim)
 
 
 def test_run_process_resolves_the_command_shim(monkeypatch):
