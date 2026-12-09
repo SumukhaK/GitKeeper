@@ -130,6 +130,8 @@ class HomeViewModel(QObject):
         self._connections_async = connections_async
         self._connections_loading = False
         self._connections_thread = None
+        self._auth_thread = None
+        self._retry_thread = None
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
@@ -574,11 +576,12 @@ class HomeViewModel(QObject):
         if not self._connections_async:
             self._finish_check_auth(self._sign_in_check())
             return
-        threading.Thread(
+        self._auth_thread = threading.Thread(
             target=lambda: self._auth_checked.emit(self._sign_in_check()),
             name="gitkeeper-auth-check",
             daemon=True,
-        ).start()
+        )
+        self._auth_thread.start()
 
     def _finish_check_auth(self, error: str) -> None:
         if not self._apply_sign_in(error):
@@ -593,11 +596,12 @@ class HomeViewModel(QObject):
         if not self._connections_async:
             self._finish_start(self._sign_in_check())
             return
-        threading.Thread(
+        self._auth_thread = threading.Thread(
             target=lambda: self._start_checked.emit(self._sign_in_check()),
             name="gitkeeper-start-auth",
             daemon=True,
-        ).start()
+        )
+        self._auth_thread.start()
 
     def _finish_start(self, error: str) -> None:
         if self._apply_sign_in(error):
@@ -655,11 +659,12 @@ class HomeViewModel(QObject):
         if not self._connections_async:
             self._finish_retry(*self._run_retry(command))
             return
-        threading.Thread(
+        self._retry_thread = threading.Thread(
             target=lambda: self._retry_done.emit(*self._run_retry(command)),
             name="gitkeeper-auth-retry",
             daemon=True,
-        ).start()
+        )
+        self._retry_thread.start()
 
     def _run_retry(self, command: str) -> tuple[object, object]:
         try:

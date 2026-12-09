@@ -1,6 +1,7 @@
 import sqlite3
 import subprocess
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -97,6 +98,30 @@ def test_refresh_connections_does_not_block_the_caller():
 
     assert started.wait(2)
     thread = home._connections_thread
+    release.set()
+    if thread is not None:
+        thread.join(2)
+    QApplication.processEvents()
+
+
+@pytest.mark.parametrize("slot", ["checkAuth", "start"])
+def test_auth_slots_return_before_the_check_finishes(slot):
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+    home = make(connection_check=check, connections_async=True)
+
+    began = time.monotonic()
+    getattr(home, slot)()
+    elapsed = time.monotonic() - began
+
+    assert started.wait(2)
+    assert elapsed < 1.0
+    thread = home._auth_thread
     release.set()
     if thread is not None:
         thread.join(2)

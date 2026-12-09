@@ -27,6 +27,8 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
         run: python tools/pr_guard.py --base "origin/$BASE_REF" --head HEAD --branch "$HEAD_REF"
+      - name: UI thread guard
+        run: python tools/ui_thread_guard.py
 
   codemap:
     name: Code map is current
