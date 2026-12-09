@@ -117,8 +117,19 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
     store.set_setting("marker", "value")
     seen = []
 
-    def fake_build_once(task, worker_store, workspace, github, **kwargs):
-        seen.append(worker_store is not store)
+    def fake_build_once(
+        task,
+        worker_store,
+        workspace,
+        github,
+        *,
+        config,
+        now,
+        progress=None,
+        paused=None,
+        runner=None,
+    ):
+        seen.append((worker_store is not store, now.tzinfo is not None))
         return f"opened {worker_store.get_setting('marker', '')}"
 
     monkeypatch.setattr("gitkeeper.__main__.build_once", fake_build_once)
@@ -138,7 +149,7 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         thread.join(2)
 
     assert not thread.is_alive()
-    assert seen == [True]
+    assert seen == [(True, True)]
 
 
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
