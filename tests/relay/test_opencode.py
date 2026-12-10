@@ -8,6 +8,7 @@ import pytest
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import (
     RunResult,
+    RunUsage,
     _resolve_executable,
     build_argv,
     parse_events,
@@ -339,3 +340,69 @@ def test_the_version_re_check_uses_a_short_timeout():
     run_opencode(["opencode", "run"], timeout_s=1800, run=recording)
 
     assert timeouts == [1800, 30]
+
+
+def test_parse_events_reads_the_zero_cost_usage_of_a_subscription_run():
+    result = parse_events(event_lines("success.jsonl"), "", 0, LIMIT_PATTERNS)
+    assert result.usage == RunUsage(
+        input=14603, output=10, reasoning=16, cache_read=1856, cache_write=0, cost=0.0
+    )
+
+
+def test_parse_events_reads_the_cost_of_a_paid_run():
+    result = parse_events(event_lines("denied_review_agent.jsonl"), "", 0, LIMIT_PATTERNS)
+    assert result.usage == RunUsage(
+        input=2778, output=70, reasoning=251, cache_read=960, cache_write=0, cost=0.0055512
+    )
+
+
+def test_parse_events_sums_usage_over_every_step():
+    result = parse_events(event_lines("denied_edit.jsonl"), "", 0, LIMIT_PATTERNS)
+    assert result.usage == RunUsage(
+        input=12703 + 165 + 13211 + 529,
+        output=29 + 92 + 39 + 10,
+        reasoning=22 + 210 + 15 + 15,
+        cache_read=1856 + 14528 + 1856 + 14656,
+        cache_write=0,
+        cost=0.0,
+    )
+
+
+def test_parse_events_without_a_step_finish_has_no_usage():
+    result = parse_events(event_lines("unknown_model.jsonl"), "", 1, LIMIT_PATTERNS)
+    assert result.usage is None
+
+
+def step(tokens, cost):
+    part = {"type": "step-finish", "tokens": tokens}
+    if cost is not None:
+        part["cost"] = cost
+    return json.dumps({"type": "step_finish", "part": part})
+
+
+def test_parse_events_counts_missing_or_non_numeric_fields_as_zero():
+    stdout = "\n".join(
+        [
+            step({"input": 10, "output": "many", "cache": {"read": 4}}, None),
+            step({"input": 5, "output": 2, "reasoning": True, "cache": "x"}, "free"),
+            step("nothing", None),
+        ]
+    )
+    result = parse_events(stdout, "", 0, LIMIT_PATTERNS)
+    assert result.usage == RunUsage(
+        input=15, output=2, reasoning=0, cache_read=4, cache_write=0, cost=None
+    )
+
+
+def test_parse_events_sums_costs_and_ignores_steps_without_one():
+    stdout = "\n".join(
+        [
+            step({"input": 1, "output": 1}, 0.25),
+            step({"input": 2, "output": 3, "cache": {"write": 7}}, None),
+            step({"input": 3, "output": 5}, 0.5),
+        ]
+    )
+    result = parse_events(stdout, "", 0, LIMIT_PATTERNS)
+    assert result.usage == RunUsage(
+        input=6, output=9, reasoning=0, cache_read=0, cache_write=7, cost=0.75
+    )
