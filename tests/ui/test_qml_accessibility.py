@@ -1084,7 +1084,14 @@ def test_go_key_controls_are_masked_named_and_drive_the_store():
     application, engine, window, settings = open_settings()
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
-    assert find_control(window, "settingsGoKeyLabel").property("text") == "OpenCode Go API key"
+    assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go"
+    assert find_control(window, "settingsGoKeyLabel").property("text") == (
+        "Optional: show your Go plan limits on Home"
+    )
+    assert find_control(window, "settingsGoSection").property("visible") is True
+    assert find_control(window, "settingsProviders").property("text") == (
+        "Signed in through OpenCode: opencode-go"
+    )
     state = find_control(window, "settingsGoKeyState")
     assert state.property("text") == "No key"
 
@@ -1101,6 +1108,17 @@ def test_go_key_controls_are_masked_named_and_drive_the_store():
 
     click(window, "settingsGoKeyClear")
     assert (settings.goKeySet, state.property("text")) == (False, "No key")
+    engine.deleteLater()
+
+
+def test_the_go_key_is_hidden_without_a_go_model_or_key():
+    config = make_config(review=("anthropic/claude",), worker=("ollama/qwen",))
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    assert find_control(window, "settingsGoSection").property("visible") is False
+    assert find_control(window, "settingsProvidersHint").property("text") == (
+        "Sign in to more providers with `opencode auth login`, then Refresh."
+    )
     engine.deleteLater()
 
 
@@ -1137,6 +1155,19 @@ def test_not_in_plan_models_are_marked_in_text():
     rogue = find_control(window, "settingsReviewNotInPlan1")
     assert rogue.property("visible") is True
     assert rogue.property("text") == "not in your model list"
+    engine.deleteLater()
+
+
+def test_settings_names_a_ladder_with_no_available_model():
+    config = make_config(review=("gone/reviewer",), worker=(GO_GLM, "gone/worker"))
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    assert find_control(window, "settingsModelNotice0").property("text") == (
+        "None of your review models are available. Pick models below."
+    )
+    assert find_control(window, "settingsModelNotice1").property("text") == (
+        "Skipped, not signed in: gone/worker"
+    )
     engine.deleteLater()
 
 

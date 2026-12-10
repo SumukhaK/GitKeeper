@@ -211,31 +211,46 @@ Item {
                     visible: text !== ""
                     text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
-                Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKey"]; Accessible.name: text
-                    color: theme.text; font.pixelSize: 11; Layout.topMargin: 4 }
-                Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
-                    text: root.settingsViewModel && root.settingsViewModel.goKeySet
-                        ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
-                    color: root.settingsViewModel && root.settingsViewModel.goKeySet
-                        ? theme.pass : theme.muted }
-                RowLayout { Layout.fillWidth: true; spacing: 6
-                    GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
-                        readonly property bool masked: echoMode === TextInput.Password
-                        property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
-                        placeholderText: t["settings.goKey"] }
-                    GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
-                        property string accessibleLabel: t["settings.goKeySaveAccessible"]
-                        Accessible.name: accessibleLabel; tone: "primary"; compact: true
-                        onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
-                    GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
-                        property string accessibleLabel: t["settings.goKeyClearAccessible"]
-                        Accessible.name: accessibleLabel; tone: "secondary"; compact: true
-                        onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
+                Label { objectName: "settingsProviders"; Accessible.name: text; Layout.topMargin: 4
+                    text: t["settings.providers"].replace("{providers}",
+                        root.settingsViewModel && root.settingsViewModel.providers
+                            ? root.settingsViewModel.providers : t["settings.providersNone"])
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    color: theme.text; font.pixelSize: 11 }
+                Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
+                ColumnLayout { objectName: "settingsGoSection"; Layout.fillWidth: true; spacing: 4
+                    visible: root.settingsViewModel ? root.settingsViewModel.showsGoKey : false
+                    Label { objectName: "settingsGoHeading"; text: t["settings.goHeading"]
+                        Accessible.name: text; color: theme.text; font.pixelSize: 12
+                        font.bold: true; Layout.topMargin: 4 }
+                    Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKeyHint"]; Accessible.name: text
+                        color: theme.text; font.pixelSize: 11 }
+                    Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
+                        text: root.settingsViewModel && root.settingsViewModel.goKeySet
+                            ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
+                        color: root.settingsViewModel && root.settingsViewModel.goKeySet
+                            ? theme.pass : theme.muted }
+                    RowLayout { Layout.fillWidth: true; spacing: 6
+                        GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
+                            readonly property bool masked: echoMode === TextInput.Password
+                            property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
+                            placeholderText: t["settings.goKey"] }
+                        GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
+                            property string accessibleLabel: t["settings.goKeySaveAccessible"]
+                            Accessible.name: accessibleLabel; tone: "primary"; compact: true
+                            onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
+                        GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
+                            property string accessibleLabel: t["settings.goKeyClearAccessible"]
+                            Accessible.name: accessibleLabel; tone: "secondary"; compact: true
+                            onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
+                    }
+                    Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
+                        color: theme.pass; font.pixelSize: 10
+                        text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
+                            ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
                 }
-                Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
-                    color: theme.pass; font.pixelSize: 10
-                    text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
-                        ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
             }
 
             Label {
@@ -373,6 +388,21 @@ Item {
                     font.family: theme.mono
                     font.pixelSize: 10
                     Accessible.name: text
+                }
+                Repeater {
+                    model: root.settingsViewModel ? root.settingsViewModel.modelNotices : []
+                    delegate: Label {
+                        required property var modelData
+                        required property int index
+                        objectName: "settingsModelNotice" + index
+                        text: t[modelData.key].replace("{models}", modelData.models)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        color: modelData.key === "settings.skippedModels" ? theme.dim : theme.fail
+                        font.pixelSize: 11
+                        Accessible.name: text
+                    }
                 }
                 Label {
                     objectName: "settingsCatalogError"

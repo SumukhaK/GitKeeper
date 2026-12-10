@@ -8,6 +8,7 @@ from gitkeeper.relay.ladder import (
     all_unavailable,
     has_saved_ladders,
     is_paused,
+    model_notices,
     next_model,
     on_result,
     reset_ladders,
@@ -229,3 +230,14 @@ def test_all_unavailable_needs_a_saved_catalog_and_every_entry_missing(tmp_path)
         assert all_unavailable((KIMI,), store) is False
     finally:
         store.close()
+
+
+def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:
+    catalog = Catalog((ANTHROPIC, FLASH))
+    assert model_notices((KIMI, PRO), (FLASH, ROUTER), catalog) == [
+        ("no_review", (KIMI, PRO)),
+        ("skipped", (ROUTER,)),
+    ]
+    assert model_notices((ANTHROPIC,), (KIMI,), catalog) == [("no_worker", (KIMI,))]
+    assert model_notices((ANTHROPIC,), (FLASH,), catalog) == []
+    assert model_notices((KIMI,), (PRO,), Catalog((), "timeout")) == []
