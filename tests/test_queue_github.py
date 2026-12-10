@@ -860,12 +860,44 @@ def test_next_task_issue_skips_all_issues_linked_by_open_prs():
     client, opener = _client(
         _Response([_issue_payload(60), pull, _issue_payload(62)]),
         _Response([{"number": PR_NUMBER, "body": "Closes #60\nFixes #61"}]),
+        _Response([]),
     )
     assert client.next_task_issue(REPOSITORY).number == 62
     assert [call["url"] for call in opener.calls] == [
         f"{API}/repos/{REPOSITORY}/issues?state=open&labels=task&sort=created&direction=asc",
         f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100",
+        f"{API}/repos/{REPOSITORY}/pulls?state=closed&sort=updated&direction=desc&per_page=100",
     ]
+
+
+def test_next_task_issue_skips_tasks_already_merged_into_develop():
+    client, _ = _client(
+        _Response([_issue_payload(60), _issue_payload(61), _issue_payload(62)]),
+        _Response([]),
+        _Response([
+            {"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Closes #60"},
+            {"number": 71, "merged_at": None, "body": "Closes #61"},
+            {"number": 72, "merged_at": "2026-12-10T11:00:00Z", "body": None},
+        ]),
+    )
+    assert client.next_task_issue(REPOSITORY).number == 61
+
+
+def test_next_task_issue_returns_none_when_every_task_has_shipped():
+    client, opener = _client(
+        _Response([_issue_payload(60)]),
+        _Response([]),
+        _Response([{"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Fixes #60"}]),
+    )
+    assert client.next_task_issue(REPOSITORY) is None
+    assert len(opener.calls) == 3
+
+
+@pytest.mark.parametrize("closed", [{}, [[]]])
+def test_next_task_issue_rejects_unexpected_closed_pull_shapes(closed):
+    client, _ = _client(_Response([_issue_payload(60)]), _Response([]), _Response(closed))
+    with pytest.raises(GitHubResponseError):
+        client.next_task_issue(REPOSITORY)
 
 
 def test_create_pull_request_posts_the_branch_and_returns_the_url():

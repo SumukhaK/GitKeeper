@@ -81,9 +81,9 @@ def build_once(
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return "waiting: all worker models resting"
     branch = builder_branch(task)
-    base = github.default_branch(repository)
+    base = github.integration_branch(repository)
     if branch == base:
-        raise ValueError("the builder branch must differ from the default branch")
+        raise ValueError("the builder branch must differ from its base branch")
 
     data = {
         "number": number,
