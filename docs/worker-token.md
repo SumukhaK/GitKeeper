@@ -26,8 +26,10 @@ log, the store or `config.toml`.
 
 1. **Create the worker account.** Sign out of GitHub (or use a private window) and create a new
    account, for example `yourname-worker`. GitHub allows one free machine account per person.
-2. **Invite it.** As yourself: repository **Settings → Collaborators → Add people**, add the
-   worker account. Sign in as the worker account and accept the invitation.
+2. **Invite it to every watched repository.** As yourself, in each repository in GitKeeper's
+   Settings list: **Settings → Collaborators → Add people**, add the worker account. Sign in as
+   the worker account and accept each invitation. Leave out repositories GitKeeper doesn't
+   watch; the worker can't reach those.
 3. **Create its token.** As the worker account: **Settings → Developer settings → Personal access
    tokens → Tokens (classic) → Generate new token (classic)**.
    - Scope: `public_repo` only (public repositories), or `repo` if a watched repository is
@@ -44,8 +46,9 @@ log, the store or `config.toml`.
 
    `cmdkey` asks for the password: paste the token. Typing it after `/pass:` would leave it in
    your shell history. Check with `cmdkey /list:GitKeeper/worker-github-token`.
-5. **Let only you update develop and main.** As yourself, add a ruleset with the **Restrict
-   updates** rule and only the repository admin role (you) as bypass:
+5. **Let only you update develop and main.** As yourself, in each watched repository, add a
+   ruleset with the **Restrict updates** rule and only the repository admin role (you) as
+   bypass:
 
    ```
    gh api -X POST repos/OWNER/REPO/rulesets --input - <<'JSON'
@@ -62,6 +65,11 @@ log, the store or `config.toml`.
 
    Keep this in its own ruleset: your bypass applies to this rule only, so the required checks in
    `protect-develop` / `protect-main` still apply to you.
+
+   While it is active, GitHub shows every open PR as **blocked**, because merging needs your
+   bypass. GitKeeper's Merge button works as usual; on github.com tick **Merge without waiting
+   for requirements (bypass rules)**; with the CLI use `gh pr merge --admin`. Turn it on only
+   once the worker token is saved, since until then every account that can merge is you.
 
 To rotate the token, create a new one and run step 4 again. To stop, delete the entry with
 `cmdkey /delete:GitKeeper/worker-github-token`.
