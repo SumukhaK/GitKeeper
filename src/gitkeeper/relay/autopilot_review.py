@@ -56,11 +56,11 @@ def review_once(
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
 
-    head_sha = store.get(repository, number).head_sha
     folder_root.mkdir(parents=True, exist_ok=True)
     folder = Path(mkdtemp(prefix=f"{repository.replace('/', '__')}__pr{number}__", dir=folder_root))
     packet = folder / "packet.md"
-    packet.write_text(actions.review_packet(repository, number), encoding="utf-8")
+    packet_text, head_sha = actions.pinned_review_packet(repository, number)
+    packet.write_text(packet_text, encoding="utf-8")
     (folder / "opencode.json").write_text(
         json.dumps(review_agent_config(), indent=2), encoding="utf-8"
     )
@@ -93,7 +93,9 @@ def review_once(
             except VerdictError:
                 continue
             byline = f"GitKeeper autopilot review · {model} · {head_sha}"
-            actions.submit_verdict(repository, number, result.text, byline=byline)
+            actions.submit_verdict(
+                repository, number, result.text, byline=byline, reviewed_sha=head_sha
+            )
             outcome = "approved" if verdict.approved else "changes requested"
             return f"{outcome} by {_short(model)}"
         else:

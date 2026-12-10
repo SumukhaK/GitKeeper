@@ -26,6 +26,7 @@ class PrDetails:
     is_open: bool
     is_merged: bool
     linked_issue: int | None
+    base_sha: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,10 +56,12 @@ class GitHubReads:
             raise GitHubResponseError()
         return _common(payload)
 
-    def get_pr_diff(self, repository: str, number: int) -> str:
-        number = _number(number)
+    def get_commit_diff(self, repository: str, base_sha: str, head_sha: str) -> str:
+        """The diff a pull request shows, pinned to head_sha so a later push can't change it."""
+        if any(_SHA_PATTERN.fullmatch(sha) is None for sha in (base_sha, head_sha)):
+            raise GitHubResponseError()
         raw, _ = self._request(
-            f"{self._repository_url(repository)}/pulls/{number}",
+            f"{self._repository_url(repository)}/compare/{base_sha}...{head_sha}",
             method="GET",
             accept="application/vnd.github.diff",
             not_found_is_missing=True,
@@ -241,16 +244,17 @@ def pr_details(item: object, number: int) -> PrDetails:
     issue = _common(item)
     if issue.number != number or not isinstance(item, Mapping):
         raise GitHubResponseError()
-    head = item.get("head")
+    head, base = item.get("head"), item.get("base")
     user = item.get("user")
-    if not isinstance(head, Mapping) or not isinstance(user, Mapping):
+    if not all(isinstance(part, Mapping) for part in (head, base, user)):
         raise GitHubResponseError()
     repository = head.get("repo")
     if not isinstance(repository, Mapping):
         raise GitHubResponseError()
-    sha = head.get("sha")
-    if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
-        raise GitHubResponseError()
+    sha, base_sha = head.get("sha"), base.get("sha")
+    for value in (sha, base_sha):
+        if not isinstance(value, str) or _SHA_PATTERN.fullmatch(value) is None:
+            raise GitHubResponseError()
     draft, merged = item.get("draft"), item.get("merged")
     if type(draft) is not bool or type(merged) is not bool:
         raise GitHubResponseError()
@@ -268,6 +272,7 @@ def pr_details(item: object, number: int) -> PrDetails:
         issue.is_open,
         merged,
         int(match[1]) if match else None,
+        base_sha,
     )
 
 

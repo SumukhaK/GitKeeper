@@ -41,7 +41,11 @@ PR_SLOTS = ("review_packet", "submit_verdict", "ci_fix_prompt", "merge", "reset"
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
 NEW_HEAD = "b" * 40
-Pr = namedtuple("Pr", "number title body url head_sha head_ref linked_issue is_open is_merged")
+Pr = namedtuple(
+    "Pr",
+    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha",
+    defaults=("c" * 40,),
+)
 Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
 
@@ -176,7 +180,7 @@ def make(
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
     relay.get_issue.return_value = IssueDetails(59, "R14 Reviews QML", "Issue body", True)
-    relay.get_pr_diff.return_value = "+ fox spirit"
+    relay.get_commit_diff.return_value = "+ fox spirit"
     relay.get_check_state.return_value = relay.checks
     relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
     relay.get_check_annotations.side_effect = lambda repo, run_id: ("AssertionError: expected fox",)
@@ -326,7 +330,7 @@ def test_every_slot_success_path(method, phase, text, expected, next_phase):
 
 
 REFUSALS = {
-    "packet_github": ("review_packet", R, "get_pr_diff"),
+    "packet_github": ("review_packet", R, "get_commit_diff"),
     "verdict_parse": ("submit_verdict", A, "parse"),
     "verdict_comment": ("submit_verdict", A, "post_pr_comment"),
     "verdict_template": ("submit_verdict", A, "changes"),
@@ -488,3 +492,15 @@ def test_paused_is_cached_so_a_storage_error_never_reaches_qml():
     assert view_model.refresh() is False
     assert view_model.error_message == "The request could not be completed."
     assert view_model.autopilotPaused is True
+
+
+def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
+    relay, view_model = make(A)
+    assert view_model.refresh() is True
+    relay.record = replace(relay.record, head_sha=NEW_HEAD)
+    relay.get.return_value = relay.record
+    relay.pr = relay.pr._replace(head_sha=NEW_HEAD)
+    relay.get_pr_details.return_value = relay.pr
+    assert call(view_model, "submit_verdict", APPROVE) == ""
+    assert not relay.post_pr_comment.called
+    assert view_model.error_message

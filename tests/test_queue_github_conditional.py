@@ -142,7 +142,7 @@ def test_the_memory_is_bounded_and_forgets_the_least_recently_used(monkeypatch):
 
 
 def test_writes_and_diffs_are_never_conditional():
-    diff_url = f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
+    diff_url = f"{API}/repos/{REPOSITORY}/compare/{'b' * 40}...{'a' * 40}"
     client, opener = _client(
         _Response({"html_url": COMMENT_URL}, headers={"ETag": '"post"'}),
         _Response({"html_url": COMMENT_URL}, headers={"ETag": '"post"'}),
@@ -152,8 +152,8 @@ def test_writes_and_diffs_are_never_conditional():
 
     client.post_pr_comment(REPOSITORY, PR_NUMBER, "hi")
     client.post_pr_comment(REPOSITORY, PR_NUMBER, "hi")
-    client.get_pr_diff(REPOSITORY, PR_NUMBER)
-    client.get_pr_diff(REPOSITORY, PR_NUMBER)
+    client.get_commit_diff(REPOSITORY, "b" * 40, "a" * 40)
+    client.get_commit_diff(REPOSITORY, "b" * 40, "a" * 40)
 
     assert [_sent_etag(call) for call in opener.calls] == [None] * 4
     assert opener.calls[2]["url"] == diff_url
