@@ -31,7 +31,7 @@
 - `src/gitkeeper/relay/tasks.py`: `class NextTask`, `def render_task_prompt`, `def find_next_task`
 - `src/gitkeeper/relay/token.py`: `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
-- `src/gitkeeper/relay/usage.py`: `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def ladder_rows`
+- `src/gitkeeper/relay/usage.py`: `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`, `def ladder_rows`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/relay/worker.py`: `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: `def worker_environment`
