@@ -157,6 +157,10 @@ GitKeeper will get its own GitHub App.
   #435) can be required from the App only. Today any account with write access, the worker
   account included, could post a fake approval; a status pinned to the App can't be posted by
   anyone else.
+- **Workers can't touch protected files:** today only the worker prompt and the token's missing
+  `workflow` scope keep a worker away from guard files (`tools/`, `guardrails.toml`), workflows
+  and `CODEOWNERS`. Alongside the App, GitKeeper will check a worker's commits before they are
+  pushed and refuse any that change those files. Running workers in a sandbox comes later.
 - **Open question:** how installation tokens are minted. Either a small hosted service holds the
   App's private key and hands out tokens, or each PC holds the private key itself (simpler, but
   every install then carries a key that can act on every installation).
