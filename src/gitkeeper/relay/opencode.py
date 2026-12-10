@@ -17,6 +17,8 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
 _VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
 _VERSION_TIMEOUT_S = 30
+_STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
+_STATUS_AFTER = r"(?![\w./-])"
 
 
 def version_error(text: str) -> str:
@@ -129,6 +131,24 @@ def _error_messages(event: dict[str, Any]) -> list[str]:
     return messages
 
 
+def _status_code(event: dict[str, Any]) -> int | None:
+    error = event.get("error")
+    data = error.get("data") if isinstance(error, dict) else None
+    value = data.get("statusCode") if isinstance(data, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _matches_limit(pattern: str, error_text: str, status_codes: set[int]) -> bool:
+    """A status pattern matches a structured code or a standalone number; words match whole."""
+    if pattern.isdigit():
+        if int(pattern) in status_codes:
+            return True
+        regex = _STATUS_BEFORE + re.escape(pattern) + _STATUS_AFTER
+    else:
+        regex = r"(?<!\w)" + re.escape(pattern) + r"(?!\w)"
+    return re.search(regex, error_text, re.IGNORECASE) is not None
+
+
 def _coerce_text(value: object) -> str:
     if isinstance(value, str):
         return value
@@ -173,8 +193,7 @@ def parse_events(
 ) -> RunResult:
     text = ""
     messages: list[str] = []
-    if stderr:
-        messages.append(stderr)
+    status_codes: set[int] = set()
     failed = exit_code != 0
     steps: list[dict[str, Any]] = []
 
@@ -188,15 +207,18 @@ def parse_events(
             steps.append(event["part"])
         elif kind == "error":
             messages.extend(_error_messages(event))
+            if (code := _status_code(event)) is not None:
+                status_codes.add(code)
             failed = True
 
     usage = _usage(steps)
-    error_text = "\n".join(messages)
-    if any(pattern.lower() in error_text.lower() for pattern in limit_patterns):
+    failed = failed or (bool(stderr.strip()) and not text)
+    if not failed:
+        return RunResult(text, "none", "", usage)
+    error_text = "\n".join([stderr, *messages] if stderr else messages)
+    if any(_matches_limit(pattern, error_text, status_codes) for pattern in limit_patterns):
         return RunResult(text, "limit", error_text, usage)
-    if failed or messages:
-        return RunResult(text, "other", error_text, usage)
-    return RunResult(text, "none", "", usage)
+    return RunResult(text, "other", error_text, usage)
 
 
 def run_process(
