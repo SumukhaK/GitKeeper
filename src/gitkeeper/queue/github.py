@@ -45,6 +45,7 @@ _ACCEPT = "application/vnd.github+json"
 _USER_AGENT = "GitKeeper"
 _REMEMBERED_LIMIT = 256
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 _CONCLUSIONS = {
     "success": CheckConclusion.success,
     "failure": CheckConclusion.failure,
@@ -201,6 +202,37 @@ class GitHubRestClient(GitHubReads):
             payload={"body": body},
         )
         return _response_string(_decode_json(raw), "html_url")
+
+    def post_commit_status(
+        self,
+        repository: str,
+        sha: str,
+        *,
+        state: str,
+        description: str,
+        target_url: str,
+        context: str,
+    ) -> None:
+        if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
+            raise ValueError("A commit status needs a full commit SHA.")
+        if state not in _STATUS_STATES:
+            raise ValueError("A commit status state must be pending, success, failure or error.")
+        if not isinstance(description, str) or not 1 <= len(description) <= 140:
+            raise ValueError("A commit status description must contain 1 to 140 characters.")
+        if not isinstance(target_url, str) or not target_url.startswith("https://"):
+            raise ValueError("A commit status link must be an https URL.")
+        if not isinstance(context, str) or not 1 <= len(context) <= 255:
+            raise ValueError("A commit status context must contain 1 to 255 characters.")
+        self._write(
+            f"{self._repository_url(repository)}/statuses/{sha}",
+            method="POST",
+            payload={
+                "state": state,
+                "description": description,
+                "target_url": target_url,
+                "context": context,
+            },
+        )
 
     def create_pull_request(
         self, repository: str, *, title: str, body: str, head: str, base: str

@@ -26,6 +26,7 @@
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: `def run`
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
+- `src/gitkeeper/relay/review_status.py`: `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: `class NextTask`, `def render_task_prompt`, `def find_next_task`
