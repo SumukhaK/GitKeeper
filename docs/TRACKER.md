@@ -137,6 +137,30 @@ aimed at `develop`; review and promote in this order, then close the linked issu
 | 6 | [#245](https://github.com/SumukhaK/GitKeeper/pull/245) | #244 | `bugfix/first-run-store-unavailable` |
 | 7 | [#247](https://github.com/SumukhaK/GitKeeper/pull/247) | #246 | `develop` |
 
+## Phase 8: Telegram remote control (planned 10 Dec 2026)
+
+Phone updates and a fixed set of commands; no merge from Telegram. Design:
+[ADR 0003](adr/0003-telegram-remote-control.md). Each issue body is the full worker prompt,
+written so DeepSeek or GLM can follow it alone. TG1–TG5 can start at once.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| TG1 Telegram Bot API client with token-safe errors | [#381](https://github.com/SumukhaK/GitKeeper/issues/381) | — | telegram |
+| TG2 Bot token in Windows Credential Manager | [#382](https://github.com/SumukhaK/GitKeeper/issues/382) | — | telegram |
+| TG3 Fixed command parser and sender check | [#383](https://github.com/SumukhaK/GitKeeper/issues/383) | — | telegram |
+| TG4 Message texts for phases, builds and /status | [#384](https://github.com/SumukhaK/GitKeeper/issues/384) | — | telegram |
+| TG5 `[telegram]` config that refuses a token | [#385](https://github.com/SumukhaK/GitKeeper/issues/385) | — | relay |
+| TG6 Pair with the owner's chat | [#386](https://github.com/SumukhaK/GitKeeper/issues/386) | TG3 | telegram |
+| TG7 Bot loop: commands, replies, notifications | [#387](https://github.com/SumukhaK/GitKeeper/issues/387) | TG1, TG3, TG4, TG5, TG6 | telegram |
+| TG8 Run the bot with the app and send PR updates | [#388](https://github.com/SumukhaK/GitKeeper/issues/388) | TG2, TG7 | relay |
+| TG9 Settings view model: token and pairing | [#389](https://github.com/SumukhaK/GitKeeper/issues/389) | TG1, TG2, TG5, TG6 | ui |
+| TG10 Telegram card on Settings + README setup | [#390](https://github.com/SumukhaK/GitKeeper/issues/390) | TG9 | ui |
+| TG11 Wait for /go before each review or fix run | [#391](https://github.com/SumukhaK/GitKeeper/issues/391) | TG8, #379 | autopilot |
+
+**Telegram is done when** the owner pairs the bot from Settings, gets a phone message for each
+PR phase change, starts one task with `/next` + `/go`, sees the PR link when it opens, and a
+review run waits for `/go`. Merging still happens only on GitHub.
+
 ## Order at a glance
 
 - **Worker critical path:** #264 -> #250 -> #248 -> #249.
@@ -144,5 +168,6 @@ aimed at `develop`; review and promote in this order, then close the linked issu
 - **Quota lane:** #248 (data) -> #249 (UI). #250 can run after #264 because it is independent.
 - **Review lane:** #235 -> #237 -> #239 -> #241 -> #243 -> #245 -> #247; #225/#230/#231 are already in `develop`.
 - **Promotion:** after the review chain is merged into `develop`, promote `develop` to `main` and close the linked issues before opening new worker tasks from that lane.
+- **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
 - **Historical autopilot path:** A1 -> A4 -> A7 -> A9 -> A10 (A2, A3, A5, A6 alongside). All merged.
