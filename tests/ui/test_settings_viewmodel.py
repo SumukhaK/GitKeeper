@@ -586,6 +586,25 @@ def test_connections_follow_the_signed_in_account(tmp_path):
     assert "@Rakeshcool" in view_model.ownerNotice
 
 
+def test_account_follow_ignores_an_invalid_login(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(),
+        load_config(path),
+        config_path=path,
+        follow_account=True,
+        connection_check=lambda: _status(account="bad owner"),
+        connections_async=False,
+    )
+
+    view_model.refreshConnections()
+
+    assert load_config(path).owner == "SumukhaK"
+    assert view_model.configOwner == "SumukhaK"
+    assert view_model.ownerNotice == ""
+
+
 def test_refresh_connections_does_not_block_the_caller():
     started, release = threading.Event(), threading.Event()
 

@@ -71,13 +71,10 @@ The same relay still runs the loop: read-only review, a fix on the same branch, 
 
 ## Home, first run and connections
 
-The first launch opens a setup screen for the GitHub login that authors the PRs GitKeeper
-watches (the PR author, not the repository owner), your first repository and required checks.
-It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories** adds or
-removes watched projects, and Settings → **Connections** shows GitHub CLI and OpenCode sign-in
-status with a **Sign in** action for Windows Terminal. After a GitHub account switch,
-**Check again** points the watcher at the account that is now signed in, so `config.toml`
-keeps following the active login.
+The first launch opens a setup screen for your GitHub owner, first repository and required
+checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories**
+adds or removes watched projects, and Settings → **Connections** shows GitHub CLI and OpenCode
+sign-in status with a **Sign in** action for Windows Terminal.
 
 **Home** is the landing tab. The nine-tailed kitsune follows the current stage, the activity log
 shows what autopilot is doing, and Start/Stop control the runtime without a restart. Start checks
@@ -151,9 +148,7 @@ disabled while autopilot is paused or off.
 - **The limits.** 3 CI fixes and 3 review rounds; a fix that pushes nothing twice blocks the PR.
   A blocked PR waits for you, and Reset starts it again.
 - **Only reviewed code merges.** A merge is always pinned to the commit that was reviewed.
-- **Your PRs only.** Only PRs authored by the configured login (the PR author, not the
-  repository owner), from branches in the same repo, in repos you list. Settings rewrites that
-  login when the signed-in GitHub account changes.
+- **Your PRs only.** Only PRs you authored, from branches in the same repo, in repos you list.
 
 ## Autopilot models
 

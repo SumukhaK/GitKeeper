@@ -64,21 +64,6 @@ def test_home_quota_labels_are_in_every_catalogue():
     assert translator.strings["quota.reviewer"] != "Reviewer"
 
 
-def test_owner_hint_names_the_pr_author_filter():
-    keys = {"settings.ownerHint", "settings.ownerFollowed"}
-    translator = Translator()
-    assert keys <= set(translator.strings)
-    assert translator.strings["settings.ownerHint"] == (
-        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
-        "account, not the repository owner."
-    )
-    assert "{account}" in translator.strings["settings.ownerFollowed"]
-    for code in ("es", "fr", "de", "zh"):
-        translator.set_language(code)
-        assert keys <= set(translator.strings)
-        assert all(translator.strings[key].strip() for key in keys)
-
-
 def test_english_is_the_default_and_unknown_codes_fall_back():
     translator = Translator()
     assert translator.strings["queue.many"].format(n=2) == "2 reviews"
