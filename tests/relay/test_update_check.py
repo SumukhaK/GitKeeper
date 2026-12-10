@@ -13,11 +13,13 @@ class Git:
         fetch_code=0,
         upstream_code=0,
         counts="0\t0",
+        changed="",
     ):
         self.status = status
         self.fetch_code = fetch_code
         self.upstream_code = upstream_code
         self.counts = counts
+        self.changed = changed
         self.calls = []
 
     def __call__(self, argv, **kwargs):
@@ -35,6 +37,10 @@ class Git:
             return result("develop")
         if tail[:4] == ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]:
             return result("origin/develop", self.upstream_code)
+        if tail == ["rev-parse", "HEAD"]:
+            return result("a" * 40)
+        if tail[:1] == ["diff"]:
+            return result(self.changed)
         if tail[:2] == ["rev-parse", "--short"]:
             return result("aaaa111" if tail[2] == "HEAD" else "bbbb222")
         if tail[:1] == ["rev-list"]:
@@ -82,6 +88,18 @@ def test_update_fast_forwards_only_a_clean_checkout(tmp_path):
     assert result.state == "updated"
     pull = [argv for argv in git.calls if argv[3] == "pull"][0]
     assert pull[4:6] == ["--ff-only", "--quiet"]
+    assert result.key == "update.updated"
+
+
+def test_update_says_to_reinstall_when_dependencies_changed(tmp_path):
+    git = Git(changed="pyproject.toml\n")
+    result = checker(tmp_path, git).update()
+    assert result.state == "updated"
+    assert result.key == "update.updatedReinstall"
+    assert result.values == {"sha": "aaaa111"}
+    assert "pip install -e" in result.message
+    diff = [argv for argv in git.calls if argv[3] == "diff"][0]
+    assert diff[4:] == ["--name-only", "a" * 40, "HEAD", "--", "pyproject.toml"]
 
 
 def packaged(tmp_path, release, version="0.1.0", run=None):
