@@ -1,4 +1,4 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
@@ -113,6 +113,14 @@ def test_fourth_ci_failure_blocks_without_exceeding_cap() -> None:
     assert result.phase is Phase.blocked
     assert result.ci_attempts == MAX_CI_ATTEMPTS
     assert result.blocked_reason == "ci_attempts_exhausted"
+
+
+@pytest.mark.parametrize("current", [None, *(record(p) for p in Phase if p is not Phase.done)])
+def test_missing_checks_block_naming_the_checks(current: PrRecord | None) -> None:
+    missing = replace(facts("missing"), missing_checks=("build", "lint"))
+    result = advance(current, missing)
+    assert result.phase is Phase.blocked
+    assert result.blocked_reason == "checks_missing: build, lint"
 
 
 @pytest.mark.parametrize("phase", [phase for phase in Phase if phase is not Phase.done])
