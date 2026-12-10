@@ -100,7 +100,9 @@ Documentation changes only when a decision changes, and always inside the PR tha
   the OpenCode CLI.
 - Using `claude-fable-*` models.
 - Writing docs, trackers or memory updates with AI after a merge.
-- Supporting other people, other machines, or repositories I don't own.
+- Watching repositories the user only collaborates on and doesn't own. Other people can run
+  GitKeeper on their own machines with their own model providers (decided 2026-12-10), but
+  each person points it only at repositories they own.
 
 ## Guardrails that stay
 
