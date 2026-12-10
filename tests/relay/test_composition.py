@@ -551,3 +551,12 @@ def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
         app.home.account_seen.emit("Rakeshcool")
 
         assert app.poller._owner == "Rakeshcool"
+
+
+def test_the_review_status_opt_in_reaches_every_review_path(relay):
+    config, store = relay
+    config = replace(config, review_status=frozenset({REPO}))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        autopilot = app.autopilot_factory(store)
+        assert autopilot.actions.review_status == {REPO}
+        assert app.reviews._actions.review_status == {REPO}
