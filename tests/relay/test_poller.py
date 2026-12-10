@@ -9,7 +9,7 @@ from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.github_reads import IssueDetails
-from gitkeeper.relay.poller import PollResult, RelayPoller, poll_error_line
+from gitkeeper.relay.poller import PollResult, RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.state import Phase, PrRecord
 
 REPO = "SumukhaK/Setu-mobile"
@@ -189,7 +189,7 @@ def test_ineligible_prs_are_ignored_entirely(field, value):
     instance, github, store = poller()
     github.pulls[REPO] = [snapshot(**{field: value})]
     result = instance.poll_once()
-    assert result == PollResult((), {}, False, 60)
+    assert replace(result, ignored={}) == PollResult((), {}, False, 60)
     assert github.check_calls == []
     assert store.puts == []
 
@@ -313,6 +313,32 @@ def test_run_until_uses_clock_waits_and_stops_cleanly():
     instance.run_until(stop)
     assert clock.waits == [60, 60]
     assert stop.is_set()
+
+
+def test_open_prs_by_other_authors_are_reported():
+    instance, github, store = poller()
+    github.pulls[REPO] = [
+        snapshot(1, author="Rakeshcool"),
+        snapshot(2, author="Rakeshcool"),
+        snapshot(3, author="someone"),
+        snapshot(4, author="draft-author", is_draft=True),
+        snapshot(5),
+    ]
+
+    result = instance.poll_once()
+
+    assert result.ignored == {REPO: ("Rakeshcool", "someone")}
+
+
+def test_ignored_line_names_the_authors_once():
+    ignored = {REPO: ("Rakeshcool",)}
+    line, previous = ignored_line(ignored, OWNER, "")
+
+    assert line == (
+        f"{REPO}: open PRs by @Rakeshcool are not watched; GitKeeper watches PRs by @SumukhaK."
+    )
+    assert ignored_line(ignored, OWNER, previous) == ("", previous)
+    assert ignored_line({}, OWNER, previous) == ("", "")
 
 
 SHA256 = "c" * 64

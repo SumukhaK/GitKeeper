@@ -415,11 +415,16 @@ class SettingsViewModel(QObject):
             self._connections_error = error
         else:
             self._connections, self._connections_error = status, ""
-            self._follow_signed_in_account()
+            self._follow_signed_in_account(status.get("account", ""))
         self.changed.emit()
 
-    def _follow_signed_in_account(self) -> None:
-        account = self._connections.get("account", "")
+    @Slot(str)
+    def followAccount(self, account: str) -> None:
+        """Follow the account Home's Start or sign-in check saw."""
+        if self._follow_signed_in_account(account):
+            self.changed.emit()
+
+    def _follow_signed_in_account(self, account: str) -> bool:
         if (
             not self._follow_account
             or not account
@@ -427,14 +432,15 @@ class SettingsViewModel(QObject):
             or self._config_path is None
             or account == self._config.owner
         ):
-            return
+            return False
         try:
             set_owner(self._config_path, account)
         except (OSError, ConfigError):
-            return
+            return False
         self._config = replace(self._config, owner=account)
         self._owner_notice = account
         self.owner_changed.emit(account)
+        return True
 
     def _go_key_set(self) -> bool:
         return bool(self._store and self._store.get_setting(KEY_SETTING, ""))

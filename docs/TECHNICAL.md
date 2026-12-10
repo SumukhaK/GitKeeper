@@ -198,9 +198,11 @@ It holds metadata only: no diffs or tokens. Reviewer text is posted to the PR, n
 
 **Eligible** (unchanged from the pilot rules): repo in the local config, author equals the
 configured owner, head repo equals base repo (no forks), not a draft. `owner` is the PR
-author's GitHub login, not the repository owner; a mismatch drops the PR silently. Settings
-checks the signed-in account and rewrites `owner` when it differs, then calls
-`RelayPoller.set_owner` so the running poller follows the switch.
+author's GitHub login, not the repository owner. Every connection check (Start, Home's sign-in
+check, Settings) reports the signed-in account; when it differs, Settings rewrites `owner` and
+calls `RelayPoller.set_owner` so the running poller follows the switch. Each poll also lists
+non-draft PRs by other authors, and the activity log names them once per change
+("open PRs by @x are not watched"), so a filtered PR is never dropped without a message.
 
 **Required checks** come from the local config only, per repository (v1 reads no
 `.github/gitkeeper.json`):
