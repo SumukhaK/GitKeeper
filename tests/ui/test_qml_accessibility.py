@@ -1080,7 +1080,7 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     engine.deleteLater()
 
 
-def test_go_key_controls_are_masked_named_and_drive_the_store():
+def test_go_key_controls_are_masked_named_and_save_the_key():
     application, engine, window, settings = open_settings()
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
@@ -1102,7 +1102,7 @@ def test_go_key_controls_are_masked_named_and_drive_the_store():
     status = find_control(window, "settingsGoKeyStatus").property("text")
     assert (settings.goKeySet, status, state.property("text")) == (
         True,
-        "Key saved locally.",
+        "Key saved in Windows Credential Manager.",
         "Key configured",
     )
 

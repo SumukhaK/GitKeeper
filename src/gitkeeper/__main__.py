@@ -28,7 +28,8 @@ from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import find_next_task
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
-from gitkeeper.relay.usage import KEY_SETTING, UsageProvider
+from gitkeeper.relay.go_key import GoKey
+from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
@@ -185,6 +186,8 @@ def compose(
         database = getattr(store, "path", None) or store_path()
     database = Path(database)
     translator = Translator(store=store)
+    go_key = GoKey()
+    go_key.migrate(store)
     reviews = ReviewsViewModel(
         github,
         store,
@@ -206,6 +209,7 @@ def compose(
         resume_runtime=lambda: home.resume(),
         translator=translator,
         follow_account=True,
+        go_key=go_key,
     )
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
     reviews.setAutopilotOn(settings.autopilotEnabled)
@@ -250,7 +254,7 @@ def compose(
         stop_runtime=stop_runtime,
         connection_check=connection_status,
         quota_provider=UsageProvider(),
-        quota_key=lambda: store.get_setting(KEY_SETTING, ""),
+        quota_key=go_key.read,
         ladders=lambda: (
             ladder.review_models(config, store),
             ladder.worker_models(config, store),
