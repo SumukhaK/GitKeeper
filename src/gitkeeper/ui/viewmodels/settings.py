@@ -34,6 +34,13 @@ _STATE_KEYS = {
 }
 
 
+def _checks_required() -> ConfigError:
+    return ConfigError(
+        "Enter at least one required check, or tick “No required checks”.",
+        key="setup.checksRequired",
+    )
+
+
 def translated_error(error: BaseException, translator) -> str:
     """The error's catalogue text when there is one, else its English message."""
     key = getattr(error, "key", "")
@@ -96,6 +103,7 @@ class SettingsViewModel(QObject):
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
         self._repository_error = self._repository_notice = ""
+        self._no_checks = False
         self._connection_check = connection_check or connection_status
         self._open_terminal = open_terminal
         self._translator = translator
@@ -280,6 +288,10 @@ class SettingsViewModel(QObject):
         )
         return names, notice
 
+    @Slot(bool)
+    def setNoChecks(self, value: bool) -> None:
+        self._no_checks = bool(value)
+
     @Slot(str, str)
     def addRepository(self, text: str, checks: str) -> None:
         if self._config is None or self._config_path is None:
@@ -325,14 +337,16 @@ class SettingsViewModel(QObject):
         self._apply_repository(parsed, names, notice)
 
     def _apply_repository(self, parsed, names, notice) -> None:
-        if parsed.repository not in self._repositories and not names:
-            self._repository_message(error="Enter at least one required check.")
+        if self._no_checks:
+            names = ()
+        elif parsed.repository not in self._repositories and not names:
+            self._repository_message(error=translated_error(_checks_required(), self._translator))
             return
         repositories = list(self._repositories)
         if parsed.repository not in repositories:
             repositories.append(parsed.repository)
         checks_by_repo = {repo: tuple(names) for repo, names in self._checks.items()}
-        if names:
+        if names or self._no_checks:
             checks_by_repo[parsed.repository] = names
         if not self._write_repositories(repositories, checks_by_repo):
             return
@@ -627,6 +641,7 @@ class SetupViewModel(QObject):
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._owner = self._repository = self._checks = ""
+        self._no_checks = False
         self._error = ""
         self._saved = False
 
@@ -642,11 +657,19 @@ class SetupViewModel(QObject):
             setattr(self, "_" + name, value)
             self.changed.emit()
 
+    @Slot(bool)
+    def setNoChecks(self, value: bool) -> None:
+        self._no_checks = bool(value)
+
     @Slot()
     def save(self) -> None:
         try:
             parsed = parse_repository_input(self._repository)
             names = tuple(part.strip() for part in re.split(r"[,\n]", self._checks) if part.strip())
+            if self._no_checks:
+                names = ()
+            elif not names:
+                raise _checks_required()
             create_config(self._path, self._owner, [parsed.repository], {parsed.repository: names})
         except (ConfigError, OSError) as error:
             self._error = translated_error(error, self._translator)

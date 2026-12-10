@@ -95,10 +95,10 @@ class Config:
     autopilot: AutopilotConfig = field(default_factory=AutopilotConfig)
 
 
-def _names(value: object) -> bool:
+def _names(value: object, *, allow_empty: bool = False) -> bool:
     return (
         isinstance(value, list)
-        and bool(value)
+        and (allow_empty or bool(value))
         and all(isinstance(name, str) and bool(name) and name == name.strip() for name in value)
         and len(set(value)) == len(value)
     )
@@ -377,7 +377,7 @@ def load_config(path: str | Path | None = None) -> Config:
     if (
         not isinstance(checks, dict)
         or set(checks) != set(repositories)
-        or not all(_names(checks[repo]) for repo in repositories)
+        or not all(_names(checks[repo], allow_empty=True) for repo in repositories)
     ):
         raise ConfigError(
             "required_checks must contain non-empty names for every repository.",

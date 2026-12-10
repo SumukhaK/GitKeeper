@@ -257,6 +257,14 @@ def test_missing_checks_wait_ten_minutes_then_block_naming_them(conclusions, mis
     assert result.changed == (current,)
 
 
+def test_a_repository_without_required_checks_goes_straight_to_review():
+    instance, github, store = poller(required={REPO: ()})
+    github.pulls[REPO] = [snapshot()]
+    instance.poll_once()
+    assert store.get(REPO, 42).phase is Phase.review_needed
+    assert github.check_calls == []
+
+
 def test_phase_changes_are_persisted_and_notified_once():
     notifications = []
     instance, github, store = poller(store=FakeStore(record()), notify=notifications.append)

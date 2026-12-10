@@ -48,7 +48,15 @@ Rectangle {
             font.pixelSize: 11 }
         Field {
             objectName: "setupChecksInput"; placeholderText: t["settings.checksPlaceholder"]
+            enabled: !setupNoChecks.checked
             onTextChanged: root.setupViewModel.setField("checks", text)
+        }
+        CheckBox {
+            id: setupNoChecks; objectName: "setupNoChecks"; text: t["setup.noChecks"]
+            palette { windowText: theme.muted; base: theme.inset; text: theme.accent; mid: theme.dim }
+            property string accessibleLabel: text
+            Accessible.name: accessibleLabel
+            onToggled: root.setupViewModel.setNoChecks(checked)
         }
         GkButton {
             objectName: "setupSave"; text: t["setup.save"]; tone: "primary"; compact: true

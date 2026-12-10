@@ -104,7 +104,7 @@ Item {
                             Label {
                                 Layout.fillWidth: true
                                 objectName: "settingsRepositoryName" + index
-                                text: modelData.name + "  [" + modelData.checks + "]"
+                                text: modelData.name + "  [" + (modelData.checks || t["setup.noChecks"]) + "]"
                                 elide: Text.ElideRight; color: theme.textStrong; font.pixelSize: 12
                             }
                             GkButton {
@@ -128,6 +128,15 @@ Item {
                     property string accessibleLabel: "Required check names"
                     Accessible.name: accessibleLabel
                     placeholderText: t["settings.checksPlaceholder"]
+                    enabled: !repositoryNoChecks.checked
+                }
+                CheckBox {
+                    id: repositoryNoChecks; objectName: "settingsRepositoryNoChecks"
+                    text: t["setup.noChecks"]
+                    palette { windowText: theme.muted; base: theme.inset; text: theme.accent; mid: theme.dim }
+                    property string accessibleLabel: text
+                    Accessible.name: accessibleLabel
+                    onToggled: root.settingsViewModel.setNoChecks(checked)
                 }
                 GkButton {
                     objectName: "settingsRepositoryAdd"
