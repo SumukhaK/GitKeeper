@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -52,10 +52,23 @@ def _resolve_executable(command: str) -> str:
 
 
 @dataclass(frozen=True)
+class RunUsage:
+    """Tokens and estimated cost the engine reported for one run."""
+
+    input: int
+    output: int
+    reasoning: int
+    cache_read: int
+    cache_write: int
+    cost: float | None
+
+
+@dataclass(frozen=True)
 class RunResult:
     text: str
     error_kind: str
     raw_error: str
+    usage: RunUsage | None = None
 
 
 def build_argv(
@@ -124,6 +137,34 @@ def _coerce_text(value: object) -> str:
     return ""
 
 
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def _count(mapping: object, key: str) -> int:
+    value = _number(mapping.get(key)) if isinstance(mapping, dict) else None
+    return int(value) if value is not None else 0
+
+
+def _usage(steps: Sequence[dict[str, Any]]) -> RunUsage | None:
+    """The summed usage of every `step_finish` part; None when there were none."""
+    if not steps:
+        return None
+    tokens = [part.get("tokens") for part in steps]
+    caches = [value.get("cache") if isinstance(value, dict) else None for value in tokens]
+    costs = [cost for part in steps if (cost := _number(part.get("cost"))) is not None]
+    return RunUsage(
+        input=sum(_count(value, "input") for value in tokens),
+        output=sum(_count(value, "output") for value in tokens),
+        reasoning=sum(_count(value, "reasoning") for value in tokens),
+        cache_read=sum(_count(value, "read") for value in caches),
+        cache_write=sum(_count(value, "write") for value in caches),
+        cost=float(sum(costs)) if costs else None,
+    )
+
+
 def parse_events(
     stdout: str,
     stderr: str,
@@ -135,6 +176,7 @@ def parse_events(
     if stderr:
         messages.append(stderr)
     failed = exit_code != 0
+    steps: list[dict[str, Any]] = []
 
     for event in _json_objects(stdout):
         kind = event.get("type")
@@ -142,19 +184,24 @@ def parse_events(
             part = event.get("part")
             if isinstance(part, dict) and isinstance(part.get("text"), str):
                 text = part["text"]
+        elif kind == "step_finish" and isinstance(event.get("part"), dict):
+            steps.append(event["part"])
         elif kind == "error":
             messages.extend(_error_messages(event))
             failed = True
 
+    usage = _usage(steps)
     error_text = "\n".join(messages)
     if any(pattern.lower() in error_text.lower() for pattern in limit_patterns):
-        return RunResult(text, "limit", error_text)
+        return RunResult(text, "limit", error_text, usage)
     if failed or messages:
-        return RunResult(text, "other", error_text)
-    return RunResult(text, "none", "")
+        return RunResult(text, "other", error_text, usage)
+    return RunResult(text, "none", "", usage)
 
 
-def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
+def run_process(
+    argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
+) -> subprocess.CompletedProcess[str]:
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
@@ -165,6 +212,7 @@ def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.Co
         text=True,
         shell=False,
         creationflags=_NO_WINDOW,
+        env=env,
     )
     try:
         stdout, stderr = process.communicate(timeout=timeout)
@@ -185,8 +233,10 @@ def run_opencode(
     timeout_s: int,
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
+    env: Mapping[str, str] | None = None,
 ) -> RunResult:
     execute = run_process if run is None else run
+    extra = {} if env is None else {"env": env}
     try:
         completed = execute(
             list(argv),
@@ -194,6 +244,7 @@ def run_opencode(
             text=True,
             shell=False,
             timeout=timeout_s,
+            **extra,
         )
     except subprocess.TimeoutExpired:
         return RunResult("", "other", "timeout")
@@ -206,7 +257,7 @@ def run_opencode(
     if result.error_kind != "other":
         return result
     unsupported = installed_version_error(execute, timeout_s=min(timeout_s, _VERSION_TIMEOUT_S))
-    return RunResult("", "other", unsupported) if unsupported else result
+    return RunResult("", "other", unsupported, result.usage) if unsupported else result
 
 
 def installed_version_error(

@@ -14,24 +14,28 @@
 - `src/gitkeeper/relay/autopilot_fix.py`: `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/builder.py`: `def builder_branch`, `def claim`, `def reset_claim`, `def builder_addendum`, `def build_once`
+- `src/gitkeeper/relay/cadence.py`: `def next_delay`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_autopilot_enabled`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
+- `src/gitkeeper/relay/credentials.py`: `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`
 - `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: `class Catalog`, `def list_models`
-- `src/gitkeeper/relay/opencode.py`: `def version_error`, `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def installed_version_error`
+- `src/gitkeeper/relay/opencode.py`: `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def installed_version_error`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: `def run`
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
+- `src/gitkeeper/relay/review_status.py`: `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def owner_reset`, `def block`
-- `src/gitkeeper/relay/store.py`: `class RelayStore`
+- `src/gitkeeper/relay/store.py`: `class ModelTotals`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: `class NextTask`, `def render_task_prompt`, `def find_next_task`
 - `src/gitkeeper/relay/token.py`: `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def ladder_rows`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/relay/worker.py`: `def run_worker`
+- `src/gitkeeper/relay/worker_token.py`: `def worker_environment`
 - `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`
 - `src/gitkeeper/ui/app.py`: `def main`

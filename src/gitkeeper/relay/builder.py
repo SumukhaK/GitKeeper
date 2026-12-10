@@ -111,6 +111,7 @@ def build_once(
             now,
             notify,
             action="building",
+            kind="build",
             output_kind="builder_output",
             paused=paused,
         )

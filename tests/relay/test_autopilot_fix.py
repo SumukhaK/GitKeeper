@@ -309,3 +309,16 @@ def test_a_saved_worker_ladder_is_used_on_the_next_run(env):
     assert status == "pushed by deepseek-v4-pro"
     argv = runner.calls[0]
     assert argv[argv.index("-m") + 1] == PRO
+
+
+def test_every_fix_call_records_its_usage(env):
+    runner = FakeRunner(LIMIT, RunResult("", "other", "bad model"))
+
+    run(env, runner)
+
+    db = sqlite3.connect(env.store.path)
+    try:
+        rows = db.execute("SELECT number, kind, model, outcome FROM run_usage").fetchall()
+    finally:
+        db.close()
+    assert rows == [(18, "fix", FLASH, "limit"), (18, "fix", PRO, "other")]

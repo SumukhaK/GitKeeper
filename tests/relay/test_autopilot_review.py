@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import RunResult, RunUsage
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
@@ -253,3 +254,36 @@ def test_a_saved_review_ladder_is_used_on_the_next_run(env):
     assert status == "approved by kimi-k3.1-pro"
     argv = runner.calls[0]
     assert argv[argv.index("-m") + 1] == kimi
+
+
+def usage_rows(store):
+    db = sqlite3.connect(store.path)
+    try:
+        return db.execute(
+            "SELECT at, number, kind, model, input, cost, outcome FROM run_usage ORDER BY rowid"
+        ).fetchall()
+    finally:
+        db.close()
+
+
+def test_every_review_call_records_its_usage_including_limits_and_failures(env):
+    paid = RunUsage(input=40, output=4, reasoning=0, cache_read=0, cache_write=0, cost=0.02)
+    runner = FakeRunner(
+        RunResult("", "limit", "429 rate limit", paid),
+        RunResult("", "other", "timeout"),
+    )
+
+    run(env, runner)
+
+    assert usage_rows(env.store) == [
+        (NOW.isoformat(), 18, "review", OPUS, 40, 0.02, "limit"),
+        (NOW.isoformat(), 18, "review", SONNET, 0, None, "other"),
+    ]
+
+
+def test_an_unreadable_retry_records_both_review_calls(env):
+    runner = FakeRunner(ok("no verdict here"), ok(APPROVE))
+
+    run(env, runner)
+
+    assert [row[2:4] for row in usage_rows(env.store)] == [("review", OPUS), ("review", OPUS)]

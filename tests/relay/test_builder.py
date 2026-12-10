@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -177,3 +178,14 @@ def test_build_waits_when_no_worker_model_is_available(store):
     assert run(store, runner=runner) == "waiting: pick models in Settings"
     assert runner.calls == []
     assert claim(store, REPO) is None
+
+
+def test_every_build_call_records_its_usage(store):
+    run(store)
+
+    db = sqlite3.connect(store.path)
+    try:
+        rows = db.execute("SELECT number, kind, model, outcome FROM run_usage").fetchall()
+    finally:
+        db.close()
+    assert rows == [(308, "build", FLASH, "none")]

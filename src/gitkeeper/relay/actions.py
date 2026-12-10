@@ -2,23 +2,46 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
+from gitkeeper.relay.review_status import (
+    CONTEXT,
+    ReviewStatus,
+    error_status,
+    files_url,
+    pending_status,
+    verdict_status,
+)
 from gitkeeper.relay.tasks import render_task_prompt
 from gitkeeper.relay.verdict import parse_verdict
 
 
 class RelayActions:
-    def __init__(self, github, store, templates, required_checks) -> None:
+    def __init__(
+        self, github, store, templates, required_checks, *, review_status: Collection[str] = ()
+    ) -> None:
         self.github = github
         self.store = store
         self.templates = templates
         self.required_checks = required_checks
+        self.review_status = frozenset(review_status)
+
+    def _post_status(self, record: state.PrRecord, status: ReviewStatus) -> None:
+        if record.repository not in self.review_status:
+            return
+        self.github.post_commit_status(
+            record.repository,
+            record.head_sha,
+            state=status.state,
+            description=status.description,
+            target_url=status.target_url,
+            context=CONTEXT,
+        )
 
     def _template(self, repository: str, name: str) -> str:
         repository_templates = self.templates.get(repository, {})
@@ -56,10 +79,13 @@ class RelayActions:
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
             diff=self.github.get_pr_diff(repository, pr_number),
         )
+        self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
         return packet
 
-    def submit_verdict(self, repository: str, pr_number: int, text: str) -> str:
+    def submit_verdict(
+        self, repository: str, pr_number: int, text: str, *, byline: str = ""
+    ) -> str:
         record, pr = self._record(repository, pr_number, remote=True)
         verdict = parse_verdict(text)
         updated = state.verdict_recorded(record, verdict.approved)
@@ -71,7 +97,10 @@ class RelayActions:
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
             )
-        self.github.post_pr_comment(repository, pr_number, text)
+        comment = f"{byline}\n\n{text}" if byline else text
+        comment_url = self.github.post_pr_comment(repository, pr_number, comment)
+        status = verdict_status(verdict.approved, text, verdict.worker_prompt, comment_url)
+        self._post_status(record, status)
         self.store.put(updated, worker_prompt=prompt or None)
         return prompt
 
@@ -125,12 +154,15 @@ class RelayActions:
             raise ValueError("no next task")
         return render_task_prompt(self._template(repository, "task"), issue)
 
-    def review_failed(self, repository: str, pr_number: int) -> None:
+    def review_failed(self, repository: str, pr_number: int, reason: str) -> None:
         """Return an autopilot review that produced no verdict to the queue."""
         record = self.store.get(repository, pr_number)
         if record is not None and record.phase is state.Phase.awaiting_verdict:
             self.store.put(state.unreviewed(record))
+            self._post_status(record, error_status(reason, files_url(repository, pr_number)))
 
     def block(self, repository: str, number: int, reason: str) -> None:
         record = self._record(repository, number)
         self.store.put(state.block(record, reason))
+        if record.phase is state.Phase.awaiting_verdict:
+            self._post_status(record, error_status(reason, files_url(repository, number)))
