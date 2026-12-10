@@ -217,6 +217,11 @@ cancelled, timed out or startup failure → `infra`. A required check with no ru
 missing 10 minutes after the poller first saw that head SHA (kept in memory; a restart
 restarts the clock). Running checks are `pending`.
 
+A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check), but
+`actions/checkout` cannot fetch those commits, so required checks never pass until the
+workflow downloads the commit another way (for example the tarball API). Settings shows this
+limit beside the repository controls.
+
 ## 12. UI
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
