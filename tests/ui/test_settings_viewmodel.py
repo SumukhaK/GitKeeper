@@ -48,6 +48,8 @@ def fake_run(calls=None, threads=None):
             calls.append(list(argv))
         if threads is not None:
             threads.append(threading.current_thread().name)
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "1.19.6", "")
         return subprocess.CompletedProcess(argv, 0, stdout, "")
 
     return run
@@ -57,6 +59,8 @@ def failing_run(stderr, calls=None):
     def run(argv, **kwargs):
         if calls is not None:
             calls.append(list(argv))
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "1.19.6", "")
         return subprocess.CompletedProcess(argv, 1, "", stderr)
 
     return run
@@ -280,8 +284,8 @@ def test_refresh_loads_once_and_runs_off_the_ui_thread():
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
-    assert len(calls) == 1
-    assert threads[0] != threading.current_thread().name
+    assert calls == [["opencode", "--version"], ["opencode", "models", "opencode-go"]]
+    assert all(name != threading.current_thread().name for name in threads)
     assert view_model.catalogError == ""
 
 
@@ -660,7 +664,9 @@ def test_catalog_recovers_from_a_non_oserror_failure():
 
     def run(argv, **kwargs):
         calls.append(argv)
-        if len(calls) == 1:
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "1.19.6", "")
+        if len(calls) == 2:
             raise ValueError("catalog exploded")
         return subprocess.CompletedProcess(argv, 0, GO_KIMI + "\n" + GO_GLM + "\n", "")
 

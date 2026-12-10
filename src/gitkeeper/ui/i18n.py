@@ -76,6 +76,10 @@ _ENGLISH = {
         "account, not the repository owner."
     ),
     "settings.ownerFollowed": ("Watching PRs by @{account}, the signed-in GitHub account."),
+    "settings.sha256Note": (
+        "SHA-256 repositories: GitHub Actions checkout cannot read 64-hex commits; "
+        "fetch the commit another way."
+    ),
     "settings.remove": "Remove",
     "settings.repositoryPlaceholder": "owner/repo or https://github.com/owner/repo",
     "settings.checksPlaceholder": "build, test",
@@ -270,6 +274,10 @@ _SPANISH = {
     ),
     "settings.ownerFollowed": (
         "Vigilando los PR de @{account}, la cuenta de GitHub con sesión iniciada."
+    ),
+    "settings.sha256Note": (
+        "Repositorios SHA-256: el checkout de GitHub Actions no puede leer commits de 64 hex; "
+        "obtén el commit de otra forma."
     ),
     "settings.remove": "Quitar",
     "settings.repositoryPlaceholder": "propietario/repo o URL de GitHub",
@@ -471,6 +479,10 @@ _FRENCH = {
         "connecté, pas le propriétaire du dépôt."
     ),
     "settings.ownerFollowed": ("Surveillance des PR de @{account}, le compte GitHub connecté."),
+    "settings.sha256Note": (
+        "Dépôts SHA-256 : le checkout de GitHub Actions ne lit pas les commits de 64 hex ; "
+        "récupérez le commit autrement."
+    ),
     "settings.remove": "Retirer",
     "settings.repositoryPlaceholder": "propriétaire/dépôt ou URL GitHub",
     "settings.checksPlaceholder": "build, test",
@@ -671,6 +683,10 @@ _GERMAN = {
     "settings.ownerFollowed": (
         "PRs von @{account}, dem angemeldeten GitHub-Konto, werden beobachtet."
     ),
+    "settings.sha256Note": (
+        "SHA-256-Repositories: Der GitHub-Actions-Checkout kann keine 64-Hex-Commits lesen; "
+        "hole den Commit anders."
+    ),
     "settings.remove": "Entfernen",
     "settings.repositoryPlaceholder": "besitzer/repo oder https://github.com/besitzer/repo",
     "settings.checksPlaceholder": "build, test",
@@ -869,6 +885,10 @@ _CHINESE = {
         "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
     ),
     "settings.ownerFollowed": "正在监听 @{account}（已登录的 GitHub 账户）的 PR。",
+    "settings.sha256Note": (
+        "SHA-256 仓库：GitHub Actions 的 checkout 无法读取 64 位十六进制提交；"
+        "请换一种方式获取提交。"
+    ),
     "settings.remove": "移除",
     "settings.repositoryPlaceholder": "所有者/仓库 或 https://github.com/所有者/仓库",
     "settings.checksPlaceholder": "build, test",

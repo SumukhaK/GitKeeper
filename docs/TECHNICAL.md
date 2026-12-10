@@ -220,6 +220,11 @@ cancelled, timed out or startup failure → `infra`. A required check with no ru
 missing 10 minutes after the poller first saw that head SHA (kept in memory; a restart
 restarts the clock). Running checks are `pending`.
 
+A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check), but
+`actions/checkout` cannot fetch those commits, so required checks never pass until the
+workflow downloads the commit another way (for example the tarball API). Settings shows this
+limit beside the repository controls.
+
 ## 12. UI
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
@@ -275,6 +280,11 @@ Paused, or every model in the needed list resting → no action; the UI says why
 ```
 opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--auto] -f <file> "<message>"
 ```
+
+Those flags exist in OpenCode 1.x. `model_catalog.list_models` runs `opencode --version` first;
+when the major version is not 1 it returns a clear error and never runs `opencode models`.
+Start uses that catalog error as its auth gate, so a worker is not launched against a CLI that
+rejects these flags.
 
 It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against

@@ -1082,6 +1082,7 @@ def test_repositories_section_lists_and_names_its_controls():
     assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
     note = find_control(window, "settingsRepositoryWatchedNote")
     assert note.property("text") == "All configured repositories are watched."
+    assert "SHA-256" in find_control(window, "settingsSha256Note").property("text")
     for name in (
         "settingsRepositoryRemove0",
         "settingsRepositoryInput",
@@ -1146,14 +1147,19 @@ def test_refresh_button_reloads_the_catalog():
     calls = []
     application, engine, window, _ = open_settings(catalog_calls=calls)
 
-    assert len(calls) == 1
+    assert [call[1:] for call in calls] == [["--version"], ["models", "opencode-go"]]
 
     click(window, "settingsRefreshCatalog")
     for _ in range(500):
-        if len(calls) >= 2:
+        if len(calls) >= 4:
             break
         QTest.qWait(10)
-    assert len(calls) == 2
+    assert [call[1:] for call in calls] == [
+        ["--version"],
+        ["models", "opencode-go"],
+        ["--version"],
+        ["models", "opencode-go"],
+    ]
     engine.deleteLater()
 
 

@@ -15,6 +15,18 @@ from gitkeeper.relay.config import AutopilotConfig
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def version_error(text: str) -> str:
+    """The reason this CLI version cannot run worker commands, or an empty string."""
+    match = _VERSION.search(text)
+    if match is None:
+        return "GitKeeper needs OpenCode 1.x; could not read the installed version."
+    found = match.group(0)
+    if match.group(1) != "1":
+        return f"GitKeeper needs OpenCode 1.x; found {found}."
+    return ""
 
 
 def _resolve_executable(command: str) -> str:
