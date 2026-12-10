@@ -42,7 +42,11 @@ def default_auth_check() -> str:
         return str(error)
     if catalog.error:
         return catalog.error
-    return "" if catalog.models else "No OpenCode Go models are available."
+    return (
+        ""
+        if catalog.models
+        else "No models are available. Sign in to a provider with opencode auth login."
+    )
 
 
 def default_open_terminal(commands: str) -> str:
@@ -588,7 +592,7 @@ class HomeViewModel(QObject):
 
     def _finish_check_auth(self, error: str) -> None:
         if not self._apply_sign_in(error):
-            self.append("OK", "GitHub and OpenCode Go are signed in.")
+            self.append("OK", "GitHub and OpenCode are signed in.")
         self.changed.emit()
 
     @Slot()
