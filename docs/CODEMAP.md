@@ -19,7 +19,7 @@
 - `src/gitkeeper/relay/credentials.py`: `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`
-- `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def reset_ladders`
+- `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def installed_version_error`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`

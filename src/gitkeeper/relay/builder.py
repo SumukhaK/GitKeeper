@@ -76,6 +76,8 @@ def build_once(
     if claim(store, repository) is not None:
         return "already building"
     models = ladder.worker_models(config, store)
+    if ladder.all_unavailable(models, store):
+        return ladder.PICK_MODELS
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return "waiting: all worker models resting"
     branch = builder_branch(task)

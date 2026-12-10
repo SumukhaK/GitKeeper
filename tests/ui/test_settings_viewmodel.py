@@ -301,6 +301,15 @@ def test_catalog_failure_keeps_the_ladders_editable():
     assert view_model.catalogError == "opencode: not logged in"
     assert view_model.ladderSource == "set in the app"
     assert view_model.reviewModels == [{"id": GO_KIMI, "available": False}]
+    assert "model_catalog" not in store.settings
+
+
+def test_a_loaded_catalog_is_saved_for_the_relay():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+
+    assert json.loads(store.settings["model_catalog"]) == [GO_KIMI, GO_GLM, GO_DEEP]
 
 
 def test_catalog_loader_reports_a_missing_opencode_binary():

@@ -539,6 +539,8 @@ class SettingsViewModel(QObject):
         self._catalog_loading = False
         self._catalog = list(models)
         self._catalog_error = error
+        if self._store is not None:
+            ladder.save_catalog(self._store, model_catalog.Catalog(tuple(models), error))
         self.changed.emit()
 
     @Slot()
