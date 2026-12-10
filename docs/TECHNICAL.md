@@ -223,7 +223,9 @@ restarts the clock). Running checks are `pending`.
 A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check), but
 `actions/checkout` cannot fetch those commits, so required checks never pass until the
 workflow downloads the commit another way (for example the tarball API). Settings shows this
-limit beside the repository controls.
+limit beside the repository controls. When a 64-hex head fails with a checkout error
+(`couldn't find remote ref` or git exit 128), the poller blocks the PR at once as
+`sha256_checkout` instead of spending the three CI attempts.
 
 ## 12. UI
 
