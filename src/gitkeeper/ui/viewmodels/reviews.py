@@ -276,12 +276,21 @@ class ReviewsViewModel(QObject):
 
     @Slot(str, int, str, result=str)
     def submit_verdict(self, repository: str, pr_number: int, text: str) -> str:
+        # The verdict is for the head shown when the packet was copied; a newer head is refused.
+        shown = next(
+            (
+                item["head_sha"]
+                for item in self._items
+                if item["repository"] == repository and item["pr_number"] == pr_number
+            ),
+            None,
+        )
         return self._run_action(
             "submit_verdict",
             repository,
             pr_number,
             "submit_verdict",
-            (repository, pr_number, text),
+            (repository, pr_number, text, shown),
             "",
         )
 

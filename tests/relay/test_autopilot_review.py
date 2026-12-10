@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+from gitkeeper.queue.errors import StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
@@ -20,6 +21,7 @@ from gitkeeper.relay.store import RelayStore
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
+BASE = "b" * 40
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 OPUS, SONNET = "opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"
 APPROVE = "Looks good.\n\nVERDICT: APPROVE"
@@ -32,6 +34,7 @@ CHANGES = (
 class FakeGitHub:
     def __init__(self):
         self.comments = []
+        self.diffs = []
 
     def get_pr_details(self, repository, number):
         return PrDetails(
@@ -47,13 +50,15 @@ class FakeGitHub:
             True,
             False,
             None,
+            BASE,
         )
 
     def get_check_state(self, repository, number, head_sha, required):
         results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.success) for c in required)
         return CheckState(head_sha, tuple(required), results)
 
-    def get_pr_diff(self, repository, number):
+    def get_commit_diff(self, repository, base_sha, head_sha):
+        self.diffs.append((base_sha, head_sha))
         return "diff --git a/x b/x\n+x\n"
 
     def post_pr_comment(self, repository, number, body):
@@ -287,3 +292,29 @@ def test_an_unreadable_retry_records_both_review_calls(env):
     run(env, runner)
 
     assert [row[2:4] for row in usage_rows(env.store)] == [("review", OPUS), ("review", OPUS)]
+
+
+def test_packet_diff_is_pinned_to_the_reviewed_head(env):
+    run(env, FakeRunner(ok(APPROVE)))
+    assert env.github.diffs == [(BASE, HEAD)]
+
+
+def test_a_push_during_the_review_refuses_the_verdict(env):
+    pushed = "c" * 40
+
+    def push_then_approve(argv, *, timeout_s, limit_patterns):
+        env.github.get_pr_details = lambda repository, number: PrDetails(
+            number, "t", "", "u", pushed, "f", repository, "SumukhaK", False, True, False, None
+        )
+        env.store.put(PrRecord(REPO, 18, pushed, Phase.awaiting_verdict, 0, 0, None, None))
+        return ok(APPROVE)
+
+    with pytest.raises(StaleHead):
+        run(env, push_then_approve)
+    assert env.github.comments == []
+    record = env.store.get(REPO, 18)
+    assert (record.head_sha, record.phase, record.reviewed_sha) == (
+        pushed,
+        Phase.awaiting_verdict,
+        None,
+    )
