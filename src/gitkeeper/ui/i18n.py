@@ -175,6 +175,10 @@ _ENGLISH = {
     "update.checkFailed": "Could not check for updates: {error}",
     "update.updateFailed": "Could not update: {error}",
     "update.updated": "Updated to {sha} — restart GitKeeper.",
+    "update.updatedReinstall": (
+        "Updated to {sha}. Dependencies changed: "
+        "run pip install -e again (README → Development), then restart GitKeeper."
+    ),
     "update.download": ("Download the release from GitHub; this build cannot update itself."),
     "settings.language": "Language",
     "setup.title": "Set up GitKeeper",
@@ -374,6 +378,10 @@ _SPANISH = {
     "update.checkFailed": "No se pudieron buscar actualizaciones: {error}",
     "update.updateFailed": "No se pudo actualizar: {error}",
     "update.updated": "Actualizado a {sha}: reinicia GitKeeper.",
+    "update.updatedReinstall": (
+        "Actualizado a {sha}. Las dependencias cambiaron: "
+        "vuelve a ejecutar pip install -e (README → Development) y reinicia GitKeeper."
+    ),
     "update.download": (
         "Descarga la versión desde GitHub; esta compilación no puede actualizarse sola."
     ),
@@ -578,6 +586,10 @@ _FRENCH = {
     "update.checkFailed": "Impossible de vérifier les mises à jour : {error}",
     "update.updateFailed": "Impossible de mettre à jour : {error}",
     "update.updated": "Mis à jour vers {sha} — redémarrez GitKeeper.",
+    "update.updatedReinstall": (
+        "Mis à jour vers {sha}. Les dépendances ont changé : "
+        "relancez pip install -e (README → Development), puis redémarrez GitKeeper."
+    ),
     "update.download": (
         "Téléchargez la version depuis GitHub ; elle ne peut pas se mettre à jour seule."
     ),
@@ -783,6 +795,10 @@ _GERMAN = {
     "update.checkFailed": "Updates konnten nicht geprüft werden: {error}",
     "update.updateFailed": "Update fehlgeschlagen: {error}",
     "update.updated": "Auf {sha} aktualisiert – GitKeeper neu starten.",
+    "update.updatedReinstall": (
+        "Auf {sha} aktualisiert. Abhängigkeiten geändert: "
+        "pip install -e erneut ausführen (README → Development), dann GitKeeper neu starten."
+    ),
     "update.download": (
         "Lade das Release von GitHub herunter; dieser Build kann sich nicht selbst aktualisieren."
     ),
@@ -984,6 +1000,10 @@ _CHINESE = {
     "update.checkFailed": "无法检查更新：{error}",
     "update.updateFailed": "无法更新：{error}",
     "update.updated": "已更新到 {sha} — 请重启 GitKeeper。",
+    "update.updatedReinstall": (
+        "已更新到 {sha}。依赖已变更："
+        "请重新运行 pip install -e（README → Development），然后重启 GitKeeper。"
+    ),
     "update.download": "请从 GitHub 下载版本；此版本无法自行更新。",
     "settings.language": "语言",
     "setup.title": "设置 GitKeeper",

@@ -29,24 +29,21 @@ class Git:
         def result(out="", code=0, err=""):
             return SimpleNamespace(returncode=code, stdout=out, stderr=err)
 
-        if tail[:1] == ["status"]:
-            return result(self.status)
+        fixed = {"status": self.status, "diff": self.changed, "pull": "bbbb222"}
+        if tail[0] in fixed:
+            return result(fixed[tail[0]])
+        if tail == ["rev-parse", "HEAD"]:
+            return result("a" * 40)
         if tail[:1] == ["fetch"]:
             return result(code=self.fetch_code, err="fetch failed")
         if tail[:3] == ["rev-parse", "--abbrev-ref", "HEAD"]:
             return result("develop")
         if tail[:4] == ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]:
             return result("origin/develop", self.upstream_code)
-        if tail == ["rev-parse", "HEAD"]:
-            return result("a" * 40)
-        if tail[:1] == ["diff"]:
-            return result(self.changed)
         if tail[:2] == ["rev-parse", "--short"]:
             return result("aaaa111" if tail[2] == "HEAD" else "bbbb222")
         if tail[:1] == ["rev-list"]:
             return result(self.counts)
-        if tail[:1] == ["pull"]:
-            return result("bbbb222")
         raise AssertionError(tail)
 
 
