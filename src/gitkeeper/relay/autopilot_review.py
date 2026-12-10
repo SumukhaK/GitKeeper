@@ -78,25 +78,28 @@ def review_once(
             result = runner(
                 argv, timeout_s=autopilot.review_timeout_s, limit_patterns=autopilot.limit_patterns
             )
+            store.record_run_usage(
+                now, repository, number, "review", model, result.usage, result.error_kind
+            )
             if result.error_kind == "limit":
                 ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
                 break
             store.set_last_model(repository, number, model)
             if result.error_kind != "none":
-                actions.review_failed(repository, number)
+                actions.review_failed(repository, number, f"{_short(model)} failed")
                 return f"review failed on {_short(model)}: {result.raw_error}"
             try:
                 verdict = parse_verdict(result.text)
             except VerdictError:
                 continue
-            comment = f"GitKeeper autopilot review · {model} · {head_sha}\n\n{result.text}"
-            actions.submit_verdict(repository, number, comment)
+            byline = f"GitKeeper autopilot review · {model} · {head_sha}"
+            actions.submit_verdict(repository, number, result.text, byline=byline)
             outcome = "approved" if verdict.approved else "changes requested"
             return f"{outcome} by {_short(model)}"
         else:
             actions.block(repository, number, "review_unreadable")
             return "blocked: review_unreadable"
-    actions.review_failed(repository, number)
+    actions.review_failed(repository, number, "all review models are resting")
     return _waiting(store, models, now)
 
 

@@ -606,7 +606,9 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
     assert find_control(window, "quotaPanel").property("stacked") is False
-    assert find_control(window, "quotaHeader").property("text") == "OPENCODE GO · live"
+    assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
+    assert find_control(window, "usageHeader").property("text") == "GitKeeper usage"
+    assert find_control(window, "quotaGoCard").property("visible") is True
     expected = (
         ("32% used", "resets "),
         ("48% used", "resets Mon 00:00 UTC"),
@@ -618,11 +620,35 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         assert reset in meter.property("accessibleLabel")
     assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
     assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
+    assert (
+        find_control(window, "usageRow0")
+        .property("accessibleLabel")
+        .startswith("opencode-go/kimi-k3.1-pro, 0 runs")
+    )
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
     click(window, "quotaRefresh")
     assert provider.calls[before:] == [True]
+    engine.deleteLater()
+
+
+def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
+    application, engine, window, _, provider = open_home_quota(
+        ladders=(("anthropic/claude-sonnet-4-5",), ("ollama/qwen",))
+    )
+    home = window._home_view_model
+
+    assert find_control(window, "quotaGoCard").property("visible") is False
+    assert provider.calls == []
+    assert find_control(window, "usageRow1").property("accessibleLabel").startswith("ollama/qwen")
+    assert find_control(window, "usageNote").property("text") == (
+        "Counts only runs GitKeeper started. Costs are estimates; subscription plans may show $0."
+    )
+    click(window, "usageWeek")
+    assert home.usagePeriod == "week"
+    click(window, "usageToday")
+    assert home.usagePeriod == "today"
     engine.deleteLater()
 
 

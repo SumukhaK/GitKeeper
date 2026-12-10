@@ -12,7 +12,12 @@ worker_prompt = "Fix the fox."
 
 
 def make(
-    phase=Phase.review_needed, *, stored_prompt=worker_prompt, head=HEAD, required=("unit-tests",)
+    phase=Phase.review_needed,
+    *,
+    stored_prompt=worker_prompt,
+    head=HEAD,
+    required=("unit-tests",),
+    review_status=(),
 ):
     relay = Mock()
     record = PrRecord(REPO, 56, head, phase, 1, 2, None, None)
@@ -33,7 +38,7 @@ def make(
     relay.get_pr_details.return_value = relay.pr
     templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
     checks = {REPO: required}
-    actions = RelayActions(relay, relay, templates, checks)
+    actions = RelayActions(relay, relay, templates, checks, review_status=review_status)
     return relay, actions
 
 
@@ -85,3 +90,85 @@ def test_stale_head_raises_on_remote_record():
     relay.pr.head_sha = "b" * 40
     with pytest.raises(StaleHead):
         actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+
+
+PR_URL = f"https://github.com/{REPO}/pull/56"
+COMMENT_URL = f"{PR_URL}#issuecomment-9"
+
+
+def opted_in(phase):
+    relay, actions = make(phase, required=(), review_status=(REPO,))
+    relay.pr.configure_mock(number=56, title="Fox", body="", url=PR_URL, linked_issue=None)
+    relay.get_pr_diff.return_value = "+ fox"
+    relay.post_pr_comment.return_value = COMMENT_URL
+    return relay, actions
+
+
+def posted(relay):
+    return [
+        (call.args[1], call.kwargs["state"], call.kwargs["description"], call.kwargs["target_url"])
+        for call in relay.post_commit_status.call_args_list
+        if call.kwargs["context"] == "gitkeeper/review"
+    ]
+
+
+def test_starting_a_review_posts_pending_on_the_head_sha():
+    relay, actions = opted_in(Phase.review_needed)
+    actions.review_packet(REPO, 56)
+    assert posted(relay) == [(HEAD, "pending", "GitKeeper is reviewing", f"{PR_URL}/files")]
+
+
+def test_approval_posts_success_on_the_reviewed_sha_with_the_comment_link():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
+    assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
+    assert relay.record.reviewed_sha == HEAD
+
+
+def test_changes_requested_posts_failure_with_the_reason():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(
+        REPO, 56, "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
+    )
+    assert posted(relay) == [(HEAD, "failure", "Changes requested: Add the test.", COMMENT_URL)]
+
+
+def test_the_summary_skips_the_byline():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "Fine.\n\nVERDICT: APPROVE", byline="GitKeeper autopilot")
+    relay.post_pr_comment.assert_called_once_with(
+        REPO, 56, "GitKeeper autopilot\n\nFine.\n\nVERDICT: APPROVE"
+    )
+    assert posted(relay)[0][2] == "Approved: Fine."
+
+
+def test_a_review_without_a_verdict_posts_error():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.review_failed(REPO, 56, "all review models resting")
+    assert relay.record.phase is Phase.review_needed
+    assert posted(relay) == [
+        (HEAD, "error", "Review did not finish: all review models resting", f"{PR_URL}/files")
+    ]
+
+
+def test_blocking_a_started_review_posts_error():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.block(REPO, 56, "review_unreadable")
+    assert posted(relay) == [
+        (HEAD, "error", "Review did not finish: review_unreadable", f"{PR_URL}/files")
+    ]
+
+
+def test_blocking_outside_a_review_leaves_the_status_alone():
+    relay, actions = opted_in(Phase.changes_requested)
+    actions.block(REPO, 56, "worker_no_progress")
+    relay.post_commit_status.assert_not_called()
+
+
+def test_repositories_not_opted_in_get_no_status():
+    relay, actions = make(Phase.review_needed, required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url=PR_URL, linked_issue=None)
+    relay.get_pr_diff.return_value = "+ fox"
+    actions.review_packet(REPO, 56)
+    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+    relay.post_commit_status.assert_not_called()
