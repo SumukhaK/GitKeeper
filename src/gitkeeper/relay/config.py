@@ -23,7 +23,6 @@ repositories = ["SumukhaK/Setu-mobile"]
 
 [autopilot]
 enabled = true
-merge = "auto"
 review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]
 worker_models = [
     "opencode-go/deepseek-v4.1-flash",
@@ -62,7 +61,6 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class AutopilotConfig:
     enabled: bool = False
-    merge: str = "auto"
     review_models: tuple[str, ...] = (
         "opencode-go/kimi-k3.1-pro",
         "opencode-go/deepseek-v4-pro",
@@ -297,7 +295,7 @@ def create_config(
     repositories: Sequence[str],
     required_checks: dict[str, Sequence[str]],
 ) -> None:
-    """Write a first-run config with autopilot on, leaving no file on error."""
+    """Write a first-run config with autopilot off, leaving no file on error."""
     path = Path(path)
     repositories = tuple(repositories)
     if not isinstance(owner, str) or not _LOGIN.fullmatch(owner):
@@ -317,7 +315,7 @@ def create_config(
                 *(f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories),
                 "",
                 "[autopilot]",
-                "enabled = true",
+                "enabled = false",
             ]
         )
         + "\n"
@@ -382,12 +380,6 @@ def _require_bool(value: object, label: str) -> bool:
     return value
 
 
-def _require_choice(value: object, choices: tuple[str, ...], message: str) -> str:
-    if not isinstance(value, str) or value not in choices:
-        raise ConfigError(message)
-    return value
-
-
 def validate_models(field: str, models: object) -> tuple[str, ...]:
     """The rules every model ladder follows; raises ConfigError naming the field."""
     if not _models(models):
@@ -416,7 +408,7 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
         raise ConfigError("autopilot must be a table.")
     allowed_ap = {
         "enabled",
-        "merge",
+        "merge",  # retired; still accepted so an older config.toml keeps loading
         "review_models",
         "worker_models",
         "retry_after_minutes",
@@ -427,9 +419,6 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
     if set(ap_raw) - allowed_ap:
         raise ConfigError("unknown autopilot key.")
     enabled = _require_bool(ap_raw.get("enabled", False), "autopilot.enabled")
-    merge = _require_choice(
-        ap_raw.get("merge", "auto"), ("auto", "manual"), "autopilot.merge must be auto or manual."
-    )
     review_models_raw = ap_raw.get("review_models", list(AutopilotConfig.review_models))
     review_models = validate_models("autopilot.review_models", review_models_raw)
     worker_models_raw = ap_raw.get("worker_models", list(AutopilotConfig.worker_models))
@@ -449,7 +438,6 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
 
     return AutopilotConfig(
         enabled=enabled,
-        merge=merge,
         review_models=review_models,
         worker_models=worker_models,
         retry_after_minutes=retry_after_minutes,

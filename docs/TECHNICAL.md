@@ -252,9 +252,10 @@ the idea ever comes back.
 ## 15. Autopilot (decided 2026-12-01)
 
 Autopilot plays the owner's part of the relay through the OpenCode CLI. The state machine
-(§4) does not change: autopilot calls the same owner actions (copy packet, record verdict,
-merge), plus a new `block(record, reason)`. Manual mode stays the fallback; with autopilot
-off or paused, GitKeeper behaves exactly as §1–§14 describe.
+(§4) does not change: autopilot calls the same owner actions (copy packet, record verdict),
+plus a new `block(record, reason)`. It never calls merge; only the owner's click does. Manual
+mode stays the fallback; with autopilot off or paused, GitKeeper behaves exactly as §1–§14
+describe.
 
 ### Driver
 
@@ -263,7 +264,6 @@ runs at a time across all repos. Priority, oldest PR first:
 
 | Phase | Action |
 | --- | --- |
-| `ready_to_merge`, head = `reviewed_sha`, checks `passed` | merge only when `merge = "auto"` (shipped default is `manual`): squash, `sha = reviewed_sha`; comment "merged by autopilot" |
 | `review_needed` | review run (below) |
 | `changes_requested` | fix run with the stored worker prompt |
 | `ci_failed` | fix run with the CI-fix prompt (§7) |
@@ -335,7 +335,6 @@ Pushing uses the owner's git credentials (`gh auth setup-git`), the same as a ma
 ```toml
 [autopilot]
 enabled = true
-merge = "auto"
 review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]
 worker_models = ["opencode-go/deepseek-v4.1-flash", "opencode-go/deepseek-v4-pro",
                  "opencode-go/glm-5.3", "opencode-go/glm-5.3-flash"]
@@ -418,7 +417,7 @@ reason. Evidence (branch, commit, model, PR, reason) lives in the claim JSON and
    is a trap; git history keeps it.
 8. **Autopilot through OpenCode only** (2026-12-01). Review moved into OpenCode, so it no
    longer spends the owner's Claude plan; that removes the reason for hand-pasting.
-   Owner choices: auto-merge, fixers on OpenCode's own permissions, reviewer decides owner
+   Owner choices: fixers on OpenCode's own permissions, reviewer decides owner
    items, switch models only on quota or rate limits. The caps, one-call-at-a-time, Pause
    and the PR audit comments are the brakes.
 9. **Go models only** (2026-12-02). Opus/Sonnet turned out to be pay-per-token (`opencode/`),
@@ -431,3 +430,6 @@ reason. Evidence (branch, commit, model, PR, reason) lives in the claim JSON and
 11. **The builder is owner-triggered, not autonomous** (2026-12-09). Start requires a
     confirmation click; one task becomes one branch and one PR, then the run stops. Human
     merge only; no auto-start and no auto-merge.
+12. **No auto-merge** (2026-12-10). Autopilot reviews and fixes; only the owner merges, by
+    clicking Merge. The `merge` option is gone (an old key in `config.toml` is ignored), and
+    first-run setup writes `enabled = false`.

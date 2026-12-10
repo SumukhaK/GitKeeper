@@ -610,7 +610,7 @@ def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
     config = load_config(path)
     assert config.repositories == ("SumukhaK/GitKeeper",)
     assert config.required_checks == {"SumukhaK/GitKeeper": ("build", "test")}
-    assert config.autopilot.enabled is True
+    assert config.autopilot.enabled is False
 
     invalid = SetupViewModel(tmp_path / "other.toml")
     invalid.setField("owner", "bad owner")

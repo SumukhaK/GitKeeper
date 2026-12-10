@@ -5,8 +5,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
-from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import set_paused
@@ -29,33 +27,19 @@ def config(**autopilot):
 
 
 class FakeGitHub:
-    def __init__(self, conclusion=CheckConclusion.success, checks_error=None, comment_error=None):
-        self.conclusion = conclusion
+    def __init__(self):
         self.comments = []
-        self.checks_error = checks_error
-        self.comment_error = comment_error
-
-    def get_check_state(self, repository, number, head_sha, required):
-        if self.checks_error:
-            raise self.checks_error
-        results = tuple(CheckResult(c, "1", head_sha, self.conclusion) for c in required)
-        return CheckState(head_sha, tuple(required), results)
 
     def post_pr_comment(self, repository, number, body):
-        if self.comment_error:
-            raise self.comment_error
         self.comments.append((number, body))
         return "url"
 
 
 class FakeActions:
-    def __init__(self, error=None):
+    def __init__(self):
         self.merged = []
-        self.error = error
 
     def merge(self, repository, number):
-        if self.error:
-            raise self.error
         self.merged.append(number)
         return True
 
@@ -131,19 +115,12 @@ def test_off_paused_or_idle_does_nothing(store, cfg, paused, phase, status):
     assert calls == []
 
 
-def test_priority_merge_then_review_then_changes_then_ci_one_action_per_step(store):
+def test_priority_review_then_changes_then_ci_one_action_per_step(store):
     put(store, 1, Phase.ci_failed)
     put(store, 2, Phase.changes_requested)
     put(store, 3, Phase.review_needed)
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    github, actions = FakeGitHub(), FakeActions()
-    autopilot, calls = pilot(store, github=github, actions=actions)
+    autopilot, calls = pilot(store)
 
-    assert autopilot.step(NOW) == f"merged #4 at {SHA[:7]}"
-    assert actions.merged == [4] and calls == []
-    assert github.comments == [(4, f"Merged by GitKeeper autopilot at {SHA}")]
-
-    store.put(replace(store.get(REPO, 4), phase=Phase.done))
     assert autopilot.step(NOW) == "#3: done"
     store.put(replace(store.get(REPO, 3), phase=Phase.ci_pending))
     assert autopilot.step(NOW) == "#2: done"
@@ -204,62 +181,23 @@ def test_done_or_missing_focus_is_cleared_with_a_notice_and_the_rest_continues(
     assert store.focus_pr() is None
 
 
-@pytest.mark.parametrize(
-    ("cfg", "head", "conclusion", "status"),
-    [
-        (config(merge="manual"), SHA, CheckConclusion.success, "#3: done"),
-        (config(), "b" * 40, CheckConclusion.success, "#3: done"),
-        (config(), SHA, CheckConclusion.failure, "#3: done"),
-    ],
-)
-def test_never_merges_when_manual_moved_or_failing_and_moves_on(
-    store, cfg, head, conclusion, status
-):
-    put(store, 4, Phase.ready_to_merge, head=head, reviewed=SHA)
-    put(store, 3, Phase.review_needed)
-    actions = FakeActions()
-    autopilot, _ = pilot(store, cfg, github=FakeGitHub(conclusion), actions=actions)
-    assert autopilot.step(NOW) == status
-    assert actions.merged == []
-
-
-def test_github_refusal_is_reported_not_raised(store):
+def test_never_merges_a_reviewed_pr_with_green_checks(store):
     put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    github = FakeGitHub()
-    autopilot, _ = pilot(store, github=github, actions=FakeActions(error=StaleHead()))
-    status = autopilot.step(NOW)
-    assert status.startswith("#4: merge failed:")
-    assert github.comments == []
+    github, actions = FakeGitHub(), FakeActions()
+    autopilot, calls = pilot(store, github=github, actions=actions)
+
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    assert actions.merged == [] and calls == [] and github.comments == []
 
 
-def test_github_error_while_choosing_is_reported_not_raised(store):
+def test_ready_to_merge_pr_does_not_hold_up_other_work(store):
     put(store, 4, Phase.ready_to_merge, reviewed=SHA)
     put(store, 3, Phase.review_needed)
-    github = FakeGitHub(checks_error=GitHubUnavailable())
-    autopilot, calls = pilot(store, github=github)
-    status = autopilot.step(NOW)
-    assert status.startswith("autopilot error:")
-    assert calls == []
-
-
-def test_merge_that_succeeds_with_a_failed_comment_says_merged(store):
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
     actions = FakeActions()
-    github = FakeGitHub(comment_error=GitHubUnavailable())
-    autopilot, _ = pilot(store, github=github, actions=actions)
-    status = autopilot.step(NOW)
-    assert actions.merged == [4]
-    assert status.startswith(f"merged #4 at {SHA[:7]} (comment failed:")
+    autopilot, calls = pilot(store, actions=actions)
 
-
-def test_merging_does_not_change_the_recorded_last_model(store):
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    store.set_last_model(REPO, 4, "opencode-go/kimi-k3.1-pro")
-    autopilot, calls = pilot(store)
-
-    assert autopilot.step(NOW) == f"merged #4 at {SHA[:7]}"
-    assert store.last_model(REPO, 4) == "opencode-go/kimi-k3.1-pro"
-    assert calls == []
+    assert autopilot.step(NOW) == "#3: done"
+    assert actions.merged == [] and calls == [("review", 3)]
 
 
 @pytest.mark.parametrize("method", ["is_paused_setting", "list_active"])
