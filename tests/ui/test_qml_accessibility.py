@@ -607,6 +607,8 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
 
     assert find_control(window, "quotaPanel").property("stacked") is False
     assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
+    assert find_control(window, "usageHeader").property("text") == "GitKeeper usage"
+    assert find_control(window, "quotaGoCard").property("visible") is True
     expected = (
         ("32% used", "resets "),
         ("48% used", "resets Mon 00:00 UTC"),
@@ -618,11 +620,35 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         assert reset in meter.property("accessibleLabel")
     assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
     assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
+    assert (
+        find_control(window, "usageRow0")
+        .property("accessibleLabel")
+        .startswith("opencode-go/kimi-k3.1-pro, 0 runs")
+    )
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
     click(window, "quotaRefresh")
     assert provider.calls[before:] == [True]
+    engine.deleteLater()
+
+
+def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
+    application, engine, window, _, provider = open_home_quota(
+        ladders=(("anthropic/claude-sonnet-4-5",), ("ollama/qwen",))
+    )
+    home = window._home_view_model
+
+    assert find_control(window, "quotaGoCard").property("visible") is False
+    assert provider.calls == []
+    assert find_control(window, "usageRow1").property("accessibleLabel").startswith("ollama/qwen")
+    assert find_control(window, "usageNote").property("text") == (
+        "Counts only runs GitKeeper started. Costs are estimates; subscription plans may show $0."
+    )
+    click(window, "usageWeek")
+    assert home.usagePeriod == "week"
+    click(window, "usageToday")
+    assert home.usagePeriod == "today"
     engine.deleteLater()
 
 
@@ -1112,7 +1138,7 @@ def test_not_in_plan_models_are_marked_in_text():
     engine.deleteLater()
 
 
-def test_add_model_pickers_list_only_the_go_catalog():
+def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
@@ -1147,7 +1173,7 @@ def test_refresh_button_reloads_the_catalog():
     calls = []
     application, engine, window, _ = open_settings(catalog_calls=calls)
 
-    assert [call[1:] for call in calls] == [["--version"], ["models", "opencode-go"]]
+    assert [call[1:] for call in calls] == [["--version"], ["models"]]
 
     click(window, "settingsRefreshCatalog")
     for _ in range(500):
@@ -1156,9 +1182,9 @@ def test_refresh_button_reloads_the_catalog():
         QTest.qWait(10)
     assert [call[1:] for call in calls] == [
         ["--version"],
-        ["models", "opencode-go"],
+        ["models"],
         ["--version"],
-        ["models", "opencode-go"],
+        ["models"],
     ]
     engine.deleteLater()
 
