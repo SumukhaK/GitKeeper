@@ -416,10 +416,13 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
   and fix runs call these instead of reading `config.autopilot` directly, so a change takes
   effect at the next autopilot step without a restart.
 - **Page.** Two ordered lists, Review and Fixes, with Move up, Move down and Remove on each
-  row. An **Add model** picker lists the Go catalog (with Refresh), then **Save** and
-  **Reset to config file**. A label says where the lists come from ("config.toml" or "set in
-  the app"). If a list (for example from `config.toml`) holds a model that isn't on the Go
-  list, that row says "not in your model list" in text. Every control has an accessible name.
+  row. An **Add model** picker lists every model `opencode models` returns for the signed-in
+  providers (with Refresh), then **Save** and **Reset to config file**. A label says where the
+  lists come from ("config.toml" or "set in the app"). If a list (for example from
+  `config.toml`) holds a model that isn't in that list, that row says "not in your model list"
+  in text, and a notice above the ladders says when a whole ladder has no available model.
+  A read-only line names the providers OpenCode is signed in to. Every control has an
+  accessible name.
 - **Go key.** The optional OpenCode Go usage key sits under an **OpenCode Go** heading and is
   shown only when a ladder holds an `opencode-go/` model or a key is saved
   (`usage.tracks_go`). GitKeeper asks for no other provider key.
