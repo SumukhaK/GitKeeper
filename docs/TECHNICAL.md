@@ -284,7 +284,9 @@ opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--au
 Those flags exist in OpenCode 1.x. `model_catalog.list_models` runs `opencode --version` first;
 when the major version is not 1 it returns a clear error and never runs `opencode models`.
 Start uses that catalog error as its auth gate, so a worker is not launched against a CLI that
-rejects these flags.
+rejects these flags. A run that still fails (for example after the CLI is upgraded while the app
+runs) checks the version again and reports the version error instead of the CLI's help text.
+Only a bare `x.y.z` (optionally `v`-prefixed) from a successful `--version` counts as a version.
 
 It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against

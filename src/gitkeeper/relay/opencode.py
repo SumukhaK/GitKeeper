@@ -15,15 +15,16 @@ from gitkeeper.relay.config import AutopilotConfig
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
-_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+_VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
+_VERSION_TIMEOUT_S = 30
 
 
 def version_error(text: str) -> str:
     """The reason this CLI version cannot run worker commands, or an empty string."""
-    match = _VERSION.search(text)
+    match = _VERSION.fullmatch(text.strip())
     if match is None:
         return "GitKeeper needs OpenCode 1.x; could not read the installed version."
-    found = match.group(0)
+    found = match.group(0).lstrip("v")
     if match.group(1) != "1":
         return f"GitKeeper needs OpenCode 1.x; found {found}."
     return ""
@@ -185,8 +186,9 @@ def run_opencode(
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
 ) -> RunResult:
+    execute = run_process if run is None else run
     try:
-        completed = (run_process if run is None else run)(
+        completed = execute(
             list(argv),
             capture_output=True,
             text=True,
@@ -195,9 +197,32 @@ def run_opencode(
         )
     except subprocess.TimeoutExpired:
         return RunResult("", "other", "timeout")
-    return parse_events(
+    result = parse_events(
         _coerce_text(completed.stdout),
         _coerce_text(completed.stderr),
         completed.returncode,
         limit_patterns,
     )
+    if result.error_kind != "other":
+        return result
+    unsupported = installed_version_error(execute, timeout_s=min(timeout_s, _VERSION_TIMEOUT_S))
+    return RunResult("", "other", unsupported) if unsupported else result
+
+
+def installed_version_error(
+    run: Callable[..., subprocess.CompletedProcess[str]], *, timeout_s: int
+) -> str:
+    """Why the installed CLI cannot run worker commands, or an empty string."""
+    try:
+        completed = run(
+            ["opencode", "--version"],
+            capture_output=True,
+            text=True,
+            shell=False,
+            timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired:
+        return version_error("")
+    if completed.returncode != 0:
+        return version_error("")
+    return version_error(_coerce_text(completed.stdout))
