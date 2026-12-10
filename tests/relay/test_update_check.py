@@ -13,11 +13,13 @@ class Git:
         fetch_code=0,
         upstream_code=0,
         counts="0\t0",
+        changed="",
     ):
         self.status = status
         self.fetch_code = fetch_code
         self.upstream_code = upstream_code
         self.counts = counts
+        self.changed = changed
         self.calls = []
 
     def __call__(self, argv, **kwargs):
@@ -27,8 +29,11 @@ class Git:
         def result(out="", code=0, err=""):
             return SimpleNamespace(returncode=code, stdout=out, stderr=err)
 
-        if tail[:1] == ["status"]:
-            return result(self.status)
+        fixed = {"status": self.status, "diff": self.changed, "pull": "bbbb222"}
+        if tail[0] in fixed:
+            return result(fixed[tail[0]])
+        if tail == ["rev-parse", "HEAD"]:
+            return result("a" * 40)
         if tail[:1] == ["fetch"]:
             return result(code=self.fetch_code, err="fetch failed")
         if tail[:3] == ["rev-parse", "--abbrev-ref", "HEAD"]:
@@ -39,8 +44,6 @@ class Git:
             return result("aaaa111" if tail[2] == "HEAD" else "bbbb222")
         if tail[:1] == ["rev-list"]:
             return result(self.counts)
-        if tail[:1] == ["pull"]:
-            return result("bbbb222")
         raise AssertionError(tail)
 
 
@@ -82,6 +85,18 @@ def test_update_fast_forwards_only_a_clean_checkout(tmp_path):
     assert result.state == "updated"
     pull = [argv for argv in git.calls if argv[3] == "pull"][0]
     assert pull[4:6] == ["--ff-only", "--quiet"]
+    assert result.key == "update.updated"
+
+
+def test_update_says_to_reinstall_when_dependencies_changed(tmp_path):
+    git = Git(changed="pyproject.toml\n")
+    result = checker(tmp_path, git).update()
+    assert result.state == "updated"
+    assert result.key == "update.updatedReinstall"
+    assert result.values == {"sha": "aaaa111"}
+    assert "pip install -e" in result.message
+    diff = [argv for argv in git.calls if argv[3] == "diff"][0]
+    assert diff[4:] == ["--name-only", "a" * 40, "HEAD", "--", "pyproject.toml"]
 
 
 def packaged(tmp_path, release, version="0.1.0", run=None):
