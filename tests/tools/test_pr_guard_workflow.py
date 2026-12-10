@@ -57,3 +57,11 @@ def test_codeowners_covers_every_guardrail_file():
     owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
     for pattern in ("/.github/", "/tools/", "/guardrails.toml", "/AGENTS.md", "/pyproject.toml"):
         assert re.search(rf"^{re.escape(pattern)}\s+@SumukhaK$", owners, re.MULTILINE), pattern
+
+
+def test_no_workflow_runs_the_guard_from_the_pr_head():
+    for path in WORKFLOW.parent.glob("*.yml"):
+        if path != WORKFLOW:
+            source = path.read_text(encoding="utf-8")
+            assert "pr_guard.py" not in source, path.name
+            assert "name: PR rules" not in source, path.name
