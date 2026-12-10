@@ -105,18 +105,17 @@ def _names(value: object, *, allow_empty: bool = False) -> bool:
     )
 
 
-def _is_model(name: str) -> bool:
-    if name.count("/") != 1:
-        return False
-    provider, _, model = name.partition("/")
-    return bool(provider) and bool(model)
+def is_model_id(name: str) -> bool:
+    """`provider/model`, where the model part may hold more slashes."""
+    provider, slash, model = name.partition("/")
+    return bool(slash) and bool(provider) and bool(model) and name == name.strip()
 
 
 def _models(value: object) -> bool:
     return (
         _names(value)
         and all("claude-fable" not in name.lower() for name in value)
-        and all(_is_model(name) for name in value)
+        and all(is_model_id(name) for name in value)
     )
 
 
