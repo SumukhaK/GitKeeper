@@ -15,7 +15,7 @@
 - `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/builder.py`: `def builder_branch`, `def claim`, `def reset_claim`, `def builder_addendum`, `def build_once`
 - `src/gitkeeper/relay/cadence.py`: `def next_delay`
-- `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def data_dir`, `def store_path`, `def config_path`, `def set_autopilot_enabled`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
+- `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_autopilot_enabled`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
 - `src/gitkeeper/relay/credentials.py`: `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`
@@ -26,6 +26,7 @@
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: `def run`
 - `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
+- `src/gitkeeper/relay/review_status.py`: `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class ModelTotals`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: `class NextTask`, `def render_task_prompt`, `def find_next_task`

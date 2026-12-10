@@ -373,7 +373,7 @@ class SettingsViewModel(QObject):
         self._repository_message(notice=f"Removed {name}. Restart GitKeeper to apply.")
 
     def _rows(self, models):
-        return [{"id": model, "inGoPlan": model in self._catalog} for model in models]
+        return [{"id": model, "available": model in self._catalog} for model in models]
 
     def _ladder(self, name):
         if name == "review":

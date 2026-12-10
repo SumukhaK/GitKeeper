@@ -1069,6 +1069,8 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel"), object_name
+    refresh = find_control(window, "settingsRefreshCatalog")
+    assert refresh.property("accessibleLabel") == "Refresh the model list"
     for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
         add_label = find_control(window, object_name)
         assert add_label is not None, object_name
@@ -1134,11 +1136,11 @@ def test_not_in_plan_models_are_marked_in_text():
     assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
     rogue = find_control(window, "settingsReviewNotInPlan1")
     assert rogue.property("visible") is True
-    assert rogue.property("text") == "not in your Go plan"
+    assert rogue.property("text") == "not in your model list"
     engine.deleteLater()
 
 
-def test_add_model_pickers_list_only_the_go_catalog():
+def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
@@ -1173,7 +1175,7 @@ def test_refresh_button_reloads_the_catalog():
     calls = []
     application, engine, window, _ = open_settings(catalog_calls=calls)
 
-    assert [call[1:] for call in calls] == [["--version"], ["models", "opencode-go"]]
+    assert [call[1:] for call in calls] == [["--version"], ["models"]]
 
     click(window, "settingsRefreshCatalog")
     for _ in range(500):
@@ -1182,9 +1184,9 @@ def test_refresh_button_reloads_the_catalog():
         QTest.qWait(10)
     assert [call[1:] for call in calls] == [
         ["--version"],
-        ["models", "opencode-go"],
+        ["models"],
         ["--version"],
-        ["models", "opencode-go"],
+        ["models"],
     ]
     engine.deleteLater()
 
@@ -1208,7 +1210,7 @@ def test_validation_error_is_shown_after_a_failed_save():
 
     error = find_control(window, "settingsValidationError")
     assert error.property("visible") is True
-    assert "not in your Go plan" in error.property("text")
+    assert "not in your model list" in error.property("text")
     engine.deleteLater()
 
 

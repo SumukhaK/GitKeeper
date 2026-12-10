@@ -161,6 +161,31 @@ written so DeepSeek or GLM can follow it alone. TG1–TG5 can start at once.
 PR phase change, starts one task with `/next` + `/go`, sees the PR link when it opens, and a
 review run waits for `/go`. Merging still happens only on GitHub.
 
+## Phase 9: Bring your own provider (planned 10 Dec 2026)
+
+Any model provider, and later other agent CLIs, for review, fix and build runs. Design:
+[ADR 0004](adr/0004-bring-your-own-provider.md) and #375. Phase A (BYO1–BYO4b) runs every
+provider through OpenCode; Phase B (BYO5–BYO11) adds other engines.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| BYO1 ADR 0004 and tracker | [#405](https://github.com/SumukhaK/GitKeeper/issues/405) | — | docs |
+| BYO2 List models from every provider OpenCode is signed in to | [#406](https://github.com/SumukhaK/GitKeeper/issues/406) | — | relay |
+| BYO3 Tell the owner to pick models when none are available | [#407](https://github.com/SumukhaK/GitKeeper/issues/407) | BYO2 | relay |
+| BYO4 Record tokens and cost for every run | [#408](https://github.com/SumukhaK/GitKeeper/issues/408) | — | relay |
+| BYO4b Home usage for any provider; Go key only for Go users | [#420](https://github.com/SumukhaK/GitKeeper/issues/420) | BYO2, BYO4 | ui |
+| BYO5 Engine seam: `Run` request and `OpenCodeEngine` | [#409](https://github.com/SumukhaK/GitKeeper/issues/409) | — | engines |
+| BYO6 Engine registry and `engine:model` ladder entries | [#410](https://github.com/SumukhaK/GitKeeper/issues/410) | BYO5 | engines |
+| BYO7 Claude Code engine | [#411](https://github.com/SumukhaK/GitKeeper/issues/411) | BYO6 | engines |
+| BYO8 Codex CLI engine | [#412](https://github.com/SumukhaK/GitKeeper/issues/412) | BYO6 | engines |
+| BYO9 Gemini CLI engine | [#413](https://github.com/SumukhaK/GitKeeper/issues/413) | BYO6 | engines |
+| BYO10 Settings engines card and tested models | [#414](https://github.com/SumukhaK/GitKeeper/issues/414) | BYO2, BYO6 | ui |
+| BYO11 README: choose your models | [#415](https://github.com/SumukhaK/GitKeeper/issues/415) | BYO2, BYO3, BYO4, BYO4b, BYO10 | docs |
+
+**Phase A is done when** an owner signed in to any OpenCode provider sees its models in Settings,
+runs a review on one, is told plainly when no ladder model is available, and sees GitKeeper's
+usage on Home; the Go meters and the Go key show only for Go users.
+
 ## Order at a glance
 
 - **Worker critical path:** #264 -> #250 -> #248 -> #249.
@@ -169,5 +194,6 @@ review run waits for `/go`. Merging still happens only on GitHub.
 - **Review lane:** #235 -> #237 -> #239 -> #241 -> #243 -> #245 -> #247; #225/#230/#231 are already in `develop`.
 - **Promotion:** after the review chain is merged into `develop`, promote `develop` to `main` and close the linked issues before opening new worker tasks from that lane.
 - **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
+- **Provider lane:** BYO1 -> BYO2 -> BYO3; BYO4 -> BYO4b; then BYO5 -> BYO6 -> BYO7/8/9 -> BYO10 -> BYO11.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
 - **Historical autopilot path:** A1 -> A4 -> A7 -> A9 -> A10 (A2, A3, A5, A6 alongside). All merged.

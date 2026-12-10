@@ -87,7 +87,10 @@ def save_ladders(
 def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
     missing = [model for model in models if model not in catalog.models]
     if missing:
-        raise ConfigError(f"{field} has {missing[0]}, which is not in your Go plan.")
+        raise ConfigError(
+            f"{field} has {missing[0]}, which is not in your model list. Sign in to its "
+            "provider with `opencode auth login`, then Refresh."
+        )
 
 
 def reset_ladders(store: RelayStore) -> None:
