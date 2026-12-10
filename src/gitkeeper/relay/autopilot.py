@@ -64,28 +64,43 @@ class Autopilot:
                 return "autopilot paused"
             records = sorted(self.store.list_active(), key=lambda r: r.number)
             notice = self._clear_stale_focus(records)
-            chosen = self._next_action(records)
+            blocked = self._blocked_kinds()
+            chosen = self._next_action(records, blocked)
+            waiting = self._next_action(records, set()) is not None
         except _HANDLED as error:
             return f"autopilot error: {error}"
         if chosen is None:
-            return f"{notice}idle: nothing to do"
+            return f"{notice}{ladder.PICK_MODELS if waiting else 'idle: nothing to do'}"
         kind, record = chosen
         self._progress(f"#{record.number}: {kind} in progress")
         return f"{notice}{self._run(record, kind, now)}"
 
-    def _next_action(self, records: list[PrRecord]) -> tuple[str, PrRecord] | None:
+    def _blocked_kinds(self) -> set[str]:
+        ladders = {
+            "review": ladder.review_models(self.config, self.store),
+            "fix": ladder.worker_models(self.config, self.store),
+        }
+        return {
+            kind for kind, models in ladders.items() if ladder.all_unavailable(models, self.store)
+        }
+
+    def _next_action(
+        self, records: list[PrRecord], blocked: set[str]
+    ) -> tuple[str, PrRecord] | None:
         focus = self.store.focus_pr()
         if focus is not None:
             focused = [r for r in records if (r.repository, r.number) == focus]
-            chosen = self._ordered_action(focused)
+            chosen = self._ordered_action(focused, blocked)
             if chosen is not None:
                 return chosen
-        return self._ordered_action(records)
+        return self._ordered_action(records, blocked)
 
-    def _ordered_action(self, records: list[PrRecord]) -> tuple[str, PrRecord] | None:
+    def _ordered_action(
+        self, records: list[PrRecord], blocked: set[str]
+    ) -> tuple[str, PrRecord] | None:
         for phase, kind in _ORDER:
             for record in records:
-                if record.phase is phase:
+                if record.phase is phase and kind not in blocked:
                     return kind, record
         return None
 
