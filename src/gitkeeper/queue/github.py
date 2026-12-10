@@ -1,7 +1,9 @@
 """GitHub control-plane REST adapter.
 
 Every public operation issues the minimum HTTP requests the endpoint requires
-and raises only the fixed queue error categories. Backoff belongs to the
+and raises only the fixed queue error categories. JSON reads are conditional:
+the client remembers each answer's ETag, and a 304 (free against GitHub's rate
+limit) replays the remembered answer. Backoff belongs to the
 poller, so nothing is retried or logged here, and no response detail, URL, or
 credential ever reaches an error message. Relay writes validate their inputs
 and response shapes at the boundary.
@@ -12,6 +14,8 @@ from __future__ import annotations
 import base64
 import json
 import re
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -39,7 +43,9 @@ from gitkeeper.relay.http import https_open
 
 _ACCEPT = "application/vnd.github+json"
 _USER_AGENT = "GitKeeper"
+_REMEMBERED_LIMIT = 256
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 _CONCLUSIONS = {
     "success": CheckConclusion.success,
     "failure": CheckConclusion.failure,
@@ -49,6 +55,17 @@ _CONCLUSIONS = {
     "timed_out": CheckConclusion.timed_out,
     "action_required": CheckConclusion.action_required,
 }
+
+
+@dataclass(frozen=True)
+class _Remembered:
+    etag: str
+    body: object
+    headers: object
+
+
+class _NotModified(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -74,6 +91,8 @@ class GitHubRestClient(GitHubReads):
         self._token_provider = token_provider
         self._opener = opener
         self._timeout_seconds = timeout_seconds
+        self._remembered: OrderedDict[str, _Remembered] = OrderedDict()
+        self._remembered_lock = threading.Lock()
 
     def _repository_url(self, repository: str) -> str:
         _repository_parts(repository)
@@ -184,6 +203,37 @@ class GitHubRestClient(GitHubReads):
         )
         return _response_string(_decode_json(raw), "html_url")
 
+    def post_commit_status(
+        self,
+        repository: str,
+        sha: str,
+        *,
+        state: str,
+        description: str,
+        target_url: str,
+        context: str,
+    ) -> None:
+        if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
+            raise ValueError("A commit status needs a full commit SHA.")
+        if state not in _STATUS_STATES:
+            raise ValueError("A commit status state must be pending, success, failure or error.")
+        if not isinstance(description, str) or not 1 <= len(description) <= 140:
+            raise ValueError("A commit status description must contain 1 to 140 characters.")
+        if not isinstance(target_url, str) or not target_url.startswith("https://"):
+            raise ValueError("A commit status link must be an https URL.")
+        if not isinstance(context, str) or not 1 <= len(context) <= 255:
+            raise ValueError("A commit status context must contain 1 to 255 characters.")
+        self._write(
+            f"{self._repository_url(repository)}/statuses/{sha}",
+            method="POST",
+            payload={
+                "state": state,
+                "description": description,
+                "target_url": target_url,
+                "context": context,
+            },
+        )
+
     def create_pull_request(
         self, repository: str, *, title: str, body: str, head: str, base: str
     ) -> str:
@@ -213,10 +263,32 @@ class GitHubRestClient(GitHubReads):
     def _get(
         self, url: str, *, not_found_is_missing: bool = False
     ) -> tuple[object, object]:
-        payload, headers = self._request(
-            url, method="GET", not_found_is_missing=not_found_is_missing
-        )
-        return _decode_json(payload), headers
+        with self._remembered_lock:
+            remembered = self._remembered.get(url)
+        try:
+            body, headers = self._request(
+                url,
+                method="GET",
+                not_found_is_missing=not_found_is_missing,
+                if_none_match=remembered.etag if remembered else None,
+            )
+        except _NotModified:
+            body, headers = remembered.body, remembered.headers
+            with self._remembered_lock:
+                if url in self._remembered:
+                    self._remembered.move_to_end(url)
+        else:
+            self._remember(url, body, headers)
+        return _decode_json(body), headers
+
+    def _remember(self, url: str, body: object, headers: object) -> None:
+        etag = _header(headers, "ETag")
+        with self._remembered_lock:
+            self._remembered.pop(url, None)
+            if etag:
+                self._remembered[url] = _Remembered(etag, body, headers)
+            while len(self._remembered) > _REMEMBERED_LIMIT:
+                self._remembered.popitem(last=False)
 
     def _write(
         self,
@@ -242,16 +314,21 @@ class GitHubRestClient(GitHubReads):
         not_found_is_missing: bool = False,
         accept: str | None = None,
         merge_refused: bool = False,
+        if_none_match: str | None = None,
     ) -> tuple[object, object]:
         headers = self._headers()
         if accept is not None:
             headers["Accept"] = accept
+        if if_none_match is not None:
+            headers["If-None-Match"] = if_none_match
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(url, data=body, headers=headers, method=method)
         try:
             response = self._opener(request, timeout=self._timeout_seconds)
         except HTTPError as error:
+            if if_none_match is not None and getattr(error, "code", None) == 304:
+                raise _NotModified() from None
             self._raise_http_error(error, not_found_is_missing, merge_refused)
         except (URLError, TimeoutError, ConnectionError):
             raise GitHubUnavailable() from None

@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -6,6 +7,8 @@ import pytest
 
 from gitkeeper.relay.builder import build_once, builder_branch, claim
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.ladder import save_catalog
+from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
@@ -166,3 +169,23 @@ def test_never_pushes_to_the_default_branch(store):
     assert branch.startswith("feature/")
     assert branch != "develop"
     assert github.pulls[0][3] == branch and github.pulls[0][4] == "develop"
+
+
+def test_build_waits_when_no_worker_model_is_available(store):
+    save_catalog(store, Catalog(("anthropic/claude-sonnet-4-5",)))
+    runner = FakeRunner()
+
+    assert run(store, runner=runner) == "waiting: pick models in Settings"
+    assert runner.calls == []
+    assert claim(store, REPO) is None
+
+
+def test_every_build_call_records_its_usage(store):
+    run(store)
+
+    db = sqlite3.connect(store.path)
+    try:
+        rows = db.execute("SELECT number, kind, model, outcome FROM run_usage").fetchall()
+    finally:
+        db.close()
+    assert rows == [(308, "build", FLASH, "none")]

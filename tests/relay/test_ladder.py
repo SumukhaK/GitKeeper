@@ -5,14 +5,18 @@ import pytest
 
 from gitkeeper.relay.config import AutopilotConfig, Config, ConfigError
 from gitkeeper.relay.ladder import (
+    all_unavailable,
     has_saved_ladders,
     is_paused,
     next_model,
     on_result,
     reset_ladders,
     review_models,
+    save_catalog,
     save_ladders,
+    saved_catalog,
     set_paused,
+    unavailable,
     worker_models,
 )
 from gitkeeper.relay.model_catalog import Catalog
@@ -136,7 +140,7 @@ def test_saved_ladders_live_under_one_key_until_reset(tmp_path) -> None:
 @pytest.mark.parametrize(
     "review, worker, match",
     [
-        ((KIMI,), (FLASH, "opencode-go/gpt-6-luna"), "not in your Go plan"),
+        ((KIMI,), (FLASH, "opencode-go/gpt-6-luna"), "not in your model list"),
         ((KIMI,), (FLASH, FLASH), "worker_models"),
     ],
 )
@@ -179,5 +183,49 @@ def test_has_saved_ladders_reports_whether_a_valid_pair_is_saved(tmp_path) -> No
         assert has_saved_ladders(store) is True
         store.set_setting("autopilot_ladders", "{not json")
         assert has_saved_ladders(store) is False
+    finally:
+        store.close()
+
+
+ANTHROPIC = "anthropic/claude-sonnet-4-5"
+ROUTER = "openrouter/anthropic/claude-sonnet-4.5"
+
+
+def test_unavailable_lists_entries_missing_from_the_catalog_in_ladder_order() -> None:
+    catalog = Catalog((ANTHROPIC,))
+    assert unavailable((ROUTER, ANTHROPIC, KIMI), catalog) == (ROUTER, KIMI)
+    assert unavailable((ANTHROPIC,), catalog) == ()
+
+
+def test_unavailable_skips_entries_for_another_engine() -> None:
+    assert unavailable(("claude-code:sonnet", KIMI), Catalog((ANTHROPIC,))) == (KIMI,)
+
+
+def test_a_failed_catalog_read_makes_nothing_unavailable() -> None:
+    assert unavailable((KIMI, ANTHROPIC), Catalog((), "timeout")) == ()
+
+
+def test_the_last_good_catalog_is_kept_and_an_error_does_not_replace_it(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert saved_catalog(store) is None
+        save_catalog(store, Catalog((ANTHROPIC, ROUTER)))
+        save_catalog(store, Catalog((), "timeout"))
+        assert saved_catalog(store) == Catalog((ANTHROPIC, ROUTER))
+        save_catalog(store, Catalog(()))
+        assert saved_catalog(store) == Catalog(())
+    finally:
+        store.close()
+
+
+def test_all_unavailable_needs_a_saved_catalog_and_every_entry_missing(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert all_unavailable((KIMI,), store) is False
+        save_catalog(store, Catalog((ANTHROPIC,)))
+        assert all_unavailable((KIMI, FLASH), store) is True
+        assert all_unavailable((KIMI, ANTHROPIC), store) is False
+        store.set_setting("model_catalog", "not json")
+        assert all_unavailable((KIMI,), store) is False
     finally:
         store.close()

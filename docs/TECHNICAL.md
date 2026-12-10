@@ -197,8 +197,14 @@ It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to th
 ## 11. Polling
 
 - One loop on a daemon thread; waits use `threading.Event.wait`, never `sleep`.
-- Every 15 s while any PR is active, 60 s when idle; failures back off from 30 s, doubling
-  to 300 s.
+- The interval is a pure function, `relay/cadence.py::next_delay`: 15 s while any PR is
+  in `ci_pending` or right after activity; otherwise the previous delay doubles, capped at
+  60 s while any PR waits on a person or a worker and at 300 s when nothing is open.
+  Activity is a stored change, or the `wake` event (Home Start, a finished builder, and
+  Telegram `/go`), which polls at once and calls `RelayPoller.hurry`. Failures back off
+  from 30 s, doubling to 300 s.
+- Reads are conditional: the GitHub client remembers each JSON answer's `ETag` and sends
+  `If-None-Match`; a `304` (free against the rate limit) replays the remembered answer.
 - Each pass: list open PRs per configured repo → keep **eligible** ones → read details and
   checks → `advance()` → persist → notify the UI of changed PRs. A PR that vanished from
   the open list is re-read once: merged or closed → `done`.

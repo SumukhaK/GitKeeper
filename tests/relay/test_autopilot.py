@@ -7,7 +7,8 @@ import pytest
 
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import AutopilotConfig, Config
-from gitkeeper.relay.ladder import set_paused
+from gitkeeper.relay.ladder import save_catalog, set_paused
+from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
@@ -208,3 +209,20 @@ def test_storage_error_is_reported_not_raised(store, monkeypatch, method):
     monkeypatch.setattr(store, "get_setting" if method == "is_paused_setting" else method, broken)
     autopilot, calls = pilot(store)
     assert autopilot.step(NOW) == "autopilot error: database is locked"
+
+
+def test_a_ladder_with_no_available_model_waits_for_settings(store):
+    put(store, 1, Phase.review_needed)
+    put(store, 2, Phase.changes_requested)
+    cfg = config(review_models=("gone/reviewer",), worker_models=("signed/worker",))
+    save_catalog(store, Catalog(("signed/worker",)))
+    autopilot, calls = pilot(store, cfg)
+
+    assert autopilot.step(NOW) == "#2: done"
+    assert calls == [("fix", 2)]
+    store.put(replace(store.get(REPO, 2), phase=Phase.ci_pending))
+    assert autopilot.step(NOW) == "waiting: pick models in Settings"
+    assert calls == [("fix", 2)]
+
+    save_catalog(store, Catalog(("signed/worker", "gone/reviewer")))
+    assert autopilot.step(NOW) == "#1: done"
