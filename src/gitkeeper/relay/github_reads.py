@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from gitkeeper.queue.errors import GitHubResponseError, QueueError
+from gitkeeper.queue.errors import GitHubResponseError, PullRequestNotFound, QueueError
 
 _CLOSING_REFERENCE = re.compile(r"\b(?:closes|fixes|resolves)\s+#([1-9]\d*)\b", re.IGNORECASE)
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
@@ -37,6 +37,8 @@ class IssueDetails:
 
 
 _MAX_DIFF_BYTES = 2 * 1024 * 1024
+# Repositories that keep this branch merge feature PRs into it, not the default branch.
+INTEGRATION_BRANCH = "develop"
 
 
 class GitHubReads:
@@ -115,6 +117,17 @@ class GitHubReads:
             raise GitHubResponseError()
         return branch
 
+    def integration_branch(self, repository: str) -> str:
+        """The branch feature PRs start from and merge into: develop when it exists."""
+        ref_url = f"{self._repository_url(repository)}/git/ref/heads/{INTEGRATION_BRANCH}"
+        try:
+            ref, _ = self._get(ref_url, not_found_is_missing=True)
+        except PullRequestNotFound:
+            return self.default_branch(repository)
+        if not isinstance(ref, Mapping) or ref.get("ref") != f"refs/heads/{INTEGRATION_BRANCH}":
+            raise GitHubResponseError()
+        return INTEGRATION_BRANCH
+
     def _default_branch_sha(self, repository: str) -> str | None:
         try:
             metadata, _ = self._get(
@@ -185,13 +198,37 @@ class GitHubReads:
             if type(number) is not int or number < 1:
                 raise GitHubResponseError()
             linked.update(linked_issues(pull.get("body")))
+        shipped: set[int] | None = None
         for task in tasks:
             if isinstance(task, Mapping) and "pull_request" in task:
                 continue
             issue = _common(task)
-            if issue.number not in linked:
+            if issue.number in linked:
+                continue
+            if shipped is None:
+                shipped = self._shipped_issues(base)
+            if issue.number not in shipped:
                 return issue
         return None
+
+    def _shipped_issues(self, base: str) -> set[int]:
+        """Issues named by recently merged PRs.
+
+        "Closes #N" only fires when a PR merges into the default branch, so a task
+        shipped into develop stays open until the release. One page of recently
+        updated closed PRs is enough to keep those tasks from being offered again.
+        """
+        recent = "state=closed&sort=updated&direction=desc&per_page=100"
+        payload, _ = self._get(f"{base}/pulls?{recent}")
+        if not isinstance(payload, list):
+            raise GitHubResponseError()
+        shipped: set[int] = set()
+        for pull in payload:
+            if not isinstance(pull, Mapping):
+                raise GitHubResponseError()
+            if pull.get("merged_at"):
+                shipped.update(linked_issues(pull.get("body")))
+        return shipped
 
     def blocked_by_issue_numbers(self, repository: str, number: int) -> tuple[int, ...]:
         """Open issues that block this issue, in GitHub's dependency order."""
