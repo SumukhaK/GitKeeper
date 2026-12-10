@@ -130,6 +130,9 @@ def test_owner_switch_reaches_a_poller_restarted_on_the_relay_thread(relay, monk
         def poll_once(self):
             return SimpleNamespace(delay=1, changed=(), error=None, ignored={})
 
+        def hurry(self):
+            pass
+
     with closing(
         compose(
             config,
