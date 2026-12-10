@@ -87,6 +87,14 @@ Item {
                     color: theme.muted; font.pixelSize: 11
                     Accessible.name: text
                 }
+                Label {
+                    objectName: "settingsSha256Note"
+                    text: t["settings.sha256Note"]
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap; Layout.fillWidth: true
+                    color: theme.dim; font.pixelSize: 10
+                    Accessible.name: text
+                }
                 Repeater {
                     model: root.settingsViewModel ? root.settingsViewModel.repositories : []
                     delegate: ColumnLayout {

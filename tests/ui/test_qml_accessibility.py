@@ -1082,6 +1082,7 @@ def test_repositories_section_lists_and_names_its_controls():
     assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
     note = find_control(window, "settingsRepositoryWatchedNote")
     assert note.property("text") == "All configured repositories are watched."
+    assert "SHA-256" in find_control(window, "settingsSha256Note").property("text")
     for name in (
         "settingsRepositoryRemove0",
         "settingsRepositoryInput",

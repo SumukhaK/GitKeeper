@@ -71,6 +71,10 @@ _ENGLISH = {
     "queue.many": "{n} reviews",
     "settings.repositories": "Repositories",
     "settings.repositoriesNote": "All configured repositories are watched.",
+    "settings.sha256Note": (
+        "SHA-256 repositories: GitHub Actions checkout cannot read 64-hex commits; "
+        "fetch the commit another way."
+    ),
     "settings.remove": "Remove",
     "settings.repositoryPlaceholder": "owner/repo or https://github.com/owner/repo",
     "settings.checksPlaceholder": "build, test",
@@ -259,6 +263,10 @@ _SPANISH = {
     "queue.many": "{n} revisiones",
     "settings.repositories": "Repositorios",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
+    "settings.sha256Note": (
+        "Repositorios SHA-256: el checkout de GitHub Actions no puede leer commits de 64 hex; "
+        "obtén el commit de otra forma."
+    ),
     "settings.remove": "Quitar",
     "settings.repositoryPlaceholder": "propietario/repo o URL de GitHub",
     "settings.checksPlaceholder": "build, test",
@@ -454,6 +462,10 @@ _FRENCH = {
     "queue.many": "{n} revues",
     "settings.repositories": "Dépôts",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
+    "settings.sha256Note": (
+        "Dépôts SHA-256 : le checkout de GitHub Actions ne lit pas les commits de 64 hex ; "
+        "récupérez le commit autrement."
+    ),
     "settings.remove": "Retirer",
     "settings.repositoryPlaceholder": "propriétaire/dépôt ou URL GitHub",
     "settings.checksPlaceholder": "build, test",
@@ -647,6 +659,10 @@ _GERMAN = {
     "queue.many": "{n} Reviews",
     "settings.repositories": "Repositories",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
+    "settings.sha256Note": (
+        "SHA-256-Repositories: Der GitHub-Actions-Checkout kann keine 64-Hex-Commits lesen; "
+        "hole den Commit anders."
+    ),
     "settings.remove": "Entfernen",
     "settings.repositoryPlaceholder": "besitzer/repo oder https://github.com/besitzer/repo",
     "settings.checksPlaceholder": "build, test",
@@ -841,6 +857,10 @@ _CHINESE = {
     "queue.many": "{n} 个审查",
     "settings.repositories": "仓库",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
+    "settings.sha256Note": (
+        "SHA-256 仓库：GitHub Actions 的 checkout 无法读取 64 位十六进制提交；"
+        "请换一种方式获取提交。"
+    ),
     "settings.remove": "移除",
     "settings.repositoryPlaceholder": "所有者/仓库 或 https://github.com/所有者/仓库",
     "settings.checksPlaceholder": "build, test",

@@ -149,6 +149,9 @@ disabled while autopilot is paused or off.
   A blocked PR waits for you, and Reset starts it again.
 - **Only reviewed code merges.** A merge is always pinned to the commit that was reviewed.
 - **Your PRs only.** Only PRs you authored, from branches in the same repo, in repos you list.
+- **SHA-256 repositories.** Required checks depend on `actions/checkout`, which cannot read a
+  64-hex commit. Such a repo needs a workflow that fetches the commit another way, or its CI
+  never turns green. Settings shows this note beside the repository list.
 
 ## Autopilot models
 
