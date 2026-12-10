@@ -146,7 +146,7 @@ class RelayPoller:
             for pr in eligible:
                 key = (repo, pr.pr_number, pr.head_sha)
                 first_seen = self._first_seen.setdefault(key, now)
-                outcome = "passed"
+                outcome, missing = "passed", ()
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
                     outcome = _check_outcome(
@@ -154,6 +154,7 @@ class RelayPoller:
                         now - first_seen >= 600,
                         _failed_text(state, self._github, repo),
                     )
+                    missing = _missing(state) if outcome == "missing" else ()
                 facts = PrFacts(
                     pr.head_sha,
                     True,
@@ -163,7 +164,7 @@ class RelayPoller:
                     repo,
                     pr.pr_number,
                     pr.title,
-                    _missing(state) if outcome == "missing" else (),
+                    missing,
                 )
                 updates.append(advance(self._store.get(repo, pr.pr_number), facts))
         return updates
