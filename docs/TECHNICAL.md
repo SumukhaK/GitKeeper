@@ -217,10 +217,11 @@ cancelled, timed out or startup failure → `infra`. A required check with no ru
 missing 10 minutes after the poller first saw that head SHA (kept in memory; a restart
 restarts the clock). Running checks are `pending`.
 
-A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check), but
-`actions/checkout` cannot fetch those commits, so required checks never pass until the
-workflow downloads the commit another way (for example the tarball API). Settings shows this
-limit beside the repository controls.
+A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check). Its workflows need
+`actions/checkout` v6.0.3 or later, which runs `git init --object-format=sha256`; with an older
+version the fetch fails (`mismatched algorithms`) and required checks never pass. Settings shows
+this limit beside the repository controls. Workspace clones use `git clone`, which takes the
+hash algorithm from the server, so they need no change.
 
 ## 12. UI
 

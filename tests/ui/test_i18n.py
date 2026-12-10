@@ -67,12 +67,13 @@ def test_home_quota_labels_are_in_every_catalogue():
 def test_sha256_note_explains_the_checkout_limit_in_every_language():
     translator = Translator()
     assert translator.strings["settings.sha256Note"] == (
-        "SHA-256 repositories: GitHub Actions checkout cannot read 64-hex commits; "
-        "fetch the commit another way."
+        "SHA-256 repositories: required checks need actions/checkout v6.0.3 or later; "
+        "older versions cannot fetch 64-hex commits."
     )
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
         assert "SHA-256" in translator.strings["settings.sha256Note"]
+        assert "v6.0.3" in translator.strings["settings.sha256Note"]
 
 
 def test_english_is_the_default_and_unknown_codes_fall_back():
