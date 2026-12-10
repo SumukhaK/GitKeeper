@@ -39,10 +39,11 @@ class PrFacts:
     is_open: bool
     is_merged: bool
     is_draft: bool
-    checks: Literal["pending", "passed", "failed", "infra", "sha256"]
+    checks: Literal["pending", "passed", "failed", "infra", "sha256", "missing"]
     repository: str = ""
     number: int = 0
     title: str = ""
+    missing_checks: tuple[str, ...] = ()
 
 
 def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
@@ -70,12 +71,19 @@ def _ci_failure(record: PrRecord) -> PrRecord:
     )
 
 
-def _from_checks(record: PrRecord, checks: str) -> PrRecord:
-    if checks in _BLOCKING_CHECKS:
-        return replace(record, phase=Phase.blocked, blocked_reason=_BLOCKING_CHECKS[checks])
-    if checks == "failed":
+def _blocked_reason(facts: PrFacts) -> str | None:
+    if facts.checks == "missing":
+        return "checks_missing: " + ", ".join(facts.missing_checks)
+    return _BLOCKING_CHECKS.get(facts.checks)
+
+
+def _from_checks(record: PrRecord, facts: PrFacts) -> PrRecord:
+    reason = _blocked_reason(facts)
+    if reason is not None:
+        return replace(record, phase=Phase.blocked, blocked_reason=reason)
+    if facts.checks == "failed":
         return _ci_failure(record)
-    phase = Phase.ci_pending if checks == "pending" else Phase.review_needed
+    phase = Phase.ci_pending if facts.checks == "pending" else Phase.review_needed
     return replace(record, phase=phase, blocked_reason=None)
 
 
@@ -87,16 +95,14 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
             return _new_record(facts, Phase.done)
         return replace(record, phase=Phase.done)
     if record is None:
-        return _from_checks(_new_record(facts, Phase.ci_pending), facts.checks)
+        return _from_checks(_new_record(facts, Phase.ci_pending), facts)
     if record.phase is Phase.done:
         return record
     if facts.head_sha != record.head_sha:
         current = replace(record, head_sha=facts.head_sha, reviewed_sha=None)
-        return _from_checks(current, facts.checks)
-    if facts.checks in _BLOCKING_CHECKS:
-        return _from_checks(record, facts.checks)
-    if record.phase is Phase.ci_pending:
-        return _from_checks(record, facts.checks)
+        return _from_checks(current, facts)
+    if record.phase is Phase.ci_pending or _blocked_reason(facts) is not None:
+        return _from_checks(record, facts)
     if record.phase is Phase.ci_failed and facts.checks == "passed":
         return replace(record, phase=Phase.review_needed, blocked_reason=None)
     return record
