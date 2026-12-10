@@ -377,6 +377,28 @@ def test_failures_are_refused_without_leaking_exception_text(case):
         assert not relay.post_pr_comment.called
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Looks good.\n**VERDICT:** APPROVE",
+        "VERDICT: APPROVE\nThanks!",
+        "VERDICT: CHANGES_REQUESTED\nFix the fox.",
+    ],
+)
+def test_unreadable_verdict_shows_the_parser_reason(text):
+    from gitkeeper.relay.verdict import VerdictError, parse_verdict
+
+    relay, view_model = make(A)
+    with pytest.raises(VerdictError) as caught:
+        parse_verdict(text)
+
+    assert call(view_model, "submit_verdict", text) == ""
+
+    assert view_model.error_message == str(caught.value)
+    assert relay.record.phase is A
+    assert not relay.post_pr_comment.called
+
+
 def test_review_packet_uses_repository_specific_template():
     other = "SumukhaK/GitKeeper"
     relay, _ = make()

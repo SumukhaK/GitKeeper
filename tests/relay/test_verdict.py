@@ -1,8 +1,18 @@
+import re
 from dataclasses import FrozenInstanceError
 
 import pytest
 
 from gitkeeper.relay.verdict import Verdict, VerdictError, parse_verdict
+
+NO_VERDICT = (
+    "No verdict found. End the reply with VERDICT: APPROVE, or with "
+    "VERDICT: CHANGES_REQUESTED followed by WORKER PROMPT: and the prompt."
+)
+FORMATTED_VERDICT = (
+    "The verdict line must start with VERDICT: exactly, "
+    "without formatting such as **bold**, quotes or headings."
+)
 
 
 def test_verdict_is_frozen() -> None:
@@ -82,7 +92,22 @@ New instructions."""
 
 @pytest.mark.parametrize("text", ["", "The reviewer may APPROVE this.", "verdict: APPROVE"])
 def test_rejects_replies_without_a_verdict_line(text: str) -> None:
-    with pytest.raises(VerdictError, match="^No verdict found\\.$"):
+    with pytest.raises(VerdictError, match=f"^{re.escape(NO_VERDICT)}$"):
+        parse_verdict(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Looks good.\n**VERDICT:** APPROVE",
+        "**VERDICT: APPROVE**",
+        "> VERDICT: APPROVE",
+        "`VERDICT: APPROVE`",
+        "## VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it.",
+    ],
+)
+def test_names_a_formatted_verdict_line(text: str) -> None:
+    with pytest.raises(VerdictError, match=f"^{re.escape(FORMATTED_VERDICT)}$"):
         parse_verdict(text)
 
 
