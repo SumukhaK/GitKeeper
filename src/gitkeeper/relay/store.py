@@ -248,6 +248,14 @@ class RelayStore:
                 (key, value),
             )
 
+    def forget_setting(self, key: str) -> None:
+        """Delete a setting and leave no copy of its value in the file or the WAL."""
+        self._db.execute("PRAGMA secure_delete = ON")
+        with self._db:
+            self._db.execute("DELETE FROM settings WHERE key = ?", (key,))
+        self._db.execute("VACUUM")
+        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
     def set_last_model(self, repo: str, number: int, model: str) -> None:
         self.set_setting(f"last_model/{repo}#{number}", model)
 
