@@ -15,6 +15,7 @@
 - `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/builder.py`: `def builder_branch`, `def claim`, `def reset_claim`, `def builder_addendum`, `def build_once`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def data_dir`, `def store_path`, `def config_path`, `def set_autopilot_enabled`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
+- `src/gitkeeper/relay/credentials.py`: `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`
 - `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def reset_ladders`
@@ -32,6 +33,7 @@
 - `src/gitkeeper/relay/usage.py`: `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def ladder_rows`
 - `src/gitkeeper/relay/verdict.py`: `class Verdict`, `class VerdictError`, `def parse_verdict`
 - `src/gitkeeper/relay/worker.py`: `def run_worker`
+- `src/gitkeeper/relay/worker_token.py`: `def worker_environment`
 - `src/gitkeeper/relay/workspace.py`: `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`
 - `src/gitkeeper/ui/app.py`: `def main`

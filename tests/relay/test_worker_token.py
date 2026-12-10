@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from gitkeeper.relay import worker_token
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.worker_token import WORKER_TOKEN_TARGET, worker_environment
@@ -59,3 +61,8 @@ def test_no_credential_store_off_windows_means_no_worker_environment(monkeypatch
 
     monkeypatch.setattr(worker_token, "default_backend", unavailable)
     assert worker_environment() is None
+
+
+def test_a_failing_credential_store_is_not_a_silent_fallback():
+    with pytest.raises(CredentialStoreUnavailable):
+        worker_environment(backend=Backend(raises=CredentialStoreUnavailable("error 5")))
