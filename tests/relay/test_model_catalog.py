@@ -8,6 +8,7 @@ from gitkeeper.relay.model_catalog import Catalog, list_models
 
 # Recorded from `opencode models opencode-go` (OpenCode CLI 1.19.6, 2026-12-02):
 # exit 0, empty stderr, one model ID per line, the CLI's order kept as-is.
+# `opencode models` with no provider prints every signed-in provider the same way.
 FIXTURE = Path(__file__).parent / "fixtures" / "opencode" / "models_go.txt"
 
 
@@ -35,7 +36,7 @@ class FakeRun:
 def test_runs_the_argument_list_with_the_timeout() -> None:
     run = FakeRun(stdout="opencode-go/a-x\n")
     list_models(run=run, timeout_s=7)
-    assert run.argv == ["opencode", "models", "opencode-go"]
+    assert run.argv == ["opencode", "models"]
     assert isinstance(run.argv, list)
     assert run.timeout == 7
 
@@ -50,17 +51,40 @@ def test_the_recorded_go_plan_fixture_becomes_the_catalog() -> None:
         assert model in catalog.models
 
 
-def test_drops_non_go_and_claude_fable_lines_keeping_cli_order() -> None:
+def test_keeps_every_provider_and_drops_claude_fable_and_non_id_lines_in_cli_order() -> None:
     stdout = (
         "Available models\n\n"
         "opencode-go/b-x\n"
-        "opencode/claude-opus-5-5\n"
+        "anthropic/claude-sonnet-4-5\n"
         "opencode-go/claude-fable-x\n"
+        "openrouter/anthropic/claude-sonnet-4.5\n"
+        "ollama/qwen3-coder:30b\n"
         "opencode-go/a-x\n"
         "opencode-go/\n"
+        "/orphan\n"
     )
     catalog = list_models(run=FakeRun(stdout=stdout))
-    assert catalog.models == ("opencode-go/b-x", "opencode-go/a-x")
+    assert catalog.models == (
+        "opencode-go/b-x",
+        "anthropic/claude-sonnet-4-5",
+        "openrouter/anthropic/claude-sonnet-4.5",
+        "ollama/qwen3-coder:30b",
+        "opencode-go/a-x",
+    )
+
+
+def test_providers_are_the_distinct_prefixes_in_first_seen_order() -> None:
+    catalog = Catalog(
+        (
+            "opencode-go/b-x",
+            "anthropic/claude-sonnet-4-5",
+            "openrouter/anthropic/claude-sonnet-4.5",
+            "opencode-go/a-x",
+            "ollama/qwen3-coder:30b",
+        )
+    )
+    assert catalog.providers() == ("opencode-go", "anthropic", "openrouter", "ollama")
+    assert Catalog().providers() == ()
 
 
 @pytest.mark.parametrize(
