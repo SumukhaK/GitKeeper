@@ -7,7 +7,7 @@ import pytest
 
 from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.queue.errors import GitHubUnavailable
+from gitkeeper.queue.errors import GitHubResponseError, GitHubUnavailable
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.poller import PollResult, RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.state import Phase, PrRecord
@@ -40,7 +40,7 @@ def test_dependency_429_blocks_as_infrastructure():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]
     github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
-    github.annotations["1"] = ("Could not GET ... 429 Too Many Requests from Maven Central",)
+    github.annotations[1] = ("Could not GET ... 429 Too Many Requests from Maven Central",)
     store = FakeStore(record())
 
     poller(github, store)[0].poll_once()
@@ -73,7 +73,7 @@ def test_real_assertion_failure_stays_ci_failed():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]
     github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
-    github.annotations["1"] = ("host_test.py:42 expected 1 but was 2",)
+    github.annotations[1] = ("host_test.py:42 expected 1 but was 2",)
     store = FakeStore(record())
 
     poller(github, store)[0].poll_once()
@@ -117,6 +117,8 @@ class FakeGitHub:
         return value
 
     def get_check_annotations(self, repository, check_run_id):
+        if type(check_run_id) is not int:  # the real client accepts only int ids
+            raise GitHubResponseError()
         return self.annotations.get(check_run_id, ())
 
     def get_pr_details(self, repository, number):
@@ -361,7 +363,7 @@ def test_sha256_checkout_failure_blocks_at_once_without_retries():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot(head_sha=SHA256)]
     github.check_states[(REPO, SHA256)] = checks(Conclusion.failure, head_sha=SHA256)
-    github.annotations["1"] = (CHECKOUT_FAILURE,)
+    github.annotations[1] = (CHECKOUT_FAILURE,)
     store = FakeStore(record(head_sha=SHA256))
 
     poller(github, store)[0].poll_once()
@@ -378,7 +380,7 @@ def test_a_sha256_head_with_an_ordinary_failure_still_retries():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot(head_sha=SHA256)]
     github.check_states[(REPO, SHA256)] = checks(Conclusion.failure, head_sha=SHA256)
-    github.annotations["1"] = ("AssertionError: 1 != 2",)
+    github.annotations[1] = ("AssertionError: 1 != 2",)
     store = FakeStore(record(head_sha=SHA256))
 
     poller(github, store)[0].poll_once()
@@ -390,7 +392,7 @@ def test_a_sha1_checkout_failure_still_retries():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]
     github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
-    github.annotations["1"] = (CHECKOUT_FAILURE,)
+    github.annotations[1] = (CHECKOUT_FAILURE,)
     store = FakeStore(record())
 
     poller(github, store)[0].poll_once()
