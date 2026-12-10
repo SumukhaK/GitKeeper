@@ -22,7 +22,7 @@ from gitkeeper.relay.config import (
 )
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
-from gitkeeper.relay.usage import KEY_SETTING
+from gitkeeper.relay.usage import KEY_SETTING, tracks_go
 from gitkeeper.ui.viewmodels.home import default_open_terminal
 
 _COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -224,6 +224,16 @@ class SettingsViewModel(QObject):
 
     connectionsError = Property(str, lambda self: self._connections_error, notify=changed)
     goKeySet = Property(bool, lambda self: self._go_key_set(), notify=changed)
+    showsGoKey = Property(
+        bool,
+        lambda self: tracks_go((self._review, self._worker), self._go_key_set()),
+        notify=changed,
+    )
+    providers = Property(
+        str,
+        lambda self: ", ".join(model_catalog.Catalog(tuple(self._catalog)).providers()),
+        notify=changed,
+    )
     goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)

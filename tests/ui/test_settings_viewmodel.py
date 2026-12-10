@@ -655,6 +655,29 @@ def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
     assert view_model.goKeyNoticeKey == "settings.goKeyCleared"
 
 
+def test_the_go_key_shows_only_for_go_ladders_or_a_saved_key():
+    store = FakeStore()
+    non_go = make_config(review=("anthropic/claude",), worker=("ollama/qwen",))
+    view_model = SettingsViewModel(store, non_go)
+    assert view_model.showsGoKey is False
+
+    view_model.addModel("worker", GO_GLM)
+    assert view_model.showsGoKey is True
+    view_model.removeModel("worker", 1)
+    assert view_model.showsGoKey is False
+
+    store.set_setting("opencode_go_key", "sk-secret-value")
+    assert SettingsViewModel(store, non_go).showsGoKey is True
+    assert SettingsViewModel(FakeStore(), make_config()).showsGoKey is True
+
+
+def test_providers_lists_what_opencode_is_signed_in_to():
+    view_model = SettingsViewModel(FakeStore(), make_config(), run=fake_run())
+    assert view_model.providers == ""
+    load_catalog(view_model)
+    assert view_model.providers == "opencode-go"
+
+
 def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
     path = tmp_path / "config.toml"
     setup = SetupViewModel(path)
