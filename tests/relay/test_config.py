@@ -7,6 +7,7 @@ from gitkeeper.relay.config import (
     ConfigError,
     create_config,
     data_dir,
+    is_model_id,
     load_config,
     parse_repository_input,
     save_repositories,
@@ -240,13 +241,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
         (
             EXAMPLE.replace(
                 'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
-                'review_models = ["a/b/c"]',
-            ),
-            "autopilot.review_models",
-        ),
-        (
-            EXAMPLE.replace(
-                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["a/"]',
             ),
             "autopilot.review_models",
@@ -277,6 +271,34 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
 def test_autopilot_rejects_invalid_settings(tmp_path, text, message):
     with pytest.raises(ConfigError, match=message):
         load_config(write_config(tmp_path / "config.toml", text))
+
+
+@pytest.mark.parametrize(
+    "name, valid",
+    [
+        ("opencode-go/kimi-k3.1-pro", True),
+        ("anthropic/claude-sonnet-4-5", True),
+        ("openrouter/anthropic/claude-sonnet-4.5", True),
+        ("a/b/c", True),
+        ("a/", False),
+        ("/b", False),
+        ("noslash", False),
+        ("", False),
+        (" leading/space", False),
+        ("trailing/space ", False),
+    ],
+)
+def test_a_model_id_is_a_provider_and_a_non_empty_rest(name, valid):
+    assert is_model_id(name) is valid
+
+
+def test_autopilot_accepts_multi_slash_model_ids(tmp_path):
+    text = EXAMPLE.replace(
+        'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
+        'review_models = ["openrouter/anthropic/claude-sonnet-4.5"]',
+    )
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.review_models == ("openrouter/anthropic/claude-sonnet-4.5",)
 
 
 def test_autopilot_rejects_empty_limit_patterns(tmp_path):
@@ -407,7 +429,6 @@ def test_validate_models_returns_the_models_as_a_tuple_in_order():
     [
         [],
         ["a/b", "a/b"],
-        ["a/b/c"],
         ["a/"],
         ["/b"],
         [" a/b"],
