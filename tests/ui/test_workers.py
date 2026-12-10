@@ -1,0 +1,56 @@
+"""Unit tests for WorkerTracker.
+
+They use their own thread prefix, so the autouse fixture in conftest.py (which
+tracks "gitkeeper-" workers) does not also hold their targets.
+"""
+
+import gc
+import threading
+import weakref
+
+from worker_tracker import WorkerTracker
+
+
+class Owner:
+    pass
+
+
+def start(tracker, name, target):
+    thread = threading.Thread(target=target, name=name, daemon=True)
+    tracker.started(thread, target)
+    thread.start()
+    return thread
+
+
+def test_the_owner_outlives_a_worker_the_test_stopped_referencing():
+    tracker, release = WorkerTracker(prefix="unit-"), threading.Event()
+    owner = Owner()
+    alive = weakref.ref(owner)
+    start(tracker, "unit-test", lambda owner=owner: release.wait(2))
+
+    del owner
+    gc.collect()
+    assert alive() is not None
+
+    release.set()
+    assert tracker.finish(timeout=2) == []
+    tracker.release()
+    gc.collect()
+    assert alive() is None
+
+
+def test_a_worker_still_running_is_reported_by_name():
+    tracker, release = WorkerTracker(prefix="unit-"), threading.Event()
+    start(tracker, "unit-stuck", release.wait)
+
+    assert tracker.finish(timeout=0.05) == ["unit-stuck"]
+    release.set()
+    assert tracker.finish(timeout=2) == []
+
+
+def test_other_threads_are_not_tracked():
+    tracker, release = WorkerTracker(prefix="unit-"), threading.Event()
+    start(tracker, "pytest-helper", release.wait)
+
+    assert tracker.finish(timeout=0.05) == []
+    release.set()
