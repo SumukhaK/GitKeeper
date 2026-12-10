@@ -1205,6 +1205,30 @@ def test_setup_screen_has_named_controls(tmp_path):
     engine.deleteLater()
 
 
+def test_no_checks_box_disables_the_checks_field_and_saves(tmp_path):
+    setup = SetupViewModel(tmp_path / "config.toml")
+    application, engine, window, *_ = load_main_window(setup_view_model=setup)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    box = find_control(window, "setupNoChecks")
+    assert box.property("text") == "No required checks (this repository has no CI)"
+    assert find_control(window, "setupChecksInput").property("enabled") is True
+    QMetaObject.invokeMethod(box, "toggle")
+    box.toggled.emit()
+    application.processEvents()
+    assert find_control(window, "setupChecksInput").property("enabled") is False
+    setup.save()
+    assert (setup.error, setup.saved) == ("", True)
+    engine.deleteLater()
+
+
+def test_settings_offers_no_required_checks_for_a_new_repository():
+    application, engine, window, _ = open_settings()
+    box = find_control(window, "settingsRepositoryNoChecks")
+    assert box.property("text") == "No required checks (this repository has no CI)"
+    engine.deleteLater()
+
+
 def test_connections_refresh_only_when_settings_opens():
     calls = []
     status = {"github": "signed in", "account": "SumukhaK", "opencode": "signed in", "error": ""}

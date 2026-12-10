@@ -186,6 +186,8 @@ _ENGLISH = {
     "setup.owner": "Owner",
     "setup.repository": "Repository URL",
     "setup.checks": "Required checks (comma separated)",
+    "setup.noChecks": "No required checks (this repository has no CI)",
+    "setup.checksRequired": ("Enter at least one required check, or tick “No required checks”."),
     "setup.save": "Save and restart",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
@@ -394,6 +396,10 @@ _SPANISH = {
     "setup.owner": "Propietario",
     "setup.repository": "URL del repositorio",
     "setup.checks": "Comprobaciones requeridas (separadas por comas)",
+    "setup.noChecks": "Sin comprobaciones requeridas (el repositorio no tiene CI)",
+    "setup.checksRequired": (
+        "Indica al menos una comprobación requerida o marca “Sin comprobaciones requeridas”."
+    ),
     "setup.save": "Guardar y reiniciar",
     "setup.saveAccessible": "Guardar la primera configuración",
     "setup.saved": "Guardado. Reinicia GitKeeper para usar la nueva configuración.",
@@ -602,6 +608,10 @@ _FRENCH = {
     "setup.owner": "Propriétaire",
     "setup.repository": "URL du dépôt",
     "setup.checks": "Vérifications requises (séparées par des virgules)",
+    "setup.noChecks": "Aucune vérification requise (ce dépôt n’a pas de CI)",
+    "setup.checksRequired": (
+        "Indiquez au moins une vérification requise ou cochez « Aucune vérification requise »."
+    ),
     "setup.save": "Enregistrer et redémarrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
     "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
@@ -811,6 +821,11 @@ _GERMAN = {
     "setup.owner": "Besitzer",
     "setup.repository": "Repository-URL",
     "setup.checks": "Erforderliche Checks (kommagetrennt)",
+    "setup.noChecks": "Keine erforderlichen Checks (Repository ohne CI)",
+    "setup.checksRequired": (
+        "Mindestens einen erforderlichen Check eingeben "
+        "oder „Keine erforderlichen Checks“ ankreuzen."
+    ),
     "setup.save": "Speichern und neu starten",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
     "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
@@ -1011,6 +1026,8 @@ _CHINESE = {
     "setup.owner": "所有者",
     "setup.repository": "仓库 URL",
     "setup.checks": "必需的检查（用逗号分隔）",
+    "setup.noChecks": "无必需的检查（此仓库没有 CI）",
+    "setup.checksRequired": ("请至少输入一个必需的检查，或勾选“无必需的检查”。"),
     "setup.save": "保存并重启",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",

@@ -143,12 +143,14 @@ class RelayPoller:
             for pr in eligible:
                 key = (repo, pr.pr_number, pr.head_sha)
                 first_seen = self._first_seen.setdefault(key, now)
-                state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
-                outcome = _check_outcome(
-                    state,
-                    now - first_seen >= 600,
-                    _failed_text(state, self._github, repo),
-                )
+                outcome = "passed"
+                if required:
+                    state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
+                    outcome = _check_outcome(
+                        state,
+                        now - first_seen >= 600,
+                        _failed_text(state, self._github, repo),
+                    )
                 facts = PrFacts(
                     pr.head_sha,
                     True,

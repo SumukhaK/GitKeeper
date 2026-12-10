@@ -42,16 +42,18 @@ class RelayActions:
 
     def review_packet(self, repository: str, pr_number: int) -> str:
         record, pr = self._record(repository, pr_number, remote=True)
-        checks = self.github.get_check_state(
-            repository, pr_number, record.head_sha, self.required_checks[repository]
-        )
+        required = self.required_checks[repository]
+        results = ()
+        if required:
+            checks = self.github.get_check_state(repository, pr_number, record.head_sha, required)
+            results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
             repository=repository,
             pr=PacketPr(pr.number, pr.title, pr.body, pr.head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
-            checks=tuple((result.check_id, result.conclusion.value) for result in checks.results),
+            checks=tuple((result.check_id, result.conclusion.value) for result in results),
             diff=self.github.get_pr_diff(repository, pr_number),
         )
         self.store.put(state.packet_copied(record))
