@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from gitkeeper.queue.errors import ErrorCategory, SchemaMismatch
-from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.opencode import RunUsage
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import ModelTotals, RelayStore
 
 REPO = "SumukhaK/GitKeeper"

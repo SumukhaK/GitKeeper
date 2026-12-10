@@ -78,6 +78,9 @@ def review_once(
             result = runner(
                 argv, timeout_s=autopilot.review_timeout_s, limit_patterns=autopilot.limit_patterns
             )
+            store.record_run_usage(
+                now, repository, number, "review", model, result.usage, result.error_kind
+            )
             if result.error_kind == "limit":
                 ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
                 break

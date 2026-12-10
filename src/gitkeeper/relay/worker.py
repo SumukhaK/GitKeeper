@@ -26,6 +26,7 @@ def run_worker(
     notify: Callable[[str], None],
     *,
     action: str = "fixing",
+    kind: str = "fix",
     output_kind: str = "worker_output",
     paused: Callable[[], bool] | None = None,
 ) -> tuple[str | None, str, str]:
@@ -45,6 +46,9 @@ def run_worker(
         argv = build_argv(candidate, message, directory=str(worktree), auto=True)
         result = runner(
             argv, timeout_s=autopilot.fix_timeout_s, limit_patterns=autopilot.limit_patterns
+        )
+        store.record_run_usage(
+            now, repository, number, kind, candidate, result.usage, result.error_kind
         )
         if result.error_kind == "limit":
             ladder.on_result(store, candidate, result, now, autopilot.retry_after_minutes)
