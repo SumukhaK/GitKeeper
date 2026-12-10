@@ -140,6 +140,29 @@ for any provider, and the Go plan limits appear only for Go users. GitKeeper sto
 keys. Upcoming (Phase B): Claude Code, Codex CLI and Gemini CLI as engines too. Design:
 [ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in [`TRACKER.md`](TRACKER.md).
 
+## Future: GitKeeper GitHub App (not scheduled, noted 2026-12-10)
+
+Today workers push and open PRs as a separate worker account (`sumukha-bot`) with a classic
+token saved in Credential Manager ([`worker-token.md`](worker-token.md), #428), and only the
+owner can merge. That is enough while I am the only user. Once other people run GitKeeper,
+asking each of them to make a second GitHub account and token by hand doesn't scale, so
+GitKeeper will get its own GitHub App.
+
+- **Install per repo:** each user installs the App on the repositories they pick, and can
+  remove a repository (or the whole App) at any time to revoke access.
+- **Workers act as `gitkeeper[bot]`:** each run gets a short-lived installation token limited to
+  that repository and to the permissions workers need (contents, pull requests). No second
+  account per user, no long-lived token on disk.
+- **Unforgeable review gate:** the `gitkeeper/review` status ([review-status.md](review-status.md),
+  #435) can be required from the App only. Today any account with write access, the worker
+  account included, could post a fake approval; a status pinned to the App can't be posted by
+  anyone else.
+- **Open question:** how installation tokens are minted. Either a small hosted service holds the
+  App's private key and hands out tokens, or each PC holds the private key itself (simpler, but
+  every install then carries a key that can act on every installation).
+
+Until then the worker account and token stay the supported setup.
+
 ## Open questions
 
 1. The exact text OpenCode prints when a model's quota or rate limit is hit. Autopilot reads
