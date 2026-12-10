@@ -16,6 +16,7 @@ from gitkeeper.relay.config import AutopilotConfig
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
 _VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
+_VERSION_TIMEOUT_S = 30
 
 
 def version_error(text: str) -> str:
@@ -204,7 +205,7 @@ def run_opencode(
     )
     if result.error_kind != "other":
         return result
-    unsupported = installed_version_error(execute, timeout_s=timeout_s)
+    unsupported = installed_version_error(execute, timeout_s=min(timeout_s, _VERSION_TIMEOUT_S))
     return RunResult("", "other", unsupported) if unsupported else result
 
 

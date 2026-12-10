@@ -326,3 +326,16 @@ def test_a_successful_run_does_not_check_the_version():
 )
 def test_version_error_reads_only_a_bare_version(text, expected):
     assert version_error(text) == expected
+
+
+def test_the_version_re_check_uses_a_short_timeout():
+    run = VersionedRun("1.19.6\n", completed("", "boom", 1))
+    timeouts = []
+
+    def recording(argv, **kwargs):
+        timeouts.append(kwargs["timeout"])
+        return run(argv, **kwargs)
+
+    run_opencode(["opencode", "run"], timeout_s=1800, run=recording)
+
+    assert timeouts == [1800, 30]
