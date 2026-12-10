@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import subprocess
 import threading
@@ -167,6 +168,30 @@ def test_resume_clears_the_pause_and_starts_the_runtime():
 
 def test_a_good_check_names_no_provider():
     home = make("")
+    home.checkAuth()
+    assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
+
+
+@pytest.mark.parametrize("slot", ["checkAuth", "start"])
+def test_a_good_check_says_which_ladder_models_cannot_run(slot):
+    store = FakeStore()
+    store.settings["model_catalog"] = json.dumps(["anthropic/claude-sonnet-4-5"])
+    ladders = (("opencode-go/kimi",), ("anthropic/claude-sonnet-4-5", "ollama/qwen"))
+    home = make("", store=store, ladders=lambda: ladders)
+
+    getattr(home, slot)()
+
+    messages = [(entry["level"], entry["message"]) for entry in home.activity]
+    assert (
+        "WARN",
+        "None of your review models are available. Pick models in Settings.",
+    ) in messages
+    assert ("INFO", "Skipped, not signed in: ollama/qwen") in messages
+
+
+def test_no_saved_catalog_means_no_model_notice():
+    store = FakeStore()
+    home = make("", store=store, ladders=lambda: (("a/x",), ("b/y",)))
     home.checkAuth()
     assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
 

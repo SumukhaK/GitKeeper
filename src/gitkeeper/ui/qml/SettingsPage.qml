@@ -374,6 +374,21 @@ Item {
                     font.pixelSize: 10
                     Accessible.name: text
                 }
+                Repeater {
+                    model: root.settingsViewModel ? root.settingsViewModel.modelNotices : []
+                    delegate: Label {
+                        required property var modelData
+                        required property int index
+                        objectName: "settingsModelNotice" + index
+                        text: t[modelData.key].replace("{models}", modelData.models)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        color: modelData.key === "settings.skippedModels" ? theme.dim : theme.fail
+                        font.pixelSize: 11
+                        Accessible.name: text
+                    }
+                }
                 Label {
                     objectName: "settingsCatalogError"
                     visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
