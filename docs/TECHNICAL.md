@@ -187,7 +187,8 @@ place and keeps its data; any other version is refused.
 - `events(repository, number, at, kind, detail)`, append-only, for the PRD metrics (review
   rounds, CI attempts, and later revert detection).
 - `model_rest(model, until)` and `settings(key, value)` (pause switch, saved ladders, the last
-  good model catalog, the optional Go key, focus PR).
+  good model catalog, focus PR). Secrets are not kept here: the optional Go key lives in
+  Windows Credential Manager (below).
 - `run_usage(at, repository, number, kind, model, input, output, reasoning, cache_read,
   cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older
   rows are deleted when the store opens). `usage_since(since)` totals it per model.
@@ -427,7 +428,11 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
   accessible name.
 - **Go key.** The optional OpenCode Go usage key sits under an **OpenCode Go** heading and is
   shown only when a ladder holds an `opencode-go/` model or a key is saved
-  (`usage.tracks_go`). GitKeeper asks for no other provider key.
+  (`usage.tracks_go`). GitKeeper asks for no other provider key. The key is a generic
+  credential `GitKeeper/opencode-go-key` in Windows Credential Manager (`relay/go_key.py`),
+  never in the database. On start, a plaintext key left by an older version is moved there
+  and wiped from SQLite (row deleted with `secure_delete`, `VACUUM`, WAL truncated); if
+  Credential Manager can't be written, the old key stays until the next start.
 
 ### Home usage
 

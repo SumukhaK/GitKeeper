@@ -247,7 +247,9 @@ Item {
                             onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
                     }
                     Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
-                        color: theme.pass; font.pixelSize: 10
+                        color: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey.endsWith("Failed")
+                            ? theme.fail : theme.pass
+                        font.pixelSize: 10
                         text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
                             ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
                 }

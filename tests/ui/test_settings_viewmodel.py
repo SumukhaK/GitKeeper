@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
+from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.go_key import GO_KEY_TARGET
 from gitkeeper.ui import app
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -641,21 +643,34 @@ def test_refresh_connections_does_not_block_the_caller():
         QTest.qWait(10)
 
 
-def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
+def test_go_key_saves_and_clears_in_credential_manager_not_the_store(caplog, credentials):
     store = FakeStore()
     view_model = SettingsViewModel(store, make_config())
 
     view_model.saveGoKey("sk-secret-value")
-    assert store.get_setting("opencode_go_key", "") == "sk-secret-value"
+    assert credentials.entries[GO_KEY_TARGET] == "sk-secret-value".encode("utf-16-le")
+    assert store.settings == {}
     assert (view_model.goKeySet, view_model.goKeyNoticeKey) == (True, "settings.goKeySaved")
     assert "sk-secret-value" not in caplog.text
 
     view_model.clearGoKey()
-    assert (store.get_setting("opencode_go_key", ""), view_model.goKeySet) == ("", False)
+    assert (GO_KEY_TARGET in credentials.entries, view_model.goKeySet) == (False, False)
     assert view_model.goKeyNoticeKey == "settings.goKeyCleared"
 
 
-def test_the_go_key_shows_only_for_go_ladders_or_a_saved_key():
+def test_a_go_key_that_cannot_be_saved_says_so(monkeypatch):
+    def unavailable():
+        raise CredentialStoreUnavailable("Windows Credential Manager is only on Windows.")
+
+    monkeypatch.setattr("gitkeeper.relay.go_key.default_backend", unavailable)
+    view_model = SettingsViewModel(FakeStore(), make_config())
+    view_model.saveGoKey("sk-secret-value")
+    assert (view_model.goKeySet, view_model.goKeyNoticeKey) == (False, "settings.goKeySaveFailed")
+    view_model.clearGoKey()
+    assert view_model.goKeyNoticeKey == "settings.goKeyClearFailed"
+
+
+def test_the_go_key_shows_only_for_go_ladders_or_a_saved_key(credentials):
     store = FakeStore()
     non_go = make_config(review=("anthropic/claude",), worker=("ollama/qwen",))
     view_model = SettingsViewModel(store, non_go)
@@ -666,7 +681,7 @@ def test_the_go_key_shows_only_for_go_ladders_or_a_saved_key():
     view_model.removeModel("worker", 1)
     assert view_model.showsGoKey is False
 
-    store.set_setting("opencode_go_key", "sk-secret-value")
+    credentials.entries[GO_KEY_TARGET] = "sk-secret-value".encode("utf-16-le")
     assert SettingsViewModel(store, non_go).showsGoKey is True
     assert SettingsViewModel(FakeStore(), make_config()).showsGoKey is True
 

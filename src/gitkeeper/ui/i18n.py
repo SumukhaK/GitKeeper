@@ -104,8 +104,10 @@ _ENGLISH = {
     "settings.providersHint": "Sign in to more providers with `opencode auth login`, then Refresh.",
     "settings.goKeyHint": "Optional: show your Go plan limits on Home",
     "settings.goKey": "OpenCode Go API key",
-    "settings.goKeySaved": "Key saved locally.",
+    "settings.goKeySaved": "Key saved in Windows Credential Manager.",
     "settings.goKeyCleared": "Key cleared.",
+    "settings.goKeySaveFailed": "Couldn't save the key to Windows Credential Manager.",
+    "settings.goKeyClearFailed": "Couldn't remove the key from Windows Credential Manager.",
     "settings.goKeyConfigured": "Key configured",
     "settings.goKeyMissing": "No key",
     "settings.goKeySaveAccessible": "Save the OpenCode Go API key",
@@ -333,8 +335,14 @@ _SPANISH = {
     ),
     "settings.goKeyHint": "Opcional: muestra los límites de tu plan Go en Inicio",
     "settings.goKey": "Clave de API de OpenCode Go",
-    "settings.goKeySaved": "Clave guardada localmente.",
+    "settings.goKeySaved": "Clave guardada en el Administrador de credenciales de Windows.",
     "settings.goKeyCleared": "Clave borrada.",
+    "settings.goKeySaveFailed": (
+        "No se pudo guardar la clave en el Administrador de credenciales de Windows."
+    ),
+    "settings.goKeyClearFailed": (
+        "No se pudo quitar la clave del Administrador de credenciales de Windows."
+    ),
     "settings.goKeyConfigured": "Clave configurada",
     "settings.goKeyMissing": "Sin clave",
     "settings.goKeySaveAccessible": "Guardar la clave de API de OpenCode Go",
@@ -571,8 +579,14 @@ _FRENCH = {
     ),
     "settings.goKeyHint": "Facultatif : afficher les limites de votre offre Go sur l'accueil",
     "settings.goKey": "Clé API OpenCode Go",
-    "settings.goKeySaved": "Clé enregistrée localement.",
+    "settings.goKeySaved": "Clé enregistrée dans le Gestionnaire d'identification Windows.",
     "settings.goKeyCleared": "Clé effacée.",
+    "settings.goKeySaveFailed": (
+        "Impossible d'enregistrer la clé dans le Gestionnaire d'identification Windows."
+    ),
+    "settings.goKeyClearFailed": (
+        "Impossible de retirer la clé du Gestionnaire d'identification Windows."
+    ),
     "settings.goKeyConfigured": "Clé configurée",
     "settings.goKeyMissing": "Aucune clé",
     "settings.goKeySaveAccessible": "Enregistrer la clé API OpenCode Go",
@@ -806,8 +820,14 @@ _GERMAN = {
     ),
     "settings.goKeyHint": "Optional: Limits deines Go-Plans auf der Startseite zeigen",
     "settings.goKey": "OpenCode-Go-API-Schlüssel",
-    "settings.goKeySaved": "Schlüssel lokal gespeichert.",
+    "settings.goKeySaved": "Schlüssel in der Windows-Anmeldeinformationsverwaltung gespeichert.",
     "settings.goKeyCleared": "Schlüssel gelöscht.",
+    "settings.goKeySaveFailed": (
+        "Schlüssel konnte nicht in der Windows-Anmeldeinformationsverwaltung gespeichert werden."
+    ),
+    "settings.goKeyClearFailed": (
+        "Schlüssel konnte nicht aus der Windows-Anmeldeinformationsverwaltung entfernt werden."
+    ),
     "settings.goKeyConfigured": "Schlüssel konfiguriert",
     "settings.goKeyMissing": "Kein Schlüssel",
     "settings.goKeySaveAccessible": "OpenCode-Go-API-Schlüssel speichern",
@@ -1034,8 +1054,10 @@ _CHINESE = {
     "settings.providersHint": "使用 `opencode auth login` 登录更多提供商，然后刷新。",
     "settings.goKeyHint": "可选：在首页显示你的 Go 套餐限额",
     "settings.goKey": "OpenCode Go API 密钥",
-    "settings.goKeySaved": "密钥已保存到本地。",
+    "settings.goKeySaved": "密钥已保存到 Windows 凭据管理器。",
     "settings.goKeyCleared": "密钥已清除。",
+    "settings.goKeySaveFailed": "无法将密钥保存到 Windows 凭据管理器。",
+    "settings.goKeyClearFailed": "无法从 Windows 凭据管理器中移除密钥。",
     "settings.goKeyConfigured": "已配置密钥",
     "settings.goKeyMissing": "未配置密钥",
     "settings.goKeySaveAccessible": "保存 OpenCode Go API 密钥",
