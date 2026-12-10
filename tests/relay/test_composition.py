@@ -267,7 +267,7 @@ def test_autopilot_off_runs_the_poller_loop_unchanged(relay, monkeypatch):
     assert app.autopilot_status == "autopilot off"
 
 
-def test_autopilot_on_steps_after_each_poll_on_the_relay_thread(relay):
+def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
     steps = []
@@ -292,7 +292,7 @@ def test_autopilot_on_steps_after_each_poll_on_the_relay_thread(relay):
         assert stepped.wait(2)
         assert app.autopilot_status == "idle: nothing to do"
     assert not app._thread.is_alive()
-    assert steps[0] == ("gitkeeper-relay", timezone.utc)
+    assert steps[0] == ("gitkeeper-autopilot", timezone.utc)
 
 
 def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(relay):
@@ -330,6 +330,64 @@ def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(rel
         release.set()
         assert finished.wait(2)
         assert steps == ["start", "finish"]
+
+
+def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    polls, running, most = [], [], []
+    in_flight, release = threading.Event(), threading.Event()
+    lock = threading.Lock()
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            polls.append(threading.current_thread().name)
+            return SimpleNamespace(delay=0, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    class FakeAutopilot:
+        def step(self, now):
+            with lock:
+                running.append(1)
+                most.append(len(running))
+            in_flight.set()
+            release.wait(5)
+            with lock:
+                running.pop()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(
+                monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait(0.01)
+            ),
+            database=store.path,
+            autopilot_factory=lambda worker_store: FakeAutopilot(),
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+        assert in_flight.wait(2)
+        seen = len(polls)
+        for _ in range(200):
+            if len(polls) >= seen + 3:
+                break
+            release.wait(0.01)
+        assert len(polls) >= seen + 3, "polling stopped while a model step ran"
+        assert set(polls) == {"gitkeeper-relay"}
+        release.set()
+    assert max(most) == 1, "two autopilot steps ran at once"
 
 
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
