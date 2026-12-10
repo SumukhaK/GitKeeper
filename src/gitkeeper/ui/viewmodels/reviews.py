@@ -29,6 +29,13 @@ _STATUS_KEYS = {
 }
 
 
+def _error_text(error: Exception) -> str:
+    """Show reasons the owner can act on; hide internal failures behind one line."""
+    if isinstance(error, (QueueError, VerdictError)):
+        return str(error)
+    return "The request could not be completed."
+
+
 def _safe(method):
     @wraps(method)
     def call(self, *args):
@@ -36,10 +43,8 @@ def _safe(method):
         result = None
         try:
             result = method(self, *args)
-        except QueueError as error:
-            self._error = str(error)
-        except (VerdictError, ValueError, KeyError, sqlite3.Error):
-            self._error = "The request could not be completed."
+        except (QueueError, VerdictError, ValueError, KeyError, sqlite3.Error) as error:
+            self._error = _error_text(error)
         self.changed.emit()
         return result if result is not None else method.__annotations__["return"]()
 
@@ -216,10 +221,8 @@ class ReviewsViewModel(QObject):
     def _call_action(self, work):
         try:
             return work(), ""
-        except QueueError as error:
-            return None, str(error)
-        except (VerdictError, ValueError, KeyError, sqlite3.Error):
-            return None, "The request could not be completed."
+        except (QueueError, VerdictError, ValueError, KeyError, sqlite3.Error) as error:
+            return None, _error_text(error)
 
     def _action_worker(self, action, repository, pr_number, method, args):
         store = None
