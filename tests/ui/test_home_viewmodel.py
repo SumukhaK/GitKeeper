@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
@@ -74,6 +75,12 @@ class FakeStore:
 
     def list_active(self):
         return self.active
+
+    def usage_since(self, since):
+        return []
+
+    def resting_models(self, now):
+        return {}
 
     def focus_pr(self):
         return self.focus
@@ -373,9 +380,9 @@ class FakeQuota:
         return self.snapshots.pop(0) if self.snapshots else UsageSnapshot()
 
 
-def quota_home(provider, ladders=((), ()), quota_key=None):
+def quota_home(provider, ladders=(("opencode-go/kimi-k3.1-pro",), ()), quota_key=None, store=None):
     return HomeViewModel(
-        None,
+        store,
         auth_check=lambda: "",
         now=lambda: NOW,
         quota_provider=provider,
@@ -646,3 +653,109 @@ def test_a_check_without_an_account_reports_none():
     home.checkAuth()
 
     assert accounts == []
+
+
+class UsageStore(FakeStore):
+    def __init__(self):
+        super().__init__()
+        self.since = []
+        self.resting = {}
+
+    def usage_since(self, since):
+        self.since.append(since)
+        week = since <= datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        return [
+            ModelTotals("anthropic/claude", 9 if week else 2, 1, 41_000, 2_500, 0, 900, 0, 0.0412),
+            ModelTotals("ollama/qwen", 1, 0, 300, 20, 0, 0, 0, None),
+        ]
+
+    def resting_models(self, now):
+        return self.resting
+
+
+NON_GO = (("anthropic/claude",), ("ollama/qwen", "anthropic/claude"))
+
+
+def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
+    provider, store = FakeQuota(quota_snapshot()), UsageStore()
+    store.resting = {"anthropic/claude": datetime(2026, 12, 8, 11, 30, tzinfo=timezone.utc)}
+    home = quota_home(provider, NON_GO, store=store)
+
+    home.refreshQuota()
+    home.pollQuota()
+
+    assert (home.tracksGo, provider.calls) == (False, [])
+    assert home.usagePeriod == "today"
+    assert home.usageRows == [
+        {
+            "model": "anthropic/claude",
+            "runs": "2 runs · 1 limited",
+            "tokens": "43.5k tokens",
+            "cached": "Cached: 900 read, 0 written",
+            "cost": "$0.04",
+            "resting": "resting until "
+            + datetime(2026, 12, 8, 11, 30, tzinfo=timezone.utc).astimezone().strftime("%H:%M"),
+        },
+        {
+            "model": "ollama/qwen",
+            "runs": "1 runs · 0 limited",
+            "tokens": "320 tokens",
+            "cached": "Cached: 0 read, 0 written",
+            "cost": "n/a",
+            "resting": "",
+        },
+    ]
+
+
+def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
+    store = UsageStore()
+    home = quota_home(FakeQuota(), NON_GO, store=store)
+
+    home.setUsagePeriod("week")
+
+    assert home.usagePeriod == "week"
+    assert store.since[-1] == datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+    assert home.usageRows[0]["runs"] == "9 runs · 1 limited"
+    home.setUsagePeriod("today")
+    midnight = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc).astimezone()
+    assert store.since[-1] == midnight.replace(hour=0, minute=0, second=0, microsecond=0)
+    home.setUsagePeriod("year")
+    assert home.usagePeriod == "today"
+
+
+def test_a_ladder_model_with_no_runs_shows_zero_and_unknown_cost():
+    store = UsageStore()
+    home = quota_home(FakeQuota(), (("openai/gpt",), ()), store=store)
+    home.refreshQuota()
+    assert home.usageRows[0] == {
+        "model": "openai/gpt",
+        "runs": "0 runs · 0 limited",
+        "tokens": "0 tokens",
+        "cached": "Cached: 0 read, 0 written",
+        "cost": "n/a",
+        "resting": "",
+    }
+
+
+def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
+    provider = FakeQuota(quota_snapshot())
+    ladders = (("opencode-go/kimi-k3.1-pro", "anthropic/claude"), ("ollama/qwen",))
+    home = quota_home(provider, ladders, store=UsageStore())
+
+    home.refreshQuota()
+
+    assert (home.tracksGo, provider.calls) == (True, [True])
+    assert [row["model"] for row in home.quotaReviewRows] == ["kimi-k3.1-pro"]
+    assert home.quotaWorkerRows == []
+    assert [row["model"] for row in home.usageRows] == [
+        "opencode-go/kimi-k3.1-pro",
+        "anthropic/claude",
+        "ollama/qwen",
+    ]
+
+
+def test_a_saved_go_key_keeps_the_go_card_for_non_go_ladders():
+    provider = FakeQuota(quota_snapshot())
+    home = quota_home(provider, NON_GO, quota_key=lambda: "key", store=UsageStore())
+    home.refreshQuota()
+    assert (home.tracksGo, provider.keys) == (True, ["key"])

@@ -8,13 +8,14 @@ import subprocess
 import threading
 import time
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog, process, state, usage
+from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 
@@ -32,6 +33,20 @@ _ERROR_KEYS = {
     "malformed response": "quota.error.unreachable",
 }
 _GO_PREFIX = "opencode-go/"
+_USAGE_PERIODS = ("today", "week")
+_USAGE_REFRESH = timedelta(seconds=30)
+
+
+def _compact(count: int) -> str:
+    if count < 1000:
+        return str(count)
+    if count < 1_000_000:
+        return f"{count / 1000:.1f}k"
+    return f"{count / 1_000_000:.1f}M"
+
+
+def _dollars(cost: float) -> str:
+    return f"${cost:.2f}" if cost == 0 or cost >= 0.01 else f"${cost:.4f}"
 
 
 def default_auth_check() -> str:
@@ -157,6 +172,7 @@ class HomeViewModel(QObject):
         self._quota_rows: list[dict] = []
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
+        self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
         self._next_task = next_task
         self._next_task_async = next_task_async
         self._next_task_interval = next_task_interval
@@ -217,6 +233,9 @@ class HomeViewModel(QObject):
     quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
     quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
     quotaSource = Property(str, lambda self: self._source(), notify=changed)
+    tracksGo = Property(bool, lambda self: self._tracks_go(), notify=changed)
+    usagePeriod = Property(str, lambda self: self._usage_period, notify=changed)
+    usageRows = Property("QVariantList", lambda self: self._usage_rows, notify=changed)
     nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
     nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
     nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
@@ -321,6 +340,61 @@ class HomeViewModel(QObject):
             )
         return rows
 
+    def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The review and worker ladders; a missing one is empty."""
+        ladders = tuple(self._ladders()) if self._ladders else ()
+        return (*ladders, (), ())[:2]
+
+    def _tracks_go(self) -> bool:
+        key = self._quota_key() if self._quota_key is not None else ""
+        return usage.tracks_go(self._ladder_pair(), bool(key))
+
+    @Slot(str)
+    def setUsagePeriod(self, period: str) -> None:
+        if period in _USAGE_PERIODS and period != self._usage_period:
+            self._usage_period = period
+            self._load_usage()
+
+    def _load_usage(self) -> None:
+        """GitKeeper's own runs per ladder model, for any provider."""
+        now = self._utcnow()
+        if self._usage_period == "week":
+            since = now - timedelta(days=7)
+        else:
+            since = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        totals, resting = {}, {}
+        if self._store is not None:
+            with suppress(sqlite3.Error):
+                totals = {row.model: row for row in self._store.usage_since(since)}
+                resting = self._store.resting_models(now)
+        review, worker = self._ladder_pair()
+        self._usage_rows = [
+            self._usage_row(model, totals.get(model), resting.get(model))
+            for model in dict.fromkeys((*review, *worker))
+        ]
+        self._usage_loaded_at = self._now()
+        self.changed.emit()
+
+    def _usage_row(self, model: str, totals, resting_until) -> dict:
+        t = self._translator.text
+        totals = totals or ModelTotals(model, 0, 0, 0, 0, 0, 0, 0, None)
+        resting = ""
+        if resting_until is not None:
+            time_text = resting_until.astimezone().strftime("%H:%M")
+            resting = t("usage.resting").replace("{time}", time_text)
+        return {
+            "model": model,
+            "runs": t("usage.runs")
+            .replace("{runs}", str(totals.runs))
+            .replace("{limited}", str(totals.limited)),
+            "tokens": t("usage.tokens").replace("{tokens}", _compact(totals.input + totals.output)),
+            "cached": t("usage.cached")
+            .replace("{read}", _compact(totals.cache_read))
+            .replace("{write}", _compact(totals.cache_write)),
+            "cost": t("usage.costUnknown") if totals.cost is None else _dollars(totals.cost),
+            "resting": resting,
+        }
+
     def _snapshot(self, refresh: bool, key: str | None = None):
         try:
             return self._quota_provider.snapshot(refresh=refresh, key=key)
@@ -328,7 +402,8 @@ class HomeViewModel(QObject):
             return usage.UsageSnapshot(error="unreachable")
 
     def _fetch_quota(self, refresh: bool) -> None:
-        if self._quota_provider is None or self._quota_loading:
+        self._load_usage()
+        if self._quota_provider is None or self._quota_loading or not self._tracks_go():
             return
         key = self._quota_key() if self._quota_key is not None else None
         self._quota_loading = True
@@ -352,8 +427,7 @@ class HomeViewModel(QObject):
             self._quota, self._quota_error = snapshot, ""
             self._quota_source = snapshot.source
             self._quota_updated = self._now().strftime("%H:%M:%S")
-            review, worker = self._ladders() if self._ladders else ((), ())
-            self._quota_rows = usage.ladder_rows(snapshot, review, worker)
+            self._quota_rows = usage.ladder_rows(snapshot, *self._ladder_pair())
         self.changed.emit()
 
     @Slot()
@@ -512,6 +586,9 @@ class HomeViewModel(QObject):
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
+        loaded = self._usage_loaded_at
+        if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
+            self._load_usage()
         if self._progress_started is not None:
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"

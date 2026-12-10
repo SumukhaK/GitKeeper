@@ -606,7 +606,7 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
     assert find_control(window, "quotaPanel").property("stacked") is False
-    assert find_control(window, "quotaHeader").property("text") == "OPENCODE GO · live"
+    assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
     expected = (
         ("32% used", "resets "),
         ("48% used", "resets Mon 00:00 UTC"),

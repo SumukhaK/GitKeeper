@@ -54,11 +54,13 @@ def test_home_review_round_labels_are_in_the_catalogue_for_every_language():
 def test_home_quota_labels_are_in_every_catalogue():
     translator, english = Translator(), Translator().strings
     keys = {key for key in english if key.startswith("quota.")}
-    assert len(keys) == 20 and english["quota.header"] == "OPENCODE GO · live"
+    keys |= {key for key in english if key.startswith("usage.")}
+    assert len(keys) == 29 and english["quota.header"] == "OpenCode Go plan · live"
     assert english["quota.usageUnknown"] == "usage unknown"
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
-        assert {key for key in translator.strings if key.startswith("quota.")} == keys, code
+        prefixes = ("quota.", "usage.")
+        assert {key for key in translator.strings if key.startswith(prefixes)} == keys, code
         assert all(translator.strings[key].strip() for key in keys), code
     translator.set_language("es")
     assert translator.strings["quota.reviewer"] != "Reviewer"
