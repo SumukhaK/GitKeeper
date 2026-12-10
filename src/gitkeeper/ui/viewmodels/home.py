@@ -42,7 +42,11 @@ def default_auth_check() -> str:
         return str(error)
     if catalog.error:
         return catalog.error
-    return "" if catalog.models else "No OpenCode Go models are available."
+    return (
+        ""
+        if catalog.models
+        else "No models are available. Sign in to a provider with opencode auth login."
+    )
 
 
 def default_open_terminal(commands: str) -> str:
