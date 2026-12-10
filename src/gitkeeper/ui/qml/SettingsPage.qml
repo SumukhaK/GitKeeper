@@ -566,7 +566,7 @@ Item {
                     GkButton {
                         objectName: "settingsRefreshCatalog"
                         text: t["settings.refresh"]
-                        property string accessibleLabel: "Refresh the OpenCode Go model list"
+                        property string accessibleLabel: "Refresh the model list"
                         Accessible.name: accessibleLabel
                         tone: "secondary"
                         compact: true

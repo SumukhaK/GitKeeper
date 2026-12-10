@@ -592,7 +592,7 @@ class HomeViewModel(QObject):
 
     def _finish_check_auth(self, error: str) -> None:
         if not self._apply_sign_in(error):
-            self.append("OK", "GitHub and OpenCode Go are signed in.")
+            self.append("OK", "GitHub and OpenCode are signed in.")
         self.changed.emit()
 
     @Slot()

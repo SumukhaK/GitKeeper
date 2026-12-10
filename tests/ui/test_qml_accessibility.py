@@ -1043,6 +1043,8 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel"), object_name
+    refresh = find_control(window, "settingsRefreshCatalog")
+    assert refresh.property("accessibleLabel") == "Refresh the model list"
     for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
         add_label = find_control(window, object_name)
         assert add_label is not None, object_name

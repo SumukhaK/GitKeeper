@@ -158,6 +158,12 @@ def test_resume_clears_the_pause_and_starts_the_runtime():
     assert runtime == ["stop", "start"]
 
 
+def test_a_good_check_names_no_provider():
+    home = make("")
+    home.checkAuth()
+    assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
+
+
 def test_two_failures_show_commands_and_open_the_terminal():
     opened = []
     home = make("gh: not logged in", open_terminal=opened.append)
