@@ -6,6 +6,7 @@ from typing import Literal
 
 MAX_CI_ATTEMPTS = 3
 MAX_REVIEW_ROUNDS = 3
+_BLOCKING_CHECKS = {"infra": "ci_infrastructure", "sha256": "sha256_checkout"}
 
 
 class Phase(str, Enum):
@@ -38,7 +39,7 @@ class PrFacts:
     is_open: bool
     is_merged: bool
     is_draft: bool
-    checks: Literal["pending", "passed", "failed", "infra"]
+    checks: Literal["pending", "passed", "failed", "infra", "sha256"]
     repository: str = ""
     number: int = 0
     title: str = ""
@@ -70,8 +71,8 @@ def _ci_failure(record: PrRecord) -> PrRecord:
 
 
 def _from_checks(record: PrRecord, checks: str) -> PrRecord:
-    if checks == "infra":
-        return replace(record, phase=Phase.blocked, blocked_reason="ci_infrastructure")
+    if checks in _BLOCKING_CHECKS:
+        return replace(record, phase=Phase.blocked, blocked_reason=_BLOCKING_CHECKS[checks])
     if checks == "failed":
         return _ci_failure(record)
     phase = Phase.ci_pending if checks == "pending" else Phase.review_needed
@@ -92,8 +93,8 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
     if facts.head_sha != record.head_sha:
         current = replace(record, head_sha=facts.head_sha, reviewed_sha=None)
         return _from_checks(current, facts.checks)
-    if facts.checks == "infra":
-        return replace(record, phase=Phase.blocked, blocked_reason="ci_infrastructure")
+    if facts.checks in _BLOCKING_CHECKS:
+        return _from_checks(record, facts.checks)
     if record.phase is Phase.ci_pending:
         return _from_checks(record, facts.checks)
     if record.phase is Phase.ci_failed and facts.checks == "passed":

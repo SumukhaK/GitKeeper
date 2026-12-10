@@ -153,7 +153,8 @@ disabled while autopilot is paused or off.
 - **Your PRs only.** Only PRs you authored, from branches in the same repo, in repos you list.
 - **SHA-256 repositories.** GitKeeper accepts both 40-hex (SHA-1) and 64-hex (SHA-256) commit
   IDs. A SHA-256 repo's workflows need `actions/checkout` v6.0.3 or later; older versions cannot
-  fetch its commits, so its CI never turns green. Settings shows this note beside the repository list.
+  fetch its commits, so its CI never turns green. Settings shows this note beside the repository
+  list, and such a PR is shown as blocked (`sha256_checkout`) instead of retried.
 
 ## Autopilot models
 

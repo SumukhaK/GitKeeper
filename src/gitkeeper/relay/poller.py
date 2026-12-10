@@ -3,7 +3,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from gitkeeper.queue.checks import CheckConclusion, CheckState, PullRequestSnapshot
@@ -21,6 +21,10 @@ _INFRA_TEXT = re.compile(
     r"|unknownhost|name or service not known|temporary failure in name resolution"
     r"|\bdns\b",
     re.IGNORECASE,
+)
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_CHECKOUT_TEXT = re.compile(
+    r"couldn't find remote ref|/usr/bin/git' failed with exit code 128", re.IGNORECASE
 )
 
 
@@ -42,6 +46,7 @@ class PollResult:
     active: bool
     delay: int
     error: QueueError | None = None
+    ignored: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
@@ -56,6 +61,29 @@ def poll_error_line(error: object, previous: str) -> tuple[str, str]:
     return ("", previous) if line == previous else (line, line)
 
 
+def ignored_line(
+    ignored: Mapping[str, Sequence[str]], owner: str, previous: str
+) -> tuple[str, str]:
+    """Return (activity line, next previous) naming authors the owner filter drops."""
+    line = "\n".join(
+        f"{repo}: open PRs by {', '.join('@' + name for name in authors)} are not watched; "
+        f"GitKeeper watches PRs by @{owner}."
+        for repo, authors in sorted(ignored.items())
+    )
+    return ("", previous) if line == previous else (line, line)
+
+
+def _ignored_authors(pulls: Mapping[str, Sequence[PullRequestSnapshot]], owner: str):
+    ignored = {}
+    for repo, items in pulls.items():
+        authors = sorted(
+            {pr.author for pr in items if pr.author and pr.author != owner and not pr.is_draft}
+        )
+        if authors:
+            ignored[repo] = tuple(authors)
+    return ignored
+
+
 def _failed_text(state: CheckState, github, repository: str) -> str:
     texts = []
     for result in state.results:
@@ -67,6 +95,8 @@ def _failed_text(state: CheckState, github, repository: str) -> str:
 def _check_outcome(state: CheckState, missing_expired: bool = False, failure_text: str = "") -> str:
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
+        if _SHA256.fullmatch(state.head_sha) and _CHECKOUT_TEXT.search(failure_text):
+            return "sha256"
         return "infra" if _INFRA_TEXT.search(failure_text) else "failed"
     if _INFRA.intersection(results):
         return "infra"
@@ -90,16 +120,23 @@ class RelayPoller:
         self._github = github
         self._store = store
         self._config = config
+        self._owner = config.owner
         self._clock = clock
         self._on_change = on_change
         self._failures = 0
         self._first_seen: dict[tuple[str, int, str], float] = {}
 
+    def set_owner(self, owner: str) -> None:
+        """Follow a GitHub account switch without rebuilding the poller."""
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError("owner is required")
+        self._owner = owner
+
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
-            eligible = [pr for pr in items if _eligible(pr, repo, self._config.owner)]
+            eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
             if not eligible:
                 continue
             required = tuple(self._config.required_checks[repo])
@@ -162,7 +199,13 @@ class RelayPoller:
                 changed.append(item)
         latest = {**previous, **{(item.repository, item.number): item for item in updates}}
         active = any(item.phase is not Phase.done for item in latest.values())
-        result = PollResult(tuple(changed), next_tasks, active, 15 if active else 60)
+        result = PollResult(
+            tuple(changed),
+            next_tasks,
+            active,
+            15 if active else 60,
+            ignored=_ignored_authors(pulls, self._owner),
+        )
         self._failures = 0
         if changed and self._on_change is not None:
             self._on_change(result)

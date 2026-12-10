@@ -71,6 +71,11 @@ _ENGLISH = {
     "queue.many": "{n} reviews",
     "settings.repositories": "Repositories",
     "settings.repositoriesNote": "All configured repositories are watched.",
+    "settings.ownerHint": (
+        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
+        "account, not the repository owner."
+    ),
+    "settings.ownerFollowed": ("Watching PRs by @{account}, the signed-in GitHub account."),
     "settings.sha256Note": (
         "SHA-256 repositories: required checks need actions/checkout v6.0.3 or later; "
         "older versions cannot fetch 64-hex commits."
@@ -263,6 +268,13 @@ _SPANISH = {
     "queue.many": "{n} revisiones",
     "settings.repositories": "Repositorios",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
+    "settings.ownerHint": (
+        "El autor de los PR que GitKeeper vigila. Ajustes sigue la cuenta de GitHub "
+        "con sesión iniciada, no al propietario del repositorio."
+    ),
+    "settings.ownerFollowed": (
+        "Vigilando los PR de @{account}, la cuenta de GitHub con sesión iniciada."
+    ),
     "settings.sha256Note": (
         "Repositorios SHA-256: las comprobaciones necesitan actions/checkout v6.0.3 o posterior; "
         "las versiones anteriores no obtienen commits de 64 hex."
@@ -462,6 +474,11 @@ _FRENCH = {
     "queue.many": "{n} revues",
     "settings.repositories": "Dépôts",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
+    "settings.ownerHint": (
+        "L'auteur des PR que GitKeeper surveille. Les réglages suivent le compte GitHub "
+        "connecté, pas le propriétaire du dépôt."
+    ),
+    "settings.ownerFollowed": ("Surveillance des PR de @{account}, le compte GitHub connecté."),
     "settings.sha256Note": (
         "Dépôts SHA-256 : les vérifications exigent actions/checkout v6.0.3 ou plus récent ; "
         "les versions antérieures ne récupèrent pas les commits de 64 hex."
@@ -659,6 +676,13 @@ _GERMAN = {
     "queue.many": "{n} Reviews",
     "settings.repositories": "Repositories",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
+    "settings.ownerHint": (
+        "Der Autor der PRs, die GitKeeper beobachtet. Die Einstellungen folgen dem "
+        "angemeldeten GitHub-Konto, nicht dem Repository-Eigentümer."
+    ),
+    "settings.ownerFollowed": (
+        "PRs von @{account}, dem angemeldeten GitHub-Konto, werden beobachtet."
+    ),
     "settings.sha256Note": (
         "SHA-256-Repositories: Pflicht-Checks brauchen actions/checkout v6.0.3 oder neuer; "
         "ältere Versionen holen keine 64-Hex-Commits."
@@ -857,6 +881,10 @@ _CHINESE = {
     "queue.many": "{n} 个审查",
     "settings.repositories": "仓库",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
+    "settings.ownerHint": (
+        "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
+    ),
+    "settings.ownerFollowed": "正在监听 @{account}（已登录的 GitHub 账户）的 PR。",
     "settings.sha256Note": (
         "SHA-256 仓库：必需检查需要 actions/checkout v6.0.3 或更高版本；"
         "旧版本无法获取 64 位十六进制提交。"

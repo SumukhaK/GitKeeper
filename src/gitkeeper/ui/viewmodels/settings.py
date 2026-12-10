@@ -2,6 +2,7 @@ import re
 import sqlite3
 import threading
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -14,6 +15,7 @@ from gitkeeper.relay.config import (
     parse_repository_input,
     save_repositories,
     set_autopilot_enabled,
+    set_owner,
 )
 from gitkeeper.relay.config import (
     config_path as default_config_path,
@@ -45,6 +47,7 @@ class SettingsViewModel(QObject):
 
     changed = Signal()
     autopilot_changed = Signal(bool)
+    owner_changed = Signal(str)
     _catalog_loaded = Signal(object, str)
     _connections_loaded = Signal(object, str)
     _sign_out_done = Signal(str, str)
@@ -68,6 +71,7 @@ class SettingsViewModel(QObject):
         sign_out=None,
         pause_runtime=None,
         resume_runtime=None,
+        follow_account=False,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -100,6 +104,8 @@ class SettingsViewModel(QObject):
         self._sign_out = sign_out
         self._pause_runtime = pause_runtime
         self._resume_runtime = resume_runtime
+        self._follow_account = follow_account
+        self._owner_notice = ""
         self._connections = {"github": "unknown", "account": "", "opencode": "unknown", "error": ""}
         self._connections_async = connections_async
         self._repository_async = repository_async
@@ -206,6 +212,17 @@ class SettingsViewModel(QObject):
     goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
+
+    @Property(str, notify=changed)
+    def ownerNotice(self) -> str:
+        if not self._owner_notice:
+            return ""
+        if self._translator is not None:
+            return self._translator.message(
+                "settings.ownerFollowed", {"account": self._owner_notice}
+            )
+        return f"Watching PRs by @{self._owner_notice}, the signed-in GitHub account."
+
     signOutNotice = Property(str, lambda self: self._sign_out_notice, notify=changed)
     signOutError = Property(str, lambda self: self._sign_out_error, notify=changed)
 
@@ -398,7 +415,32 @@ class SettingsViewModel(QObject):
             self._connections_error = error
         else:
             self._connections, self._connections_error = status, ""
+            self._follow_signed_in_account(status.get("account", ""))
         self.changed.emit()
+
+    @Slot(str)
+    def followAccount(self, account: str) -> None:
+        """Follow the account Home's Start or sign-in check saw."""
+        if self._follow_signed_in_account(account):
+            self.changed.emit()
+
+    def _follow_signed_in_account(self, account: str) -> bool:
+        if (
+            not self._follow_account
+            or not account
+            or self._config is None
+            or self._config_path is None
+            or account == self._config.owner
+        ):
+            return False
+        try:
+            set_owner(self._config_path, account)
+        except (OSError, ConfigError):
+            return False
+        self._config = replace(self._config, owner=account)
+        self._owner_notice = account
+        self.owner_changed.emit(account)
+        return True
 
     def _go_key_set(self) -> bool:
         return bool(self._store and self._store.get_setting(KEY_SETTING, ""))

@@ -197,7 +197,12 @@ It holds metadata only: no diffs or tokens. Reviewer text is posted to the PR, n
 - Offline: keep last state, show "offline", make no transitions.
 
 **Eligible** (unchanged from the pilot rules): repo in the local config, author equals the
-configured owner, head repo equals base repo (no forks), not a draft.
+configured owner, head repo equals base repo (no forks), not a draft. `owner` is the PR
+author's GitHub login, not the repository owner. Every connection check (Start, Home's sign-in
+check, Settings) reports the signed-in account; when it differs, Settings rewrites `owner` and
+calls `RelayPoller.set_owner` so the running poller follows the switch. Each poll also lists
+non-draft PRs by other authors, and the activity log names them once per change
+("open PRs by @x are not watched"), so a filtered PR is never dropped without a message.
 
 **Required checks** come from the local config only, per repository (v1 reads no
 `.github/gitkeeper.json`):
@@ -220,8 +225,10 @@ restarts the clock). Running checks are `pending`.
 A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check). Its workflows need
 `actions/checkout` v6.0.3 or later, which runs `git init --object-format=sha256`; with an older
 version the fetch fails (`mismatched algorithms`) and required checks never pass. Settings shows
-this limit beside the repository controls. Workspace clones use `git clone`, which takes the
-hash algorithm from the server, so they need no change.
+this limit beside the repository controls. When a 64-hex head fails with a checkout error
+(`couldn't find remote ref` or git exit 128), the poller blocks the PR at once as
+`sha256_checkout` instead of spending the three CI attempts. Workspace clones use `git clone`,
+which takes the hash algorithm from the server, so they need no change.
 
 ## 12. UI
 
@@ -282,7 +289,9 @@ opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--au
 Those flags exist in OpenCode 1.x. `model_catalog.list_models` runs `opencode --version` first;
 when the major version is not 1 it returns a clear error and never runs `opencode models`.
 Start uses that catalog error as its auth gate, so a worker is not launched against a CLI that
-rejects these flags.
+rejects these flags. A run that still fails (for example after the CLI is upgraded while the app
+runs) checks the version again and reports the version error instead of the CLI's help text.
+Only a bare `x.y.z` (optionally `v`-prefixed) from a successful `--version` counts as a version.
 
 It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against

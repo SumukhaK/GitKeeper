@@ -165,6 +165,12 @@ Item {
                 }
                 Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
                     text: "Config owner: " + (root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
+                Label { objectName: "settingsOwnerHint"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10
+                    visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
+                    text: t["settings.ownerHint"] }
+                Label { objectName: "settingsOwnerNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.pass; font.pixelSize: 10
+                    visible: text !== ""
+                    text: root.settingsViewModel ? root.settingsViewModel.ownerNotice : "" }
                 Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
                     visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== "" || root.settingsViewModel.connections.github_error)
                     text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.github_error || "") : "" }
