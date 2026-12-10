@@ -110,6 +110,23 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - Autopilot never merges; only I do.
 - Autopilot can be paused at any time; while paused, nothing calls a model.
 
+## Upcoming: Telegram remote control (planned 2026-12-10)
+
+GitKeeper won't run on its own any more: no agent merges, and each step waits for me. To
+follow and steer it away from my desk, GitKeeper will message my phone through a Telegram bot
+and take a short, fixed list of commands. Design: [ADR 0003](adr/0003-telegram-remote-control.md).
+Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
+
+- **Updates on my phone:** CI results, reviews, a PR ready to merge (with its link), a blocked
+  PR and why, and builder results.
+- **Commands:** `/status`, `/next` (show the next ready task), `/go` (confirm the step on
+  offer), `/cancel`, `/pause`, `/resume`, `/help`. Nothing else is accepted.
+- **One step at a time:** after a PR is raised GitKeeper stops and waits for `/next`. Review
+  and fix runs also wait for `/go`.
+- **Safe by default:** only my own chat, paired once from Settings, is answered. Chat text
+  never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
+  Manager, never in `config.toml`. Telegram is off unless I turn it on.
+
 ## Open questions
 
 1. The exact text OpenCode prints when a model's quota or rate limit is hit. Autopilot reads
