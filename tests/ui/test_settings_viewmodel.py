@@ -663,6 +663,36 @@ def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
     assert invalid.error and not (tmp_path / "other.toml").exists()
 
 
+def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.save()
+    assert setup.error == "Enter at least one required check, or tick “No required checks”."
+    assert not path.exists()
+    setup.setNoChecks(True)
+    setup.save()
+    assert (setup.error, setup.saved) == ("", True)
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ()}
+
+
+def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    view_model.addRepository("other/repo", "")
+    assert "No required checks" in view_model.repositoryError
+    assert load_config(path).repositories == ("SumukhaK/Setu-mobile",)
+    view_model.setNoChecks(True)
+    view_model.addRepository("other/repo", "")
+    view_model.addRepository("SumukhaK/Setu-mobile", "")
+    assert load_config(path).required_checks == {"SumukhaK/Setu-mobile": (), "other/repo": ()}
+    assert [r["checks"] for r in view_model.repositories] == ["", ""]
+
+
 def test_catalog_recovers_from_a_non_oserror_failure():
     calls = []
 

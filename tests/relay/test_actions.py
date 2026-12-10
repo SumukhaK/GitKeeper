@@ -11,7 +11,9 @@ HEAD = "a" * 40
 worker_prompt = "Fix the fox."
 
 
-def make(phase=Phase.review_needed, *, stored_prompt=worker_prompt, head=HEAD):
+def make(
+    phase=Phase.review_needed, *, stored_prompt=worker_prompt, head=HEAD, required=("unit-tests",)
+):
     relay = Mock()
     record = PrRecord(REPO, 56, head, phase, 1, 2, None, None)
     relay.record = record
@@ -29,10 +31,20 @@ def make(phase=Phase.review_needed, *, stored_prompt=worker_prompt, head=HEAD):
 
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
-    templates = {REPO: {"changes": "x"}}
-    checks = {REPO: ("unit-tests",)}
+    templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
+    checks = {REPO: required}
     actions = RelayActions(relay, relay, templates, checks)
     return relay, actions
+
+
+def test_review_packet_without_required_checks_does_not_read_checks():
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.get_pr_diff.return_value = "+ fox"
+    packet = actions.review_packet(REPO, 56)
+    assert "+ fox" in packet
+    relay.get_check_state.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
 
 
 def test_changes_prompt_returns_stored_prompt():

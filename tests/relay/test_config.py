@@ -40,12 +40,21 @@ def test_load_config_reads_the_pilot_shape(tmp_path):
     assert config.required_checks == {REPO: ("build", "test")}
 
 
+def test_an_empty_check_list_means_no_required_checks(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE.replace(' = ["build", "test"]', " = []"), encoding="utf-8")
+    assert load_config(path).required_checks == {REPO: ()}
+    save_repositories(path, [REPO, "other/repo"], {REPO: (), "other/repo": ()})
+    assert load_config(path).required_checks == {REPO: (), "other/repo": ()}
+    create_config(tmp_path / "new.toml", OWNER, [REPO], {REPO: ()})
+    assert load_config(tmp_path / "new.toml").required_checks == {REPO: ()}
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
         (EXAMPLE.replace("\n[required_checks]", "\nunknown = true\n[required_checks]"), "unknown"),
         ('owner = "SumukhaK"\nrepositories = []\n[required_checks]\n', "repositories"),
-        (EXAMPLE.replace(' = ["build", "test"]', " = []"), "required_checks"),
         (EXAMPLE.replace('"SumukhaK/Setu-mobile" = ["build", "test"]\n', ""), "required_checks"),
         (EXAMPLE + '\n[required_checks."SumukhaK/other"]\nbuild = ["build"]\n', "required_checks"),
         (EXAMPLE.replace('["build", "test"]', '"build"'), "required_checks"),
