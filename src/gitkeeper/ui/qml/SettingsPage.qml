@@ -437,7 +437,7 @@ Item {
                         Label {
                             objectName: "settingsReviewNotInPlan" + index
                             text: t["settings.notInPlan"]
-                            visible: !modelData.inGoPlan
+                            visible: !modelData.available
                             color: theme.fail
                             font.pixelSize: 11
                             Accessible.name: text
@@ -520,7 +520,7 @@ Item {
                         Label {
                             objectName: "settingsWorkerNotInPlan" + index
                             text: t["settings.notInPlan"]
-                            visible: !modelData.inGoPlan
+                            visible: !modelData.available
                             color: theme.fail
                             font.pixelSize: 11
                             Accessible.name: text
@@ -581,7 +581,7 @@ Item {
                     GkButton {
                         objectName: "settingsRefreshCatalog"
                         text: t["settings.refresh"]
-                        property string accessibleLabel: "Refresh the OpenCode Go model list"
+                        property string accessibleLabel: "Refresh the model list"
                         Accessible.name: accessibleLabel
                         tone: "secondary"
                         compact: true

@@ -191,6 +191,7 @@ def compose(
         templates,
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
+        review_status=config.review_status,
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
@@ -279,7 +280,13 @@ def compose(
         raise
 
     def default_autopilot(worker_store: RelayStore) -> Autopilot:
-        actions = RelayActions(github, worker_store, templates, config.required_checks)
+        actions = RelayActions(
+            github,
+            worker_store,
+            templates,
+            config.required_checks,
+            review_status=config.review_status,
+        )
         return Autopilot(
             actions,
             worker_store,

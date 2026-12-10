@@ -153,10 +153,10 @@ def test_ladders_start_from_the_config_and_autopilot_follows_it():
     assert view_model.autopilotEnabled is True
     assert SettingsViewModel(FakeStore(), make_config(enabled=False)).autopilotEnabled is False
     assert view_model.reviewModels == [
-        {"id": GO_KIMI, "inGoPlan": False},
-        {"id": GO_DEEP, "inGoPlan": False},
+        {"id": GO_KIMI, "available": False},
+        {"id": GO_DEEP, "available": False},
     ]
-    assert view_model.workerModels == [{"id": GO_GLM, "inGoPlan": False}]
+    assert view_model.workerModels == [{"id": GO_GLM, "available": False}]
 
 
 def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
@@ -165,8 +165,8 @@ def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
     view_model = SettingsViewModel(store, make_config())
 
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_GLM, "inGoPlan": False}]
-    assert view_model.workerModels == [{"id": GO_KIMI, "inGoPlan": False}]
+    assert view_model.reviewModels == [{"id": GO_GLM, "available": False}]
+    assert view_model.workerModels == [{"id": GO_KIMI, "available": False}]
 
 
 def test_edits_stay_local_until_save():
@@ -195,7 +195,7 @@ def test_save_persists_both_ladders_and_marks_them_set_in_the_app():
     load_catalog(view_model)
 
     assert view_model.catalogModels == [GO_KIMI, GO_GLM, GO_DEEP]
-    assert view_model.reviewModels[0]["inGoPlan"] is True
+    assert view_model.reviewModels[0]["available"] is True
 
     view_model.addModel("worker", GO_KIMI)
     view_model.save()
@@ -216,7 +216,8 @@ def test_save_shows_the_not_in_plan_error_and_saves_nothing():
     view_model.save()
 
     assert view_model.validationError == (
-        "review_models has opencode-go/rogue, which is not in your Go plan."
+        "review_models has opencode-go/rogue, which is not in your model list. Sign in to its "
+        "provider with `opencode auth login`, then Refresh."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -228,7 +229,8 @@ def test_save_fails_closed_until_the_catalog_loads():
     view_model.save()
 
     assert view_model.validationError == (
-        "review_models has opencode-go/kimi-k3.1-pro, which is not in your Go plan."
+        "review_models has opencode-go/kimi-k3.1-pro, which is not in your model list. Sign in "
+        "to its provider with `opencode auth login`, then Refresh."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -298,7 +300,16 @@ def test_catalog_failure_keeps_the_ladders_editable():
     assert view_model.catalogModels == []
     assert view_model.catalogError == "opencode: not logged in"
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_KIMI, "inGoPlan": False}]
+    assert view_model.reviewModels == [{"id": GO_KIMI, "available": False}]
+    assert "model_catalog" not in store.settings
+
+
+def test_a_loaded_catalog_is_saved_for_the_relay():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+
+    assert json.loads(store.settings["model_catalog"]) == [GO_KIMI, GO_GLM, GO_DEEP]
 
 
 def test_catalog_loader_reports_a_missing_opencode_binary():

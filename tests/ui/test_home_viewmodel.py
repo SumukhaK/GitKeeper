@@ -165,6 +165,12 @@ def test_resume_clears_the_pause_and_starts_the_runtime():
     assert runtime == ["stop", "start"]
 
 
+def test_a_good_check_names_no_provider():
+    home = make("")
+    home.checkAuth()
+    assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
+
+
 def test_two_failures_show_commands_and_open_the_terminal():
     opened = []
     home = make("gh: not logged in", open_terminal=opened.append)
@@ -351,7 +357,9 @@ def test_default_auth_check_runs_the_token_provider(monkeypatch):
     monkeypatch.setattr(
         home_module.model_catalog, "list_models", lambda: SimpleNamespace(error="", models=())
     )
-    assert home_module.default_auth_check() == "No OpenCode Go models are available."
+    assert home_module.default_auth_check() == (
+        "No models are available. Sign in to a provider with opencode auth login."
+    )
 
     def failing():
         raise OSError("gh missing")
