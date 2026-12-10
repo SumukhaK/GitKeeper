@@ -1114,6 +1114,19 @@ def test_not_in_plan_models_are_marked_in_text():
     engine.deleteLater()
 
 
+def test_settings_names_a_ladder_with_no_available_model():
+    config = make_config(review=("gone/reviewer",), worker=(GO_GLM, "gone/worker"))
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    assert find_control(window, "settingsModelNotice0").property("text") == (
+        "None of your review models are available. Pick models below."
+    )
+    assert find_control(window, "settingsModelNotice1").property("text") == (
+        "Skipped, not signed in: gone/worker"
+    )
+    engine.deleteLater()
+
+
 def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 

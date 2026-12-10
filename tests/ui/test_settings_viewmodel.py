@@ -795,3 +795,25 @@ def test_follow_account_from_start_rewrites_the_owner(tmp_path):
 
     assert load_config(path).owner == "Rakeshcool"
     assert owners == ["Rakeshcool"]
+
+
+def test_model_notices_wait_for_a_good_catalog_read():
+    view_model = SettingsViewModel(
+        FakeStore(), make_config(review=("gone/x",), worker=(GO_GLM, "gone/y")), run=fake_run()
+    )
+    assert view_model.modelNotices == []
+
+    load_catalog(view_model)
+
+    assert view_model.modelNotices == [
+        {"key": "settings.noReviewModels", "models": "gone/x"},
+        {"key": "settings.skippedModels", "models": "gone/y"},
+    ]
+
+
+def test_a_failed_catalog_read_shows_no_model_notice():
+    view_model = SettingsViewModel(
+        FakeStore(), make_config(review=("gone/x",)), run=failing_run("timeout")
+    )
+    load_catalog(view_model)
+    assert view_model.modelNotices == []
