@@ -65,12 +65,16 @@ class ReviewsViewModel(QObject):
         required_checks,
         *,
         autopilot_enabled=False,
+        review_status=(),
         refresh_async=False,
         actions_async=False,
         translator=None,
     ) -> None:
         super().__init__()
-        self._actions = RelayActions(github, store, templates, required_checks)
+        self._review_status = frozenset(review_status)
+        self._actions = RelayActions(
+            github, store, templates, required_checks, review_status=self._review_status
+        )
         self._github = self._actions.github
         self._store = self._actions.store
         self._templates = templates
@@ -228,7 +232,13 @@ class ReviewsViewModel(QObject):
         store = None
         try:
             store = RelayStore(self._store.path)
-            actions = RelayActions(self._github, store, self._templates, self._required_checks)
+            actions = RelayActions(
+                self._github,
+                store,
+                self._templates,
+                self._required_checks,
+                review_status=self._review_status,
+            )
             result, error = self._call_action(lambda: getattr(actions, method)(*args))
         except (sqlite3.Error, OSError) as failure:
             result, error = None, str(failure)

@@ -439,3 +439,33 @@ def test_validate_models_returns_the_models_as_a_tuple_in_order():
 def test_validate_models_rejects_lists_that_break_the_rules(models):
     with pytest.raises(ConfigError, match="non-empty unique provider/model strings"):
         validate_models("autopilot.review_models", models)
+
+
+def test_review_status_is_off_unless_a_repository_opts_in(tmp_path):
+    assert load_config(write_config(tmp_path / "config.toml")).review_status == frozenset()
+
+
+def test_review_status_lists_the_opted_in_repositories(tmp_path):
+    opt_in = f'review_status = ["{REPO}"]\n\n[required_checks]'
+    text = EXAMPLE.replace("\n[required_checks]", opt_in)
+    assert load_config(write_config(tmp_path / "config.toml", text)).review_status == {REPO}
+
+
+@pytest.mark.parametrize("value", ['["other/repo"]', f'"{REPO}"', f'["{REPO}", "{REPO}"]'])
+def test_review_status_must_name_configured_repositories(tmp_path, value):
+    text = EXAMPLE.replace("\n[required_checks]", f"review_status = {value}\n\n[required_checks]")
+    with pytest.raises(ConfigError, match="review_status"):
+        load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_saving_repositories_drops_removed_ones_from_review_status(tmp_path):
+    text = EXAMPLE.replace(
+        "\n[required_checks]", f'review_status = ["{REPO}", "other/repo"]\n\n[required_checks]'
+    ).replace('repositories = ["SumukhaK/Setu-mobile"]', f'repositories = ["{REPO}", "other/repo"]')
+    text = text.replace(
+        '"SumukhaK/Setu-mobile" = ["build", "test"]',
+        '"SumukhaK/Setu-mobile" = ["build", "test"]\n"other/repo" = []',
+    )
+    path = write_config(tmp_path / "config.toml", text)
+    save_repositories(path, ["other/repo"], {"other/repo": ()})
+    assert load_config(path).review_status == {"other/repo"}

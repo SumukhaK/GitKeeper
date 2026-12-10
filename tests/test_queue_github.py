@@ -1073,3 +1073,53 @@ def test_merge_pull_request_rejects_invalid_expected_head_without_request(head_s
     with pytest.raises(GitHubResponseError):
         client.merge_pull_request(REPOSITORY, PR_NUMBER, expected_head_sha=head_sha)
     assert opener.calls == []
+
+
+def test_post_commit_status_writes_the_status_on_the_given_sha():
+    client, opener = _client(_Response({"id": 1}))
+
+    client.post_commit_status(
+        REPOSITORY,
+        HEAD_SHA,
+        state="success",
+        description="Approved",
+        target_url=COMMENT_URL,
+        context="gitkeeper/review",
+    )
+
+    request = opener.calls[0]["request"]
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/statuses/{HEAD_SHA}"
+    assert request.get_method() == "POST"
+    assert json.loads(request.data) == {
+        "state": "success",
+        "description": "Approved",
+        "target_url": COMMENT_URL,
+        "context": "gitkeeper/review",
+    }
+
+
+@pytest.mark.parametrize(
+    "sha, state, description, target_url",
+    [
+        ("not-a-sha", "success", "Approved", COMMENT_URL),
+        (HEAD_SHA, "approved", "Approved", COMMENT_URL),
+        (HEAD_SHA, "success", "x" * 141, COMMENT_URL),
+        (HEAD_SHA, "success", "Approved", "http://github.com/x"),
+    ],
+)
+def test_post_commit_status_rejects_invalid_values_before_any_request(
+    sha, state, description, target_url
+):
+    client, opener = _client()
+
+    with pytest.raises(ValueError):
+        client.post_commit_status(
+            REPOSITORY,
+            sha,
+            state=state,
+            description=description,
+            target_url=target_url,
+            context="gitkeeper/review",
+        )
+
+    assert opener.calls == []

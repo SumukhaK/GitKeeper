@@ -149,7 +149,8 @@ class Composition:
                     self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
                     self.reviews.autopilot_status_posted.emit(self.autopilot_status)
                 self.refresh()
-                wait(self.wake, result.delay)
+                if wait(self.wake, result.delay):
+                    self.poller.hurry()
         finally:
             worker_store.close()
 
@@ -190,6 +191,7 @@ def compose(
         templates,
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
+        review_status=config.review_status,
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
@@ -240,6 +242,7 @@ def compose(
             )
         finally:
             worker_store.close()
+            wake.set()
 
     home = HomeViewModel(
         store,
@@ -277,7 +280,13 @@ def compose(
         raise
 
     def default_autopilot(worker_store: RelayStore) -> Autopilot:
-        actions = RelayActions(github, worker_store, templates, config.required_checks)
+        actions = RelayActions(
+            github,
+            worker_store,
+            templates,
+            config.required_checks,
+            review_status=config.review_status,
+        )
         return Autopilot(
             actions,
             worker_store,
