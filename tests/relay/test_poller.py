@@ -225,8 +225,11 @@ def test_required_check_conclusions_map_to_relay_phases(conclusions, required, p
     assert github.check_calls == [(REPO, 42, SHA, required)]
 
 
-@pytest.mark.parametrize("conclusions", [(), (Conclusion.success,)])
-def test_missing_checks_wait_ten_minutes_from_first_sight(conclusions):
+@pytest.mark.parametrize(
+    ("conclusions", "missing"),
+    [((), "ci/test, ci/lint"), ((Conclusion.success,), "ci/lint")],
+)
+def test_missing_checks_wait_ten_minutes_then_block_naming_them(conclusions, missing):
     clock = FakeClock()
     required = ("ci/test", "ci/lint")
     instance, github, store = poller(clock=clock, required={REPO: required})
@@ -248,9 +251,10 @@ def test_missing_checks_wait_ten_minutes_from_first_sight(conclusions):
     instance.poll_once()
     assert store.get(REPO, 42).phase is Phase.ci_pending
     clock.now = 1200
-    instance.poll_once()
+    result = instance.poll_once()
     current = store.get(REPO, 42)
-    assert (current.phase, current.blocked_reason) == (Phase.blocked, "ci_infrastructure")
+    assert (current.phase, current.blocked_reason) == (Phase.blocked, f"checks_missing: {missing}")
+    assert result.changed == (current,)
 
 
 def test_phase_changes_are_persisted_and_notified_once():
