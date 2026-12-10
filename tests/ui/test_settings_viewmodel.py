@@ -284,7 +284,7 @@ def test_refresh_loads_once_and_runs_off_the_ui_thread():
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
-    assert calls == [["opencode", "--version"], ["opencode", "models", "opencode-go"]]
+    assert calls == [["opencode", "--version"], ["opencode", "models"]]
     assert all(name != threading.current_thread().name for name in threads)
     assert view_model.catalogError == ""
 

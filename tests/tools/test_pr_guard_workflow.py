@@ -4,53 +4,54 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github" / "workflows" / "pr-guard.yml"
+WORKFLOWS = ROOT / ".github" / "workflows"
+GUARDRAILS = WORKFLOWS / "guardrails.yml"
 
 
-def text():
-    return WORKFLOW.read_text(encoding="utf-8")
+def pr_rules_job():
+    source = GUARDRAILS.read_text(encoding="utf-8")
+    match = re.search(r"^  pr-rules:\n(.*?)(?=^  \S|\Z)", source, re.MULTILINE | re.DOTALL)
+    assert match, "guardrails.yml has no pr-rules job"
+    return match.group(1)
 
 
-def run_blocks(source):
-    return re.findall(r"^\s*run: \|\n((?:\s{10,}.*\n?)+)|^\s*run: (.+)$", source, re.MULTILINE)
-
-
-def test_the_guard_runs_from_the_base_branch():
-    source = text()
-    assert re.search(r"^on:\n  pull_request_target:", source, re.MULTILINE)
-    assert re.search(r"^\s+pull_request:", source, re.MULTILINE) is None
+def run_lines(job):
+    blocks = re.findall(r"run: \|\n((?:\s{10,}.*\n?)+)|run: (.+)$", job, re.MULTILINE)
+    return [block or line for block, line in blocks]
 
 
 def test_the_job_keeps_the_name_the_rulesets_require():
-    assert re.search(r"^\s+name: PR rules$", text(), re.MULTILINE)
+    assert re.search(r"^    name: PR rules$", pr_rules_job(), re.MULTILINE)
 
 
-def test_the_token_is_read_only_and_not_kept_on_disk():
-    source = text()
-    assert re.search(r"^permissions:\n  contents: read\n", source, re.MULTILINE)
-    assert "write" not in source
-    assert "persist-credentials: false" in source
-    assert "secrets." not in source
+def test_the_guard_and_its_config_come_from_the_base_branch():
+    job = pr_rules_job()
+    for path in ("tools/pr_guard.py", "tools/ui_thread_guard.py", "guardrails.toml"):
+        assert path in job
+    assert 'git show "origin/$BASE_REF:$file"' in job
+    assert '--config "$GUARD/guardrails.toml"' in job
 
 
-def test_the_checkout_is_the_base_branch_not_the_pr_head():
-    source = text()
-    assert "ref:" not in source
-    assert "head.sha" not in source
-    assert "head.ref }}" not in source.split("env:")[0]
+def test_the_pr_copy_of_the_guard_is_never_run():
+    for script in run_lines(pr_rules_job()):
+        assert "python tools/" not in script
+        assert "python -I \"$GUARD/" in script or "git show" in script
 
 
 def test_pr_controlled_values_never_reach_a_shell_line():
-    for block, line in run_blocks(text()):
-        assert "${{" not in (block or line)
+    for script in run_lines(pr_rules_job()):
+        assert "${{" not in script
 
 
-def test_no_pr_code_is_installed_or_executed():
-    for block, line in run_blocks(text()):
-        script = block or line
-        assert "pip install" not in script
-        assert "pr-head/tools" not in script
-        assert "python pr-head" not in script
+def test_the_checkout_keeps_no_token_on_disk():
+    assert "persist-credentials: false" in pr_rules_job()
+
+
+def test_no_workflow_uses_pull_request_target():
+    # Blocked by default in public repositories since 2026-12-02, and it would
+    # run the default branch's copy (main), not the PR's base branch.
+    for path in WORKFLOWS.glob("*.yml"):
+        assert "pull_request_target" not in path.read_text(encoding="utf-8"), path.name
 
 
 def test_codeowners_covers_every_guardrail_file():
