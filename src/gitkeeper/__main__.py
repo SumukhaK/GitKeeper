@@ -22,7 +22,7 @@ from gitkeeper.relay.builder import build_once
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
-from gitkeeper.relay.poller import RelayPoller, poll_error_line
+from gitkeeper.relay.poller import RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import find_next_task
@@ -102,6 +102,7 @@ class Composition:
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
     _last_poll_error: str = ""
+    _last_ignored: str = ""
     _owner: str = field(default="", repr=False)
     translator: Any = None
 
@@ -134,6 +135,12 @@ class Composition:
                 self.wake.clear()
                 result = self.poller.poll_once()
                 line, self._last_poll_error = poll_error_line(result.error, self._last_poll_error)
+                if line:
+                    self.reviews.autopilot_status_posted.emit(line)
+                owner = self._owner or self._config.owner
+                line, self._last_ignored = ignored_line(
+                    result.ignored, owner, self._last_ignored
+                )
                 if line:
                     self.reviews.autopilot_status_posted.emit(line)
                 if self.runtime.is_set():
@@ -251,6 +258,7 @@ def compose(
         translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    home.account_seen.connect(settings.followAccount)
 
     def changed(result: Any) -> None:
         for record in result.changed:

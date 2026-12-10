@@ -91,6 +91,7 @@ class HomeViewModel(QObject):
     _connections_loaded = Signal(object, str)
     _start_checked = Signal(str)
     _auth_checked = Signal(str)
+    account_seen = Signal(str)
     _retry_done = Signal(object, object)
 
     def __init__(
@@ -534,6 +535,8 @@ class HomeViewModel(QObject):
     def _apply_connection(self, status: dict, error: str) -> str:
         if status:
             self._status_map = status
+        if status.get("account"):
+            self.account_seen.emit(status["account"])
         return error
 
     def _connections_refreshed(self, status: dict, error: str) -> None:

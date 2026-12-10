@@ -189,7 +189,7 @@ def test_ineligible_prs_are_ignored_entirely(field, value):
     instance, github, store = poller()
     github.pulls[REPO] = [snapshot(**{field: value})]
     result = instance.poll_once()
-    assert result == PollResult((), {}, False, 60)
+    assert replace(result, ignored={}) == PollResult((), {}, False, 60)
     assert github.check_calls == []
     assert store.puts == []
 

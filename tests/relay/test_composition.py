@@ -128,7 +128,7 @@ def test_owner_switch_reaches_a_poller_restarted_on_the_relay_thread(relay, monk
             restarted.set()
 
         def poll_once(self):
-            return SimpleNamespace(delay=1, changed=(), error=None)
+            return SimpleNamespace(delay=1, changed=(), error=None, ignored={})
 
     with closing(
         compose(
