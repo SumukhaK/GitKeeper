@@ -87,7 +87,7 @@ def _failed_text(state: CheckState, github, repository: str) -> str:
     texts = []
     for result in state.results:
         if result.conclusion is CheckConclusion.failure:
-            texts.extend(github.get_check_annotations(repository, result.check_run_id))
+            texts.extend(github.get_check_annotations(repository, int(result.check_run_id)))
     return "\n".join(texts)
 
 
