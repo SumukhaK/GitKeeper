@@ -1,7 +1,6 @@
 import re
 import threading
 import time
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -92,6 +91,11 @@ def _failed_text(state: CheckState, github, repository: str) -> str:
     return "\n".join(texts)
 
 
+def _missing(state: CheckState) -> tuple[str, ...]:
+    seen = {item.check_id for item in state.results}
+    return tuple(name for name in state.required_check_ids if name not in seen)
+
+
 def _check_outcome(state: CheckState, missing_expired: bool = False, failure_text: str = "") -> str:
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
@@ -100,9 +104,8 @@ def _check_outcome(state: CheckState, missing_expired: bool = False, failure_tex
         return "infra" if _INFRA_TEXT.search(failure_text) else "failed"
     if _INFRA.intersection(results):
         return "infra"
-    counts = Counter(item.check_id for item in state.results)
-    if set(state.required_check_ids) - counts.keys():
-        return "infra" if missing_expired else "pending"
+    if _missing(state):
+        return "missing" if missing_expired else "pending"
     if all(item.conclusion is CheckConclusion.success for item in state.results):
         return "passed"
     return "pending"
@@ -158,6 +161,7 @@ class RelayPoller:
                     repo,
                     pr.pr_number,
                     pr.title,
+                    _missing(state) if outcome == "missing" else (),
                 )
                 updates.append(advance(self._store.get(repo, pr.pr_number), facts))
         return updates
