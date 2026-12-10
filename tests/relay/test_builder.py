@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -166,3 +167,14 @@ def test_never_pushes_to_the_default_branch(store):
     assert branch.startswith("feature/")
     assert branch != "develop"
     assert github.pulls[0][3] == branch and github.pulls[0][4] == "develop"
+
+
+def test_every_build_call_records_its_usage(store):
+    run(store)
+
+    db = sqlite3.connect(store.path)
+    try:
+        rows = db.execute("SELECT number, kind, model, outcome FROM run_usage").fetchall()
+    finally:
+        db.close()
+    assert rows == [(308, "build", FLASH, "none")]
