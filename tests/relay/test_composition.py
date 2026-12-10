@@ -190,6 +190,49 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
     assert seen == [(True, True)]
 
 
+def test_a_finished_builder_wakes_the_poller(relay, monkeypatch):
+    config, store = relay
+    monkeypatch.setattr("gitkeeper.__main__.build_once", lambda *args, **kwargs: "opened")
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.wake.clear()
+        app.home._start_builder(object(), lambda line: None)
+        assert app.wake.is_set()
+
+
+def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
+    config, store = relay
+    hurried = threading.Event()
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            hurried.set()
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait()),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+        assert not hurried.wait(0.1)
+        app.wake.set()
+        assert hurried.wait(2), "a wake did not reset the poll interval"
+
+
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
     config, store = relay
     errors = []

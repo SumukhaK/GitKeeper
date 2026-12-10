@@ -189,7 +189,7 @@ def test_ineligible_prs_are_ignored_entirely(field, value):
     instance, github, store = poller()
     github.pulls[REPO] = [snapshot(**{field: value})]
     result = instance.poll_once()
-    assert replace(result, ignored={}) == PollResult((), {}, False, 60)
+    assert replace(result, ignored={}) == PollResult((), {}, False, 30)
     assert github.check_calls == []
     assert store.puts == []
 
@@ -323,7 +323,7 @@ def test_run_until_uses_clock_waits_and_stops_cleanly():
     clock = FakeClock(stop_after=2)
     instance, _, _ = poller(clock=clock)
     instance.run_until(stop)
-    assert clock.waits == [60, 60]
+    assert clock.waits == [30, 60]
     assert stop.is_set()
 
 
@@ -396,3 +396,38 @@ def test_a_sha1_checkout_failure_still_retries():
     poller(github, store)[0].poll_once()
 
     assert store.get(REPO, 42).phase is Phase.ci_failed
+
+
+def test_a_pr_waiting_for_review_slows_to_one_minute_and_running_ci_stays_fast():
+    instance, github, store = poller()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.success)
+    waiting = [instance.poll_once().delay for _ in range(4)]
+    store.put(record(phase=Phase.ci_pending))
+    github.check_states[(REPO, SHA)] = checks(Conclusion.action_required)
+    running = [instance.poll_once().delay for _ in range(3)]
+
+    assert waiting == [15, 30, 60, 60]
+    assert running == [15, 15, 15]
+
+
+def test_nothing_open_slows_to_five_minutes_and_hurry_resets_once():
+    instance, _, _ = poller()
+    idle = [instance.poll_once().delay for _ in range(6)]
+    instance.hurry()
+    after = [instance.poll_once().delay for _ in range(2)]
+
+    assert idle == [30, 60, 120, 240, 300, 300]
+    assert after == [15, 30]
+
+
+def test_a_stored_change_counts_as_activity():
+    instance, github, store = poller(store=FakeStore(record(phase=Phase.review_needed)))
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.success)
+    instance.poll_once()
+    instance.poll_once()
+    github.pulls[REPO] = [snapshot(head_sha=NEW_SHA)]
+    github.check_states[(REPO, NEW_SHA)] = checks(Conclusion.success, head_sha=NEW_SHA)
+
+    assert instance.poll_once().delay == 15
