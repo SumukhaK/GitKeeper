@@ -8,6 +8,7 @@ from typing import Protocol
 from gitkeeper.queue.checks import CheckConclusion, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
+from gitkeeper.relay.cadence import FAST, next_delay
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
@@ -127,6 +128,8 @@ class RelayPoller:
         self._clock = clock
         self._on_change = on_change
         self._failures = 0
+        self._delay = FAST
+        self._hurried = False
         self._first_seen: dict[tuple[str, int, str], float] = {}
 
     def set_owner(self, owner: str) -> None:
@@ -134,6 +137,10 @@ class RelayPoller:
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError("owner is required")
         self._owner = owner
+
+    def hurry(self) -> None:
+        """Poll fast again after the next poll: the owner or a bot just acted."""
+        self._hurried = True
 
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
@@ -196,21 +203,24 @@ class RelayPoller:
             return PollResult((), {}, active, min(300, 30 * 2 ** (self._failures - 1)), error)
 
         changed: list[PrRecord] = []
+        activity, self._hurried = self._hurried, False
         for item in updates:
             old = self._store.get(item.repository, item.number)
             if old == item:
                 continue
+            activity = True
             stale_prompt = old is None or old.head_sha != item.head_sha
             self._store.put(item, worker_prompt="" if stale_prompt else None)
             if old is None or old.phase is not item.phase:
                 changed.append(item)
         latest = {**previous, **{(item.repository, item.number): item for item in updates}}
         active = any(item.phase is not Phase.done for item in latest.values())
+        self._delay = next_delay(self._delay, (item.phase for item in latest.values()), activity)
         result = PollResult(
             tuple(changed),
             next_tasks,
             active,
-            15 if active else 60,
+            self._delay,
             ignored=_ignored_authors(pulls, self._owner),
         )
         self._failures = 0
