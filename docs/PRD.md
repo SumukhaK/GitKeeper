@@ -35,12 +35,12 @@ loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involve
 - **The next model is used only when a model hits its quota or rate limit** (or is
   unavailable). A bad fix is a normal attempt and counts toward the caps.
 - **"For the owner" items:** the reviewer decides them and says so on the PR.
-- **Merge:** the owner clicks Merge with every required check green, pinned to the reviewed
-  commit. The owner-triggered builder never merges; the shipped autopilot setting is
-  `merge = "manual"`.
+- **Merge:** only the owner merges, by clicking Merge with every required check green, pinned
+  to the reviewed commit. Neither autopilot nor the builder can merge (auto-merge removed
+  2026-12-10).
 - **Brakes that always stay:** the 3 CI-attempt and 3 review-round caps (then the PR is
   blocked and I'm notified), one model call at a time, a Pause switch that stops every model
-  call and merge, and a PR comment for every review, fix run and merge so I can audit it.
+  call, and a PR comment for every review and fix run so I can audit it.
 
 ## Who it is for
 
@@ -62,7 +62,7 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
 6. **Changes requested.** GitKeeper records the review on the PR as a comment and prepares the
    change request for the worker on the same branch. The worker updates the PR and the loop
    returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
-7. **Approved.** GitKeeper shows "ready to merge". I click Merge (with autopilot on, it merges itself).
+7. **Approved.** GitKeeper shows "ready to merge". I click Merge. Autopilot never merges.
 8. **After merge.** The linked issue closes. GitKeeper shows the next open issue with a
    ready-to-copy worker prompt. The owner can press **Start builder** to run that one task.
 
@@ -107,7 +107,8 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - Workers never merge, approve, force-push, or push to `main`.
 - At most 3 automatic fix attempts for CI failures and 3 review rounds per PR before GitKeeper
   stops and asks me.
-- Autopilot can be paused at any time; while paused, nothing calls a model or merges.
+- Autopilot never merges; only I do.
+- Autopilot can be paused at any time; while paused, nothing calls a model.
 
 ## Open questions
 

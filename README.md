@@ -6,7 +6,7 @@
 
 ---
 
-<p align="center"><strong>A desktop companion that runs the pull-request loop between your AI reviewer and your AI workers. Do it by hand, or turn on autopilot and let OpenCode review, fix and merge, headless.</strong></p>
+<p align="center"><strong>A desktop companion that runs the pull-request loop between your AI reviewer and your AI workers. Do it by hand, or turn on autopilot and let OpenCode review and fix, headless. Only you click Merge.</strong></p>
 
 <p align="center">
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
@@ -111,16 +111,16 @@ and activity log with some error and notice lines come from the Python view mode
 ## Autopilot (on)
 
 Open **Home** and press **Start**, or set `enabled = true` under `[autopilot]` in `config.toml`.
-GitKeeper then runs the same round itself through the OpenCode CLI. Merges, reviews and fixes run
-in that order, oldest PR first:
+GitKeeper then runs the same round itself through the OpenCode CLI. Reviews and fixes run in
+that order, oldest PR first. Autopilot never merges:
 
 1. **Review.** A model from the review ladder reads the review packet as the read-only agent
    `gitkeeper-review`, which can read files but can't edit them, run commands or browse.
    The verdict is recorded on the PR.
 2. **Fix.** On changes requested or failed CI, a model from the fix ladder works in its own git
    worktree and pushes to the PR's branch. The new commit goes through CI and review again.
-3. **Merge.** When the owner clicks Merge, the merge is pinned to the reviewed commit once
-   every required check is green. The builder never merges.
+3. **Merge.** Only the owner merges, by clicking Merge. The merge is pinned to the reviewed
+   commit and needs every required check green. Neither autopilot nor the builder merges.
 
 Every step posts a PR comment naming the model and the commit. The Reviews tab shows what
 autopilot is doing, which models are resting and until when, and the last model on each PR.
@@ -143,8 +143,10 @@ disabled while autopilot is paused or off.
 
 ## What stays yours
 
-- **The switch.** Autopilot is off by default. With it off, GitKeeper never calls a model and
-  nothing merges without your click.
+- **The switch.** Autopilot is off by default, and first-run setup leaves it off. With it off,
+  GitKeeper never calls a model.
+- **The merge.** Nothing merges without your click. GitKeeper has no auto-merge; an old
+  `merge` key under `[autopilot]` in `config.toml` is ignored.
 - **The limits.** 3 CI fixes and 3 review rounds; a fix that pushes nothing twice blocks the PR.
   A blocked PR waits for you, and Reset starts it again.
 - **Only reviewed code merges.** A merge is always pinned to the commit that was reviewed.

@@ -110,7 +110,6 @@ def test_autopilot_defaults_when_table_missing(tmp_path):
     text = EXAMPLE.split("\n[autopilot]")[0] + "\n"
     config = load_config(write_config(tmp_path / "config.toml", text))
     assert config.autopilot.enabled is False
-    assert config.autopilot.merge == "auto"
     assert config.autopilot.review_models == (
         "opencode-go/kimi-k3.1-pro",
         "opencode-go/deepseek-v4-pro",
@@ -140,15 +139,21 @@ def test_autopilot_defaults_when_table_missing(tmp_path):
 def test_autopilot_reads_table(tmp_path):
     config = load_config(write_config(tmp_path / "config.toml"))
     assert config.autopilot.enabled is True
-    assert config.autopilot.merge == "auto"
     assert "opencode-go/deepseek-v4.1-flash" in config.autopilot.worker_models
     assert config.autopilot.limit_patterns
+
+
+@pytest.mark.parametrize("value", ['"auto"', '"manual"', '"bogus"'])
+def test_retired_merge_key_in_an_older_config_is_ignored(tmp_path, value):
+    text = EXAMPLE.replace("enabled = true\n", f"enabled = true\nmerge = {value}\n")
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.enabled is True
+    assert not hasattr(config.autopilot, "merge")
 
 
 def test_autopilot_reads_nondefault_full_table(tmp_path):
     text = (
         EXAMPLE.replace("enabled = true", "enabled = false")
-        .replace('merge = "auto"', 'merge = "manual"')
         .replace(
             'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
             'review_models = ["opencode/reviewer-x", "opencode/reviewer-y"]',
@@ -161,7 +166,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
     )
     config = load_config(write_config(tmp_path / "config.toml", text))
     assert config.autopilot.enabled is False
-    assert config.autopilot.merge == "manual"
     assert config.autopilot.review_models == (
         "opencode/reviewer-x",
         "opencode/reviewer-y",
@@ -177,7 +181,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
     ("text", "message"),
     [
         (EXAMPLE.replace("enabled = true", "enabled = 1"), "autopilot.enabled"),
-        (EXAMPLE.replace('merge = "auto"', 'merge = "bogus"'), "autopilot.merge"),
         (
             EXAMPLE.replace(
                 'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
@@ -366,7 +369,7 @@ def test_save_repositories_preserves_comments_and_validates(tmp_path):
         save_repositories(path, ["SumukhaK/GitKeeper"], {})
 
 
-def test_create_config_writes_a_valid_autopilot_config(tmp_path):
+def test_create_config_writes_a_valid_config_with_autopilot_off(tmp_path):
     path = tmp_path / "GitKeeper" / "config.toml"
     create_config(
         path, "SumukhaK", ["SumukhaK/GitKeeper"], {"SumukhaK/GitKeeper": ("build", "test")}
@@ -375,7 +378,8 @@ def test_create_config_writes_a_valid_autopilot_config(tmp_path):
     assert config.owner == "SumukhaK"
     assert config.repositories == ("SumukhaK/GitKeeper",)
     assert config.required_checks == {"SumukhaK/GitKeeper": ("build", "test")}
-    assert config.autopilot.enabled is True
+    assert config.autopilot.enabled is False
+    assert "merge" not in path.read_text(encoding="utf-8")
 
 
 def test_create_config_rejects_invalid_values_without_leaving_a_file(tmp_path):
