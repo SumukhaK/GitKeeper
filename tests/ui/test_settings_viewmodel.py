@@ -624,6 +624,10 @@ def test_refresh_connections_does_not_block_the_caller():
     assert started.wait(2)
     assert view_model._connections_loading is True
     release.set()
+    deadline = time.monotonic() + 5
+    while view_model._connections_loading:
+        assert time.monotonic() < deadline, "connections did not load"
+        QTest.qWait(10)
 
 
 def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
