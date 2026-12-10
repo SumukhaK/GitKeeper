@@ -273,6 +273,10 @@ Paused, or every model in the needed list resting → no action; the UI says why
 opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--auto] -f <file> "<message>"
 ```
 
+Those flags exist in OpenCode 1.x. `model_catalog.list_models` runs `opencode --version` first;
+when the major version is not 1 it returns a clear error and never runs `opencode models`, so
+the app does not call the catalog or a worker with flags the installed CLI rejects.
+
 It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against
 `limit_patterns` in config) or `other`. Timeouts: review 15 min, fix 30 min; on timeout the

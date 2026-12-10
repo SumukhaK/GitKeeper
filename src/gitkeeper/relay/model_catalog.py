@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from gitkeeper.relay.opencode import run_process
+from gitkeeper.relay.opencode import run_process, version_error
 
 DEFAULT_TIMEOUT_S = 30
 _PREFIX = "opencode-go/"
@@ -18,14 +18,29 @@ class Catalog:
     error: str = ""
 
 
+def _text(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
 def list_models(
     *,
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     timeout_s: int = DEFAULT_TIMEOUT_S,
 ) -> Catalog:
     """The Go plan's model IDs in CLI order; on failure, no models and the error text."""
+    execute = run_process if run is None else run
     try:
-        completed = (run_process if run is None else run)(
+        version = execute(
+            ["opencode", "--version"],
+            capture_output=True,
+            text=True,
+            shell=False,
+            timeout=timeout_s,
+        )
+        unsupported = version_error(_text(version.stdout) + " " + _text(version.stderr))
+        if unsupported:
+            return Catalog((), unsupported)
+        completed = execute(
             ["opencode", "models", "opencode-go"],
             capture_output=True,
             text=True,
