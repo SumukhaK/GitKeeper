@@ -13,6 +13,7 @@ from gitkeeper.relay.opencode import (
     parse_events,
     run_opencode,
     run_process,
+    version_error,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "opencode"
@@ -268,3 +269,73 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
     assert seen["argv"][0] == r"C:\npm\opencode.CMD"
     assert seen["kwargs"]["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
     assert result.args == ["opencode", "models", "opencode-go"]
+
+
+class VersionedRun:
+    """A CLI whose `run` fails the way OpenCode 2.x rejects the 1.x flags."""
+
+    def __init__(self, version, run_result):
+        self.version = version
+        self.run_result = run_result
+        self.calls = []
+
+    def __call__(self, argv, **kwargs):
+        self.calls.append(list(argv))
+        if argv[-1] == "--version":
+            return completed(self.version, "", 0)
+        return self.run_result
+
+
+def test_a_failed_run_on_opencode_2_reports_the_version():
+    run = VersionedRun("2.0.22\n", completed("", "Usage: opencode run [message..]", 1))
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run)
+
+    assert result == RunResult("", "other", "GitKeeper needs OpenCode 1.x; found 2.0.22.")
+    assert run.calls == [["opencode", "run"], ["opencode", "--version"]]
+
+
+def test_a_failed_run_on_opencode_1_keeps_its_own_error():
+    run = VersionedRun("1.19.6\n", completed("", "boom", 1))
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run)
+
+    assert result == RunResult("", "other", "boom")
+
+
+def test_a_successful_run_does_not_check_the_version():
+    run = VersionedRun("2.0.22\n", completed(event_lines("success.jsonl"), "", 0))
+
+    run_opencode(["opencode", "run"], timeout_s=5, run=run)
+
+    assert run.calls == [["opencode", "run"]]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1.19.6", ""),
+        ("v1.19.6\n", ""),
+        ("2.0.22", "GitKeeper needs OpenCode 1.x; found 2.0.22."),
+        (
+            "node v20.11.0 is unsupported",
+            "GitKeeper needs OpenCode 1.x; could not read the installed version.",
+        ),
+        ("", "GitKeeper needs OpenCode 1.x; could not read the installed version."),
+    ],
+)
+def test_version_error_reads_only_a_bare_version(text, expected):
+    assert version_error(text) == expected
+
+
+def test_the_version_re_check_uses_a_short_timeout():
+    run = VersionedRun("1.19.6\n", completed("", "boom", 1))
+    timeouts = []
+
+    def recording(argv, **kwargs):
+        timeouts.append(kwargs["timeout"])
+        return run(argv, **kwargs)
+
+    run_opencode(["opencode", "run"], timeout_s=1800, run=recording)
+
+    assert timeouts == [1800, 30]

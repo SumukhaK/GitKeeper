@@ -225,7 +225,9 @@ restarts the clock). Running checks are `pending`.
 A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check), but
 `actions/checkout` cannot fetch those commits, so required checks never pass until the
 workflow downloads the commit another way (for example the tarball API). Settings shows this
-limit beside the repository controls.
+limit beside the repository controls. When a 64-hex head fails with a checkout error
+(`couldn't find remote ref` or git exit 128), the poller blocks the PR at once as
+`sha256_checkout` instead of spending the three CI attempts.
 
 ## 12. UI
 
@@ -286,7 +288,9 @@ opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--au
 Those flags exist in OpenCode 1.x. `model_catalog.list_models` runs `opencode --version` first;
 when the major version is not 1 it returns a clear error and never runs `opencode models`.
 Start uses that catalog error as its auth gate, so a worker is not launched against a CLI that
-rejects these flags.
+rejects these flags. A run that still fails (for example after the CLI is upgraded while the app
+runs) checks the version again and reports the version error instead of the CLI's help text.
+Only a bare `x.y.z` (optionally `v`-prefixed) from a successful `--version` counts as a version.
 
 It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against

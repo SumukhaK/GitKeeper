@@ -339,3 +339,48 @@ def test_ignored_line_names_the_authors_once():
     )
     assert ignored_line(ignored, OWNER, previous) == ("", previous)
     assert ignored_line({}, OWNER, previous) == ("", "")
+
+
+SHA256 = "c" * 64
+CHECKOUT_FAILURE = "The process '/usr/bin/git' failed with exit code 128"
+
+
+def test_sha256_checkout_failure_blocks_at_once_without_retries():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot(head_sha=SHA256)]
+    github.check_states[(REPO, SHA256)] = checks(Conclusion.failure, head_sha=SHA256)
+    github.annotations["1"] = (CHECKOUT_FAILURE,)
+    store = FakeStore(record(head_sha=SHA256))
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.blocked_reason, current.ci_attempts) == (
+        Phase.blocked,
+        "sha256_checkout",
+        0,
+    )
+
+
+def test_a_sha256_head_with_an_ordinary_failure_still_retries():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot(head_sha=SHA256)]
+    github.check_states[(REPO, SHA256)] = checks(Conclusion.failure, head_sha=SHA256)
+    github.annotations["1"] = ("AssertionError: 1 != 2",)
+    store = FakeStore(record(head_sha=SHA256))
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).phase is Phase.ci_failed
+
+
+def test_a_sha1_checkout_failure_still_retries():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
+    github.annotations["1"] = (CHECKOUT_FAILURE,)
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).phase is Phase.ci_failed

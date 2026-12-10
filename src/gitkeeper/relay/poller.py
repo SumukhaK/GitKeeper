@@ -22,6 +22,10 @@ _INFRA_TEXT = re.compile(
     r"|\bdns\b",
     re.IGNORECASE,
 )
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_CHECKOUT_TEXT = re.compile(
+    r"couldn't find remote ref|/usr/bin/git' failed with exit code 128", re.IGNORECASE
+)
 
 
 class _Config(Protocol):
@@ -91,6 +95,8 @@ def _failed_text(state: CheckState, github, repository: str) -> str:
 def _check_outcome(state: CheckState, missing_expired: bool = False, failure_text: str = "") -> str:
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
+        if _SHA256.fullmatch(state.head_sha) and _CHECKOUT_TEXT.search(failure_text):
+            return "sha256"
         return "infra" if _INFRA_TEXT.search(failure_text) else "failed"
     if _INFRA.intersection(results):
         return "infra"
