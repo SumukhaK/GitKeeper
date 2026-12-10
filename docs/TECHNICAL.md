@@ -197,7 +197,10 @@ It holds metadata only: no diffs or tokens. Reviewer text is posted to the PR, n
 - Offline: keep last state, show "offline", make no transitions.
 
 **Eligible** (unchanged from the pilot rules): repo in the local config, author equals the
-configured owner, head repo equals base repo (no forks), not a draft.
+configured owner, head repo equals base repo (no forks), not a draft. `owner` is the PR
+author's GitHub login, not the repository owner; a mismatch drops the PR silently. Settings
+checks the signed-in account and rewrites `owner` when it differs, then calls
+`RelayPoller.set_owner` so the running poller follows the switch.
 
 **Required checks** come from the local config only, per repository (v1 reads no
 `.github/gitkeeper.json`):

@@ -11,6 +11,7 @@ from gitkeeper.relay.config import (
     parse_repository_input,
     save_repositories,
     set_autopilot_enabled,
+    set_owner,
     store_path,
     validate_models,
 )
@@ -285,6 +286,19 @@ def test_autopilot_rejects_empty_worker_models(tmp_path):
     )
     with pytest.raises(ConfigError, match="autopilot.worker_models"):
         load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_set_owner_rewrites_the_configured_login(tmp_path):
+    path = write_config(tmp_path / "config.toml")
+    set_owner(path, "Rakeshcool")
+    assert load_config(path).owner == "Rakeshcool"
+
+
+def test_set_owner_rejects_an_invalid_login(tmp_path):
+    path = write_config(tmp_path / "config.toml")
+    with pytest.raises(ConfigError, match="valid GitHub login"):
+        set_owner(path, "bad owner")
+    assert load_config(path).owner == "SumukhaK"
 
 
 def test_set_autopilot_enabled_rewrites_the_existing_value(tmp_path):

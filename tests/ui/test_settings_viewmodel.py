@@ -564,6 +564,28 @@ def test_connections_status_and_sign_in_are_injected():
     assert "gh missing" in failing.connectionsError
 
 
+def test_connections_follow_the_signed_in_account(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(),
+        load_config(path),
+        config_path=path,
+        follow_account=True,
+        connection_check=lambda: _status(account="Rakeshcool"),
+        connections_async=False,
+    )
+    owners = []
+    view_model.owner_changed.connect(owners.append)
+
+    view_model.refreshConnections()
+
+    assert load_config(path).owner == "Rakeshcool"
+    assert view_model.configOwner == "Rakeshcool"
+    assert owners == ["Rakeshcool"]
+    assert "@Rakeshcool" in view_model.ownerNotice
+
+
 def test_refresh_connections_does_not_block_the_caller():
     started, release = threading.Event(), threading.Event()
 

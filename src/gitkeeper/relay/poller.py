@@ -90,16 +90,23 @@ class RelayPoller:
         self._github = github
         self._store = store
         self._config = config
+        self._owner = config.owner
         self._clock = clock
         self._on_change = on_change
         self._failures = 0
         self._first_seen: dict[tuple[str, int, str], float] = {}
 
+    def set_owner(self, owner: str) -> None:
+        """Follow a GitHub account switch without rebuilding the poller."""
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError("owner is required")
+        self._owner = owner
+
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
-            eligible = [pr for pr in items if _eligible(pr, repo, self._config.owner)]
+            eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
             if not eligible:
                 continue
             required = tuple(self._config.required_checks[repo])

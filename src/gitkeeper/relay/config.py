@@ -178,6 +178,25 @@ def set_autopilot_enabled(path: str | Path, enabled: bool) -> None:
     load_config(path)
 
 
+def set_owner(path: str | Path, owner: str) -> None:
+    """Rewrite the top-level owner login and keep the rest of the file."""
+    if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):
+        raise ConfigError("owner must be a valid GitHub login.", key="config.ownerLogin")
+    path = Path(path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if line.strip().startswith("["):
+            lines.insert(index, f'owner = "{owner}"')
+            break
+        if re.match(r"^\s*owner\s*=", line):
+            lines[index] = f'owner = "{owner}"'
+            break
+    else:
+        lines.insert(0, f'owner = "{owner}"')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    load_config(path)
+
+
 @dataclass(frozen=True)
 class RepositoryInput:
     repository: str
