@@ -177,15 +177,22 @@ stores it: not config, SQLite, logs, exceptions or QML. A missing or logged-out 
 
 ## 10. Storage
 
-`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 1`.
-The path must not be inside a git checkout.
+`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 4`.
+The path must not be inside a git checkout. Opening an older version (1 to 3) upgrades it in
+place and keeps its data; any other version is refused.
 
 - `pull_requests(repository, number, head_sha, phase, review_rounds, ci_attempts,
-  reviewed_sha, blocked_reason, worker_prompt, updated_at)`, primary key repository + number.
+  reviewed_sha, blocked_reason, worker_prompt, updated_at, title)`, primary key repository +
+  number.
 - `events(repository, number, at, kind, detail)`, append-only, for the PRD metrics (review
   rounds, CI attempts, and later revert detection).
+- `model_rest(model, until)` and `settings(key, value)` (pause switch, saved ladders, the last
+  good model catalog, the optional Go key, focus PR).
+- `run_usage(at, repository, number, kind, model, input, output, reasoning, cache_read,
+  cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older
+  rows are deleted when the store opens). `usage_since(since)` totals it per model.
 
-It holds metadata only: no diffs or tokens. Reviewer text is posted to the PR, not stored.
+It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
 ## 11. Polling
 
@@ -300,10 +307,14 @@ rejects these flags. A run that still fails (for example after the CLI is upgrad
 runs) checks the version again and reports the version error instead of the CLI's help text.
 Only a bare `x.y.z` (optionally `v`-prefixed) from a successful `--version` counts as a version.
 
-It parses the JSON event stream into `RunResult(text, error_kind, raw_error)`, where
+It parses the JSON event stream into `RunResult(text, error_kind, raw_error, usage)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against
 `limit_patterns` in config) or `other`. Timeouts: review 15 min, fix 30 min; on timeout the
-whole process tree is killed and the run counts as `other`. Unmatched errors are appended
+whole process tree is killed and the run counts as `other`. `usage` is a `RunUsage` summed over
+every `step_finish` event (input, output, reasoning, cache read and write tokens, and OpenCode's
+estimated `cost`, which is `None` when no step reported one and can be 0 on a subscription);
+it is `None` when the run reported no step. Review, fix and build each store one `run_usage`
+row per call, including rate-limited and failed calls. Unmatched errors are appended
 to `%LOCALAPPDATA%\GitKeeper\opencode-errors.log` so a real limit message can be added to
 `limit_patterns`.
 
@@ -313,6 +324,12 @@ to `%LOCALAPPDATA%\GitKeeper\opencode-errors.log` so a real limit message can be
 the first model that is not resting. A `limit` result rests that model for
 `retry_after_minutes` (default 60) in the store table `model_rest(model, until)`, and the
 same step is retried on the next model straight away. `other` never switches models.
+
+`ladder.unavailable(models, catalog)` lists the entries missing from the model catalog (a
+failed catalog read makes none unavailable). Settings saves the last good catalog in the store;
+while **every** model of a ladder is missing from it, the autopilot skips that kind of run and
+Start (builder) refuses, both with the status "waiting: pick models in Settings". Home and
+Settings name such a ladder and the other skipped entries.
 
 ### Review run
 
@@ -361,7 +378,8 @@ limit_patterns = ["rate limit", "quota", "429", "insufficient", "usage limit",
 ```
 
 **Every default model is on the OpenCode Go provider (`opencode-go/…`)**, so it bills to the
-owner's Go subscription. The `opencode/…` provider is pay-per-token OpenCode credits. With an
+owner's Go subscription. Any provider OpenCode is signed in to works in a ladder (ADR 0004);
+a model ID is `provider/model`, and the model part may hold more slashes. The `opencode/…` provider is pay-per-token OpenCode credits. With an
 empty balance it answers `402 Insufficient balance … OpenCode Go covers only requests to the
 OpenCode Go provider` (recorded 2026-12-02), which matches `insufficient`/`402`, so such a
 model just rests. Claude Opus/Sonnet/Fable are not on Go, so they are not in the defaults.
@@ -380,13 +398,14 @@ Pause switch stops every model call and merge; it is stored, so it survives a re
 
 ### Model settings (A11, A12)
 
-The owner picks both ladders on the **Settings** page, from the models in the OpenCode Go plan
-only; `config.toml` only supplies the defaults.
+The owner picks both ladders on the **Settings** page, from the models of every provider
+OpenCode is signed in to; `config.toml` only supplies the defaults.
 
-- **Catalog.** `relay/model_catalog.py` runs `opencode models opencode-go` (30 s timeout,
-  injected `run`) and returns the Go plan's model IDs (`opencode-go/…`). Any `claude-fable`
-  model is dropped. A failed run (for example the CLI isn't logged in to Go) returns no
-  models plus the error text, and the page says so; the saved ladders keep working.
+- **Catalog.** `relay/model_catalog.py` runs `opencode models` (30 s timeout, injected `run`)
+  and returns every valid model ID in CLI order; `Catalog.providers()` lists the distinct
+  providers, which Settings shows as "Signed in through OpenCode: …". Any `claude-fable`
+  model is dropped. A failed run (for example the CLI isn't logged in) returns no models plus
+  the error text, and the page says so; the saved ladders keep working.
 - **Saved ladders.** Saving writes `review_models` / `worker_models` as JSON lists into the
   store's `settings` table. It accepts only models in the current catalog, plus the config's
   own rules (non-empty, no duplicates, no Fable). `config.toml` is never rewritten:
@@ -397,10 +416,25 @@ only; `config.toml` only supplies the defaults.
   and fix runs call these instead of reading `config.autopilot` directly, so a change takes
   effect at the next autopilot step without a restart.
 - **Page.** Two ordered lists, Review and Fixes, with Move up, Move down and Remove on each
-  row. An **Add model** picker lists the Go catalog (with Refresh), then **Save** and
-  **Reset to config file**. A label says where the lists come from ("config.toml" or "set in
-  the app"). If a list (for example from `config.toml`) holds a model that isn't on the Go
-  list, that row says "not in your Go plan" in text. Every control has an accessible name.
+  row. An **Add model** picker lists every model `opencode models` returns for the signed-in
+  providers (with Refresh), then **Save** and **Reset to config file**. A label says where the
+  lists come from ("config.toml" or "set in the app"). If a list (for example from
+  `config.toml`) holds a model that isn't in that list, that row says "not in your model list"
+  in text, and a notice above the ladders says when a whole ladder has no available model.
+  A read-only line names the providers OpenCode is signed in to. Every control has an
+  accessible name.
+- **Go key.** The optional OpenCode Go usage key sits under an **OpenCode Go** heading and is
+  shown only when a ladder holds an `opencode-go/` model or a key is saved
+  (`usage.tracks_go`). GitKeeper asks for no other provider key.
+
+### Home usage
+
+Home's **GitKeeper usage** card lists each ladder model with its runs, rate-limited runs,
+tokens (cached tokens in a tooltip), estimated cost ("n/a" when unknown) and "resting until
+HH:MM", for **Today** or **Last 7 days**, from `store.usage_since`. It counts only runs
+GitKeeper started. The **OpenCode Go plan** card (5-hour, weekly and monthly meters and Go
+model rows, `relay/usage.py`) is shown, and opencode.ai is asked, only when `tracks_go` is
+true.
 
 ## 16. Owner-triggered builder
 
@@ -437,11 +471,11 @@ reason. Evidence (branch, commit, model, PR, reason) lives in the claim JSON and
    Owner choices: fixers on OpenCode's own permissions, reviewer decides owner
    items, switch models only on quota or rate limits. The caps, one-call-at-a-time, Pause
    and the PR audit comments are the brakes.
-9. **Go models only** (2026-12-02). Opus/Sonnet turned out to be pay-per-token (`opencode/`),
+9. **Go models only** (2026-12-02; widened by decision 13). Opus/Sonnet turned out to be pay-per-token (`opencode/`),
    not part of the Go plan. The owner chose Go models for both ladders: review
    kimi-k3.1-pro → deepseek-v4-pro; fixes deepseek-v4.1-flash → deepseek-v4-pro → glm-5.3
    → glm-5.3-flash.
-10. **Ladders are set in the app, from the Go plan only** (2026-12-02). The owner picks review
+10. **Ladders are set in the app** (2026-12-02; from every signed-in provider since decision 13). The owner picks review
     and fix models on the Settings page from `opencode models opencode-go`; they're saved in
     the store and `config.toml` stays the default, so the owner's file is never rewritten.
 11. **The builder is owner-triggered, not autonomous** (2026-12-09). Start requires a
@@ -450,3 +484,7 @@ reason. Evidence (branch, commit, model, PR, reason) lives in the claim JSON and
 12. **No auto-merge** (2026-12-10). Autopilot reviews and fixes; only the owner merges, by
     clicking Merge. The `merge` option is gone (an old key in `config.toml` is ignored), and
     first-run setup writes `enabled = false`.
+13. **Bring your own provider, Phase A** (2026-12-10, [ADR 0004](adr/0004-bring-your-own-provider.md)).
+    Every provider OpenCode is signed in to is accepted, not only `opencode-go/`. GitKeeper
+    records its own runs' tokens and cost for any provider; the Go meters and key show only
+    for Go users. Other agent CLIs (Phase B) come through an engine seam later.

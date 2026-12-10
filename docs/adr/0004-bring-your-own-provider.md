@@ -1,6 +1,7 @@
 # 4. Bring your own model provider for review, fix and build runs
 
-**Status:** Proposed (2026-12-10). Work: issues #405–#415 and #420 (BYO1–BYO11, BYO4b).
+**Status:** Part 1 (Phase A) Accepted and built (2026-12-10, #405–#408, #420); Part 2 (Phase B)
+Proposed (#409–#415). Work: issues #405–#415 and #420 (BYO1–BYO11, BYO4b).
 Design discussion: #375.
 
 ## Context
@@ -99,4 +100,4 @@ the model string as it is written in the ladder.
 - Workers still run with the owner's git credentials on every engine. The disallowed
   command lists block merges and approvals, but a worker can push to its own branch; that
   is the existing trust model.
-- When Phase A ships, TECHNICAL.md describes it and this ADR becomes Accepted for Part 1.
+- TECHNICAL.md §10 and §15 describe Phase A (run usage table, catalog, model notices).

@@ -25,8 +25,9 @@ The judgement stays with the reviewer and with me.
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
 loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involved:
 
-- **Models: only my OpenCode Go plan** (`opencode-go/…`), so nothing is billed per token.
-  Claude Opus and Sonnet aren't in the Go plan, so they aren't used (decided 2026-12-02).
+- **Models: any provider OpenCode is signed in to** (decided 2026-12-10, ADR 0004). My own
+  defaults stay on my OpenCode Go plan (`opencode-go/…`), so nothing is billed per token;
+  someone else can pick models from Anthropic, OpenAI, OpenRouter, a local server and so on.
 - **Review:** `kimi-k3.1-pro`; when its quota or rate limit is hit, `deepseek-v4-pro`.
   Fable is never used. The reviewer only reads the packet.
 - **Fixes:** the reviewer's worker prompt (or a CI-fix prompt) goes to the first available of
@@ -127,15 +128,15 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
-## Upcoming: Bring your own provider (planned 2026-12-10)
+## Bring your own provider (Phase A shipped 2026-12-10, Phase B upcoming)
 
-GitKeeper should work with the model accounts people already have, not only the OpenCode Go
-plan. Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub
-Copilot, a local model) can run reviews, fixes and builds; later, Claude Code, Codex CLI and
-Gemini CLI can run them too. Home shows the tokens and estimated cost of GitKeeper's own runs
+GitKeeper works with the model accounts people already have, not only the OpenCode Go plan.
+Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
+a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
+GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
 for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
-keys. Design: [ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in
-[`TRACKER.md`](TRACKER.md).
+keys. Upcoming (Phase B): Claude Code, Codex CLI and Gemini CLI as engines too. Design:
+[ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in [`TRACKER.md`](TRACKER.md).
 
 ## Open questions
 

@@ -34,13 +34,13 @@ that defines the rules, prompts and verdict format this relay depends on.
 > tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
 > on a real PR is next.
 
-### Live OpenCode Go quota scoreboard
+### Usage for any provider
 
 <p align="center">
-  <a href="docs/home-quota.png"><img src="docs/home-quota.png" alt="GitKeeper Home showing the activity log beside an OpenCode Go quota panel with 5h, week and month meters and reviewer/worker model rows" width="960"></a>
+  <a href="docs/home-usage.png"><img src="docs/home-usage.png" alt="GitKeeper Home showing a GitKeeper usage card with runs, tokens, cost and rest time per ladder model, above an OpenCode Go plan card with 5h, week and month meters" width="960"></a>
 </p>
 
-*Home shows the OpenCode Go 5-hour, weekly and monthly windows beside the activity log, with the configured reviewer and worker models. Numbers are representative. Direction from [#248](https://github.com/SumukhaK/GitKeeper/issues/248) (quota source), [#249](https://github.com/SumukhaK/GitKeeper/issues/249) (panel layout) and [#250](https://github.com/SumukhaK/GitKeeper/issues/250) (review rounds).*
+*Home shows GitKeeper's own usage for every ladder model, whatever the provider: runs, rate-limited runs, tokens, estimated cost and when a rested model comes back, for today or the last 7 days. The OpenCode Go 5-hour, weekly and monthly windows appear in their own card only when a ladder holds a Go model or a Go key is saved. Numbers are representative. Design: [ADR 0004](docs/adr/0004-bring-your-own-provider.md).*
 
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
 
@@ -53,6 +53,16 @@ and captioned. The real black-UI app, showing the Home update:
 
 The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
+
+## What's new since v0.1.4
+
+- **Bring your own provider.** Review, fix and build runs work with any provider OpenCode is
+  signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot, a local model), not
+  only OpenCode Go. Model IDs such as `openrouter/anthropic/claude-sonnet-4.5` are accepted.
+- **No silent failures without models.** When none of a ladder's models is available, Home and
+  Settings say so and runs wait with "waiting: pick models in Settings".
+- **Usage for every run.** GitKeeper records the tokens and estimated cost of each run and shows
+  them on Home. The Go plan meters and the Go key in Settings appear only for Go users.
 
 ## What's new in v0.1.4
 
@@ -165,25 +175,31 @@ disabled while autopilot is paused or off.
 
 ## Autopilot models
 
-Autopilot calls models only through the OpenCode CLI, and only on the **OpenCode Go** provider, so everything bills to the Go subscription. Log
-the CLI in once with `opencode auth login` → **OpenCode Go**. GitKeeper checks
+Autopilot calls models through the OpenCode CLI, on any provider OpenCode is signed in to:
+OpenCode Go, Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot, or a local server added as an
+OpenCode custom provider. Sign the CLI in once per provider with `opencode auth login`; GitKeeper
+stores no provider keys. Settings names the providers it sees. GitKeeper checks
 `opencode --version` before it loads the catalog: the 1.x CLI is required, and a newer major
 version is reported in Settings. Start uses that same catalog check before any worker runs, so
 the app never calls the CLI with flags it does not understand. The `opencode/…` provider is
 pay-per-token credits and answers `402 Insufficient balance` without them.
 
-| Ladder | Models, in order (all `opencode-go/…`) |
+The default ladders use OpenCode Go models, so a Go subscription works out of the box:
+
+| Ladder | Default models, in order (all `opencode-go/…`) |
 | --- | --- |
 | Review | `kimi-k3.1-pro` → `deepseek-v4-pro` |
 | Fixes | `deepseek-v4.1-flash` → `deepseek-v4-pro` → `glm-5.3` → `glm-5.3-flash` |
 
 GitKeeper moves down a ladder only when a model reports a quota, rate limit, missing credit or
 retired model; that model then rests for `retry_after_minutes` (60). Change either ladder in
-**Settings → Autopilot models**, which offers only the models your Go plan lists. Or set them in
-`[autopilot]` in `config.toml`; **Reset to config file** goes back to that.
+**Settings → Autopilot models**, which offers every model `opencode models` lists for your
+signed-in providers. Or set them in `[autopilot]` in `config.toml`; **Reset to config file** goes
+back to that. If none of a ladder's models is available (say you use Anthropic only and kept the
+Go defaults), Home and Settings tell you to pick models, and runs wait instead of failing.
 
 <details>
-<summary>Every model in the OpenCode Go plan (<code>opencode models opencode-go</code>, CLI 1.19.6, 2 Dec 2026)</summary>
+<summary>Every model in the OpenCode Go plan, for the default ladders (<code>opencode models opencode-go</code>, CLI 1.19.6, 2 Dec 2026)</summary>
 
 ```
 opencode-go/beam-contributor        opencode-go/kimi-k3
@@ -224,9 +240,9 @@ Version numbers are the ones CI and the walkthrough recording ran with on 3 Dece
 | Desktop UI | PySide6 (Qt for Python), Qt Quick / QML, Qt Quick Controls "Basic" style | PySide6 6.12.0, Qt 6.12.0 |
 | GitHub | GitHub REST API over `urllib` (standard library), token from the GitHub CLI `gh auth token` | gh 2.89 |
 | HTTPS | `certifi` CA certificates for `urllib` requests | certifi ≥ 2024.2.2 |
-| Storage | SQLite through the standard `sqlite3` module (relay state, events, settings, resting models) | SQLite 3.53 |
+| Storage | SQLite through the standard `sqlite3` module (relay state, events, settings, resting models, run usage) | SQLite 3.53 |
 | Config | TOML through the standard `tomllib` (`tomli` on Python 3.10) | tomli ≥ 2.0 on 3.10 |
-| Models | OpenCode CLI (`opencode run`, `opencode models`) on the **OpenCode Go** plan only | CLI 1.19.6 |
+| Models | OpenCode CLI (`opencode run`, `opencode models`) on any signed-in provider; defaults on OpenCode Go | CLI 1.19.6 |
 | Git | `git worktree` for each autopilot fix | git 2.43 |
 | Tests | pytest, pytest-qt, pytest-cov | pytest 9.1.1, pytest-qt 4.5.0 |
 | Lint and format | Ruff (E, W, F, I, B, UP, SIM, C90, ERA, TID, BLE; line length 100) | ruff 0.17.6 |
