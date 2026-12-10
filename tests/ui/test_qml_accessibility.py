@@ -1108,7 +1108,7 @@ def test_not_in_plan_models_are_marked_in_text():
     assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
     rogue = find_control(window, "settingsReviewNotInPlan1")
     assert rogue.property("visible") is True
-    assert rogue.property("text") == "not in your Go plan"
+    assert rogue.property("text") == "not in your model list"
     engine.deleteLater()
 
 
@@ -1182,7 +1182,7 @@ def test_validation_error_is_shown_after_a_failed_save():
 
     error = find_control(window, "settingsValidationError")
     assert error.property("visible") is True
-    assert "not in your Go plan" in error.property("text")
+    assert "not in your model list" in error.property("text")
     engine.deleteLater()
 
 

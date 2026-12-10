@@ -136,7 +136,7 @@ def test_saved_ladders_live_under_one_key_until_reset(tmp_path) -> None:
 @pytest.mark.parametrize(
     "review, worker, match",
     [
-        ((KIMI,), (FLASH, "opencode-go/gpt-6-luna"), "not in your Go plan"),
+        ((KIMI,), (FLASH, "opencode-go/gpt-6-luna"), "not in your model list"),
         ((KIMI,), (FLASH, FLASH), "worker_models"),
     ],
 )
