@@ -94,16 +94,9 @@ def test_creates_one_wal_database_with_version_four_and_the_required_schema(
             assert [row[1] for row in settings_info] == ["key", "value"]
             assert [row[1] for row in settings_info if row[5]] == ["key"]
             usage_info = db.execute("PRAGMA table_info(run_usage)").fetchall()
+            columns = "at repository number kind model input output reasoning cache_read"
             assert [row[1] for row in usage_info] == [
-                "at",
-                "repository",
-                "number",
-                "kind",
-                "model",
-                "input",
-                "output",
-                "reasoning",
-                "cache_read",
+                *columns.split(),
                 "cache_write",
                 "cost",
                 "outcome",
@@ -400,35 +393,10 @@ def test_record_run_usage_stores_one_row_with_utc_time(tmp_path) -> None:
         at = datetime.now(timezone(timedelta(hours=5, minutes=30)))
         store.record_run_usage(at, REPO, 7, "review", "anthropic/claude-x", USAGE, "none")
         store.record_run_usage(at, REPO, 7, "fix", "ollama/qwen", None, "limit")
+        utc = at.astimezone(timezone.utc).isoformat()
         assert usage_rows(store.path) == [
-            (
-                at.astimezone(timezone.utc).isoformat(),
-                REPO,
-                7,
-                "review",
-                "anthropic/claude-x",
-                100,
-                20,
-                5,
-                300,
-                7,
-                0.5,
-                "none",
-            ),
-            (
-                at.astimezone(timezone.utc).isoformat(),
-                REPO,
-                7,
-                "fix",
-                "ollama/qwen",
-                0,
-                0,
-                0,
-                0,
-                0,
-                None,
-                "limit",
-            ),
+            (utc, REPO, 7, "review", "anthropic/claude-x", 100, 20, 5, 300, 7, 0.5, "none"),
+            (utc, REPO, 7, "fix", "ollama/qwen", 0, 0, 0, 0, 0, None, "limit"),
         ]
     finally:
         store.close()

@@ -1,7 +1,7 @@
 """Small metadata-only SQLite store for the pull-request relay."""
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -222,20 +222,9 @@ class RelayStore:
         with self._db:
             self._db.execute(
                 "INSERT INTO run_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    at.astimezone(timezone.utc).isoformat(),
-                    repository,
-                    number,
-                    kind,
-                    model,
-                    counts.input,
-                    counts.output,
-                    counts.reasoning,
-                    counts.cache_read,
-                    counts.cache_write,
-                    counts.cost,
-                    outcome,
-                ),
+                (at.astimezone(timezone.utc).isoformat(), repository, number, kind, model)
+                + astuple(counts)
+                + (outcome,),
             )
 
     def usage_since(self, since: datetime) -> list[ModelTotals]:
