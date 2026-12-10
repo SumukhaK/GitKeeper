@@ -14,6 +14,15 @@ class VerdictError(Exception):
 
 
 _VERDICT_VALUES = {"APPROVE", "CHANGES_REQUESTED"}
+_NO_VERDICT = (
+    "No verdict found. End the reply with VERDICT: APPROVE, or with "
+    "VERDICT: CHANGES_REQUESTED followed by WORKER PROMPT: and the prompt."
+)
+_FORMATTED_VERDICT = (
+    "The verdict line must start with VERDICT: exactly, "
+    "without formatting such as **bold**, quotes or headings."
+)
+_FORMATTING = "*_#>` "
 
 
 def _is_fence(line: str) -> bool:
@@ -70,7 +79,9 @@ def parse_verdict(text: str) -> Verdict:
         verdicts.append((index, value, in_fence))
 
     if not verdicts:
-        raise VerdictError("No verdict found.")
+        if any(line.strip().lstrip(_FORMATTING).startswith("VERDICT") for line in lines):
+            raise VerdictError(_FORMATTED_VERDICT)
+        raise VerdictError(_NO_VERDICT)
     if len({value for _, value, _ in verdicts}) > 1:
         raise VerdictError("Verdict values conflict.")
 
