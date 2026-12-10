@@ -339,3 +339,30 @@ def test_the_version_re_check_uses_a_short_timeout():
     run_opencode(["opencode", "run"], timeout_s=1800, run=recording)
 
     assert timeouts == [1800, 30]
+
+
+def test_run_process_passes_the_environment_to_the_process(monkeypatch):
+    seen = {}
+
+    class Process:
+        pid = 1
+        returncode = 0
+
+        def communicate(self, timeout=None):
+            return "", ""
+
+    def fake_popen(argv, **kwargs):
+        seen.update(kwargs)
+        return Process()
+
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", fake_popen)
+    run_process(["opencode", "run"], timeout=5, env={"GH_TOKEN": "t"})
+    assert seen["env"] == {"GH_TOKEN": "t"}
+
+
+def test_run_opencode_forwards_the_environment_only_when_given():
+    fake = FakeRun(result=completed(event_lines("success.jsonl"), "", 0))
+    run_opencode(["opencode", "run"], timeout_s=5, run=fake, env={"GH_TOKEN": "t"})
+    run_opencode(["opencode", "run"], timeout_s=5, run=fake)
+    assert fake.calls[0][1]["env"] == {"GH_TOKEN": "t"}
+    assert "env" not in fake.calls[1][1]

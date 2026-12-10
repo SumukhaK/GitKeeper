@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -154,7 +154,9 @@ def parse_events(
     return RunResult(text, "none", "")
 
 
-def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
+def run_process(
+    argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
+) -> subprocess.CompletedProcess[str]:
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
@@ -165,6 +167,7 @@ def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.Co
         text=True,
         shell=False,
         creationflags=_NO_WINDOW,
+        env=env,
     )
     try:
         stdout, stderr = process.communicate(timeout=timeout)
@@ -185,8 +188,10 @@ def run_opencode(
     timeout_s: int,
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
+    env: Mapping[str, str] | None = None,
 ) -> RunResult:
     execute = run_process if run is None else run
+    extra = {} if env is None else {"env": env}
     try:
         completed = execute(
             list(argv),
@@ -194,6 +199,7 @@ def run_opencode(
             text=True,
             shell=False,
             timeout=timeout_s,
+            **extra,
         )
     except subprocess.TimeoutExpired:
         return RunResult("", "other", "timeout")
