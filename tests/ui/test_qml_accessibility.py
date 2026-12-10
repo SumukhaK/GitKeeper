@@ -1146,14 +1146,19 @@ def test_refresh_button_reloads_the_catalog():
     calls = []
     application, engine, window, _ = open_settings(catalog_calls=calls)
 
-    assert len(calls) == 1
+    assert [call[1:] for call in calls] == [["--version"], ["models", "opencode-go"]]
 
     click(window, "settingsRefreshCatalog")
     for _ in range(500):
-        if len(calls) >= 2:
+        if len(calls) >= 4:
             break
         QTest.qWait(10)
-    assert len(calls) == 2
+    assert [call[1:] for call in calls] == [
+        ["--version"],
+        ["models", "opencode-go"],
+        ["--version"],
+        ["models", "opencode-go"],
+    ]
     engine.deleteLater()
 
 

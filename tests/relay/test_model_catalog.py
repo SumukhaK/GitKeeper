@@ -12,15 +12,18 @@ FIXTURE = Path(__file__).parent / "fixtures" / "opencode" / "models_go.txt"
 
 
 class FakeRun:
-    def __init__(self, stdout="", stderr="", exit_code=0, error=None):
+    def __init__(self, stdout="", stderr="", exit_code=0, error=None, version="1.19.6"):
         self.argv = None
         self.timeout = None
         self.completed = subprocess.CompletedProcess([], exit_code, stdout, stderr)
+        self.version = version
         self.error = error
 
     def __call__(self, argv, **kwargs):
         self.argv = argv
         self.timeout = kwargs["timeout"]
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, self.version, "")
         if self.error is not None:
             raise self.error
         return self.completed
@@ -72,3 +75,23 @@ def test_a_failed_run_returns_no_models_and_the_error_text(stderr, expected) -> 
 def test_a_timeout_returns_no_models_and_the_timeout_error() -> None:
     catalog = list_models(run=FakeRun(error=subprocess.TimeoutExpired("opencode", 30)))
     assert catalog == Catalog((), "timeout")
+
+
+def test_opencode_2_is_rejected_before_the_models_command() -> None:
+    run = FakeRun(stdout="opencode-go/a-x\n", version="2.0.22")
+
+    catalog = list_models(run=run)
+
+    assert catalog == Catalog((), "GitKeeper needs OpenCode 1.x; found 2.0.22.")
+    assert run.argv == ["opencode", "--version"]
+
+
+def test_an_unreadable_version_is_rejected_before_the_models_command() -> None:
+    run = FakeRun(stdout="opencode-go/a-x\n", version="not a version")
+
+    catalog = list_models(run=run)
+
+    assert catalog == Catalog(
+        (), "GitKeeper needs OpenCode 1.x; could not read the installed version."
+    )
+    assert run.argv == ["opencode", "--version"]

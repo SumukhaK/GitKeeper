@@ -153,7 +153,10 @@ disabled while autopilot is paused or off.
 ## Autopilot models
 
 Autopilot calls models only through the OpenCode CLI, and only on the **OpenCode Go** provider, so everything bills to the Go subscription. Log
-the CLI in once with `opencode auth login` → **OpenCode Go**. The `opencode/…` provider is
+the CLI in once with `opencode auth login` → **OpenCode Go**. GitKeeper checks
+`opencode --version` before it loads the catalog: the 1.x CLI is required, and a newer major
+version is reported in Settings. Start uses that same catalog check before any worker runs, so
+the app never calls the CLI with flags it does not understand. The `opencode/…` provider is
 pay-per-token credits and answers `402 Insufficient balance` without them.
 
 | Ladder | Models, in order (all `opencode-go/…`) |
