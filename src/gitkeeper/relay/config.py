@@ -93,6 +93,7 @@ class Config:
     repositories: tuple[str, ...]
     required_checks: dict[str, tuple[str, ...]]
     autopilot: AutopilotConfig = field(default_factory=AutopilotConfig)
+    review_status: frozenset[str] = frozenset()
 
 
 def _names(value: object, *, allow_empty: bool = False) -> bool:
@@ -275,10 +276,18 @@ def save_repositories(
             key="config.checksPerRepository",
         )
     entries = [f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories]
-    lines = re.sub(
+    text = re.sub(
         r"(?m)^repositories\s*=\s*\[[^\]]*\]",
         f"repositories = {_toml_array(repositories)}",
         original,
+        count=1,
+    )
+    opted_in = load_config(path).review_status
+    kept = [repo for repo in repositories if repo in opted_in]
+    lines = re.sub(
+        r"(?m)^review_status\s*=\s*\[[^\]]*\]",
+        f"review_status = {_toml_array(kept)}",
+        text,
         count=1,
     ).splitlines()
     out: list[str] = []
@@ -364,10 +373,11 @@ def load_config(path: str | Path | None = None) -> Config:
         raise ConfigError(f"Invalid TOML in {path}: {error}") from None
     except (OSError, UnicodeError) as error:
         raise ConfigError(f"Cannot read GitKeeper config at {path}: {error}") from None
-    allowed_top = {"owner", "repositories", "required_checks", "autopilot"}
+    allowed_top = {"owner", "repositories", "required_checks", "autopilot", "review_status"}
     if not ({"owner", "repositories", "required_checks"} <= set(raw) <= allowed_top):
         raise ConfigError(
-            "unknown config key; use exactly owner, repositories, required_checks and autopilot."
+            "unknown config key; use exactly owner, repositories, required_checks, "
+            "review_status and autopilot."
         )
     owner, repositories, checks = raw["owner"], raw["repositories"], raw["required_checks"]
     if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):
@@ -384,12 +394,17 @@ def load_config(path: str | Path | None = None) -> Config:
             key="config.checksPerRepository",
         )
 
+    review_status = raw.get("review_status", [])
+    if not _names(review_status, allow_empty=True) or not set(review_status) <= set(repositories):
+        raise ConfigError("review_status must list configured repositories, each once.")
+
     autopilot = _parse_autopilot(raw.get("autopilot", {}))
     return Config(
         owner,
         tuple(repositories),
         {repo: tuple(checks[repo]) for repo in repositories},
         autopilot,
+        frozenset(review_status),
     )
 
 

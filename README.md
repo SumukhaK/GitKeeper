@@ -153,6 +153,10 @@ disabled while autopilot is paused or off.
 - **Workers can't merge.** Give workers their own GitHub account and token, saved in Windows
   Credential Manager; a ruleset lets only you update `develop` and `main`. See
   [`docs/worker-token.md`](docs/worker-token.md). Without it, workers use your login.
+- **GitHub enforces the review.** Opt a repository in with `review_status` and GitKeeper posts a
+  `gitkeeper/review` status on the commit it reviewed; make it a required check on `develop` and
+  GitHub blocks every merge GitKeeper hasn't approved. See
+  [`docs/review-status.md`](docs/review-status.md).
 - **Your PRs only.** Only PRs you authored, from branches in the same repo, in repos you list.
 - **SHA-256 repositories.** GitKeeper accepts both 40-hex (SHA-1) and 64-hex (SHA-256) commit
   IDs. A SHA-256 repo's workflows need `actions/checkout` v6.0.3 or later; older versions cannot
