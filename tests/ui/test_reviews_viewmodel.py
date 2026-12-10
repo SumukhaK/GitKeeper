@@ -108,7 +108,7 @@ def test_review_actions_run_off_the_caller_thread(tmp_path, monkeypatch):
     import gitkeeper.ui.viewmodels.reviews as reviews_module
 
     started, release = threading.Event(), threading.Event()
-    names = []
+    names, opted_in = [], []
 
     class FakeStore:
         def __init__(self, path):
@@ -118,8 +118,8 @@ def test_review_actions_run_off_the_caller_thread(tmp_path, monkeypatch):
             pass
 
     class FakeActions:
-        def __init__(self, *args):
-            pass
+        def __init__(self, *args, review_status):
+            opted_in.append(review_status)
 
         def merge(self, repository, pr_number):
             names.append(threading.current_thread().name)
@@ -127,7 +127,7 @@ def test_review_actions_run_off_the_caller_thread(tmp_path, monkeypatch):
             release.wait(2)
             return True
 
-    _, view_model = make()
+    _, view_model = make(review_status=(REPO,))
     monkeypatch.setattr(reviews_module, "RelayStore", FakeStore)
     monkeypatch.setattr(reviews_module, "RelayActions", FakeActions)
     view_model._actions_async = True
@@ -139,6 +139,7 @@ def test_review_actions_run_off_the_caller_thread(tmp_path, monkeypatch):
     if thread is not None:
         thread.join(2)
     assert names == ["gitkeeper-review-merge"]
+    assert opted_in == [{REPO}]
 
 
 def make(
@@ -149,6 +150,7 @@ def make(
     worker_prompt=None,
     autopilot=False,
     translator=None,
+    review_status=(),
 ):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
@@ -188,7 +190,13 @@ def make(
     templates = TEMPLATES if templates is None else templates
     checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
     return relay, ReviewsViewModel(
-        relay, relay, templates, checks, autopilot_enabled=autopilot, translator=translator
+        relay,
+        relay,
+        templates,
+        checks,
+        autopilot_enabled=autopilot,
+        review_status=review_status,
+        translator=translator,
     )
 
 

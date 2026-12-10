@@ -7,6 +7,7 @@ from gitkeeper.relay.config import (
     ConfigError,
     create_config,
     data_dir,
+    is_model_id,
     load_config,
     parse_repository_input,
     save_repositories,
@@ -240,13 +241,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
         (
             EXAMPLE.replace(
                 'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
-                'review_models = ["a/b/c"]',
-            ),
-            "autopilot.review_models",
-        ),
-        (
-            EXAMPLE.replace(
-                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["a/"]',
             ),
             "autopilot.review_models",
@@ -277,6 +271,34 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
 def test_autopilot_rejects_invalid_settings(tmp_path, text, message):
     with pytest.raises(ConfigError, match=message):
         load_config(write_config(tmp_path / "config.toml", text))
+
+
+@pytest.mark.parametrize(
+    "name, valid",
+    [
+        ("opencode-go/kimi-k3.1-pro", True),
+        ("anthropic/claude-sonnet-4-5", True),
+        ("openrouter/anthropic/claude-sonnet-4.5", True),
+        ("a/b/c", True),
+        ("a/", False),
+        ("/b", False),
+        ("noslash", False),
+        ("", False),
+        (" leading/space", False),
+        ("trailing/space ", False),
+    ],
+)
+def test_a_model_id_is_a_provider_and_a_non_empty_rest(name, valid):
+    assert is_model_id(name) is valid
+
+
+def test_autopilot_accepts_multi_slash_model_ids(tmp_path):
+    text = EXAMPLE.replace(
+        'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
+        'review_models = ["openrouter/anthropic/claude-sonnet-4.5"]',
+    )
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.review_models == ("openrouter/anthropic/claude-sonnet-4.5",)
 
 
 def test_autopilot_rejects_empty_limit_patterns(tmp_path):
@@ -407,7 +429,6 @@ def test_validate_models_returns_the_models_as_a_tuple_in_order():
     [
         [],
         ["a/b", "a/b"],
-        ["a/b/c"],
         ["a/"],
         ["/b"],
         [" a/b"],
@@ -418,3 +439,33 @@ def test_validate_models_returns_the_models_as_a_tuple_in_order():
 def test_validate_models_rejects_lists_that_break_the_rules(models):
     with pytest.raises(ConfigError, match="non-empty unique provider/model strings"):
         validate_models("autopilot.review_models", models)
+
+
+def test_review_status_is_off_unless_a_repository_opts_in(tmp_path):
+    assert load_config(write_config(tmp_path / "config.toml")).review_status == frozenset()
+
+
+def test_review_status_lists_the_opted_in_repositories(tmp_path):
+    opt_in = f'review_status = ["{REPO}"]\n\n[required_checks]'
+    text = EXAMPLE.replace("\n[required_checks]", opt_in)
+    assert load_config(write_config(tmp_path / "config.toml", text)).review_status == {REPO}
+
+
+@pytest.mark.parametrize("value", ['["other/repo"]', f'"{REPO}"', f'["{REPO}", "{REPO}"]'])
+def test_review_status_must_name_configured_repositories(tmp_path, value):
+    text = EXAMPLE.replace("\n[required_checks]", f"review_status = {value}\n\n[required_checks]")
+    with pytest.raises(ConfigError, match="review_status"):
+        load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_saving_repositories_drops_removed_ones_from_review_status(tmp_path):
+    text = EXAMPLE.replace(
+        "\n[required_checks]", f'review_status = ["{REPO}", "other/repo"]\n\n[required_checks]'
+    ).replace('repositories = ["SumukhaK/Setu-mobile"]', f'repositories = ["{REPO}", "other/repo"]')
+    text = text.replace(
+        '"SumukhaK/Setu-mobile" = ["build", "test"]',
+        '"SumukhaK/Setu-mobile" = ["build", "test"]\n"other/repo" = []',
+    )
+    path = write_config(tmp_path / "config.toml", text)
+    save_repositories(path, ["other/repo"], {"other/repo": ()})
+    assert load_config(path).review_status == {"other/repo"}

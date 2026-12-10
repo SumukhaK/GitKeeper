@@ -1112,7 +1112,7 @@ def test_not_in_plan_models_are_marked_in_text():
     engine.deleteLater()
 
 
-def test_add_model_pickers_list_only_the_go_catalog():
+def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
@@ -1147,7 +1147,7 @@ def test_refresh_button_reloads_the_catalog():
     calls = []
     application, engine, window, _ = open_settings(catalog_calls=calls)
 
-    assert [call[1:] for call in calls] == [["--version"], ["models", "opencode-go"]]
+    assert [call[1:] for call in calls] == [["--version"], ["models"]]
 
     click(window, "settingsRefreshCatalog")
     for _ in range(500):
@@ -1156,9 +1156,9 @@ def test_refresh_button_reloads_the_catalog():
         QTest.qWait(10)
     assert [call[1:] for call in calls] == [
         ["--version"],
-        ["models", "opencode-go"],
+        ["models"],
         ["--version"],
-        ["models", "opencode-go"],
+        ["models"],
     ]
     engine.deleteLater()
 

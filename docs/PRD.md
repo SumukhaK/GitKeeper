@@ -127,6 +127,16 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
+## Upcoming: Bring your own provider (planned 2026-12-10)
+
+GitKeeper should work with the model accounts people already have, not only the OpenCode Go
+plan. Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub
+Copilot, a local model) can run reviews, fixes and builds; later, Claude Code, Codex CLI and
+Gemini CLI can run them too. Home shows the tokens and estimated cost of GitKeeper's own runs
+for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
+keys. Design: [ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in
+[`TRACKER.md`](TRACKER.md).
+
 ## Open questions
 
 1. The exact text OpenCode prints when a model's quota or rate limit is hit. Autopilot reads
