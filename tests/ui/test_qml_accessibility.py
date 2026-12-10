@@ -1190,8 +1190,18 @@ def test_setup_screen_has_named_controls(tmp_path):
     setup = SetupViewModel(tmp_path / "config.toml")
     application, engine, window, *_ = load_main_window(setup_view_model=setup)
     assert find_control(window, "setupPage").property("visible") is True
-    for name in ("setupOwnerInput", "setupRepositoryInput", "setupChecksInput", "setupSave"):
+    for name in (
+        "setupOwnerInput",
+        "setupRepositoryInput",
+        "setupChecksInput",
+        "setupSave",
+        "setupOwnerHint",
+    ):
         assert find_control(window, name) is not None, name
+    assert find_control(window, "setupOwnerHint").property("text") == (
+        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
+        "account, not the repository owner."
+    )
     engine.deleteLater()
 
 
@@ -1317,6 +1327,10 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     status = find_control(window, "settingsGithubStatus").property("text")
     owner = find_control(window, "settingsConfigOwner").property("text")
     assert "Octo-Dev" in status and owner == "Config owner: ConfigOwner"
+    assert find_control(window, "settingsOwnerHint").property("text") == (
+        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
+        "account, not the repository owner."
+    )
     errors = find_control(window, "settingsGithubError").property("text") + find_control(
         window, "settingsOpencodeError"
     ).property("text")

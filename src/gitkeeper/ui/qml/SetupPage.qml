@@ -35,6 +35,8 @@ Rectangle {
             objectName: "setupOwnerInput"; placeholderText: "SumukhaK"
             onTextChanged: root.setupViewModel.setField("owner", text)
         }
+        Label { objectName: "setupOwnerHint"; text: t["settings.ownerHint"]; wrapMode: Text.Wrap
+            Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10 }
         Label { objectName: "setupRepositoryLabel"; text: t["setup.repository"]; color: theme.muted
             font.pixelSize: 11 }
         Field {

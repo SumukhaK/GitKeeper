@@ -4,6 +4,7 @@ import threading
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import ANY, Mock
 
 import pytest
@@ -110,6 +111,43 @@ def test_composition_polls_once_and_exposes_live_reviews(relay):
         assert store.get(REPO, 19).phase is Phase.review_needed
         assert app.reviews.refresh()
         assert app.reviews.items[0]["title"] == "Setu-mobile pilot"
+
+
+def test_owner_switch_reaches_a_poller_restarted_on_the_relay_thread(relay, monkeypatch):
+    config, store = relay
+    restarted = threading.Event()
+    owners = []
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            self._owner = ""
+
+        def set_owner(self, owner):
+            self._owner = owner
+            owners.append(owner)
+            restarted.set()
+
+        def poll_once(self):
+            return SimpleNamespace(delay=1, changed=(), error=None)
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait()),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        app.settings.owner_changed.emit("Rakeshcool")
+        assert app.poller._owner == "Rakeshcool"
+
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+
+        assert restarted.wait(2), "relay poller did not restart"
+        assert app.poller._owner == "Rakeshcool"
 
 
 def test_builder_worker_opens_its_own_store(relay, monkeypatch):
@@ -435,6 +473,7 @@ def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalo
         assert composed.settings._store is store
         assert composed.settings._config is config
         assert composed.settings._run is catalog_run
+        assert composed.settings._follow_account is True
         assert composed.settings.autopilotEnabled is config.autopilot.enabled
         assert [row["id"] for row in composed.settings.reviewModels] == list(
             config.autopilot.review_models

@@ -102,7 +102,13 @@ class Composition:
     _thread: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
     _last_poll_error: str = ""
+    _owner: str = field(default="", repr=False)
     translator: Any = None
+
+    def follow_owner(self, owner: str) -> None:
+        """Point the poller at the account that is now signed in."""
+        self._owner = owner
+        self.poller.set_owner(owner)
 
     def refresh(self, *_: object) -> None:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -120,6 +126,8 @@ class Composition:
             self.poller = RelayPoller(
                 self.github, worker_store, self._config, self._clock, self.refresh
             )
+            if self._owner:
+                self.poller.set_owner(self._owner)
             autopilot = None
             wait = self._clock.wait if self._clock else self.wake.wait
             while not self._stop.is_set():
@@ -188,6 +196,7 @@ def compose(
         pause_runtime=lambda: home.stop(),
         resume_runtime=lambda: home.resume(),
         translator=translator,
+        follow_account=True,
     )
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
     reviews.setAutopilotOn(settings.autopilotEnabled)
@@ -272,7 +281,7 @@ def compose(
         )
 
     factory = autopilot_factory or default_autopilot
-    return Composition(
+    composition = Composition(
         github,
         store,
         poller,
@@ -287,6 +296,8 @@ def compose(
         wake=wake,
         translator=translator,
     )
+    settings.owner_changed.connect(composition.follow_owner)
+    return composition
 
 
 def main(argv: Sequence[str] | None = None) -> int:
