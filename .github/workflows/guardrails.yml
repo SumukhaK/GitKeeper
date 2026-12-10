@@ -1,7 +1,8 @@
 name: Guardrails
 
 # Deterministic checks that no reviewer should spend attention on.
-# Secret-free and read-only: safe on any pull request.
+# Secret-free and read-only: safe on any pull request. The PR rules check runs
+# from the base branch in pr-guard.yml, so a PR cannot loosen its own guard.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
@@ -10,26 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  pr-rules:
-    name: PR rules
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Branch, size, tests, issue link, proof, protected files
-        env:
-          # Passed as data through the environment, never interpolated into the shell.
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: python tools/pr_guard.py --base "origin/$BASE_REF" --head HEAD --branch "$HEAD_REF"
-      - name: UI thread guard
-        run: python tools/ui_thread_guard.py
-
   codemap:
     name: Code map is current
     runs-on: ubuntu-latest
