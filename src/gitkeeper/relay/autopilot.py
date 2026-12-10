@@ -16,7 +16,7 @@ from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.workspace import WorkspaceError
 
-# Errors that become a status line instead of ending the relay thread.
+# Errors that become a status line instead of ending the autopilot thread.
 _HANDLED = (QueueError, sqlite3.Error, WorkspaceError)
 _ORDER = (
     (Phase.review_needed, "review"),

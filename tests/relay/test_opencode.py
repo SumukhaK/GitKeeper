@@ -438,3 +438,60 @@ def test_run_opencode_forwards_the_environment_only_when_given():
     run_opencode(["opencode", "run"], timeout_s=5, run=fake)
     assert fake.calls[0][1]["env"] == {"GH_TOKEN": "t"}
     assert "env" not in fake.calls[1][1]
+
+
+def _error_event(message, **data):
+    return json.dumps(
+        {"type": "error", "error": {"name": "APIError", "data": {"message": message, **data}}}
+    )
+
+
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        "fatal: could not apply a1b4290f9e3c7d2b8a6f5e4d3c2b1a0f9e8d7c6b",
+        "error: pathspec 'c0ffee410ab' did not match",
+        "merge conflict in 402dead1beef",
+        "Traceback: src/gitkeeper/relay/worker.py:429 in run",
+        "SyntaxError at line 410",
+        "build 14291 failed",
+    ],
+)
+def test_parse_events_does_not_mistake_shas_or_line_numbers_for_limits(stderr):
+    result = parse_events("", stderr, 1, LIMIT_PATTERNS)
+    assert result.error_kind == "other"
+    assert result.raw_error == stderr
+
+
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        "Error: 429 Too Many Requests",
+        "HTTP status 402: Payment Required",
+        "Error: insufficient quota for this model (429)",
+        "Rate limit reached for opencode-go/glm-5.3",
+    ],
+)
+def test_parse_events_still_finds_real_limit_messages(stderr):
+    assert parse_events("", stderr, 1, LIMIT_PATTERNS).error_kind == "limit"
+
+
+def test_parse_events_reads_the_status_code_of_an_error_event():
+    stdout = _error_event("Provider returned an error", statusCode=429, isRetryable=True)
+    assert parse_events(stdout, "", 1, LIMIT_PATTERNS).error_kind == "limit"
+
+
+def test_parse_events_error_event_with_another_status_code_is_other():
+    stdout = _error_event("Bad request for a1b4290f", statusCode=400)
+    assert parse_events(stdout, "", 1, LIMIT_PATTERNS).error_kind == "other"
+
+
+def test_parse_events_stderr_beside_a_good_answer_is_not_a_failure():
+    stderr = "WARN plugin cache a1b4290f stale; 429 entries refreshed"
+    result = parse_events(event_lines("success.jsonl"), stderr, 0, LIMIT_PATTERNS)
+    assert result == RunResult("PONG", "none", "", SUCCESS_USAGE)
+
+
+def test_parse_events_stderr_without_an_answer_is_a_failure():
+    result = parse_events("", "opencode crashed", 0, LIMIT_PATTERNS)
+    assert (result.error_kind, result.raw_error) == ("other", "opencode crashed")

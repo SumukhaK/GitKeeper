@@ -45,7 +45,7 @@ def make(
 def test_review_packet_without_required_checks_does_not_read_checks():
     relay, actions = make(required=())
     relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
-    relay.get_pr_diff.return_value = "+ fox"
+    relay.get_commit_diff.return_value = "+ fox"
     packet = actions.review_packet(REPO, 56)
     assert "+ fox" in packet
     relay.get_check_state.assert_not_called()
@@ -99,7 +99,7 @@ COMMENT_URL = f"{PR_URL}#issuecomment-9"
 def opted_in(phase):
     relay, actions = make(phase, required=(), review_status=(REPO,))
     relay.pr.configure_mock(number=56, title="Fox", body="", url=PR_URL, linked_issue=None)
-    relay.get_pr_diff.return_value = "+ fox"
+    relay.get_commit_diff.return_value = "+ fox"
     relay.post_pr_comment.return_value = COMMENT_URL
     return relay, actions
 
@@ -168,7 +168,35 @@ def test_blocking_outside_a_review_leaves_the_status_alone():
 def test_repositories_not_opted_in_get_no_status():
     relay, actions = make(Phase.review_needed, required=())
     relay.pr.configure_mock(number=56, title="Fox", body="", url=PR_URL, linked_issue=None)
-    relay.get_pr_diff.return_value = "+ fox"
+    relay.get_commit_diff.return_value = "+ fox"
     actions.review_packet(REPO, 56)
     actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
     relay.post_commit_status.assert_not_called()
+
+
+BASE = "b" * 40
+
+
+def test_review_packet_diff_is_pinned_to_the_stored_head():
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.pr.base_sha = BASE
+    relay.get_commit_diff.return_value = "+ fox"
+    packet, head = actions.pinned_review_packet(REPO, 56)
+    assert head == HEAD and f"head {HEAD}" in packet
+    relay.get_commit_diff.assert_called_once_with(REPO, BASE, HEAD)
+
+
+def test_verdict_for_an_older_head_is_refused_before_anything_is_posted():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    with pytest.raises(StaleHead):
+        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE", "c" * 40)
+    relay.post_pr_comment.assert_not_called()
+    assert posted(relay) == []
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_verdict_for_the_reviewed_head_is_recorded():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE", HEAD)
+    assert relay.record.reviewed_sha == HEAD

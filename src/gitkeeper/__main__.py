@@ -101,6 +101,8 @@ class Composition:
     runtime: threading.Event = field(default_factory=threading.Event, repr=False)
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
+    _step_wanted: threading.Event = field(default_factory=threading.Event, repr=False)
+    _stepper: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
     _last_poll_error: str = ""
     _last_ignored: str = ""
@@ -119,7 +121,11 @@ class Composition:
         if self._stop.is_set() or self._thread is not None:
             return
         self._thread = threading.Thread(target=self._run, name="gitkeeper-relay", daemon=True)
+        self._stepper = threading.Thread(
+            target=self._step_loop, name="gitkeeper-autopilot", daemon=True
+        )
         self._thread.start()
+        self._stepper.start()
 
     def _run(self) -> None:
         # Each poller connection is created and closed by the thread that uses it.
@@ -130,7 +136,6 @@ class Composition:
             )
             if self._owner:
                 self.poller.set_owner(self._owner)
-            autopilot = None
             wait = self._clock.wait if self._clock else self.wake.wait
             while not self._stop.is_set():
                 self.wake.clear()
@@ -145,13 +150,30 @@ class Composition:
                 if line:
                     self.reviews.autopilot_status_posted.emit(line)
                 if self.runtime.is_set():
-                    if autopilot is None:
-                        autopilot = self.autopilot_factory(worker_store)
-                    self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
-                    self.reviews.autopilot_status_posted.emit(self.autopilot_status)
+                    self._step_wanted.set()
                 self.refresh()
                 if wait(self.wake, result.delay):
                     self.poller.hurry()
+        finally:
+            worker_store.close()
+
+    def _step_loop(self) -> None:
+        # Model runs take minutes, so they run here, one at a time, never on the poll thread.
+        worker_store = RelayStore(self._database)
+        try:
+            autopilot = None
+            while True:
+                self._step_wanted.wait()
+                self._step_wanted.clear()
+                if self._stop.is_set():
+                    return
+                if not self.runtime.is_set():
+                    continue
+                if autopilot is None:
+                    autopilot = self.autopilot_factory(worker_store)
+                self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
+                self.reviews.autopilot_status_posted.emit(self.autopilot_status)
+                self.refresh()
         finally:
             worker_store.close()
 
@@ -160,8 +182,10 @@ class Composition:
             return
         self._stop.set()
         self.wake.set()
-        if self._thread is not None:
-            self._thread.join()
+        self._step_wanted.set()
+        for thread in (self._thread, self._stepper):
+            if thread is not None:
+                thread.join()
         self.store.close()
 
 

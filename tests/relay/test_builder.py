@@ -23,7 +23,7 @@ class FakeGitHub:
     def __init__(self):
         self.pulls = []
 
-    def default_branch(self, repository):
+    def integration_branch(self, repository):
         return "develop"
 
     def create_pull_request(self, repository, *, title, body, head, base):
@@ -158,6 +158,15 @@ def test_prompt_carries_the_task_and_the_branch(store):
     assert "TASK PROMPT" in message
     assert "owner-triggered builder" in message
     assert builder_branch(task()) in message
+
+
+def test_branches_from_and_targets_the_integration_branch(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    run(store, workspace, github)
+
+    assert workspace.prepared[0][2] == "develop"
+    assert github.pulls[0][4] == "develop"
 
 
 def test_never_pushes_to_the_default_branch(store):

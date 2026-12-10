@@ -40,6 +40,7 @@ HEAD_SHA = "a153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 OTHER_SHA = "b153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 COMMIT_SHA = "c153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 BLOB_SHA = "d153271a18241b3cf5b9d5ed7025916c6b11e9f8"
+BASE_SHA = "e153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 TOKEN = "ghp_test_token"
 DEFAULT_BRANCH = "main"
 RUN_ID = 901
@@ -757,6 +758,7 @@ def _pr_payload(body="Closes #61"):
         "state": "open", "merged": False, "draft": False,
         "head": {"sha": HEAD_SHA, "ref": "feature/relay",
                  "repo": {"full_name": REPOSITORY}},
+        "base": {"sha": BASE_SHA, "ref": "develop"},
         "user": {"login": "SumukhaK"},
     }
 
@@ -776,7 +778,7 @@ def _replace(payload, path, value):
 _RELAY_READS = (
     ("get_pr_details", (REPOSITORY, PR_NUMBER)),
     ("get_issue", (REPOSITORY, PR_NUMBER)),
-    ("get_pr_diff", (REPOSITORY, PR_NUMBER)),
+    ("get_commit_diff", (REPOSITORY, BASE_SHA, HEAD_SHA)),
     ("get_check_annotations", (REPOSITORY, RUN_ID)),
     ("next_task_issue", (REPOSITORY,)),
 )
@@ -787,7 +789,7 @@ def test_get_pr_details_maps_fields_and_first_closing_reference():
     assert client.get_pr_details(REPOSITORY, PR_NUMBER) == PrDetails(
         PR_NUMBER, "Relay reads", "Fixes #7; Closes #61",
         f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}", HEAD_SHA,
-        "feature/relay", REPOSITORY, "SumukhaK", False, True, False, 7,
+        "feature/relay", REPOSITORY, "SumukhaK", False, True, False, 7, BASE_SHA,
     )
     assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
 
@@ -820,26 +822,44 @@ def test_get_issue_maps_fields_and_rejects_pull_requests():
         client.get_issue(REPOSITORY, 61)
 
 
-def test_get_pr_diff_uses_diff_media_type_and_decodes_utf8():
+def test_get_commit_diff_compares_base_to_the_pinned_head():
     client, opener = _client(_Response(b"diff --git a/a b/a\n"))
-    assert client.get_pr_diff(REPOSITORY, PR_NUMBER) == "diff --git a/a b/a\n"
+    assert client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA) == "diff --git a/a b/a\n"
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/compare/{BASE_SHA}...{HEAD_SHA}"
     assert opener.calls[0]["request"].get_header("Accept") == "application/vnd.github.diff"
 
 
+@pytest.mark.parametrize(
+    ("base", "head"), [("", HEAD_SHA), (BASE_SHA, "develop"), (BASE_SHA, HEAD_SHA[:7])]
+)
+def test_get_commit_diff_refuses_anything_but_full_shas(base, head):
+    client, opener = _client()
+    with pytest.raises(GitHubResponseError):
+        client.get_commit_diff(REPOSITORY, base, head)
+    assert opener.calls == []
+
+
+def test_get_pr_details_requires_the_base_sha():
+    payload = _replace(_pr_payload(), ("base",), {"ref": "develop"})
+    client, _ = _client(_Response(payload))
+    with pytest.raises(GitHubResponseError):
+        client.get_pr_details(REPOSITORY, PR_NUMBER)
+
+
 @pytest.mark.parametrize("size,valid", [(2 * 1024 * 1024, True), (2 * 1024 * 1024 + 1, False)])
-def test_get_pr_diff_enforces_two_megabyte_limit(size, valid):
+def test_get_commit_diff_enforces_two_megabyte_limit(size, valid):
     client, _ = _client(_Response(b"a" * size))
     if valid:
-        assert len(client.get_pr_diff(REPOSITORY, PR_NUMBER)) == size
+        assert len(client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA)) == size
     else:
         with pytest.raises(GitHubResponseError):
-            client.get_pr_diff(REPOSITORY, PR_NUMBER)
+            client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA)
 
 
-def test_get_pr_diff_rejects_invalid_utf8():
+def test_get_commit_diff_rejects_invalid_utf8():
     client, _ = _client(_Response(b"\xff"))
     with pytest.raises(GitHubResponseError):
-        client.get_pr_diff(REPOSITORY, PR_NUMBER)
+        client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA)
 
 
 def test_get_check_annotations_formats_and_caps_at_fifty():
@@ -860,12 +880,44 @@ def test_next_task_issue_skips_all_issues_linked_by_open_prs():
     client, opener = _client(
         _Response([_issue_payload(60), pull, _issue_payload(62)]),
         _Response([{"number": PR_NUMBER, "body": "Closes #60\nFixes #61"}]),
+        _Response([]),
     )
     assert client.next_task_issue(REPOSITORY).number == 62
     assert [call["url"] for call in opener.calls] == [
         f"{API}/repos/{REPOSITORY}/issues?state=open&labels=task&sort=created&direction=asc",
         f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100",
+        f"{API}/repos/{REPOSITORY}/pulls?state=closed&sort=updated&direction=desc&per_page=100",
     ]
+
+
+def test_next_task_issue_skips_tasks_already_merged_into_develop():
+    client, _ = _client(
+        _Response([_issue_payload(60), _issue_payload(61), _issue_payload(62)]),
+        _Response([]),
+        _Response([
+            {"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Closes #60"},
+            {"number": 71, "merged_at": None, "body": "Closes #61"},
+            {"number": 72, "merged_at": "2026-12-10T11:00:00Z", "body": None},
+        ]),
+    )
+    assert client.next_task_issue(REPOSITORY).number == 61
+
+
+def test_next_task_issue_returns_none_when_every_task_has_shipped():
+    client, opener = _client(
+        _Response([_issue_payload(60)]),
+        _Response([]),
+        _Response([{"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Fixes #60"}]),
+    )
+    assert client.next_task_issue(REPOSITORY) is None
+    assert len(opener.calls) == 3
+
+
+@pytest.mark.parametrize("closed", [{}, [[]]])
+def test_next_task_issue_rejects_unexpected_closed_pull_shapes(closed):
+    client, _ = _client(_Response([_issue_payload(60)]), _Response([]), _Response(closed))
+    with pytest.raises(GitHubResponseError):
+        client.next_task_issue(REPOSITORY)
 
 
 def test_create_pull_request_posts_the_branch_and_returns_the_url():
@@ -945,7 +997,7 @@ def test_relay_reads_reject_unexpected_shapes(method, payload):
 
 @pytest.mark.parametrize(
     ("method", "args"),
-    [entry for entry in _RELAY_READS if entry[0] != "get_pr_diff"],
+    [entry for entry in _RELAY_READS if entry[0] != "get_commit_diff"],
 )
 def test_relay_reads_reject_malformed_json(method, args):
     client, _ = _client(_Response(b"not json"))

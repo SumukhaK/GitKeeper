@@ -64,29 +64,43 @@ class RelayActions:
         return record, pr
 
     def review_packet(self, repository: str, pr_number: int) -> str:
+        return self.pinned_review_packet(repository, pr_number)[0]
+
+    def pinned_review_packet(self, repository: str, pr_number: int) -> tuple[str, str]:
+        """Return the packet and the head SHA its diff, checks and status are pinned to."""
         record, pr = self._record(repository, pr_number, remote=True)
+        head_sha = record.head_sha
         required = self.required_checks[repository]
         results = ()
         if required:
-            checks = self.github.get_check_state(repository, pr_number, record.head_sha, required)
+            checks = self.github.get_check_state(repository, pr_number, head_sha, required)
             results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
             repository=repository,
-            pr=PacketPr(pr.number, pr.title, pr.body, pr.head_sha, pr.url),
+            pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
-            diff=self.github.get_pr_diff(repository, pr_number),
+            diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
         )
         self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
-        return packet
+        return packet, head_sha
 
     def submit_verdict(
-        self, repository: str, pr_number: int, text: str, *, byline: str = ""
+        self,
+        repository: str,
+        pr_number: int,
+        text: str,
+        reviewed_sha: str | None = None,
+        *,
+        byline: str = "",
     ) -> str:
+        """Record a verdict; reviewed_sha, when given, must still be the PR's head."""
         record, pr = self._record(repository, pr_number, remote=True)
+        if reviewed_sha is not None and reviewed_sha != record.head_sha:
+            raise StaleHead()
         verdict = parse_verdict(text)
         updated = state.verdict_recorded(record, verdict.approved)
         prompt = ""

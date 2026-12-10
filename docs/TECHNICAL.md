@@ -283,7 +283,9 @@ describe.
 ### Driver
 
 After each poll, `relay/autopilot.py` picks **at most one** action, so only one model call
-runs at a time across all repos. Priority, oldest PR first:
+runs at a time across all repos. Steps run on their own `gitkeeper-autopilot` thread, so
+polling keeps its cadence while a model runs; a poll during a step asks for one more step
+after it. Priority, oldest PR first:
 
 | Phase | Action |
 | --- | --- |
