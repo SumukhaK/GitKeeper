@@ -411,3 +411,30 @@ def test_parse_events_sums_costs_and_ignores_steps_without_one():
     assert result.usage == RunUsage(
         input=6, output=9, reasoning=0, cache_read=0, cache_write=7, cost=0.75
     )
+
+
+def test_run_process_passes_the_environment_to_the_process(monkeypatch):
+    seen = {}
+
+    class Process:
+        pid = 1
+        returncode = 0
+
+        def communicate(self, timeout=None):
+            return "", ""
+
+    def fake_popen(argv, **kwargs):
+        seen.update(kwargs)
+        return Process()
+
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", fake_popen)
+    run_process(["opencode", "run"], timeout=5, env={"GH_TOKEN": "t"})
+    assert seen["env"] == {"GH_TOKEN": "t"}
+
+
+def test_run_opencode_forwards_the_environment_only_when_given():
+    fake = FakeRun(result=completed(event_lines("success.jsonl"), "", 0))
+    run_opencode(["opencode", "run"], timeout_s=5, run=fake, env={"GH_TOKEN": "t"})
+    run_opencode(["opencode", "run"], timeout_s=5, run=fake)
+    assert fake.calls[0][1]["env"] == {"GH_TOKEN": "t"}
+    assert "env" not in fake.calls[1][1]

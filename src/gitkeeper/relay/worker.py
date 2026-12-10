@@ -7,6 +7,7 @@ from datetime import datetime
 
 from gitkeeper.relay import ladder
 from gitkeeper.relay.opencode import RunResult, build_argv
+from gitkeeper.relay.worker_token import worker_environment
 
 
 def _short(model: str) -> str:
@@ -29,8 +30,13 @@ def run_worker(
     kind: str = "fix",
     output_kind: str = "worker_output",
     paused: Callable[[], bool] | None = None,
+    environment: Callable[[], dict[str, str] | None] = worker_environment,
 ) -> tuple[str | None, str, str]:
     """Try each worker once; return (model, output, failure)."""
+    env = environment()
+    extra = {} if env is None else {"env": env}
+    if env is None:
+        notify(f"#{number}: no worker token saved; workers use your own GitHub login")
     tried: set[str] = set()
     failure = ""
     while True:
@@ -45,7 +51,10 @@ def run_worker(
         notify(f"#{number}: {action} with {_short(candidate)}")
         argv = build_argv(candidate, message, directory=str(worktree), auto=True)
         result = runner(
-            argv, timeout_s=autopilot.fix_timeout_s, limit_patterns=autopilot.limit_patterns
+            argv,
+            timeout_s=autopilot.fix_timeout_s,
+            limit_patterns=autopilot.limit_patterns,
+            **extra,
         )
         store.record_run_usage(
             now, repository, number, kind, candidate, result.usage, result.error_kind

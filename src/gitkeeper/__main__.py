@@ -149,7 +149,8 @@ class Composition:
                     self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
                     self.reviews.autopilot_status_posted.emit(self.autopilot_status)
                 self.refresh()
-                wait(self.wake, result.delay)
+                if wait(self.wake, result.delay):
+                    self.poller.hurry()
         finally:
             worker_store.close()
 
@@ -240,6 +241,7 @@ def compose(
             )
         finally:
             worker_store.close()
+            wake.set()
 
     home = HomeViewModel(
         store,

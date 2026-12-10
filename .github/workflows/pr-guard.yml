@@ -1,0 +1,43 @@
+name: PR guard
+
+# The guard that judges a pull request must not come from that pull request,
+# or a PR could loosen the rules it is judged by (#427). pull_request_target
+# runs this file, tools/ and guardrails.toml from the base branch. The PR is
+# only read as git data (its diff and source text); nothing from it is
+# installed, imported or executed. The token is read-only and no secret is used.
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-rules:
+    # The develop and main rulesets require this exact name.
+    name: PR rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch the pull request as data
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          mkdir pr-head
+          git archive refs/remotes/pr/head src | tar -x -C pr-head
+      - name: Branch, size, tests, issue link, proof, protected files
+        env:
+          # Passed as data through the environment, never interpolated into the shell.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: python tools/pr_guard.py --base "origin/$BASE_REF" --head refs/remotes/pr/head --branch "$HEAD_REF"
+      - name: UI thread guard
+        run: python tools/ui_thread_guard.py pr-head/src/gitkeeper/ui/viewmodels
