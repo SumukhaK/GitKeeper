@@ -49,6 +49,13 @@ def default_auth_check() -> str:
     )
 
 
+_MODEL_NOTICES = {
+    "no_review": ("WARN", "None of your review models are available. Pick models in Settings."),
+    "no_worker": ("WARN", "None of your worker models are available. Pick models in Settings."),
+    "skipped": ("INFO", "Skipped, not signed in: {models}"),
+}
+
+
 def default_open_terminal(commands: str) -> str:
     try:
         subprocess.Popen(["wt.exe", "powershell", "-NoExit", "-Command", commands])
@@ -593,7 +600,22 @@ class HomeViewModel(QObject):
     def _finish_check_auth(self, error: str) -> None:
         if not self._apply_sign_in(error):
             self.append("OK", "GitHub and OpenCode are signed in.")
+            self._append_model_notices()
         self.changed.emit()
+
+    def _append_model_notices(self) -> None:
+        if self._store is None or self._ladders is None:
+            return
+        try:
+            catalog = ladder.saved_catalog(self._store)
+            review, worker = self._ladders()
+        except sqlite3.Error:
+            return
+        if catalog is None:
+            return
+        for code, models in ladder.model_notices(review, worker, catalog):
+            level, text = _MODEL_NOTICES[code]
+            self.append(level, text.format(models=", ".join(models)))
 
     @Slot()
     def start(self) -> None:
@@ -625,6 +647,7 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
         self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
+        self._append_model_notices()
         self.tick()
 
     @Slot()

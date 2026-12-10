@@ -109,6 +109,23 @@ def _other_engine(model: str) -> bool:
     return bool(colon) and "/" not in engine
 
 
+def model_notices(
+    review: Sequence[str], worker: Sequence[str], catalog: Catalog
+) -> list[tuple[str, tuple[str, ...]]]:
+    """`no_review` / `no_worker` for a ladder with nothing to run, then the `skipped` rest."""
+    notices: list[tuple[str, tuple[str, ...]]] = []
+    skipped: list[str] = []
+    for role, models in (("review", review), ("worker", worker)):
+        missing = unavailable(models, catalog)
+        if missing and len(missing) == len(models):
+            notices.append((f"no_{role}", missing))
+        else:
+            skipped.extend(model for model in missing if model not in skipped)
+    if skipped:
+        notices.append(("skipped", tuple(skipped)))
+    return notices
+
+
 def save_catalog(store: RelayStore, catalog: Catalog) -> None:
     """Keep the last catalog that was read without an error, for the relay thread."""
     if not catalog.error:

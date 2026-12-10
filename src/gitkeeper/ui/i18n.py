@@ -113,6 +113,9 @@ _ENGLISH = {
         "  Run `opencode auth login` for any provider, then Refresh, to load your models."
     ),
     "settings.reviewModels": "Review models",
+    "settings.noReviewModels": "None of your review models are available. Pick models below.",
+    "settings.noWorkerModels": "None of your worker models are available. Pick models below.",
+    "settings.skippedModels": "Skipped, not signed in: {models}",
     "settings.notInPlan": "not in your model list",
     "settings.moveUp": "Move up",
     "settings.moveDown": "Move down",
@@ -318,6 +321,13 @@ _SPANISH = {
     "settings.ladders": "Escalones: {source}",
     "settings.catalogHint": "  Ejecuta `opencode auth login` para un proveedor y Actualizar.",
     "settings.reviewModels": "Modelos de revisión",
+    "settings.noReviewModels": (
+        "Ninguno de tus modelos de revisión está disponible. Elige modelos abajo."
+    ),
+    "settings.noWorkerModels": (
+        "Ninguno de tus modelos de trabajo está disponible. Elige modelos abajo."
+    ),
+    "settings.skippedModels": "Omitidos, sin sesión iniciada: {models}",
     "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUp": "Subir",
     "settings.moveDown": "Bajar",
@@ -530,6 +540,13 @@ _FRENCH = {
     "settings.ladders": "Échelles : {source}",
     "settings.catalogHint": "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser.",
     "settings.reviewModels": "Modèles de revue",
+    "settings.noReviewModels": (
+        "Aucun de vos modèles de revue n'est disponible. Choisissez des modèles ci-dessous."
+    ),
+    "settings.noWorkerModels": (
+        "Aucun de vos modèles de travail n'est disponible. Choisissez des modèles ci-dessous."
+    ),
+    "settings.skippedModels": "Ignorés, non connectés : {models}",
     "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUp": "Monter",
     "settings.moveDown": "Descendre",
@@ -742,6 +759,9 @@ _GERMAN = {
     "settings.ladders": "Leitern: {source}",
     "settings.catalogHint": "  `opencode auth login` für einen Anbieter, dann Aktualisieren.",
     "settings.reviewModels": "Review-Modelle",
+    "settings.noReviewModels": "Keines deiner Review-Modelle ist verfügbar. Wähle unten Modelle.",
+    "settings.noWorkerModels": "Keines deiner Worker-Modelle ist verfügbar. Wähle unten Modelle.",
+    "settings.skippedModels": "Übersprungen, nicht angemeldet: {models}",
     "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUp": "Nach oben",
     "settings.moveDown": "Nach unten",
@@ -953,6 +973,9 @@ _CHINESE = {
     "settings.ladders": "模型梯队：{source}",
     "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新以加载模型。",
     "settings.reviewModels": "审查模型",
+    "settings.noReviewModels": "你的审查模型都不可用。请在下方选择模型。",
+    "settings.noWorkerModels": "你的工作模型都不可用。请在下方选择模型。",
+    "settings.skippedModels": "已跳过，未登录：{models}",
     "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUp": "上移",
     "settings.moveDown": "下移",

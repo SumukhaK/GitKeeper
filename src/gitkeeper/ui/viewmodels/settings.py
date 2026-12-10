@@ -27,6 +27,11 @@ from gitkeeper.ui.viewmodels.home import default_open_terminal
 
 _COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
 
+_NOTICE_KEYS = {
+    "no_review": "settings.noReviewModels",
+    "no_worker": "settings.noWorkerModels",
+    "skipped": "settings.skippedModels",
+}
 _STATE_KEYS = {
     "signed in": "state.signedIn",
     "not signed in": "state.signedOut",
@@ -149,6 +154,7 @@ class SettingsViewModel(QObject):
             )
         self._catalog: list[str] = []
         self._catalog_error = ""
+        self._catalog_read = False
         self._catalog_loading = False
         self._validation_error = ""
         self._catalog_loaded.connect(self._apply_catalog)
@@ -166,6 +172,7 @@ class SettingsViewModel(QObject):
     workerModels = Property("QVariantList", lambda self: self._rows(self._worker), notify=changed)
     catalogModels = Property("QVariantList", lambda self: list(self._catalog), notify=changed)
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
+    modelNotices = Property("QVariantList", lambda self: self._model_notices(), notify=changed)
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
     updateState = Property(str, lambda self: self._update_state, notify=changed)
@@ -372,6 +379,15 @@ class SettingsViewModel(QObject):
         self._repositories, self._checks = repositories, {r: list(n) for r, n in checks.items()}
         self._repository_message(notice=f"Removed {name}. Restart GitKeeper to apply.")
 
+    def _model_notices(self) -> list[dict]:
+        if not self._catalog_read or self._catalog_error:
+            return []
+        catalog = model_catalog.Catalog(tuple(self._catalog))
+        return [
+            {"key": _NOTICE_KEYS[code], "models": ", ".join(models)}
+            for code, models in ladder.model_notices(self._review, self._worker, catalog)
+        ]
+
     def _rows(self, models):
         return [{"id": model, "available": model in self._catalog} for model in models]
 
@@ -537,6 +553,7 @@ class SettingsViewModel(QObject):
 
     def _apply_catalog(self, models, error) -> None:
         self._catalog_loading = False
+        self._catalog_read = True
         self._catalog = list(models)
         self._catalog_error = error
         if self._store is not None:
