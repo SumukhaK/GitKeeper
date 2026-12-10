@@ -734,3 +734,19 @@ def test_settings_publishes_the_installed_version():
     )
 
     assert view_model.version == "0.1.4"
+
+
+def test_follow_account_from_start_rewrites_the_owner(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, follow_account=True
+    )
+    owners = []
+    view_model.owner_changed.connect(owners.append)
+
+    view_model.followAccount("Rakeshcool")
+    view_model.followAccount("Rakeshcool")
+
+    assert load_config(path).owner == "Rakeshcool"
+    assert owners == ["Rakeshcool"]

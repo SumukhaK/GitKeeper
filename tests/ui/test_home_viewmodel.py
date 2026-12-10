@@ -616,3 +616,25 @@ def test_next_task_refreshes_are_throttled_until_forced():
     home.refreshNextTask()
     home.reloadNextTask()
     assert calls == [1, 1, 1]
+
+
+def test_start_reports_the_signed_in_account():
+    status = {"github": "signed in", "account": "Rakeshcool", "opencode": "signed in"}
+    home = make(connection_check=lambda: status)
+    accounts = []
+    home.account_seen.connect(accounts.append)
+
+    home.start()
+
+    assert accounts == ["Rakeshcool"]
+
+
+def test_a_check_without_an_account_reports_none():
+    status = {"github": "not signed in", "account": "", "opencode": "signed in"}
+    home = make(connection_check=lambda: status)
+    accounts = []
+    home.account_seen.connect(accounts.append)
+
+    home.checkAuth()
+
+    assert accounts == []

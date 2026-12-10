@@ -496,3 +496,12 @@ def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
     assert task.number == 306
     assert task.branch == "feature/home-expose-next-task-state"
     assert "Scope" in task.prompt
+
+
+def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
+    config, store = relay
+    monkeypatch.setattr("gitkeeper.ui.viewmodels.settings.set_owner", lambda path, owner: None)
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.home.account_seen.emit("Rakeshcool")
+
+        assert app.poller._owner == "Rakeshcool"
