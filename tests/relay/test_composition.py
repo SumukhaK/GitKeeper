@@ -640,7 +640,7 @@ def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
 
     assert task.repository == REPO
     assert task.number == 306
-    assert task.branch == "feature/home-expose-next-task-state"
+    assert task.branch == "feature/306-home-expose-next-task-state"
     assert "Scope" in task.prompt
 
 

@@ -128,3 +128,20 @@ def autopilot_push_addendum(branch: str) -> str:
         f"`git push origin HEAD:{branch}`; never push to another branch, never "
         "force-push, never merge."
     )
+
+
+def builder_addendum(branch: str, base_branch: str) -> str:
+    """The one set of git rules for a build; it replaces the task prompt's branch and PR steps."""
+    _require("branch", branch)
+    _require("base branch", base_branch)
+    return (
+        "## You run inside GitKeeper\n\n"
+        "These rules replace any step above about creating a branch or opening a pull request.\n\n"
+        f"- `{branch}` is already checked out here, cut from `{base_branch}`. Commit on it.\n"
+        "- Do not push, merge or open a pull request. GitKeeper does that after you stop.\n"
+        "- Nobody can answer questions during this run. If the issue is ambiguous, take the "
+        "simplest reading and say which one you took.\n"
+        "- End your reply with the text of the pull request: a `## What changed` section, then a "
+        "`## Verification` section with the commands you ran, their output, and anything you "
+        "could not check."
+    )

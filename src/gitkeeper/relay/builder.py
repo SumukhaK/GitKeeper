@@ -3,25 +3,18 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable
 from datetime import datetime
 
 from gitkeeper.relay import ladder
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.opencode import RunResult, run_opencode
-from gitkeeper.relay.prompts import autopilot_push_addendum
+from gitkeeper.relay.prompts import builder_addendum
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.worker import run_worker
 
 _CLAIM = "builder_claim/"
-_SLUG = re.compile(r"[^a-z0-9]+")
-_MAX_SLUG = 40
-
-
-def builder_branch(task: NextTask) -> str:
-    slug = _SLUG.sub("-", task.title.lower()).strip("-")[:_MAX_SLUG].strip("-")
-    return f"feature/{task.number}-{slug or 'task'}"
+_MAX_BODY = 60_000  # GitHub refuses a body over 65,536 characters
 
 
 def claim(store, repository: str) -> dict | None:
@@ -39,19 +32,17 @@ def reset_claim(store, repository: str) -> None:
     store.set_setting(_CLAIM + repository, "")
 
 
-def builder_addendum(task: NextTask) -> str:
+def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
+    """Use the What changed and Verification sections the prompt asked the worker for."""
+    sections = reply[reply.find("## What changed") :] if "## What changed" in reply else reply
+    if not sections.partition("## Verification")[2].strip():
+        sections = (
+            f"## What changed\n{task.title}\n\n## Verification\nThe worker sent no proof; "
+            f"rely on CI and the review.\n\n{reply.replace('## Verification', '').strip()[-600:]}"
+        ).rstrip()
     return (
-        f"You are the owner-triggered builder for #{task.number}. Implement only this task, "
-        "run the project gates, commit on this branch, and stop. Never merge, never push to "
-        "another branch, and never edit docs/status or guardrails."
-    )
-
-
-def _pr_body(task: NextTask, model: str, head: str, output: str) -> str:
-    tail = f"\n\n{output[-600:]}" if output else ""
-    return (
-        f"Closes #{task.number}\n\n{task.title}\n\n"
-        f"## Verification\n- Worker: {model}\n- Commit: {head}{tail}"
+        f"## Linked issue\nCloses #{task.number}\n\n{sections[:_MAX_BODY]}\n\n"
+        f"Built by GitKeeper with {model} at {head}."
     )
 
 
@@ -78,7 +69,7 @@ def build_once(
         return ladder.PICK_MODELS
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return "waiting: all worker models resting"
-    branch = builder_branch(task)
+    branch = task.branch
     base = github.integration_branch(repository)
     if branch == base:
         raise ValueError("the builder branch must differ from its base branch")
@@ -88,7 +79,7 @@ def build_once(
     store.record_event(repository, number, "builder_start", branch, at=now)
     try:
         worktree, base_sha = workspace.prepare_new(repository, branch, base)
-        message = f"{task.prompt}\n\n{autopilot_push_addendum(branch)}\n\n{builder_addendum(task)}"
+        message = f"{task.prompt}\n\n{builder_addendum(branch, base)}"
         model, output, failure = run_worker(
             store,
             repository,

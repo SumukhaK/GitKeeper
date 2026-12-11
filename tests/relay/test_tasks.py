@@ -36,7 +36,7 @@ def test_find_next_task_returns_the_ready_issue_with_the_full_contract():
         f"https://github.com/{REPO}/issues/306",
         "ready",
     )
-    assert (task.blocked_by, task.branch) == ((), "feature/home-expose-next-task-state")
+    assert (task.blocked_by, task.branch) == ((), "feature/306-home-expose-next-task-state")
     assert (task.prompt, task.prompt_available) == (
         "#306: Home: expose next task state (develop)\nScope\n\n- data",
         True,
@@ -72,7 +72,7 @@ def test_missing_template_and_slug_title_are_handled():
     task = find_next_task(REPO, client, {})
 
     assert (task.branch, task.prompt, task.prompt_available, task.state) == (
-        "feature/task-8",
+        "feature/8-task",
         "",
         False,
         "ready",

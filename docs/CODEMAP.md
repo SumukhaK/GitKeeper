@@ -13,7 +13,7 @@
 - `src/gitkeeper/relay/autopilot.py`: `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
-- `src/gitkeeper/relay/builder.py`: `def builder_branch`, `def claim`, `def reset_claim`, `def builder_addendum`, `def build_once`
+- `src/gitkeeper/relay/builder.py`: `def claim`, `def reset_claim`, `def build_once`
 - `src/gitkeeper/relay/cadence.py`: `def next_delay`
 - `src/gitkeeper/relay/ci_log.py`: `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_autopilot_enabled`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
@@ -27,7 +27,7 @@
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: `def run`
-- `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`
+- `src/gitkeeper/relay/prompts.py`: `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
 - `src/gitkeeper/relay/review_status.py`: `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/state.py`: `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: `class ModelTotals`, `class RelayStore`

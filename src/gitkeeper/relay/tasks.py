@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from gitkeeper.relay.prompts import task_prompt
 
 _SLUG = re.compile(r"[^a-z0-9]+")
-_MAX_SLUG = 50
+_MAX_SLUG = 40
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class NextTask:
 
 def _branch(number: int, title: str) -> str:
     slug = _SLUG.sub("-", title.lower()).strip("-")[:_MAX_SLUG].strip("-")
-    return f"feature/{slug or f'task-{number}'}"
+    return f"feature/{number}-{slug or 'task'}"
 
 
 def _template(templates: Mapping, repository: str) -> str:
