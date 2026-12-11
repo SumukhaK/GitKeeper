@@ -6,6 +6,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
+from unittest.mock import Mock
+
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
 from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
@@ -943,6 +945,29 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
     assert merge.property("text") == "Merge"
     assert find_control(window, "reviewsItem56").property("opacity") == 1
     assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
+
+
+def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    relay = reviews._store
+    monkeypatch.setattr(reviews_module, "RelayStore", lambda path: Mock())
+    monkeypatch.setattr(reviews_module, "RelayActions", lambda *a, **k: Mock(merge=lambda *a: True))
+    reviews._actions_async = True
+    reviews.merge(REPO, 56)
+    reviews._action_thread and reviews._action_thread.join(2)
+    QTest.qWait(100)
+
+    merge = find_control(window, "reviewMerge56Button")
+    assert merge.property("enabled") is False
+    assert merge.property("text") == "Merging…"
+    assert reviews.merge(REPO, 56) is False
+
+    relay.list_active.return_value = []
+    reviews.refresh()
+    assert reviews.items == []
+    assert reviews.busyActions == {}
 
 
 def test_merge_dialog_reads_as_a_ninja_scroll():
