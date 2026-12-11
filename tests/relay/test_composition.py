@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import ANY, Mock
 
 import pytest
+from PySide6.QtCore import Qt
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
@@ -389,6 +390,34 @@ def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):
         assert set(polls) == {"gitkeeper-relay"}
         release.set()
     assert max(most) == 1, "two autopilot steps ran at once"
+
+
+def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monkeypatch):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    lines = []
+
+    class Broken:
+        def step(self, now):
+            raise RuntimeError("boom")
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: Broken(),
+        )
+    ) as app:
+        app.reviews.autopilot_status_posted.connect(
+            lines.append, Qt.ConnectionType.DirectConnection
+        )
+        app.start()
+        app._stepper.join(5)
+        assert not app._stepper.is_alive()
+
+    assert "Autopilot stopped: RuntimeError: boom. Restart GitKeeper." in lines
 
 
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):

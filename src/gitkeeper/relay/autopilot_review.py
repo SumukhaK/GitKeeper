@@ -6,15 +6,16 @@ import json
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory
 
 from gitkeeper.relay import ladder
-from gitkeeper.relay.config import Config
+from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.verdict import VerdictError, parse_verdict
 
 AGENT = "gitkeeper-review"
+MAX_FAILURES = 3
 _DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
 _ALLOW = ("read", "glob", "grep")
 
@@ -50,33 +51,84 @@ def review_once(
     folder_root: Path,
     progress: Callable[[str], None] | None = None,
 ) -> str:
-    autopilot = config.autopilot
-    notify = progress or (lambda _: None)
     models = ladder.review_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
 
+    packet, head_sha = actions.pinned_review_packet(repository, number)
+
+    def give_back(reason: str) -> bool:
+        """Requeue the PR, or block it once this head has failed too often; True if blocked."""
+        if store.get(repository, number).head_sha != head_sha:
+            return False  # A new push already restarted the PR.
+        store.record_event(repository, number, "review_failed", head_sha, at=now)
+        if store.count_events(repository, number, "review_failed", head_sha) >= MAX_FAILURES:
+            actions.block(repository, number, "review_failing")
+            return True
+        actions.review_failed(repository, number, reason)
+        return False
+
     folder_root.mkdir(parents=True, exist_ok=True)
-    folder = Path(mkdtemp(prefix=f"{repository.replace('/', '__')}__pr{number}__", dir=folder_root))
+    prefix = f"{repository.replace('/', '__')}__pr{number}__"
+    with TemporaryDirectory(prefix=prefix, dir=folder_root, ignore_cleanup_errors=True) as folder:
+        argv_for = _prepare(Path(folder), packet)
+        try:
+            return _run_ladder(
+                actions,
+                store,
+                repository,
+                number,
+                head_sha,
+                models,
+                argv_for,
+                runner,
+                config.autopilot,
+                now,
+                progress or (lambda _: None),
+                give_back,
+            )
+        except Exception:
+            give_back("review failed")
+            raise
+
+
+def _prepare(folder: Path, packet_text: str) -> Callable[[str], list[str]]:
+    """Write the packet and the read-only agent; return how to run a model on them."""
     packet = folder / "packet.md"
-    packet_text, head_sha = actions.pinned_review_packet(repository, number)
     packet.write_text(packet_text, encoding="utf-8")
     (folder / "opencode.json").write_text(
         json.dumps(review_agent_config(), indent=2), encoding="utf-8"
     )
+    return lambda model: build_argv(
+        model,
+        autopilot_review_addendum(),
+        directory=str(folder),
+        files=(str(packet),),
+        agent=AGENT,
+    )
 
+
+def _run_ladder(
+    actions,
+    store,
+    repository: str,
+    number: int,
+    head_sha: str,
+    models,
+    argv_for: Callable[[str], list[str]],
+    runner: Callable[..., RunResult],
+    autopilot: AutopilotConfig,
+    now: datetime,
+    notify: Callable[[str], None],
+    give_back: Callable[[str], bool],
+) -> str:
     while (model := ladder.next_model(models, store.resting_models(now), now)) is not None:
         notify(f"#{number}: reviewing with {_short(model)}")
-        argv = build_argv(
-            model,
-            autopilot_review_addendum(),
-            directory=str(folder),
-            files=(str(packet),),
-            agent=AGENT,
-        )
         for _attempt in range(2):
             result = runner(
-                argv, timeout_s=autopilot.review_timeout_s, limit_patterns=autopilot.limit_patterns
+                argv_for(model),
+                timeout_s=autopilot.review_timeout_s,
+                limit_patterns=autopilot.limit_patterns,
             )
             store.record_run_usage(
                 now, repository, number, "review", model, result.usage, result.error_kind
@@ -86,7 +138,8 @@ def review_once(
                 break
             store.set_last_model(repository, number, model)
             if result.error_kind != "none":
-                actions.review_failed(repository, number, f"{_short(model)} failed")
+                if give_back(f"{_short(model)} failed"):
+                    return f"blocked: review_failing ({result.raw_error})"
                 return f"review failed on {_short(model)}: {result.raw_error}"
             try:
                 verdict = parse_verdict(result.text)

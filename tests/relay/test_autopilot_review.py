@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
-from gitkeeper.queue.errors import StaleHead
+from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
@@ -73,6 +73,8 @@ class FakeRunner:
 
     def __call__(self, argv, *, timeout_s, limit_patterns):
         self.calls.append(argv)
+        folder = Path(argv[argv.index("--dir") + 1])
+        self.files = {item.name: item.read_text(encoding="utf-8") for item in folder.iterdir()}
         return self.results.pop(0)
 
 
@@ -154,7 +156,7 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     folder = argv[argv.index("--dir") + 1]
     packet = argv[argv.index("-f") + 1]
     assert packet.endswith("packet.md") and packet.startswith(folder)
-    assert "Review it." in Path(packet).read_text(encoding="utf-8")
+    assert "Review it." in runner.files["packet.md"]
     assert autopilot_review_addendum() in argv
     assert argv.index(autopilot_review_addendum()) < argv.index("-f")
 
@@ -162,8 +164,7 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
 def test_opencode_json_denies_everything_but_read_glob_grep(env):
     runner = FakeRunner(ok(APPROVE))
     run(env, runner)
-    folder = runner.calls[0][runner.calls[0].index("--dir") + 1]
-    config = json.loads((Path(folder) / "opencode.json").read_text(encoding="utf-8"))
+    config = json.loads(runner.files["opencode.json"])
     permission = config["agent"]["gitkeeper-review"]["permission"]
     for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
         assert permission[denied] == "deny"
@@ -259,6 +260,34 @@ def test_a_saved_review_ladder_is_used_on_the_next_run(env):
     assert status == "approved by kimi-k3.1-pro"
     argv = runner.calls[0]
     assert argv[argv.index("-m") + 1] == kimi
+
+
+def test_a_review_that_keeps_failing_on_one_head_is_blocked(env):
+    failure = RunResult("", "other", "timeout")
+    for _ in range(2):
+        assert run(env, FakeRunner(failure)).startswith("review failed on")
+        assert env.store.get(REPO, 18).phase is Phase.review_needed
+
+    assert run(env, FakeRunner(failure)) == "blocked: review_failing (timeout)"
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_failing")
+
+
+@pytest.mark.parametrize("error", [GitHubUnavailable(), FileNotFoundError("opencode")])
+def test_an_error_during_the_review_returns_the_pr_to_the_queue(env, error):
+    def broken(*args, **kwargs):
+        raise error
+
+    with pytest.raises(type(error)):
+        run(env, broken)
+
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
+
+
+def test_the_packet_folder_is_removed_after_the_review(env):
+    run(env, FakeRunner(ok(APPROVE)))
+
+    assert list(env.root.iterdir()) == []
 
 
 def usage_rows(store):
