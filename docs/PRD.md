@@ -72,10 +72,10 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
 - **Manual:** GitKeeper prepares the worker prompt and tells me. I paste it into OpenCode or
   Copilot. This works with any worker and any model.
 - **Owner-triggered builder (built):** I confirm **Start builder** on Home. GitKeeper claims one
-  task, creates `feature/<ticket>-<slug>` from the default branch, runs one worker pass, opens
-  one PR with `Closes #N` and **Verification**, and stops. It never merges, never pushes the
-  default branch, and never edits docs/status or guardrails. A failed or no-commit run keeps
-  the task claimed and reports why.
+  task, creates `feature/<ticket>-<slug>` from `develop` (or the default branch), runs one worker
+  pass, opens one PR with `Closes #N` and **Verification**, and stops. It never merges, never pushes the
+  default branch, and never edits docs/status or guardrails. A failed or no-commit run
+  reports why and can be started again.
 
 ## What I no longer do by hand
 

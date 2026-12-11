@@ -103,7 +103,9 @@ class Workspace:
         return self._git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip()
 
     def push(self, worktree: Path, branch: str) -> None:
+        """Push, then let go of the branch: git allows it in one worktree, and fixes need it."""
         self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+        self._git(["git", "-C", str(worktree), "checkout", "--detach"])
 
     def remove(self, repository: str, number: int) -> None:
         """Remove the PR's worktree and prune; safe to call more than once."""
