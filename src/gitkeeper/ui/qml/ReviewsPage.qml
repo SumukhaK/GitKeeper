@@ -244,6 +244,16 @@ Item {
                     font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textStrong
                 }
                 Text {
+                    // "checks_missing: lint, test" is a code and its details.
+                    readonly property var reason: item.blocked_reason.split(": ")
+                    objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
+                    visible: item.phase === "blocked" && text !== ""
+                    text: (t["blocked." + reason[0]] || item.blocked_reason)
+                        .replace("{checks}", reason.slice(1).join(": "))
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+                    color: theme.text; font.pixelSize: 11
+                }
+                Text {
                     objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
                     visible: item.last_model !== ""
                     text: t["reviews.lastModel"].replace("{model}", item.last_model)

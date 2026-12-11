@@ -173,6 +173,7 @@ class ReviewsViewModel(QObject):
                 "title": record.title
                 or self._github.get_pr_details(record.repository, record.number).title,
                 "phase": record.phase.value,
+                "blocked_reason": record.blocked_reason or "",
                 "review_rounds": record.review_rounds,
                 "ci_attempts": record.ci_attempts,
                 "allowed_actions": list(_ACTIONS.get(record.phase, ())),

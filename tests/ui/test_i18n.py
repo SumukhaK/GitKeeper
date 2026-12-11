@@ -1,4 +1,7 @@
 import os
+import re
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -13,6 +16,7 @@ from gitkeeper.relay.config import (
     parse_repository_input,
     validate_models,
 )
+from gitkeeper.relay.state import _BLOCKING_CHECKS, Phase
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui.i18n import LANGUAGES, Translator
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -142,6 +146,7 @@ def test_settings_page_follows_the_chosen_language():
 
     assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
     assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
+    assert find_control(window, "settingsSignOut").property("text") == "Cerrar sesión"
     assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
     engine.deleteLater()
 
@@ -260,7 +265,7 @@ def test_phase_chips_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)
     chip = find_control(window, "reviewsPhase56")
-    assert chip.property("text") == "review_needed"
+    assert chip.property("text") == "review needed"
 
     translator.select_language(1)
     application.processEvents()
@@ -318,4 +323,37 @@ def test_activating_the_picker_switches_and_saves_the_language():
 
     assert window.findChild(QObject, "settingsTabButton").property("text") == "Einstellungen"
     assert store.get_setting("language", "") == "de"
+    engine.deleteLater()
+
+
+def test_every_blocked_reason_the_relay_sets_is_explained():
+    relay = Path(__file__).parents[2] / "src" / "gitkeeper" / "relay"
+    code = "\n".join(path.read_text(encoding="utf-8") for path in relay.glob("*.py"))
+    reasons = set(re.findall(r'blocked_reason="(\w+)"|\.block\(\w+, \w+, "(\w+)"\)', code))
+    reasons = {first or second for first, second in reasons} | set(_BLOCKING_CHECKS.values())
+
+    explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
+
+    assert reasons | {"checks_missing"} == explained
+
+
+def test_a_blocked_card_says_why_and_what_to_do():
+    translator = Translator()
+    application, engine, window, reviews = open_reviews(phase=Phase.blocked, translator=translator)
+    store = reviews._store
+    store.list_active.return_value = [
+        replace(record, blocked_reason="checks_missing: lint, test")
+        for record in store.list_active()
+    ]
+    reviews.refresh()
+    application.processEvents()
+    reason = find_control(window, "reviewsBlockedReason56")
+    assert reason.property("visible")
+    assert reason.property("text").startswith("These required checks never ran: lint, test.")
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert "lint, test" in find_control(window, "reviewsBlockedReason56").property("text")
+    assert "no se ejecutaron" in find_control(window, "reviewsBlockedReason56").property("text")
     engine.deleteLater()

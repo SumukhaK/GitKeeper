@@ -826,7 +826,7 @@ def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     assert f"head {HEAD}" in copied
     assert "+ fox spirit" in copied
     assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
-    assert find_control(window, "reviewsPhase56").property("text") == "awaiting_verdict"
+    assert find_control(window, "reviewsPhase56").property("text") == "awaiting verdict"
     assert find_control(window, "reviewVerdict56Input").property("visible") is True
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
 
@@ -852,7 +852,7 @@ def test_review_copied_label_does_not_carry_over_to_the_next_step():
     find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
     click(window, "reviewVerdictRecord56Button")
 
-    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
+    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
     assert find_control(window, "reviewCopyFeedback56").property("text") == ""
 
 
@@ -860,7 +860,7 @@ def test_changes_requested_verdict_can_copy_returned_worker_prompt():
     application, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
     click(window, "reviewVerdictRecord56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "changes_requested"
+    assert find_control(window, "reviewsPhase56").property("text") == "changes requested"
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     prompt = find_control(window, "reviewWorkerPrompt56Text")
     expected = "Fix PR 56 on feature/fox: Fix the fox."
@@ -876,7 +876,7 @@ def test_approval_refreshes_ready_to_merge_controls():
     _, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
     click(window, "reviewVerdictRecord56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
+    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     assert find_control(window, "reviewMerge56Button").property("visible") is True
     assert find_control(window, "reviewMerge56Button").property("enabled") is True
@@ -1019,7 +1019,7 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
     assert merge.property("enabled") is True
     assert merge.property("text") == "Merge"
     assert find_control(window, "reviewsItem56").property("opacity") == 1
-    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
+    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
     assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
 
 

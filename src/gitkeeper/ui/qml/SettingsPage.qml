@@ -173,7 +173,7 @@ Item {
                     text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
                 }
                 Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
-                    text: "Config owner: " + (root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
+                    text: t["settings.configOwner"].replace("{owner}", root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
                 Label { objectName: "settingsOwnerHint"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10
                     visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
                     text: t["settings.ownerHint"] }
@@ -201,7 +201,7 @@ Item {
                         onClicked: root.settingsViewModel.signIn()
                     }
                     GkButton {
-                        objectName: "settingsSignOut"; text: "Sign out"
+                        objectName: "settingsSignOut"; text: t["settings.signOut"]
                         property string accessibleLabel: "Sign out of the GitHub CLI"
                         Accessible.name: accessibleLabel; tone: "danger"; compact: true
                         implicitHeight: 32; onClicked: signOutDialog.open()
@@ -628,19 +628,19 @@ Item {
     }
 
     Dialog {
-        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: "Sign out of GitHub CLI"; width: 420
+        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: t["settings.signOutTitle"]; width: 420
         palette.window: theme.surface; palette.windowText: theme.text
         palette.text: theme.text; palette.button: theme.raised
         palette.buttonText: theme.text; palette.mid: theme.buttonLine
         palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
         contentItem: Text {
             objectName: "settingsSignOutWarning"; Accessible.name: text; textFormat: Text.PlainText; wrapMode: Text.Wrap
-            text: "Sign out of the GitHub CLI? Other local tools will also lose access."; color: theme.text; font.pixelSize: 12
+            text: t["settings.signOutWarning"]; color: theme.text; font.pixelSize: 12
         }
         footer: RowLayout {
             spacing: 8; Item { Layout.fillWidth: true }
-            GkButton { objectName: "settingsSignOutCancel"; text: "Cancel"; Accessible.name: "Cancel sign out"; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
-            GkButton { objectName: "settingsSignOutConfirm"; text: "Sign out"; Accessible.name: "Confirm GitHub CLI sign out"; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
+            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; Accessible.name: "Cancel sign out"; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
+            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; Accessible.name: "Confirm GitHub CLI sign out"; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
         }
     }
 }

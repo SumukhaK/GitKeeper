@@ -114,6 +114,12 @@ _ENGLISH = {
     "settings.goKeyClearAccessible": "Clear the OpenCode Go API key",
     "settings.checkAgain": "Check again",
     "settings.signIn": "Sign in",
+    "settings.signOut": "Sign out",
+    "settings.signOutTitle": "Sign out of GitHub CLI",
+    "settings.signOutWarning": (
+        "Sign out of the GitHub CLI? Other local tools will also lose access."
+    ),
+    "settings.configOwner": "Config owner: {owner}",
     "settings.motion": "Motion preference",
     "settings.motionSystem": "system",
     "settings.motionReduced": "reduced",
@@ -168,14 +174,41 @@ _ENGLISH = {
     "state.signedIn": "signed in",
     "state.signedOut": "not signed in",
     "state.unknown": "unknown",
-    "phase.ci_pending": "ci_pending",
-    "phase.ci_failed": "ci_failed",
-    "phase.review_needed": "review_needed",
-    "phase.awaiting_verdict": "awaiting_verdict",
-    "phase.changes_requested": "changes_requested",
-    "phase.ready_to_merge": "ready_to_merge",
+    "phase.ci_pending": "CI running",
+    "phase.ci_failed": "CI failed",
+    "phase.review_needed": "review needed",
+    "phase.awaiting_verdict": "awaiting verdict",
+    "phase.changes_requested": "changes requested",
+    "phase.ready_to_merge": "ready to merge",
     "phase.blocked": "blocked",
     "phase.done": "done",
+    "blocked.ci_attempts_exhausted": (
+        "CI still fails after 3 fix attempts. Push a fix yourself, or press Reset for 3 more."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "The review still asks for changes after 3 rounds. Push a fix yourself, or press Reset "
+        "for 3 more."
+    ),
+    "blocked.ci_infrastructure": (
+        "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
+    ),
+    "blocked.sha256_checkout": (
+        "CI cannot check out this SHA-256 repository. Use actions/checkout v6.0.3 or later."
+    ),
+    "blocked.checks_missing": (
+        "These required checks never ran: {checks}. Compare their names in Settings with the "
+        "workflow on GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "The worker tried twice and pushed no fix. Push one yourself, or press Reset to try again."
+    ),
+    "blocked.review_failing": (
+        "The automatic review failed 3 times. Check the review models in Settings, then press "
+        "Reset."
+    ),
+    "blocked.review_unreadable": (
+        "The automatic review gave no clear verdict. Press Reset to review again."
+    ),
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
     "autopilot.stopped": "autopilot stopped",
@@ -348,6 +381,12 @@ _SPANISH = {
     "settings.goKeyClearAccessible": "Borrar la clave de API de OpenCode Go",
     "settings.checkAgain": "Comprobar de nuevo",
     "settings.signIn": "Iniciar sesión",
+    "settings.signOut": "Cerrar sesión",
+    "settings.signOutTitle": "Cerrar sesión de GitHub CLI",
+    "settings.signOutWarning": (
+        "¿Cerrar la sesión de GitHub CLI? Otras herramientas locales también perderán el acceso."
+    ),
+    "settings.configOwner": "Propietario configurado: {owner}",
     "settings.motion": "Preferencia de movimiento",
     "settings.motionSystem": "sistema",
     "settings.motionReduced": "reducido",
@@ -412,6 +451,36 @@ _SPANISH = {
     "phase.ready_to_merge": "lista para fusionar",
     "phase.blocked": "bloqueada",
     "phase.done": "terminada",
+    "blocked.ci_attempts_exhausted": (
+        "La CI sigue fallando tras 3 intentos. Sube una corrección o pulsa Restablecer para 3 más."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "La revisión aún pide cambios tras 3 rondas. Sube una corrección o pulsa Restablecer "
+        "para 3 más."
+    ),
+    "blocked.ci_infrastructure": (
+        "La CI se detuvo antes de probar el código. Vuelve a ejecutar los trabajos fallidos en "
+        "GitHub."
+    ),
+    "blocked.sha256_checkout": (
+        "La CI no puede descargar este repositorio SHA-256. Usa actions/checkout v6.0.3 o "
+        "posterior."
+    ),
+    "blocked.checks_missing": (
+        "Estas comprobaciones obligatorias no se ejecutaron: {checks}. Compara sus nombres en "
+        "Ajustes con el flujo de GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "El agente lo intentó dos veces sin subir nada. Sube una corrección o pulsa "
+        "Restablecer para reintentar."
+    ),
+    "blocked.review_failing": (
+        "La revisión automática falló 3 veces. Comprueba los modelos de revisión en Ajustes y "
+        "pulsa Restablecer."
+    ),
+    "blocked.review_unreadable": (
+        "La revisión automática no dio un veredicto claro. Pulsa Restablecer para revisar de nuevo."
+    ),
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
     "autopilot.stopped": "piloto automático detenido",
@@ -591,6 +660,12 @@ _FRENCH = {
     "settings.goKeyClearAccessible": "Effacer la clé API OpenCode Go",
     "settings.checkAgain": "Vérifier à nouveau",
     "settings.signIn": "Se connecter",
+    "settings.signOut": "Se déconnecter",
+    "settings.signOutTitle": "Se déconnecter de GitHub CLI",
+    "settings.signOutWarning": (
+        "Se déconnecter de GitHub CLI ? D'autres outils locaux perdront aussi leur accès."
+    ),
+    "settings.configOwner": "Propriétaire configuré : {owner}",
     "settings.motion": "Préférence de mouvement",
     "settings.motionSystem": "système",
     "settings.motionReduced": "réduit",
@@ -655,6 +730,37 @@ _FRENCH = {
     "phase.ready_to_merge": "prête à fusionner",
     "phase.blocked": "bloquée",
     "phase.done": "terminée",
+    "blocked.ci_attempts_exhausted": (
+        "La CI échoue encore après 3 tentatives. Poussez un correctif ou cliquez sur "
+        "Réinitialiser pour 3 de plus."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "La revue demande encore des modifications après 3 tours. Poussez un correctif ou "
+        "cliquez sur Réinitialiser."
+    ),
+    "blocked.ci_infrastructure": (
+        "La CI s'est arrêtée avant de tester le code. Relancez les tâches échouées sur GitHub."
+    ),
+    "blocked.sha256_checkout": (
+        "La CI ne peut pas récupérer ce dépôt SHA-256. Utilisez actions/checkout v6.0.3 ou "
+        "plus récent."
+    ),
+    "blocked.checks_missing": (
+        "Ces vérifications requises n'ont jamais démarré : {checks}. Comparez leurs noms dans "
+        "les réglages avec le workflow GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "L'agent a essayé deux fois sans rien pousser. Poussez un correctif ou cliquez sur "
+        "Réinitialiser."
+    ),
+    "blocked.review_failing": (
+        "La revue automatique a échoué 3 fois. Vérifiez les modèles de revue dans les "
+        "réglages, puis cliquez sur Réinitialiser."
+    ),
+    "blocked.review_unreadable": (
+        "La revue automatique n'a pas donné de verdict clair. Cliquez sur Réinitialiser pour "
+        "recommencer."
+    ),
     "autopilot.off": "pilote automatique désactivé",
     "autopilot.paused": "pilote automatique en pause",
     "autopilot.stopped": "pilote automatique arrêté",
@@ -831,6 +937,12 @@ _GERMAN = {
     "settings.goKeyClearAccessible": "OpenCode-Go-API-Schlüssel löschen",
     "settings.checkAgain": "Erneut prüfen",
     "settings.signIn": "Anmelden",
+    "settings.signOut": "Abmelden",
+    "settings.signOutTitle": "Von GitHub CLI abmelden",
+    "settings.signOutWarning": (
+        "Von der GitHub CLI abmelden? Andere lokale Tools verlieren dann auch den Zugriff."
+    ),
+    "settings.configOwner": "Konfigurierter Besitzer: {owner}",
     "settings.motion": "Bewegungspräferenz",
     "settings.motionSystem": "System",
     "settings.motionReduced": "reduziert",
@@ -892,6 +1004,37 @@ _GERMAN = {
     "phase.ready_to_merge": "bereit zum Mergen",
     "phase.blocked": "blockiert",
     "phase.done": "fertig",
+    "blocked.ci_attempts_exhausted": (
+        "Die CI schlägt nach 3 Versuchen weiter fehl. Pushe selbst eine Korrektur oder klicke "
+        "auf Zurücksetzen."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "Das Review verlangt nach 3 Runden noch Änderungen. Pushe selbst eine Korrektur oder "
+        "klicke auf Zurücksetzen."
+    ),
+    "blocked.ci_infrastructure": (
+        "Die CI brach ab, bevor sie den Code testen konnte. Starte die fehlgeschlagenen Jobs "
+        "auf GitHub neu."
+    ),
+    "blocked.sha256_checkout": (
+        "Die CI kann dieses SHA-256-Repository nicht auschecken. Nutze actions/checkout ab v6.0.3."
+    ),
+    "blocked.checks_missing": (
+        "Diese Pflicht-Checks liefen nie: {checks}. Vergleiche ihre Namen in den Einstellungen "
+        "mit dem Workflow auf GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst eine Korrektur "
+        "oder klicke auf Zurücksetzen."
+    ),
+    "blocked.review_failing": (
+        "Das automatische Review schlug 3-mal fehl. Prüfe die Review-Modelle in den "
+        "Einstellungen und klicke auf Zurücksetzen."
+    ),
+    "blocked.review_unreadable": (
+        "Das automatische Review ergab kein klares Verdikt. Klicke auf Zurücksetzen, um es zu "
+        "wiederholen."
+    ),
     "autopilot.off": "Autopilot aus",
     "autopilot.paused": "Autopilot pausiert",
     "autopilot.stopped": "Autopilot gestoppt",
@@ -1060,6 +1203,10 @@ _CHINESE = {
     "settings.goKeyClearAccessible": "清除 OpenCode Go API 密钥",
     "settings.checkAgain": "重新检查",
     "settings.signIn": "登录",
+    "settings.signOut": "退出登录",
+    "settings.signOutTitle": "退出 GitHub CLI",
+    "settings.signOutWarning": "要退出 GitHub CLI 吗？其他本地工具也将失去访问权限。",
+    "settings.configOwner": "配置的所有者：{owner}",
     "settings.motion": "动效偏好",
     "settings.motionSystem": "跟随系统",
     "settings.motionReduced": "精简",
@@ -1120,6 +1267,22 @@ _CHINESE = {
     "phase.ready_to_merge": "可以合并",
     "phase.blocked": "已阻塞",
     "phase.done": "已完成",
+    "blocked.ci_attempts_exhausted": (
+        "3 次修复后 CI 仍然失败。请自行推送修复，或点击“重置”再试 3 次。"
+    ),
+    "blocked.review_rounds_exhausted": (
+        "3 轮审查后仍需修改。请自行推送修复，或点击“重置”再试 3 轮。"
+    ),
+    "blocked.ci_infrastructure": "CI 在测试代码之前就中断了。请在 GitHub 上重新运行失败的任务。",
+    "blocked.sha256_checkout": (
+        "CI 无法检出此 SHA-256 仓库。请使用 actions/checkout v6.0.3 或更高版本。"
+    ),
+    "blocked.checks_missing": (
+        "以下必需检查从未运行：{checks}。请将设置中的名称与 GitHub 工作流核对。"
+    ),
+    "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
+    "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
+    "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
     "autopilot.stopped": "自动驾驶已停止",
