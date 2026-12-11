@@ -11,7 +11,6 @@ and response shapes at the boundary.
 
 from __future__ import annotations
 
-import base64
 import json
 import re
 import threading
@@ -22,7 +21,6 @@ from datetime import datetime, timezone
 from http.client import HTTPException
 from typing import Any, NoReturn
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
 from urllib.request import Request
 
 from gitkeeper.queue.errors import (
@@ -445,8 +443,7 @@ class GitHubRestClient(GitHubReads):
         if suites[run.suite_id] == "failure":
             return CheckConclusion.startup_failure
         # ``CheckConclusion`` has no ``blocked`` member; ``action_required`` is
-        # the conservative non-deterministic evidence value. Any conclusion
-        # other than success/failure makes ``CheckState.outcome`` blocked.
+        # the conservative non-deterministic evidence value: neither passed nor failed.
         return CheckConclusion.action_required
 
 

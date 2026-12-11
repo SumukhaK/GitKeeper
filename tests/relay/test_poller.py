@@ -1,4 +1,3 @@
-import threading
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,7 +8,6 @@ import pytest
 from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubResponseError, GitHubUnavailable
-from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.poller import PollResult, RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.state import Phase, PrRecord
 
@@ -19,7 +17,6 @@ OWNER = "SumukhaK"
 SHA = "a" * 40
 NEW_SHA = "b" * 40
 NOW = datetime(2026, 11, 20, tzinfo=timezone.utc)
-TASK = IssueDetails(70, "Next task", "Do it", True)
 
 
 def snapshot(number=42, **changes):
@@ -173,12 +170,10 @@ def checks(*conclusions, required=("ci/test",), head_sha=SHA):
 class FakeGitHub:
     def __init__(self):
         self.pulls = {REPO: []}
-        self.tasks = {REPO: TASK}
         self.check_states = {(REPO, SHA): checks(Conclusion.success)}
         self.details = {}
         self.check_calls = []
         self.detail_calls = []
-        self.task_calls = []
         self.annotations = {}
         self.logs = {}
         self.log_calls = []
@@ -211,13 +206,6 @@ class FakeGitHub:
             raise value
         return value
 
-    def next_task_issue(self, repository):
-        self.task_calls.append(repository)
-        value = self.tasks[repository]
-        if isinstance(value, Exception):
-            raise value
-        return value
-
 
 class FakeStore:
     def __init__(self, *records):
@@ -238,18 +226,10 @@ class FakeStore:
 
 
 class FakeClock:
-    def __init__(self, stop_after=None):
-        self.stop_after, self.waits, self.now = stop_after, [], 0.0
+    now = 0.0
 
     def monotonic(self):
         return self.now
-
-    def wait(self, stop, seconds):
-        self.waits.append(seconds)
-        if len(self.waits) == self.stop_after:
-            stop.set()
-            return True
-        return False
 
 
 def poller(github=None, store=None, repos=(REPO,), notify=None, clock=None, required=None):
@@ -274,7 +254,7 @@ def test_ineligible_prs_are_ignored_entirely(field, value):
     instance, github, store = poller()
     github.pulls[REPO] = [snapshot(**{field: value})]
     result = instance.poll_once()
-    assert replace(result, ignored={}) == PollResult((), {}, False, 30)
+    assert replace(result, ignored={}) == PollResult((), False, 30)
     assert github.check_calls == []
     assert store.puts == []
 
@@ -374,7 +354,7 @@ def test_new_head_is_persisted_without_a_phase_notification():
 
 
 @pytest.mark.parametrize("closed", [{"is_open": False}, {"is_merged": True}])
-def test_missing_pr_is_reread_and_completion_includes_next_task(closed):
+def test_missing_pr_is_reread_and_marked_done(closed):
     instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
     github.details[(REPO, 42)] = details(**closed)
     result = instance.poll_once()
@@ -382,7 +362,6 @@ def test_missing_pr_is_reread_and_completion_includes_next_task(closed):
     assert github.check_calls == []
     assert store.get(REPO, 42).phase is Phase.done
     assert result.changed[0].phase is Phase.done
-    assert result.next_tasks == {REPO: TASK}
     assert result.active is False
 
 
@@ -392,7 +371,6 @@ def test_api_failure_preserves_state_and_backs_off_to_five_minutes():
     github.pulls[REPO] = [snapshot()]
     github.pulls[OTHER_REPO] = [snapshot(repository=OTHER_REPO, head_repository=OTHER_REPO)]
     github.check_states[(OTHER_REPO, SHA)] = GitHubUnavailable()
-    github.tasks[OTHER_REPO] = None
     results = [instance.poll_once() for _ in range(5)]
     assert [result.delay for result in results] == [30, 60, 120, 240, 300]
     assert all(result.changed == () and result.active for result in results)
@@ -401,15 +379,6 @@ def test_api_failure_preserves_state_and_backs_off_to_five_minutes():
     github.pulls[OTHER_REPO] = []
     github.check_states[(OTHER_REPO, SHA)] = checks(Conclusion.success)
     assert instance.poll_once().delay == 15
-
-
-def test_run_until_uses_clock_waits_and_stops_cleanly():
-    stop = threading.Event()
-    clock = FakeClock(stop_after=2)
-    instance, _, _ = poller(clock=clock)
-    instance.run_until(stop)
-    assert clock.waits == [30, 60]
-    assert stop.is_set()
 
 
 def test_open_prs_by_other_authors_are_reported():

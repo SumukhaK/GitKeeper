@@ -5,7 +5,7 @@
 - `src/gitkeeper/__init__.py`
 - `src/gitkeeper/__main__.py`: `def bundled_templates`, `def load_templates`, `class Composition`, `def compose`, `def main`
 - `src/gitkeeper/queue/__init__.py`
-- `src/gitkeeper/queue/checks.py`: `def is_repository_name`, `class CheckConclusion`, `class CheckOutcome`, `class CheckResult`, `class CheckState`, `class PullRequestSnapshot`
+- `src/gitkeeper/queue/checks.py`: `def is_repository_name`, `class CheckConclusion`, `class CheckResult`, `class CheckState`, `class PullRequestSnapshot`
 - `src/gitkeeper/queue/errors.py`: `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class MergeRefused`, `class StaleHead`
 - `src/gitkeeper/queue/github.py`: `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`
