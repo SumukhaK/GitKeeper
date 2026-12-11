@@ -91,6 +91,7 @@ def build_argv(
         "--format",
         "json",
         "--pure",
+        "--print-logs",
         "--dir",
         directory,
     ]
@@ -186,12 +187,31 @@ def _usage(steps: Sequence[dict[str, Any]]) -> RunUsage | None:
     )
 
 
+def _own_errors(stderr: str) -> str:
+    """What went wrong in this run, without OpenCode's log or its title model's errors."""
+    errors = []
+    for line in stderr.splitlines():
+        if not line.startswith("timestamp="):
+            errors.append(line)
+        elif " level=ERROR " in line and " small=true " not in line:
+            _, found, message = line.partition(' error.error="')
+            errors.append(message.rstrip('"') if found else line)
+    return "\n".join(errors).strip()
+
+
+def _waits_for_reset(line: str) -> bool:
+    """OpenCode retries a used-up plan until it resets, days later, and prints no event."""
+    error = _own_errors(line).lower()
+    return any(words in error for words in ("usage limit", "quota", "insufficient"))
+
+
 def parse_events(
     stdout: str,
     stderr: str,
     exit_code: int,
     limit_patterns: Sequence[str],
 ) -> RunResult:
+    stderr = _own_errors(stderr)
     text = ""
     messages: list[str] = []
     status_codes: set[int] = set()
@@ -213,7 +233,7 @@ def parse_events(
             failed = True
 
     usage = _usage(steps)
-    failed = failed or (bool(stderr.strip()) and not text)
+    failed = failed or (bool(stderr) and not text)
     if not failed:
         return RunResult(text, "none", "", usage)
     error_text = "\n".join([stderr, *messages] if stderr else messages)
@@ -254,6 +274,7 @@ def _stop_if_closing() -> None:
 def run_process(
     argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
 ) -> subprocess.CompletedProcess[str]:
+    """Run one CLI command; end it early once its log says the plan is used up."""
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
@@ -270,16 +291,29 @@ def run_process(
             env=env,
         )
         _live.add(process)
+    errors, log = [], process.stderr
+    process.stderr = None  # communicate() would wait for the end before showing a line
+
+    def read_log() -> None:
+        with log:
+            for line in log:
+                errors.append(line)
+                if _waits_for_reset(line):
+                    _kill_tree(process)
+
+    reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
+    reader.start()
     try:
-        stdout, stderr = process.communicate(timeout=timeout)
+        stdout = process.communicate(timeout=timeout)[0]
     except subprocess.TimeoutExpired:
         _kill_tree(process)
         raise
     finally:
         with _live_lock:
             _live.discard(process)
+    reader.join()
     _stop_if_closing()
-    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, "".join(errors))
 
 
 def run_opencode(

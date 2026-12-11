@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -53,12 +54,15 @@ def _fake_process(pid, communicate):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
     process.returncode = 0
+    process.stderr = io.StringIO()
     process.communicate = communicate
     return process
 
 
 def test_build_argv_returns_argument_list_without_a_shell():
-    expected = "opencode run -m opencode/beam-free --format json --pure --dir C:\\work\\pr"
+    expected = (
+        "opencode run -m opencode/beam-free --format json --pure --print-logs --dir C:\\work\\pr"
+    )
     argv = build_argv("opencode/beam-free", "review this", directory="C:\\work\\pr")
     assert argv == expected.split() + ["review this"]
 
@@ -72,6 +76,7 @@ def test_build_argv_adds_agent_auto_and_files():
         "--format",
         "json",
         "--pure",
+        "--print-logs",
         "--dir",
         "d",
         "--agent",
@@ -261,6 +266,7 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
     seen = {}
 
     class Process:
+        stderr = io.StringIO()
         pid = 1
         returncode = 0
 
@@ -420,6 +426,7 @@ def test_run_process_passes_the_environment_to_the_process(monkeypatch):
     seen = {}
 
     class Process:
+        stderr = io.StringIO()
         pid = 1
         returncode = 0
 
@@ -542,3 +549,49 @@ def test_run_process_reads_the_models_reply_as_utf8():
     code = f"import sys; sys.stdout.buffer.write({reply!a}.encode('utf-8'))"
 
     assert run_process([sys.executable, "-c", code], timeout=30).stdout == reply
+
+
+_LOG = "timestamp=2026-12-11T12:03:34.429Z level={level} run=4290402a message={rest}"
+_GO_LIMIT = _LOG.format(
+    level="ERROR",
+    rest='"stream error" providerID=opencode-go small=false agent=build '
+    'error.error="AI_APICallError: OpenCode Go usage limit reached (weekly, resets in 2d 12h)."',
+)
+_TITLE_LIMIT = _GO_LIMIT.replace("small=false agent=build", "small=true agent=title")
+_INFO = _LOG.format(level="INFO", rest="stream providerID=opencode-go small=false")
+
+
+def _prints(stderr, then="import time; time.sleep(60)"):
+    return [
+        sys.executable,
+        "-c",
+        f"import sys; print({stderr!r}, file=sys.stderr, flush=True); {then}",
+    ]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_a_usage_limit_ends_the_run_at_once():
+    result = run_opencode(_prints(f"{_INFO}\n{_GO_LIMIT}"), timeout_s=30)
+
+    assert result.error_kind == "limit"
+    assert result.raw_error == (
+        "AI_APICallError: OpenCode Go usage limit reached (weekly, resets in 2d 12h)."
+    )
+
+
+def test_log_lines_and_the_title_models_errors_are_not_the_runs_error():
+    reply = json.dumps({"type": "text", "part": {"text": "done"}})
+    argv = _prints(f"{_INFO}\n{_TITLE_LIMIT}", then=f"print({reply!r})")
+
+    result = run_opencode(argv, timeout_s=30)
+
+    assert (result.text, result.error_kind, result.raw_error) == ("done", "none", "")
+
+
+def test_a_failed_run_reports_its_own_error_without_the_log():
+    argv = _prints(f"{_INFO}\n{_TITLE_LIMIT}\nError: no such agent", then="sys.exit(1)")
+
+    result = run_process(argv, timeout=30)
+
+    parsed = parse_events(result.stdout, result.stderr, result.returncode, ("429", "usage limit"))
+    assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
