@@ -75,19 +75,6 @@ The same relay still runs the loop: read-only review, a fix on the same branch, 
 - A rejected verdict says why, Settings shows the installed version, and Settings → Updates says
   when a pull needs a reinstall.
 
-## What's new in v0.1.4
-
-- **Quota scoreboard.** Home now shows the OpenCode Go 5-hour, weekly and monthly windows,
-  their reset times and the reviewer/worker model rows beside the activity log.
-- **Five languages.** English, Español, Français, Deutsch and 中文, switchable in Settings
-  and remembered across restarts.
-- **A roaming kitsune.** On Home she walks the whole status row, sniffs near the edge and
-  passes behind the status text. Reduced motion keeps her still.
-- **Review polish.** Worker prompts collapse behind a chevron, and the merge confirmation
-  reads as a ninja scroll closed with a hanko seal.
-- **More resilient relay.** A worktree error no longer stops polling, a green rerun clears
-  `ci_failed`, console windows stay hidden, and next-task data is exposed for the Home card.
-
 ## Home, first run and connections
 
 The first launch opens a setup screen for your GitHub owner, first repository and required
