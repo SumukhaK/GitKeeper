@@ -1,0 +1,52 @@
+2026-12-11T05:52:40.1000000Z ##[group]Run actions/checkout@v4
+2026-12-11T05:52:40.2000000Z Getting action download info
+2026-12-11T05:52:40.3000000Z Download action repository 'actions/checkout@v4' (SHA:11bd71901bbe5b1630ceea73d27597364c9af683)
+2026-12-11T05:52:52.0000000Z Downloading https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+2026-12-11T05:54:21.6053732Z BatteryCheckTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z DeveloperOptionsCheckTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z NetworkReaderTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z SetuManagerHostTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z AdbdRecoveryTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z HostContentTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z RecheckOnResumeTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z WirelessDebuggingCheckTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:21.6053732Z OemIntentsTest > classMethod [31mFAILED[0m
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError at MavenArtifactFetcher.java:129
+2026-12-11T05:54:21.6120000Z         Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:292
+2026-12-11T05:54:21.6204129Z             Caused by: java.io.IOException at HttpURLConnection.java:2059
+2026-12-11T05:54:22.0000000Z 22 tests completed, 6 failed
+2026-12-11T05:54:22.1000000Z > Task :core:setu:testDebugUnitTest FAILED
+2026-12-11T05:54:30.0000000Z FAILURE: Build completed with 3 failures.
+2026-12-11T05:54:30.0100000Z 1: Task failed with an exception.
+2026-12-11T05:54:30.0200000Z * What went wrong:
+2026-12-11T05:54:30.0300000Z Execution failed for task ':core:setu:testDebugUnitTest'.
+2026-12-11T05:54:30.0400000Z > There were failing tests. See the report at: file:///home/runner/work/Setu-mobile/core/setu/build/reports/tests/testDebugUnitTest/index.html
+2026-12-11T05:54:31.0000000Z BUILD FAILED in 1m 37s
+2026-12-11T05:54:31.1000000Z ##[error]Process completed with exit code 1.
+2026-12-11T05:54:31.2000000Z Post job cleanup.
+2026-12-11T05:54:31.3000000Z [command]/usr/bin/git version
+2026-12-11T05:54:31.4000000Z Cleaning up orphan processes
