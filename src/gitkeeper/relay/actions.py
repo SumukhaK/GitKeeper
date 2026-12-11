@@ -18,7 +18,6 @@ from gitkeeper.relay.review_status import (
     pending_status,
     verdict_status,
 )
-from gitkeeper.relay.tasks import render_task_prompt
 from gitkeeper.relay.verdict import parse_verdict
 
 _RERUNNABLE = frozenset(
@@ -88,7 +87,6 @@ class RelayActions:
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
-            repository=repository,
             pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
@@ -173,14 +171,6 @@ class RelayActions:
     def reset(self, repository: str, pr_number: int) -> bool:
         self.store.put(state.owner_reset(self._record(repository, pr_number)))
         return True
-
-    def next_task_prompt(self, repository: str) -> str:
-        issue = self.github.next_task_issue(repository)
-        if issue is None:
-            raise ValueError("no next task")
-        return render_task_prompt(
-            self._template(repository, "task"), issue, self.github.integration_branch(repository)
-        )
 
     def infra_rerun_runs(self, repository: str, pr_number: int) -> tuple[int, ...] | None:
         """The Actions runs whose failed jobs to re-run on the stored head, each once.

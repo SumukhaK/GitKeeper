@@ -207,9 +207,7 @@ def make(
 
 
 def call(view_model, method, text=CHANGES):
-    args = [REPO]
-    if method != "next_task_prompt":
-        args.append(56)
+    args = [REPO, 56]
     if method == "submit_verdict":
         args.append(text)
     return getattr(view_model, method)(*args)
@@ -301,7 +299,6 @@ def test_every_pr_slot_refuses_missing_pr_or_illegal_phase(method, missing):
         ("ci_fix_prompt", C, CHANGES, "CI-fix attempt 2 of 3", C),
         ("merge", M, CHANGES, True, Phase.done),
         ("reset", B, CHANGES, True, Phase.ci_pending),
-        ("next_task_prompt", R, CHANGES, "Task 60: R15 Config on develop\nTask body", R),
     ],
 )
 def test_every_slot_success_path(method, phase, text, expected, next_phase):
@@ -342,8 +339,6 @@ REFUSALS = {
     "merge_local_mismatch": ("merge", M, "local_mismatch"),
     "merge_stale": ("merge", M, "stale_head"),
     "merge_refused": ("merge", M, "merge_pull_request"),
-    "next_none": ("next_task_prompt", R, "none"),
-    "next_template": ("next_task_prompt", R, "task"),
 }
 
 
@@ -352,7 +347,7 @@ def test_failures_are_refused_without_leaking_exception_text(case):
     method, phase, failure = REFUSALS[case]
     relay, view_model = make(phase)
     text = "not a verdict" if failure == "parse" else CHANGES
-    if failure in ("changes", "task"):
+    if failure == "changes":
         view_model = make(
             phase, templates={REPO: {k: v for k, v in TEMPLATES[REPO].items() if k != failure}}
         )[1]
@@ -374,8 +369,6 @@ def test_failures_are_refused_without_leaking_exception_text(case):
     elif failure == "stale_head":
         relay.pr = relay.pr._replace(head_sha=NEW_HEAD)
         relay.get_pr_details.return_value = relay.pr
-    elif failure == "none":
-        relay.next_task_issue.return_value = None
     else:
         relay.fail(
             failure,

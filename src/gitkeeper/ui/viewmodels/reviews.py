@@ -338,9 +338,3 @@ class ReviewsViewModel(QObject):
         return self._run_action(
             "reset", repository, pr_number, "reset", (repository, pr_number), False
         )
-
-    @Slot(str, result=str)
-    def next_task_prompt(self, repository: str) -> str:
-        return self._run_action(
-            "next_task_prompt", repository, 0, "next_task_prompt", (repository,), ""
-        )

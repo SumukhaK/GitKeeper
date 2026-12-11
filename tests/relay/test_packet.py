@@ -23,7 +23,6 @@ def _kwargs() -> dict[str, object]:
         "review_prompt": (
             "Review the pull request below against the linked issue.\n\n<REVIEW PACKET>"
         ),
-        "repository": "SumukhaK/GitKeeper",
         "pr": _pr(),
         "issue": PacketIssue(
             number=58,
