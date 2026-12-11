@@ -1,3 +1,5 @@
+"""Reviews page state: pull request cards, their actions and the autopilot status."""
+
 import sqlite3
 import threading
 from datetime import datetime, timezone

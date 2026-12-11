@@ -1,3 +1,5 @@
+"""Start Qt, load the QML window and give it the view models."""
+
 import ctypes
 import sys
 from collections.abc import Sequence

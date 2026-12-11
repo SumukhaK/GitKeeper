@@ -44,27 +44,20 @@ One process, one poller thread and the Qt UI thread. No inbound listener, no web
 
 ## 3. Module map
 
-| Module | v1 role |
-| --- | --- |
-| `relay/state.py` | **New (R3).** Pure state machine (§4) |
-| `relay/verdict.py` | **New (R4).** Strict verdict parser (§6) |
-| `relay/packet.py` | **New (R5).** Review packet builder (§5) |
-| `relay/prompts.py` | **New (R6).** Changes, CI-fix and next-task prompts (§7) |
-| `relay/token.py` | **New (R10).** GitHub token from `gh auth token` (§9) |
-| `relay/store.py` | **New (R11).** One small SQLite file (§10) |
-| `relay/poller.py` | **New (R12).** The loop (§11) |
-| `relay/config.py`, `__main__.py` | **New (R15a, R15).** Local config and entry point |
-| `relay/github_reads.py` | **New (R8, R15b).** PR, issue, diff, annotation, task and per-repo prompt reads |
-| `relay/opencode.py`, `ladder.py`, `workspace.py`, `autopilot.py`, `model_catalog.py` | **New (A2–A11).** Autopilot (§15) |
-| `relay/worker.py` | **New (#336).** One shared worker-ladder pass for fixes and the builder |
-| `relay/builder.py` | **New (#338).** Claim, branch, prompt, one worker, commit, push, one PR, stop |
-| `queue/github.py` | **Reused.** Made synchronous (R7), extended with reads (R8) and writes (R9) |
-| `queue/checks.py`, `errors.py` | `PullRequestSnapshot`, `CheckState` and friends (moved from the v2 models in R18), error categories |
-| `ui/` | **Reused.** Fox pet and handscroll panel (Reviews, Settings); Reviews view model and page (R13, R14); v2 pages removed (R17) |
-| `ui/services/config_publisher.py` + Settings publish | **Removed (R16).** v1 reads no `.github/gitkeeper.json` |
+[`CODEMAP.md`](CODEMAP.md) lists every module with a one-line summary and its top-level names. It is
+generated from the code and CI fails when it is stale.
 
-Dependency rule: `relay/` may import `queue/github.py`, `queue/checks.py` and `queue/errors.py`.
-`ui/` and `__main__.py` sit on top of `relay/`; nothing imports `ui/`.
+| Folder | Role |
+| --- | --- |
+| `__main__.py` | Builds every object, wires the threads together and starts the app |
+| `relay/` | All behaviour: state machine, polling, packets, verdicts, autopilot, builder, storage. No Qt |
+| `queue/` | GitHub REST client, the check and pull request snapshots, the error types |
+| `ui/` | Qt only: view models, QML pages, translations, tray and taskbar |
+
+Three threads share the store file, each with its own connection: `gitkeeper-relay` polls GitHub,
+`gitkeeper-autopilot` runs reviews and fixes, and `gitkeeper-builder` exists only during a build.
+View models start short `gitkeeper-*` workers for anything that blocks; `tools/ui_thread_guard.py`
+fails CI when a slot blocks the UI thread.
 
 ## 4. State machine
 
@@ -258,7 +251,7 @@ which takes the hash algorithm from the server, so they need no change.
 - TDD for every slice: tests first, from the issue's acceptance criteria.
 - Pure modules (`state`, `verdict`, `packet`, `prompts`) need no fakes. I/O modules use
   injected fakes (`opener`, `run`, store, clock). No test touches the network.
-- CI (R2): ruff on `relay/` and `ui/`, the full pytest suite. Windows-only tests are
+- CI (R2): ruff on every Python file, the full pytest suite. Windows-only tests are
   skipped on Linux CI.
 - PR guard and generated code map come from Vibe-code-Architect (R1).
 

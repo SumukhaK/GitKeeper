@@ -1,10 +1,11 @@
-"""Generate docs/CODEMAP.md: every source file and its top-level symbols.
+"""Generate docs/CODEMAP.md: every source file, its summary and its top-level symbols.
 
 This is the project's "memory graph". It is produced from the code, never written
 by hand or by a model, so it cannot drift. CI runs it with ``--check`` and fails
 when the committed map is stale; regenerate it with ``python tools/codemap.py``.
 
-Top-level symbols only, found with simple per-language patterns. Standard library only.
+The summary is the first line of a Python module's docstring. Top-level symbols only,
+found with simple per-language patterns. Standard library only, plus tomli on Python 3.10.
 """
 
 from __future__ import annotations
@@ -15,7 +16,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-import tomllib
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 _PATTERNS: dict[str, re.Pattern[str]] = {
     ".py": re.compile(r"^(?:async\s+)?(class|def)\s+([A-Za-z]\w*)", re.MULTILINE),
@@ -32,12 +36,14 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
         re.MULTILINE,
     ),
 }
+_SUMMARY = re.compile(r'\A"""(.+?)(?:"""|$)', re.MULTILINE)
 _SKIP_DIRS = {".git", "build", "target", ".gradle", "__pycache__", ".venv", "node_modules"}
 
 
 @dataclass(frozen=True)
 class Entry:
     path: str
+    summary: str
     symbols: tuple[str, ...]
 
 
@@ -54,8 +60,9 @@ def scan(root: Path, roots: tuple[str, ...]) -> list[Entry]:
                 continue
             text = file.read_text(encoding="utf-8", errors="replace")
             symbols = tuple(f"{kind} {name}" for kind, name in _PATTERNS[file.suffix].findall(text))
+            summary = _SUMMARY.match(text) if file.suffix == ".py" else None
             relative = file.relative_to(root).as_posix()
-            entries[relative] = Entry(relative, symbols)
+            entries[relative] = Entry(relative, summary[1].strip() if summary else "", symbols)
     return [entries[key] for key in sorted(entries)]
 
 
@@ -69,10 +76,9 @@ def render(entries: list[Entry]) -> str:
     if not entries:
         lines.append("_No source files yet._")
     for entry in entries:
-        lines.append(
-            f"- `{entry.path}`"
-            + (": " + ", ".join(f"`{s}`" for s in entry.symbols) if entry.symbols else "")
-        )
+        symbols = ", ".join(f"`{symbol}`" for symbol in entry.symbols)
+        about = " ".join(part for part in (entry.summary, symbols) if part)
+        lines.append(f"- `{entry.path}`" + (f": {about}" if about else ""))
     return "\n".join(lines) + "\n"
 
 
