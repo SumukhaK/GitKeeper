@@ -1005,6 +1005,7 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
         assert merge.property("enabled") is False
         assert merge.property("text") == "Merging…"
         assert find_control(window, "reviewsItem56").property("opacity") < 1
+        assert find_control(window, "reviewsPhase56").property("text") == "Merging…"
         assert reviews.merge(REPO, 56) is False
     finally:
         release.set()
@@ -1018,6 +1019,7 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
     assert merge.property("enabled") is True
     assert merge.property("text") == "Merge"
     assert find_control(window, "reviewsItem56").property("opacity") == 1
+    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
     assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
 
 
