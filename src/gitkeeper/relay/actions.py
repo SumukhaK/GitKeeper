@@ -158,6 +158,7 @@ class RelayActions:
         if record.head_sha != record.reviewed_sha or pr.head_sha != record.reviewed_sha:
             raise StaleHead()
         self.github.merge_pull_request(repository, pr_number, expected_head_sha=record.reviewed_sha)
+        self.store.put(state.merged(record))
         return True
 
     def reset(self, repository: str, pr_number: int) -> bool:

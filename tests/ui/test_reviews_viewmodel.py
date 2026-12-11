@@ -298,7 +298,7 @@ def test_every_pr_slot_refuses_missing_pr_or_illegal_phase(method, missing):
         ("submit_verdict", A, APPROVE, "", M),
         ("submit_verdict", A, CHANGES, "Fix PR 56 on feature/fox: Fix the fox.", B),
         ("ci_fix_prompt", C, CHANGES, "CI-fix attempt 2 of 3", C),
-        ("merge", M, CHANGES, True, M),
+        ("merge", M, CHANGES, True, Phase.done),
         ("reset", B, CHANGES, True, Phase.ci_pending),
         ("next_task_prompt", R, CHANGES, "Task 60: R15 Config\nTask body", R),
     ],

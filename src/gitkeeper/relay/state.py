@@ -144,6 +144,12 @@ def verdict_recorded(record: PrRecord, approved: bool) -> PrRecord:
     )
 
 
+def merged(record: PrRecord) -> PrRecord:
+    if record.phase is not Phase.ready_to_merge:
+        raise ValueError(f"merged is not allowed from {record.phase.value}")
+    return replace(record, phase=Phase.done)
+
+
 def owner_reset(record: PrRecord) -> PrRecord:
     if record.phase is not Phase.blocked:
         raise ValueError(f"owner reset is not allowed from {record.phase.value}")

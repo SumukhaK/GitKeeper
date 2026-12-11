@@ -10,6 +10,7 @@ from gitkeeper.relay.state import (
     PrRecord,
     advance,
     block,
+    merged,
     owner_reset,
     packet_copied,
     verdict_recorded,
@@ -307,3 +308,14 @@ def test_a_re_run_recovers_an_infrastructure_block_on_the_same_head(checks, phas
 def test_other_blocks_stay_blocked_when_checks_pass() -> None:
     blocked = record(Phase.blocked, blocked_reason="review_rounds_exhausted")
     assert advance(blocked, facts("passed")) == blocked
+
+
+def test_a_merged_pull_request_is_done() -> None:
+    ready = record(Phase.ready_to_merge, reviewed_sha="old")
+    assert merged(ready) == replace(ready, phase=Phase.done)
+
+
+@pytest.mark.parametrize("phase", [p for p in Phase if p is not Phase.ready_to_merge])
+def test_only_a_ready_pull_request_can_be_marked_merged(phase: Phase) -> None:
+    with pytest.raises(ValueError):
+        merged(record(phase))
