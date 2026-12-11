@@ -1,3 +1,5 @@
+"""Settings and first-run setup state: repositories, connections, models, updates."""
+
 import re
 import sqlite3
 import threading

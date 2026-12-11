@@ -1,3 +1,5 @@
+"""The GitHub poll loop: read pull requests and checks, advance each record, set the next delay."""
+
 import re
 import threading
 import time
