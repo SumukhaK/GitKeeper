@@ -273,3 +273,22 @@ def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
 def test_autopilot_push_addendum_rejects_missing_branch(branch: object) -> None:
     with pytest.raises(ValueError, match="branch"):
         autopilot_push_addendum(branch)
+
+
+def test_ci_fix_prompt_shows_the_log_excerpt_of_each_check() -> None:
+    prompt = ci_fix_prompt(
+        pr_number=36,
+        branch="feature/at-08",
+        failures=(
+            CiFailure(
+                "Android CI",
+                ("Process completed with exit code 1.",),
+                "Check Android CI failed.",
+                log_excerpt="AdbdRecoveryTest > p10 FAILED\n    java.lang.AssertionError: boom",
+            ),
+        ),
+        attempt=1,
+        max_attempts=3,
+    )
+    assert "From the job log:\n```\nAdbdRecoveryTest > p10 FAILED\n" in prompt
+    assert "java.lang.AssertionError: boom\n```" in prompt

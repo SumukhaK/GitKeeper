@@ -297,6 +297,19 @@ def test_blocked_record_rechecks_checks_on_a_new_head() -> None:
     assert result.blocked_reason is None
 
 
+@pytest.mark.parametrize(
+    "checks, phase", [("passed", Phase.review_needed), ("pending", Phase.ci_pending)]
+)
+def test_a_re_run_recovers_an_infrastructure_block_on_the_same_head(checks, phase) -> None:
+    result = advance(record(Phase.blocked, blocked_reason="ci_infrastructure"), facts(checks))
+    assert (result.phase, result.blocked_reason, result.ci_attempts) == (phase, None, 0)
+
+
+def test_other_blocks_stay_blocked_when_checks_pass() -> None:
+    blocked = record(Phase.blocked, blocked_reason="review_rounds_exhausted")
+    assert advance(blocked, facts("passed")) == blocked
+
+
 def test_a_merged_pull_request_is_done() -> None:
     ready = record(Phase.ready_to_merge, reviewed_sha="old")
     assert merged(ready) == replace(ready, phase=Phase.done)

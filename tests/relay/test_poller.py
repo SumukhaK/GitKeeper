@@ -1,6 +1,7 @@
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -81,6 +82,49 @@ def test_real_assertion_failure_stays_ci_failed():
     assert store.get(REPO, 42).phase is Phase.ci_failed
 
 
+LOGS = Path(__file__).parent / "fixtures" / "ci_logs"
+
+
+def test_a_download_failure_found_only_in_the_job_log_blocks_as_infrastructure():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
+    github.annotations[1] = ("Process completed with exit code 1.",)
+    github.logs[1] = (LOGS / "robolectric_download.log").read_text(encoding="utf-8")
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.blocked_reason) == (Phase.blocked, "ci_infrastructure")
+    assert current.ci_attempts == 0
+
+
+def test_a_real_failure_in_the_job_log_stays_ci_failed():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
+    github.annotations[1] = ("Process completed with exit code 1.",)
+    github.logs[1] = (LOGS / "assertion_failure.log").read_text(encoding="utf-8")
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).phase is Phase.ci_failed
+
+
+def test_each_job_log_is_downloaded_once():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.failure)
+    instance = poller(github, FakeStore(record()))[0]
+
+    instance.poll_once()
+    instance.poll_once()
+
+    assert github.log_calls == [(REPO, 1)]
+
+
 def record(number=42, phase=Phase.ci_pending, **changes):
     item = PrRecord(REPO, number, SHA, phase, 0, 0, None, None)
     return replace(item, **changes)
@@ -105,6 +149,14 @@ class FakeGitHub:
         self.detail_calls = []
         self.task_calls = []
         self.annotations = {}
+        self.logs = {}
+        self.log_calls = []
+
+    def get_job_log(self, repository, job_id):
+        if type(job_id) is not int:
+            raise GitHubResponseError()
+        self.log_calls.append((repository, job_id))
+        return self.logs.get(job_id, "")
 
     def list_open_pull_requests(self, repository):
         return self.pulls.get(repository, [])

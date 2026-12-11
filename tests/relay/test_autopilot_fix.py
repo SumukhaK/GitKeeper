@@ -53,6 +53,9 @@ class FakeGitHub:
     def get_check_annotations(self, repository, check_run_id):
         return ("host_test[debug] failed: screen cleared",)
 
+    def get_job_log(self, repository, job_id):
+        return "2026-12-11T05:54:21.6053732Z HostTest > screenCleared FAILED\n"
+
     def post_pr_comment(self, repository, number, body):
         self.comments.append(body)
         return "url"
@@ -285,6 +288,7 @@ def test_ci_failed_phase_sends_the_ci_fix_prompt(env):
     assert "CI-fix attempt 1 of 3" in message
     assert "Android CI" in message
     assert "host_test[debug] failed: screen cleared" in message
+    assert "HostTest > screenCleared FAILED" in message
     assert "1. Fix the host." not in message
     assert autopilot_push_addendum(BRANCH) in message
 
