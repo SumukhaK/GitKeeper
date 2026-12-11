@@ -53,6 +53,7 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     actionCompleted = Signal(str, str, int, str)
     _items_loaded = Signal(object)
@@ -93,6 +94,7 @@ class ReviewsViewModel(QObject):
         self._refresh_thread = None
         self._actions_async = actions_async
         self._action_thread = None
+        self._busy = {}
         self._items_loaded.connect(self._apply_items)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
@@ -104,6 +106,9 @@ class ReviewsViewModel(QObject):
         lambda self: any("review_packet" in i["allowed_actions"] for i in self._items),
         notify=changed,
     )
+    # Pull requests with an action in flight: "owner/repo#number" -> action. Its own signal,
+    # because changed rebuilds the cards and would clear a half-typed verdict.
+    busyActions = Property("QVariantMap", lambda self: dict(self._busy), notify=busyChanged)
     error_message = Property(str, lambda self: self._error, notify=changed)
     autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
 
@@ -228,6 +233,13 @@ class ReviewsViewModel(QObject):
         except (QueueError, VerdictError, ValueError, KeyError, sqlite3.Error) as error:
             return None, _error_text(error)
 
+    def _busy_worker(self, key, *args):
+        try:
+            self._action_worker(*args)
+        finally:
+            del self._busy[key]
+            self.busyChanged.emit()
+
     def _action_worker(self, action, repository, pr_number, method, args):
         store = None
         try:
@@ -252,9 +264,14 @@ class ReviewsViewModel(QObject):
             result, error = self._call_action(lambda: getattr(self._actions, method)(*args))
             self._finish_action(action, repository, pr_number, result, error)
             return default if error else result
+        key = f"{repository}#{pr_number}"
+        if key in self._busy:
+            return default
+        self._busy[key] = action
+        self.busyChanged.emit()
         self._action_thread = threading.Thread(
-            target=self._action_worker,
-            args=(action, repository, pr_number, method, args),
+            target=self._busy_worker,
+            args=(key, action, repository, pr_number, method, args),
             name=f"gitkeeper-review-{action}",
             daemon=True,
         )

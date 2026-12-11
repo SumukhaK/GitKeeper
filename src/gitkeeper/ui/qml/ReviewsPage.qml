@@ -32,7 +32,7 @@ Item {
                     root.remember("workerPrompts", root.itemKey(item), text)
                     root.copyText(item, text)
                 }
-            } else {
+            } else if (reviewsViewModel.error_message === "") {
                 reviewsViewModel.refresh()
             }
         }
@@ -159,9 +159,11 @@ Item {
             readonly property string prompt: item.worker_prompt !== ""
                 ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
             readonly property bool promptOpen: root.promptIsOpen(item)
+            readonly property string busyAction: reviewsViewModel ? (reviewsViewModel.busyActions[key] || "") : ""
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: theme.radius
             color: theme.surface; border.color: theme.hairline; border.width: 1
+            enabled: busyAction === ""; opacity: enabled ? 1 : 0.6
             Accessible.name: accessibleLabel
 
             Rectangle {
@@ -330,7 +332,10 @@ Item {
                         ]
                         model: actions
                         delegate: GkButton {
-                            objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]; text: modelData[1]
+                            objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]
+                            readonly property bool merging: modelData[0] === "reviewMerge" && card.busyAction === "merge"
+                            text: merging ? t["reviews.action.merging"] : modelData[1]
+                            opacity: enabled || merging ? 1 : 0.45
                             enabled: modelData[0] !== "reviewVerdictRecord" || verdictInput.text.trim() !== ""
                             tone: root.actionTone(modelData[0], item)
                             compact: true
