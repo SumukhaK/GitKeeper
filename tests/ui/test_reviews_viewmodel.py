@@ -184,6 +184,7 @@ def make(
     relay.get_check_state.return_value = relay.checks
     relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
     relay.get_check_annotations.side_effect = lambda repo, run_id: ("AssertionError: expected fox",)
+    relay.get_job_log.return_value = "FoxTest > feeds FAILED\n"
     relay.fail = lambda name, error: setattr(getattr(relay, name), "side_effect", error)
     relay.settings = {}
     relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
