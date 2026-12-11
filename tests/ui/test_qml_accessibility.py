@@ -6,8 +6,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QMetaObject,
+    QObject,
+    QPoint,
+    QPointF,
+    Qt,
+    QUrl,
+)
+from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -842,6 +851,46 @@ def test_approval_refreshes_ready_to_merge_controls():
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     assert find_control(window, "reviewMerge56Button").property("visible") is True
     assert find_control(window, "reviewMerge56Button").property("enabled") is True
+
+
+def test_long_verdict_wraps_and_scrolls_with_wheel_and_keyboard():
+    application, _, window, _ = open_reviews(Phase.awaiting_verdict)
+    verdict = find_control(window, "reviewVerdict56Input")
+    box = find_control(window, "reviewVerdict56Scroll")
+    view = box.property("contentItem")
+    empty_height = box.height()
+
+    verdict.setProperty("text", "\n".join(f"{n}. " + "long finding " * 40 for n in range(30)))
+    QTest.qWait(50)
+    assert empty_height < box.height() <= 160
+    assert verdict.property("contentWidth") <= box.width()
+    assert view.property("contentHeight") > view.height()
+    assert find_control(window, "reviewVerdict56ScrollBar").property("visible") is True
+
+    verdict.forceActiveFocus()
+    verdict.setProperty("cursorPosition", 0)
+    QTest.qWait(50)
+    assert view.property("contentY") == 0
+    QTest.keyClick(window, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+    QTest.qWait(50)
+    assert view.property("contentY") > 0
+
+    verdict.setProperty("cursorPosition", 0)
+    QTest.qWait(50)
+    middle = box.mapToScene(QPointF(box.width() / 2, box.height() / 2))
+    wheel = QWheelEvent(
+        middle,
+        window.mapToGlobal(middle),
+        QPoint(),
+        QPoint(0, -120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    application.sendEvent(window, wheel)
+    QTest.qWait(300)
+    assert view.property("contentY") > 0
 
 
 def test_stored_worker_prompt_is_copyable_without_a_current_session_verdict():
