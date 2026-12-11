@@ -59,6 +59,7 @@ def github_client():
     )
     client.next_task_issue.return_value = None
     client.blocked_by_issue_numbers.return_value = ()
+    client.integration_branch.return_value = "develop"
     return client
 
 
