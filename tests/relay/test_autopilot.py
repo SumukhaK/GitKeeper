@@ -233,9 +233,13 @@ class RerunActions(FakeActions):
         super().__init__()
         self.reruns = []
 
-    def rerun_infra(self, repository, number):
-        self.reruns.append(number)
-        return 1
+        self.runs = (900,)
+
+    def infra_rerun_runs(self, repository, number):
+        return self.runs
+
+    def rerun_runs(self, repository, runs):
+        self.reruns.append(runs)
 
 
 def put_infra(store, number, head=SHA):
@@ -247,13 +251,27 @@ def test_an_infrastructure_failure_is_rerun_once_per_head(store):
     put_infra(store, 7)
     autopilot, calls = pilot(store, actions=actions)
 
-    assert autopilot.step(NOW) == "#7: re-ran 1 failed CI job (infrastructure)"
+    assert autopilot.step(NOW) == "#7: re-ran the failed jobs of 1 CI run (infrastructure)"
     assert autopilot.step(NOW) == "idle: nothing to do"
     put_infra(store, 7, head="b" * 40)
     autopilot.step(NOW)
 
-    assert actions.reruns == [7, 7]
+    assert actions.reruns == [(900,), (900,)]
     assert calls == []
+
+
+def test_a_rerun_waits_for_the_ci_run_to_finish_without_using_its_try(store):
+    actions = RerunActions()
+    actions.runs = None
+    put_infra(store, 7)
+    autopilot, _ = pilot(store, actions=actions)
+
+    autopilot.step(NOW)
+    assert actions.reruns == []
+
+    actions.runs = (900,)
+    autopilot.step(NOW)
+    assert actions.reruns == [(900,)]
 
 
 def test_a_real_ci_failure_is_never_rerun(store):

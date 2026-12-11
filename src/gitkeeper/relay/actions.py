@@ -182,16 +182,30 @@ class RelayActions:
             self._template(repository, "task"), issue, self.github.integration_branch(repository)
         )
 
-    def rerun_infra(self, repository: str, pr_number: int) -> int:
-        """Re-run the failed, cancelled or timed-out jobs of the stored head; return how many."""
+    def infra_rerun_runs(self, repository: str, pr_number: int) -> tuple[int, ...] | None:
+        """The Actions runs whose failed jobs to re-run on the stored head, each once.
+
+        None while a required check has not reported or a run is still going: GitHub
+        refuses to re-run jobs of an unfinished run, and that must not use up the one try.
+        """
         record = self._record(repository, pr_number)
-        checks = self.github.get_check_state(
-            repository, pr_number, record.head_sha, self.required_checks[repository]
-        )
-        jobs = [int(r.check_run_id) for r in checks.results if r.conclusion in _RERUNNABLE]
-        for job_id in jobs:
-            self.github.rerun_job(repository, job_id)
-        return len(jobs)
+        required = self.required_checks[repository]
+        checks = self.github.get_check_state(repository, pr_number, record.head_sha, required)
+        if set(required) - {result.check_id for result in checks.results}:
+            return None
+        runs: dict[int, None] = {}
+        for result in checks.results:
+            if result.conclusion not in _RERUNNABLE:
+                continue
+            run_id, finished = self.github.workflow_run_of_job(repository, int(result.check_run_id))
+            if not finished:
+                return None
+            runs[run_id] = None
+        return tuple(runs)
+
+    def rerun_runs(self, repository: str, runs: Collection[int]) -> None:
+        for run_id in runs:
+            self.github.rerun_failed_jobs(repository, run_id)
 
     def review_failed(self, repository: str, pr_number: int, reason: str) -> None:
         """Return an autopilot review that produced no verdict to the queue."""

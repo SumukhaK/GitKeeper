@@ -230,10 +230,10 @@ def test_a_refused_merge_leaves_the_pull_request_ready():
     relay.put.assert_not_called()
 
 
-def test_rerun_infra_reruns_the_failed_and_cancelled_jobs_of_the_head():
+def infra_checks(relay, runs):
+    """Three jobs on the head: 11 failed, 12 passed, 13 cancelled; runs maps job -> run."""
     from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 
-    relay, actions = make(Phase.blocked, required=("unit-tests", "lint", "build"))
     relay.get_check_state.return_value = CheckState(
         HEAD,
         ("unit-tests", "lint", "build"),
@@ -243,8 +243,41 @@ def test_rerun_infra_reruns_the_failed_and_cancelled_jobs_of_the_head():
             CheckResult("build", "13", HEAD, CheckConclusion.cancelled),
         ),
     )
+    relay.workflow_run_of_job.side_effect = lambda repo, job: runs[job]
 
-    assert actions.rerun_infra(REPO, 56) == 2
 
+def test_infra_reruns_name_each_finished_run_once():
+    relay, actions = make(Phase.blocked, required=("unit-tests", "lint", "build"))
+    infra_checks(relay, {11: (900, True), 13: (900, True)})
+
+    assert actions.infra_rerun_runs(REPO, 56) == (900,)
     relay.get_check_state.assert_called_once_with(REPO, 56, HEAD, ("unit-tests", "lint", "build"))
-    assert [c.args for c in relay.rerun_job.call_args_list] == [(REPO, 11), (REPO, 13)]
+
+
+def test_no_rerun_while_a_run_of_the_head_is_still_going():
+    relay, actions = make(Phase.blocked, required=("unit-tests", "lint", "build"))
+    infra_checks(relay, {11: (900, True), 13: (901, False)})
+
+    assert actions.infra_rerun_runs(REPO, 56) is None
+
+
+def test_no_rerun_while_a_required_check_has_not_reported():
+    from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+
+    relay, actions = make(Phase.blocked, required=("unit-tests", "lint"))
+    relay.get_check_state.return_value = CheckState(
+        HEAD,
+        ("unit-tests", "lint"),
+        (CheckResult("unit-tests", "11", HEAD, CheckConclusion.failure),),
+    )
+    relay.workflow_run_of_job.return_value = (900, True)
+
+    assert actions.infra_rerun_runs(REPO, 56) is None
+
+
+def test_rerun_runs_posts_once_per_run():
+    relay, actions = make(Phase.blocked)
+
+    actions.rerun_runs(REPO, (900, 901))
+
+    assert [c.args for c in relay.rerun_failed_jobs.call_args_list] == [(REPO, 900), (REPO, 901)]

@@ -269,11 +269,24 @@ class GitHubRestClient(GitHubReads):
             },
         )
 
-    def rerun_job(self, repository: str, job_id: int) -> None:
-        """Re-run one GitHub Actions job (a check run id) and the jobs that depend on it."""
-        if isinstance(job_id, bool) or not isinstance(job_id, int) or job_id <= 0:
-            raise ValueError("A job id must be a positive integer.")
-        self._write(f"{self._repository_url(repository)}/actions/jobs/{job_id}/rerun", method="POST")
+    def workflow_run_of_job(self, repository: str, job_id: int) -> tuple[int, bool]:
+        """The Actions run a job (check run) belongs to, and whether every job in it finished."""
+        base = self._repository_url(repository)
+        job, _ = self._get(f"{base}/actions/jobs/{_pr_number(job_id)}")
+        run_id = job.get("run_id") if isinstance(job, Mapping) else None
+        if isinstance(run_id, bool) or not isinstance(run_id, int) or run_id <= 0:
+            raise GitHubResponseError()
+        run, _ = self._get(f"{base}/actions/runs/{run_id}")
+        if not isinstance(run, Mapping) or not isinstance(run.get("status"), str):
+            raise GitHubResponseError()
+        return run_id, run["status"] == "completed"
+
+    def rerun_failed_jobs(self, repository: str, run_id: int) -> None:
+        """Re-run the failed and cancelled jobs of one finished Actions run, in one call."""
+        if isinstance(run_id, bool) or not isinstance(run_id, int) or run_id <= 0:
+            raise ValueError("A run id must be a positive integer.")
+        url = f"{self._repository_url(repository)}/actions/runs/{run_id}/rerun-failed-jobs"
+        self._write(url, method="POST")
 
     def create_pull_request(
         self, repository: str, *, title: str, body: str, head: str, base: str

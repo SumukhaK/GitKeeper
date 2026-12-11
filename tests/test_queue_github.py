@@ -1237,19 +1237,37 @@ def test_a_redirect_off_https_is_refused_before_download():
     assert downloader.calls == []
 
 
-def test_rerun_job_posts_to_the_job_rerun_endpoint():
+def test_workflow_run_of_job_reads_the_run_and_whether_it_finished():
+    client, opener = _client(
+        _Response({"id": 11, "run_id": 4872}), _Response({"id": 4872, "status": "in_progress"})
+    )
+
+    assert client.workflow_run_of_job(REPOSITORY, 11) == (4872, False)
+
+    assert [call["url"] for call in opener.calls] == [
+        f"{API}/repos/{REPOSITORY}/actions/jobs/11",
+        f"{API}/repos/{REPOSITORY}/actions/runs/4872",
+    ]
+
+
+def test_a_completed_run_is_reported_finished():
+    client, _ = _client(_Response({"run_id": 7}), _Response({"status": "completed"}))
+    assert client.workflow_run_of_job(REPOSITORY, 11) == (7, True)
+
+
+def test_rerun_failed_jobs_posts_once_for_the_run():
     client, opener = _client(_Response({}))
 
-    client.rerun_job(REPOSITORY, 149409623618)
+    client.rerun_failed_jobs(REPOSITORY, 4872)
 
     request = opener.calls[0]["request"]
-    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/actions/jobs/149409623618/rerun"
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/actions/runs/4872/rerun-failed-jobs"
     assert request.get_method() == "POST"
 
 
-@pytest.mark.parametrize("job_id", [0, -1, "12", True])
-def test_rerun_job_rejects_a_bad_job_id_without_request(job_id):
+@pytest.mark.parametrize("run_id", [0, -1, "12", True])
+def test_rerun_failed_jobs_rejects_a_bad_run_id_without_request(run_id):
     client, opener = _client()
     with pytest.raises(ValueError):
-        client.rerun_job(REPOSITORY, job_id)
+        client.rerun_failed_jobs(REPOSITORY, run_id)
     assert opener.calls == []

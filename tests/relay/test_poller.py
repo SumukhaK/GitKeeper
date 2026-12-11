@@ -113,6 +113,37 @@ def test_a_real_failure_in_the_job_log_stays_ci_failed():
     assert store.get(REPO, 42).phase is Phase.ci_failed
 
 
+def test_a_download_failure_next_to_a_real_failure_is_a_code_failure():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(
+        Conclusion.failure, Conclusion.failure, required=("ci/test", "ci/build")
+    )
+    github.logs[1] = (LOGS / "robolectric_download.log").read_text(encoding="utf-8")
+    github.logs[2] = (LOGS / "assertion_failure.log").read_text(encoding="utf-8")
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).phase is Phase.ci_failed
+
+
+def test_two_download_failures_are_infrastructure():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = checks(
+        Conclusion.failure, Conclusion.failure, required=("ci/test", "ci/build")
+    )
+    github.logs[1] = github.logs[2] = (LOGS / "robolectric_download.log").read_text(
+        encoding="utf-8"
+    )
+    store = FakeStore(record())
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).blocked_reason == "ci_infrastructure"
+
+
 def test_each_job_log_is_downloaded_once():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]
