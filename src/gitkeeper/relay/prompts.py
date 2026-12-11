@@ -87,13 +87,22 @@ def task_prompt(
     issue_number: int,
     issue_title: str,
     issue_body: str,
+    base_branch: str = "main",
 ) -> str:
     _require("template", template)
     _require("issue_number", issue_number)
     _require("issue_title", issue_title)
     _require("issue_body", issue_body)
+    _require("base_branch", base_branch)
+    if "<BASE_BRANCH>" not in template:
+        # Older project templates name no base; say it so work lands on the right branch.
+        template += (
+            f"\n\nBase branch: `{base_branch}`. Create your branch from the latest "
+            f"`{base_branch}` and open the PR into `{base_branch}`, whatever the steps above say.\n"
+        )
     result = (
         template.replace("<ISSUE_NUMBER>", str(issue_number))
+        .replace("<BASE_BRANCH>", base_branch)
         .replace("<ISSUE_TITLE>", issue_title)
         .replace("<ISSUE_BODY>", issue_body)
     )

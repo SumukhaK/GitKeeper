@@ -169,7 +169,9 @@ class RelayActions:
         issue = self.github.next_task_issue(repository)
         if issue is None:
             raise ValueError("no next task")
-        return render_task_prompt(self._template(repository, "task"), issue)
+        return render_task_prompt(
+            self._template(repository, "task"), issue, self.github.integration_branch(repository)
+        )
 
     def review_failed(self, repository: str, pr_number: int, reason: str) -> None:
         """Return an autopilot review that produced no verdict to the queue."""
