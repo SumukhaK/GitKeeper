@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -495,3 +496,10 @@ def test_parse_events_stderr_beside_a_good_answer_is_not_a_failure():
 def test_parse_events_stderr_without_an_answer_is_a_failure():
     result = parse_events("", "opencode crashed", 0, LIMIT_PATTERNS)
     assert (result.error_kind, result.raw_error) == ("other", "opencode crashed")
+
+
+def test_run_process_reads_the_models_reply_as_utf8():
+    reply = "\u201cLooks good\u201d \u2014 caf\u00e9"
+    code = f"import sys; sys.stdout.buffer.write({reply!a}.encode('utf-8'))"
+
+    assert run_process([sys.executable, "-c", code], timeout=30).stdout == reply

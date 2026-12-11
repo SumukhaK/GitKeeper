@@ -1,4 +1,5 @@
 import subprocess
+import sys
 
 from gitkeeper.relay import process
 
@@ -65,3 +66,11 @@ def test_update_check_git_uses_the_hidden_runner(tmp_path, monkeypatch):
     update_check.UpdateChecker(root=tmp_path)._git("status")
 
     assert seen and seen[0]["capture_output"] is True
+
+
+def test_text_output_is_read_as_utf8_whatever_the_windows_code_page():
+    code = "import sys; sys.stdout.buffer.write('\\u201cdone\\u201d'.encode('utf-8'))"
+
+    completed = process.run([sys.executable, "-c", code], capture_output=True, text=True)
+
+    assert completed.stdout == "\u201cdone\u201d"
