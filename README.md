@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.4" src="https://img.shields.io/badge/release-v0.1.4-orange">
+  <img alt="release: v0.1.5" src="https://img.shields.io/badge/release-v0.1.5-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -53,15 +53,58 @@ and captioned. The real black-UI app, showing the Home update:
 The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
 
-## What's new since v0.1.4
+## What's new in v0.1.5
 
+**Models from any provider**
 - **Bring your own provider.** Review, fix and build runs work with any provider OpenCode is
   signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot, a local model), not
   only OpenCode Go. Model IDs such as `openrouter/anthropic/claude-sonnet-4.5` are accepted.
+  Design: [ADR 0004](docs/adr/0004-bring-your-own-provider.md).
 - **No silent failures without models.** When none of a ladder's models is available, Home and
   Settings say so and runs wait with "waiting: pick models in Settings".
 - **Usage for every run.** GitKeeper records the tokens and estimated cost of each run and shows
-  them on Home. The Go plan meters and the Go key in Settings appear only for Go users.
+  them on Home. The Go plan meters and the Go key in Settings appear only for Go users, and the
+  Go key now lives in Windows Credential Manager instead of `config.toml`.
+- **A used-up plan ends the run.** When OpenCode reports that a model's plan or quota is
+  exhausted, the run stops at once and the next ladder model takes over, instead of waiting.
+- **Clearer OpenCode errors.** Failures, rate limits and quota limits are classified from
+  OpenCode's structured output, and the 1.x CLI version is checked before any run.
+
+**Only reviewed code merges**
+- **Autopilot never merges.** Auto-merge is gone; only the owner clicks Merge.
+- **Review pinned to the exact commit.** The review packet's diff and the verdict are tied to
+  the reviewed head SHA, and a verdict for an older head is refused.
+- **`gitkeeper/review` status.** Opt a repository in and GitKeeper posts a commit status on the
+  commit it reviewed, so GitHub can block merges it hasn't approved
+  ([docs/review-status.md](docs/review-status.md)).
+- **Workers on their own token.** Workers can push with a separate GitHub account whose token is
+  kept in Windows Credential Manager ([docs/worker-token.md](docs/worker-token.md)), and the PR
+  rules check runs from the base branch, not the PR head.
+
+**A steadier loop**
+- **Smarter polling.** GitHub reads use ETags, polling speeds up while CI runs and backs off when
+  idle, and model runs no longer hold up polling.
+- **CI failures diagnosed from the job log.** GitKeeper reads the failed job's log, tells an
+  infrastructure failure (download error, lost runner, timeout) from a real one, and re-runs an
+  infrastructure failure once per head by itself. Missing required checks are named, and a
+  repository with no required checks is allowed by explicit choice.
+- **Builder works from `develop`.** Start builder branches from and opens PRs into `develop`
+  when it exists, the task prompt names that base, and tasks already shipped into `develop` are
+  no longer offered again. A failed build no longer blocks the next one, says why it ended
+  without a commit, and its PRs can be fixed by autopilot.
+- **Autopilot survives errors.** A failing review is bounded instead of repeated, quitting stops
+  a running model, finished worktrees are removed, long Windows paths are cleaned, and model,
+  git and gh output is read as UTF-8.
+- **Owner follows the signed-in account**, and SHA-256 repositories with an old
+  `actions/checkout` are shown as blocked instead of retried.
+
+**Reviews and Home**
+- A blocked PR says why and what to do next. A card is disabled while its action runs, says
+  "Merging…" during a merge and leaves the list as soon as it merges. The verdict box wraps and
+  scrolls, and "Copied" clears after three seconds.
+- Home has a **Next task** card with **Start builder** (owner-triggered) behind a handscroll
+  confirmation, and Settings shows the installed version.
+- A rejected verdict says why, and Settings → Updates says when a pull needs a reinstall.
 
 ## What's new in v0.1.4
 
@@ -229,6 +272,10 @@ opencode-go/iceman-contributor-free
 | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | Architecture, state machine, packet and verdict formats, GitHub API, storage |
 | [`docs/CODEMAP.md`](docs/CODEMAP.md) | Every module with a one-line summary (generated) |
 | [`docs/TRACKER.md`](docs/TRACKER.md) | The v1 and autopilot tasks in order; each links an issue with a ready worker prompt |
+| [`docs/adr/`](docs/adr) | Architecture decisions, such as the builder (0002) and bring-your-own provider (0004) |
+| [`docs/worker-token.md`](docs/worker-token.md) | Giving workers their own GitHub account and token |
+| [`docs/review-status.md`](docs/review-status.md) | The `gitkeeper/review` commit status and how to require it |
+| [`docs/RELEASING.md`](docs/RELEASING.md) | Bumping the version, tagging and the Windows release build |
 
 ## Tech stack
 
