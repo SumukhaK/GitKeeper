@@ -226,3 +226,54 @@ def test_a_ladder_with_no_available_model_waits_for_settings(store):
 
     save_catalog(store, Catalog(("signed/worker", "gone/reviewer")))
     assert autopilot.step(NOW) == "#1: done"
+
+
+class RerunActions(FakeActions):
+    def __init__(self):
+        super().__init__()
+        self.reruns = []
+
+    def rerun_infra(self, repository, number):
+        self.reruns.append(number)
+        return 1
+
+
+def put_infra(store, number, head=SHA):
+    store.put(PrRecord(REPO, number, head, Phase.blocked, 0, 0, None, "ci_infrastructure"))
+
+
+def test_an_infrastructure_failure_is_rerun_once_per_head(store):
+    actions = RerunActions()
+    put_infra(store, 7)
+    autopilot, calls = pilot(store, actions=actions)
+
+    assert autopilot.step(NOW) == "#7: re-ran 1 failed CI job (infrastructure)"
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    put_infra(store, 7, head="b" * 40)
+    autopilot.step(NOW)
+
+    assert actions.reruns == [7, 7]
+    assert calls == []
+
+
+def test_a_real_ci_failure_is_never_rerun(store):
+    actions = RerunActions()
+    put(store, 7, Phase.ci_failed)
+    autopilot, _ = pilot(store, actions=actions)
+
+    autopilot.step(NOW)
+
+    assert actions.reruns == []
+
+
+def test_paused_or_stopped_autopilot_does_not_rerun(store):
+    actions = RerunActions()
+    put_infra(store, 7)
+    set_paused(store, True)
+    assert pilot(store, actions=actions)[0].step(NOW) == "autopilot paused"
+    set_paused(store, False)
+    assert pilot(store, config(enabled=False), actions=actions)[0].step(NOW) == "autopilot off"
+    stopped = threading.Event()
+    assert pilot(store, actions=actions, runtime=stopped)[0].step(NOW) == "autopilot stopped"
+
+    assert actions.reruns == []

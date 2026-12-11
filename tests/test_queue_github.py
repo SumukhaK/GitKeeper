@@ -1235,3 +1235,21 @@ def test_a_redirect_off_https_is_refused_before_download():
     with pytest.raises(GitHubResponseError):
         client.get_job_log(REPOSITORY, RUN_ID)
     assert downloader.calls == []
+
+
+def test_rerun_job_posts_to_the_job_rerun_endpoint():
+    client, opener = _client(_Response({}))
+
+    client.rerun_job(REPOSITORY, 149409623618)
+
+    request = opener.calls[0]["request"]
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/actions/jobs/149409623618/rerun"
+    assert request.get_method() == "POST"
+
+
+@pytest.mark.parametrize("job_id", [0, -1, "12", True])
+def test_rerun_job_rejects_a_bad_job_id_without_request(job_id):
+    client, opener = _client()
+    with pytest.raises(ValueError):
+        client.rerun_job(REPOSITORY, job_id)
+    assert opener.calls == []

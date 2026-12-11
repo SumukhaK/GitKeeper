@@ -110,6 +110,15 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
     return record
 
 
+def infra_rerun_due(record: PrRecord, *, rerun_sha: str) -> bool:
+    """An infrastructure block earns one automatic CI re-run per head; code failures none."""
+    return (
+        record.phase is Phase.blocked
+        and record.blocked_reason == _BLOCKING_CHECKS["infra"]
+        and record.head_sha != rerun_sha
+    )
+
+
 def packet_copied(record: PrRecord) -> PrRecord:
     if record.phase not in (Phase.review_needed, Phase.awaiting_verdict):
         raise ValueError(f"packet copy is not allowed from {record.phase.value}")

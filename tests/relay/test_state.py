@@ -10,6 +10,7 @@ from gitkeeper.relay.state import (
     PrRecord,
     advance,
     block,
+    infra_rerun_due,
     merged,
     owner_reset,
     packet_copied,
@@ -319,3 +320,23 @@ def test_a_merged_pull_request_is_done() -> None:
 def test_only_a_ready_pull_request_can_be_marked_merged(phase: Phase) -> None:
     with pytest.raises(ValueError):
         merged(record(phase))
+
+
+def test_an_infrastructure_block_is_due_one_rerun_per_head() -> None:
+    infra = record(Phase.blocked, blocked_reason="ci_infrastructure")
+    assert infra_rerun_due(infra, rerun_sha="")
+    assert not infra_rerun_due(infra, rerun_sha=infra.head_sha)
+    assert infra_rerun_due(infra, rerun_sha="older")
+
+
+@pytest.mark.parametrize(
+    "phase, reason",
+    [
+        (Phase.ci_failed, None),
+        (Phase.blocked, "ci_attempts_exhausted"),
+        (Phase.blocked, "sha256_checkout"),
+        (Phase.review_needed, None),
+    ],
+)
+def test_only_an_infrastructure_block_is_rerun(phase: Phase, reason: str | None) -> None:
+    assert not infra_rerun_due(record(phase, blocked_reason=reason), rerun_sha="")

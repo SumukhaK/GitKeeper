@@ -269,6 +269,12 @@ class GitHubRestClient(GitHubReads):
             },
         )
 
+    def rerun_job(self, repository: str, job_id: int) -> None:
+        """Re-run one GitHub Actions job (a check run id) and the jobs that depend on it."""
+        if isinstance(job_id, bool) or not isinstance(job_id, int) or job_id <= 0:
+            raise ValueError("A job id must be a positive integer.")
+        self._write(f"{self._repository_url(repository)}/actions/jobs/{job_id}/rerun", method="POST")
+
     def create_pull_request(
         self, repository: str, *, title: str, body: str, head: str, base: str
     ) -> str:

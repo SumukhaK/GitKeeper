@@ -228,3 +228,23 @@ def test_a_refused_merge_leaves_the_pull_request_ready():
 
     assert relay.record.phase is Phase.ready_to_merge
     relay.put.assert_not_called()
+
+
+def test_rerun_infra_reruns_the_failed_and_cancelled_jobs_of_the_head():
+    from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+
+    relay, actions = make(Phase.blocked, required=("unit-tests", "lint", "build"))
+    relay.get_check_state.return_value = CheckState(
+        HEAD,
+        ("unit-tests", "lint", "build"),
+        (
+            CheckResult("unit-tests", "11", HEAD, CheckConclusion.failure),
+            CheckResult("lint", "12", HEAD, CheckConclusion.success),
+            CheckResult("build", "13", HEAD, CheckConclusion.cancelled),
+        ),
+    )
+
+    assert actions.rerun_infra(REPO, 56) == 2
+
+    relay.get_check_state.assert_called_once_with(REPO, 56, HEAD, ("unit-tests", "lint", "build"))
+    assert [c.args for c in relay.rerun_job.call_args_list] == [(REPO, 11), (REPO, 13)]

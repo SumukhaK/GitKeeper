@@ -21,6 +21,15 @@ from gitkeeper.relay.review_status import (
 from gitkeeper.relay.tasks import render_task_prompt
 from gitkeeper.relay.verdict import parse_verdict
 
+_RERUNNABLE = frozenset(
+    {
+        CheckConclusion.failure,
+        CheckConclusion.cancelled,
+        CheckConclusion.timed_out,
+        CheckConclusion.startup_failure,
+    }
+)
+
 
 class RelayActions:
     def __init__(
@@ -170,6 +179,17 @@ class RelayActions:
         if issue is None:
             raise ValueError("no next task")
         return render_task_prompt(self._template(repository, "task"), issue)
+
+    def rerun_infra(self, repository: str, pr_number: int) -> int:
+        """Re-run the failed, cancelled or timed-out jobs of the stored head; return how many."""
+        record = self._record(repository, pr_number)
+        checks = self.github.get_check_state(
+            repository, pr_number, record.head_sha, self.required_checks[repository]
+        )
+        jobs = [int(r.check_run_id) for r in checks.results if r.conclusion in _RERUNNABLE]
+        for job_id in jobs:
+            self.github.rerun_job(repository, job_id)
+        return len(jobs)
 
     def review_failed(self, repository: str, pr_number: int, reason: str) -> None:
         """Return an autopilot review that produced no verdict to the queue."""
