@@ -818,6 +818,31 @@ def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
 
 
+def test_review_copied_label_disappears_after_three_seconds():
+    _, _, window, _ = open_reviews()
+    timer = window.findChild(QObject, "reviewCopyFeedbackTimer")
+    assert timer.property("interval") == 3000
+    timer.setProperty("interval", 50)
+
+    click(window, "reviewPacket56Button")
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+
+    QTest.qWait(200)
+    assert find_control(window, "reviewCopyFeedback56").property("text") == ""
+
+
+def test_review_copied_label_does_not_carry_over_to_the_next_step():
+    _, _, window, _ = open_reviews()
+    click(window, "reviewPacket56Button")
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+
+    find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
+    click(window, "reviewVerdictRecord56Button")
+
+    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
+    assert find_control(window, "reviewCopyFeedback56").property("text") == ""
+
+
 def test_changes_requested_verdict_can_copy_returned_worker_prompt():
     application, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)

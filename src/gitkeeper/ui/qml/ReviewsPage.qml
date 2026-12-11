@@ -12,11 +12,17 @@ Item {
     Theme { id: theme }
 
     TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
+    Timer {
+        id: copyFeedbackTimer; objectName: "reviewCopyFeedbackTimer"
+        interval: 3000
+        onTriggered: root.copyFeedback = ({})
+    }
     Connections {
         target: reviewsViewModel
         function onActionCompleted(action, repository, prNumber, result) {
             var item = { repository: repository, pr_number: prNumber }
             var text = result ? result : ""
+            root.copyFeedback = ({})
             if (action === "review_packet") {
                 if (text) {
                     root.copyText(item, text)
@@ -55,6 +61,7 @@ Item {
     function copyText(item, value) {
         copyBuffer.text = value; copyBuffer.selectAll(); copyBuffer.copy()
         remember("copyFeedback", itemKey(item), root.t["reviews.copied"])
+        copyFeedbackTimer.restart()
     }
     function copyPacket(item) {
         reviewsViewModel.review_packet(item.repository, item.pr_number)
