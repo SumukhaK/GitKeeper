@@ -5,7 +5,7 @@ from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import ANY, Mock
+from unittest.mock import ANY, Mock, call
 
 import pytest
 from PySide6.QtCore import Qt
@@ -478,6 +478,9 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
     monkeypatch.setattr(entrypoint, "config_path", lambda: path)
     composition = Mock(reviews=object())
     app_main = Mock(return_value=17)
+    order = Mock()
+    order.attach_mock(composition.close, "close")
+    monkeypatch.setattr(entrypoint, "stop_all", order.stop_all)
     monkeypatch.setattr(entrypoint, "load_config", Mock(return_value=object()))
     monkeypatch.setattr(entrypoint, "compose", Mock(return_value=composition))
     monkeypatch.setattr(ui_app, "main", app_main)
@@ -493,7 +496,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         store=composition.store,
         translator=composition.translator,
     )
-    composition.close.assert_called_once_with()
+    assert order.mock_calls == [call.stop_all(), call.close()]
 
 
 def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tmp_path):

@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from gitkeeper.relay.opencode import (
     parse_events,
     run_opencode,
     run_process,
+    stop_all,
     version_error,
 )
 
@@ -496,6 +498,43 @@ def test_parse_events_stderr_beside_a_good_answer_is_not_a_failure():
 def test_parse_events_stderr_without_an_answer_is_a_failure():
     result = parse_events("", "opencode crashed", 0, LIMIT_PATTERNS)
     assert (result.error_kind, result.raw_error) == ("other", "opencode crashed")
+
+
+def test_closing_the_app_kills_a_running_model_and_starts_no_other(monkeypatch):
+    started, killed, kills = threading.Event(), threading.Event(), []
+    outcome = []
+
+    def runs_until_killed(timeout=None):
+        started.set()
+        assert killed.wait(5)
+        return "", ""
+
+    def fake_kill(argv, **kwargs):
+        kills.append(argv)
+        killed.set()
+        return completed()
+
+    process = _fake_process(4242, runs_until_killed)
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", fake_kill)
+    monkeypatch.setattr("gitkeeper.relay.opencode._closing", threading.Event())
+
+    def work():
+        try:
+            run_opencode(["opencode", "run"], timeout_s=60)
+        except InterruptedError as error:
+            outcome.append(str(error))
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    assert started.wait(5)
+    stop_all()
+    thread.join(5)
+
+    assert outcome == ["GitKeeper is closing."]
+    assert kills == [["taskkill", "/T", "/F", "/PID", "4242"]]
+    with pytest.raises(InterruptedError):
+        run_process(["opencode", "run"], timeout=5)
 
 
 def test_run_process_reads_the_models_reply_as_utf8():

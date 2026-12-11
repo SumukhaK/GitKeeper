@@ -2,6 +2,7 @@ import sqlite3
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -70,7 +71,7 @@ def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=
     return Autopilot(
         actions or FakeActions(),
         store,
-        workspace=object(),
+        workspace=SimpleNamespace(pull_requests=lambda: []),
         github=github or FakeGitHub(),
         config=cfg or config(),
         runtime=runtime,
@@ -313,3 +314,39 @@ def test_paused_or_stopped_autopilot_does_not_rerun(store):
     assert pilot(store, actions=actions, runtime=stopped)[0].step(NOW) == "autopilot stopped"
 
     assert actions.reruns == []
+
+
+class FakeWorkspace:
+    def __init__(self, *pull_requests, error=None):
+        self.pulls, self.error, self.removed = list(pull_requests), error, []
+
+    def pull_requests(self):
+        return self.pulls
+
+    def remove(self, repository, number):
+        self.removed.append((repository, number))
+        if self.error:
+            raise self.error
+
+
+def test_the_worktree_of_a_finished_pr_is_removed(store):
+    put(store, 1, Phase.ready_to_merge)
+    put(store, 2, Phase.done)
+    autopilot, _ = pilot(store)
+    autopilot.workspace = FakeWorkspace((REPO, 1), (REPO, 2))
+
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    assert autopilot.workspace.removed == [(REPO, 2)]
+
+
+def test_a_worktree_that_cannot_be_removed_is_reported_once_and_work_goes_on(store):
+    put(store, 1, Phase.review_needed)
+    lines = []
+    autopilot, calls = pilot(store, progress=lines.append)
+    autopilot.workspace = FakeWorkspace((REPO, 2), error=WorkspaceError("file in use"))
+
+    autopilot.step(NOW)
+    autopilot.step(NOW)
+
+    assert len(calls) == 2
+    assert lines.count("#2: could not remove the old worktree: file in use") == 1

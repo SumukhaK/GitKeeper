@@ -15,6 +15,7 @@ from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.state import Phase, PrRecord, infra_rerun_due
+from gitkeeper.relay.workspace import WorkspaceError
 
 # Errors that become a status line instead of ending the autopilot thread.
 _HANDLED = (QueueError, sqlite3.Error, OSError, ValueError, CredentialStoreUnavailable)
@@ -52,6 +53,7 @@ class Autopilot:
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
+        self._removed: set[tuple[str, int]] = set()
 
     def step(self, now: datetime) -> str:
         if self.runtime is not None:
@@ -63,6 +65,7 @@ class Autopilot:
             if ladder.is_paused(self.store):
                 return "autopilot paused"
             records = sorted(self.store.list_active(), key=lambda r: r.number)
+            self._remove_finished(records)
             rerun = self._rerun_infra(records)
             if rerun:
                 return rerun
@@ -77,6 +80,19 @@ class Autopilot:
         kind, record = chosen
         self._progress(f"#{record.number}: {kind} in progress")
         return f"{notice}{self._run(record, kind, now)}"
+
+    def _remove_finished(self, records: list[PrRecord]) -> None:
+        """Delete the worktrees of PRs that are merged or closed; one try each per start."""
+        active = {(record.repository, record.number) for record in records}
+        for repository, number in self.workspace.pull_requests():
+            key = (repository, number)
+            if key in active or key in self._removed:
+                continue
+            self._removed.add(key)
+            try:
+                self.workspace.remove(repository, number)
+            except WorkspaceError as error:
+                self._progress(f"#{number}: could not remove the old worktree: {error}")
 
     def _rerun_infra(self, records: list[PrRecord]) -> str:
         """Re-run CI once per head for an infrastructure block; needs no model."""
