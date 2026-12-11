@@ -13,6 +13,7 @@ from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase
@@ -586,6 +587,14 @@ def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalo
         assert [row["id"] for row in composed.settings.reviewModels] == list(
             config.autopilot.review_models
         )
+
+
+def test_a_build_cut_off_by_a_crash_does_not_block_the_next_start(relay):
+    config, store = relay
+    store.set_setting(f"builder_claim/{REPO}", '{"number": 308}')
+
+    with closing(compose(config, github=github_client(), store=store, database=store.path)):
+        assert claim(store, REPO) is None
 
 
 def test_compose_wires_the_next_task_from_the_configured_repositories(relay):

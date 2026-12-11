@@ -107,7 +107,9 @@ class Workspace:
         return self._git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip()
 
     def push(self, worktree: Path, branch: str) -> None:
+        """Push, then let go of the branch: git allows it in one worktree, and fixes need it."""
         self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+        self._git(["git", "-C", str(worktree), "checkout", "--detach"])
 
     def pull_requests(self) -> list[tuple[str, int]]:
         """Every (repository, number) that has a worktree on disk."""

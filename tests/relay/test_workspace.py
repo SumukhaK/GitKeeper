@@ -1,14 +1,11 @@
 """Tests for the per-PR git worktree workspace used by autopilot fix runs."""
 
-import os
 import shutil
 import subprocess
 
 import pytest
 
 from gitkeeper.relay.workspace import Workspace, WorkspaceError
-
-GITKEEPER_GIT_TESTS = os.environ.get("GITKEEPER_GIT_TESTS") == "1"
 
 
 def ok(returncode=0):
@@ -224,7 +221,6 @@ def run_against_remote(remote):
     return local_run
 
 
-@pytest.mark.skipif(not GITKEEPER_GIT_TESTS, reason="set GITKEEPER_GIT_TESTS=1 to run real git")
 def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
     def git(*argv):
         return subprocess.run(["git", *argv], capture_output=True, text=True, shell=False)
@@ -260,7 +256,6 @@ def test_prepare_and_remove_round_trip_against_a_local_bare_repo(tmp_path):
     assert not worktree.exists()
 
 
-@pytest.mark.skipif(not GITKEEPER_GIT_TESTS, reason="set GITKEEPER_GIT_TESTS=1 to run real git")
 def test_remove_deletes_a_dirty_worktree(tmp_path):
     remote, head_sha = seed_bare_remote(tmp_path)
     workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
@@ -278,3 +273,14 @@ def test_pull_requests_lists_the_prs_that_have_a_worktree(tmp_path):
         ("octo/demo", 7),
         ("octo/my__repo", 12),
     ]
+
+
+def test_a_pushed_builder_branch_can_be_prepared_for_a_fix(tmp_path):
+    remote, _ = seed_bare_remote(tmp_path)
+    workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
+    build, base_sha = workspace.prepare_new("octo/demo", "feature/new", "main")
+    workspace.push(build, "feature/new")
+
+    worktree = workspace.prepare("octo/demo", 7, "feature/new", base_sha)
+
+    assert workspace.head(worktree) == base_sha
