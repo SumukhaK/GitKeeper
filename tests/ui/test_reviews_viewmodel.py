@@ -226,6 +226,7 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
         56,
         "Add fox pet",
         phase.value,
+        "ci_infrastructure" if phase is Phase.blocked else "",
         1,
         2,
         ACTIONS.get(phase, []),
