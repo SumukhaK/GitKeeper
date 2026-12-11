@@ -22,6 +22,7 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, reset_claim
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.opencode import stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.state import Phase
@@ -389,6 +390,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             translator=composition.translator,
         )
     finally:
+        stop_all()  # Before close(), which waits for the thread that runs the model.
         composition.close()
 
 
