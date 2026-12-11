@@ -317,16 +317,16 @@ whole process tree is killed and the run counts as `other`. `usage` is a `RunUsa
 every `step_finish` event (input, output, reasoning, cache read and write tokens, and OpenCode's
 estimated `cost`, which is `None` when no step reported one and can be 0 on a subscription);
 it is `None` when the run reported no step. Review, fix and build each store one `run_usage`
-row per call, including rate-limited and failed calls. Unmatched errors are appended
-to `%LOCALAPPDATA%\GitKeeper\opencode-errors.log` so a real limit message can be added to
-`limit_patterns`.
+row per call, including rate-limited and failed calls. A failed call's error text is shown in
+the activity log, so a real limit message can be added to `limit_patterns`.
 
 ### Model ladders
 
 `relay/ladder.py`: a ladder is an ordered list of model IDs. `next_model(ladder, now)` returns
 the first model that is not resting. A `limit` result rests that model for
 `retry_after_minutes` (default 60) in the store table `model_rest(model, until)`, and the
-same step is retried on the next model straight away. `other` never switches models.
+same step is retried on the next model straight away. `other` never switches models; a third
+failed review of the same head blocks the PR as `review_failing`.
 
 `ladder.unavailable(models, catalog)` lists the entries missing from the model catalog (a
 failed catalog read makes none unavailable). Settings saves the last good catalog in the store;
