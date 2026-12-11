@@ -255,22 +255,39 @@ Item {
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
                     Accessible.name: accessibleLabel
                 }
-                TextArea {
-                    id: verdictInput
-                    objectName: "reviewVerdict" + item.pr_number + "Input"; Layout.fillWidth: true
-                    Layout.preferredHeight: 54; visible: root.allows(item, "submit_verdict"); textFormat: TextArea.PlainText
-                    placeholderText: t["reviews.verdictPlaceholder"]
-                    property string accessibleLabel: "Review verdict for PR #" + item.pr_number
-                    Accessible.name: accessibleLabel
-                    color: theme.text
-                    placeholderTextColor: theme.dim
-                    font.pixelSize: 12
-                    leftPadding: 11; rightPadding: 11; topPadding: 8; bottomPadding: 8
+                ScrollView {
+                    id: verdictScroll
+                    objectName: "reviewVerdict" + item.pr_number + "Scroll"; Layout.fillWidth: true
+                    // Grows with the text up to about eight lines, then scrolls.
+                    Layout.preferredHeight: Math.max(54, Math.min(verdictInput.implicitHeight, 140))
+                    visible: root.allows(item, "submit_verdict")
+                    ScrollBar.vertical: ScrollBar {
+                        objectName: "reviewVerdict" + item.pr_number + "ScrollBar"
+                        parent: verdictScroll
+                        anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        policy: ScrollBar.AlwaysOn
+                        visible: size < 1
+                        palette.mid: theme.buttonLine
+                        palette.window: theme.raised
+                    }
                     background: Rectangle {
                         radius: theme.radiusSmall
                         color: theme.inset
                         border.width: 1
                         border.color: verdictInput.activeFocus ? theme.accent : theme.hairlineSoft
+                    }
+                    TextArea {
+                        id: verdictInput
+                        objectName: "reviewVerdict" + item.pr_number + "Input"
+                        textFormat: TextArea.PlainText; wrapMode: TextArea.Wrap
+                        placeholderText: t["reviews.verdictPlaceholder"]
+                        property string accessibleLabel: "Review verdict for PR #" + item.pr_number
+                        Accessible.name: accessibleLabel
+                        color: theme.text
+                        placeholderTextColor: theme.dim
+                        font.pixelSize: 12
+                        leftPadding: 11; rightPadding: 18; topPadding: 8; bottomPadding: 8
+                        background: null
                     }
                 }
                 Rectangle {
