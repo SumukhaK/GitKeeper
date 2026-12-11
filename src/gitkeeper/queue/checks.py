@@ -108,7 +108,9 @@ class CheckResult:
             raise _invalid("check_run_id")
         object.__setattr__(self, "check_run_id", run_id)
         object.__setattr__(self, "head_sha", _sha(self.head_sha))
-        object.__setattr__(self, "conclusion", _enum(self.conclusion, CheckConclusion, "conclusion"))
+        object.__setattr__(
+            self, "conclusion", _enum(self.conclusion, CheckConclusion, "conclusion")
+        )
 
 
 @dataclass(frozen=True)
@@ -153,7 +155,9 @@ class PullRequestSnapshot:
         object.__setattr__(self, "repository", _repository(self.repository))
         object.__setattr__(self, "pr_number", _integer(self.pr_number, "pr_number", 1))
         object.__setattr__(self, "author", _optional_string(self.author, "author"))
-        object.__setattr__(self, "head_repository", _optional_repository(self.head_repository, "head_repository"))
+        object.__setattr__(
+            self, "head_repository", _optional_repository(self.head_repository, "head_repository")
+        )
         object.__setattr__(self, "head_sha", _sha(self.head_sha))
         object.__setattr__(self, "is_open", _boolean(self.is_open, "is_open"))
         object.__setattr__(self, "is_draft", _boolean(self.is_draft, "is_draft"))

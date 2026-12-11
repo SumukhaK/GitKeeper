@@ -72,9 +72,12 @@ def _blocking_target(node: ast.AST) -> str | None:
 
 def _called_method(node: ast.AST) -> str | None:
     """A method name called as ``self.x()`` or ``x()`` inside a view model."""
-    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-        if node.value.id == "self":
-            return node.attr
+    if (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "self"
+    ):
+        return node.attr
     if isinstance(node, ast.Name):
         return node.id
     return None

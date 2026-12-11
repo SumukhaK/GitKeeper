@@ -22,12 +22,13 @@ from gitkeeper.queue.checks import (
     PullRequestSnapshot,
 )
 from gitkeeper.queue.errors import (
+    ErrorCategory,
     GitHubAuthorizationError,
     GitHubResponseError,
     GitHubUnavailable,
+    MergeRefused,
     PullRequestNotFound,
 )
-from gitkeeper.queue.errors import ErrorCategory, MergeRefused
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.github_reads import PrDetails
 
