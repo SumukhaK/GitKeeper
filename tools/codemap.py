@@ -4,7 +4,8 @@ This is the project's "memory graph". It is produced from the code, never writte
 by hand or by a model, so it cannot drift. CI runs it with ``--check`` and fails
 when the committed map is stale; regenerate it with ``python tools/codemap.py``.
 
-The summary is the first line of a Python module's docstring. Top-level symbols only, found with simple per-language patterns. Standard library only.
+The summary is the first line of a Python module's docstring. Top-level symbols only,
+found with simple per-language patterns. Standard library only, plus tomli on Python 3.10.
 """
 
 from __future__ import annotations
