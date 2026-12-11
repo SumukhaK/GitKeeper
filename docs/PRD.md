@@ -130,7 +130,7 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
-## Bring your own provider (Phase A shipped 2026-12-10, Phase B upcoming)
+## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B upcoming)
 
 GitKeeper works with the model accounts people already have, not only the OpenCode Go plan.
 Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
