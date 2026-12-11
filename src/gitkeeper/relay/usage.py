@@ -13,7 +13,7 @@ from gitkeeper.relay.http import https_open
 USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
 MODELS_URL = "https://opencode.ai/inference/go/v1/models"
 SERVER_URL = "http://127.0.0.1:4096/api/experimental/usage/limits"
-USER_AGENT = "GitKeeper/0.1.4"
+USER_AGENT = "GitKeeper"
 _METERS = ("rolling", "weekly", "monthly")
 _GO_PREFIX = "opencode-go/"
 

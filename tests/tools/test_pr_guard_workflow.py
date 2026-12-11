@@ -35,7 +35,7 @@ def test_the_guard_and_its_config_come_from_the_base_branch():
 def test_the_pr_copy_of_the_guard_is_never_run():
     for script in run_lines(pr_rules_job()):
         assert "python tools/" not in script
-        assert "python -I \"$GUARD/" in script or "git show" in script
+        assert 'python -I "$GUARD/' in script or "git show" in script
 
 
 def test_pr_controlled_values_never_reach_a_shell_line():
