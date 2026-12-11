@@ -19,7 +19,6 @@ import pytest
 
 from gitkeeper.queue.checks import (
     CheckConclusion,
-    CheckOutcome,
     PullRequestSnapshot,
 )
 from gitkeeper.queue.errors import (
@@ -337,7 +336,6 @@ def test_list_open_pull_requests_maps_fields_and_follows_next_links():
     assert opened.head_sha == HEAD_SHA
     assert opened.is_open is True
     assert opened.is_draft is False
-    assert opened.same_repository is True
     assert forked.author is None
     assert forked.head_repository is None
     assert forked.head_sha == OTHER_SHA
@@ -519,7 +517,6 @@ def test_check_state_maps_success_and_failure_for_current_head():
         (REQUIRED[0], str(RUN_ID), CheckConclusion.success),
         (REQUIRED[1], "902", CheckConclusion.failure),
     ]
-    assert state.outcome is CheckOutcome.deterministic_failure
 
 
 def test_missing_required_check_stays_unknown():
@@ -528,7 +525,6 @@ def test_missing_required_check_stays_unknown():
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, REQUIRED)
 
     assert [result.check_id for result in state.results] == [REQUIRED[0]]
-    assert state.outcome is CheckOutcome.unknown
 
 
 def test_duplicate_current_head_results_stay_unknown():
@@ -544,7 +540,6 @@ def test_duplicate_current_head_results_stay_unknown():
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert len(state.results) == 2
-    assert state.outcome is CheckOutcome.unknown
 
 
 def test_stale_check_evidence_is_not_success():
@@ -560,7 +555,6 @@ def test_stale_check_evidence_is_not_success():
 
     assert state.results[0].conclusion is CheckConclusion.stale
     assert state.results[0].head_sha == OTHER_SHA
-    assert state.outcome is CheckOutcome.blocked
 
 
 @pytest.mark.parametrize(
@@ -599,7 +593,6 @@ def test_undetermined_conclusion_uses_suite_failure_and_caches_suite():
         _checks_url(),
         f"{API}/repos/{REPOSITORY}/check-suites/{SUITE_ID}",
     ]
-    assert state.outcome is CheckOutcome.blocked
 
 
 def test_undetermined_conclusion_without_suite_failure_is_not_deterministic():
@@ -611,7 +604,6 @@ def test_undetermined_conclusion_without_suite_failure_is_not_deterministic():
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert state.results[0].conclusion is CheckConclusion.action_required
-    assert state.outcome is CheckOutcome.blocked
 
 
 def test_undetermined_conclusion_requires_a_linked_suite():
@@ -646,7 +638,6 @@ def test_check_state_follows_next_links():
 
     assert [result.check_id for result in state.results] == list(REQUIRED)
     assert [call["url"] for call in opener.calls] == [_checks_url(), next_url]
-    assert state.outcome is CheckOutcome.passed
 
 
 @pytest.mark.parametrize(

@@ -10,7 +10,6 @@ from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.cadence import FAST, next_delay
 from gitkeeper.relay.ci_log import infra_signature
-from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
 
@@ -43,7 +42,6 @@ class _Clock(Protocol):
 @dataclass(frozen=True)
 class PollResult:
     changed: tuple[PrRecord, ...]
-    next_tasks: dict[str, IssueDetails | None]
     active: bool
     delay: int
     error: QueueError | None = None
@@ -216,14 +214,12 @@ class RelayPoller:
                     status = details.is_open, details.is_merged, details.is_draft
                     facts = PrFacts(old.head_sha, *status, "pending", repo, number)
                     updates.append(advance(old, facts))
-            completed = {item.repository for item in updates if item.phase is Phase.done}
-            next_tasks = {repo: self._github.next_task_issue(repo) for repo in sorted(completed)}
         except QueueError as error:
             if isinstance(error, StorageUnavailable):
                 raise
             self._failures = min(self._failures + 1, 5)
             active = any(item.phase is not Phase.done for item in previous.values())
-            return PollResult((), {}, active, min(300, 30 * 2 ** (self._failures - 1)), error)
+            return PollResult((), active, min(300, 30 * 2 ** (self._failures - 1)), error)
 
         changed: list[PrRecord] = []
         activity, self._hurried = self._hurried, False
@@ -241,7 +237,6 @@ class RelayPoller:
         self._delay = next_delay(self._delay, (item.phase for item in latest.values()), activity)
         result = PollResult(
             tuple(changed),
-            next_tasks,
             active,
             self._delay,
             ignored=_ignored_authors(pulls, self._owner),
@@ -250,10 +245,3 @@ class RelayPoller:
         if changed and self._on_change is not None:
             self._on_change(result)
         return result
-
-    def run_until(self, stop: threading.Event) -> None:
-        wait = self._clock.wait if self._clock else stop.wait
-        while not stop.is_set():
-            result = self.poll_once()
-            if wait(stop, result.delay):
-                break
