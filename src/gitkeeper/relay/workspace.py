@@ -17,6 +17,8 @@ GitCommand = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
 
 def _git(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    # Gradle and npm write paths past Windows' 260 characters; git can't delete them without this.
+    argv = [argv[0], "-c", "core.longpaths=true", *argv[1:]]
     return process.run(argv, capture_output=True, text=True, shell=False)
 
 
@@ -130,6 +132,6 @@ class Workspace:
         completed = self._run(list(argv))
         if completed.returncode != 0:
             message = f"git failed with exit {completed.returncode}: {' '.join(argv)}"
-            detail = completed.stderr.strip()
+            detail = completed.stderr.strip()[-500:]
             raise WorkspaceError(f"{message}\n{detail}" if detail else message)
         return completed

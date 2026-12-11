@@ -1,11 +1,12 @@
 """Tests for the per-PR git worktree workspace used by autopilot fix runs."""
 
+import os
 import shutil
 import subprocess
 
 import pytest
 
-from gitkeeper.relay.workspace import Workspace, WorkspaceError
+from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
 
 
 def ok(returncode=0):
@@ -216,7 +217,7 @@ def run_against_remote(remote):
         argv = list(argv)
         if argv[:3] == ["git", "clone", "https://github.com/octo/demo.git"]:
             argv = ["git", "clone", str(remote), argv[3]]
-        return subprocess.run(argv, capture_output=True, text=True, shell=False)
+        return _git(argv)
 
     return local_run
 
@@ -284,3 +285,28 @@ def test_a_pushed_builder_branch_can_be_prepared_for_a_fix(tmp_path):
     worktree = workspace.prepare("octo/demo", 7, "feature/new", base_sha)
 
     assert workspace.head(worktree) == base_sha
+
+
+def test_prepare_cleans_build_output_whose_path_is_longer_than_windows_allows(tmp_path):
+    remote, sha = seed_bare_remote(tmp_path)
+    workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
+    worktree = workspace.prepare("octo/demo", 7, "feature/x", sha)
+    # Python needs the \\?\ prefix to make such a path on Windows; Gradle makes them unaided.
+    prefix = "\\\\?\\" if os.name == "nt" else ""
+    deep = prefix + os.path.join(str(worktree), "build", *["d" * 90] * 3)
+    os.makedirs(deep)
+    open(os.path.join(deep, "Long.class"), "w").close()
+
+    workspace.prepare("octo/demo", 7, "feature/x", sha)
+
+    assert not (worktree / "build").exists()
+
+
+def test_a_long_git_error_is_cut_to_its_end(tmp_path):
+    failed = subprocess.CompletedProcess(["git"], 1, "", "warning\n" * 500 + "fatal: the reason")
+    workspace = Workspace(tmp_path / "root", run=lambda argv: failed)
+
+    with pytest.raises(WorkspaceError) as caught:
+        workspace.head(tmp_path)
+
+    assert str(caught.value).endswith("fatal: the reason") and len(str(caught.value)) < 800
