@@ -18,15 +18,15 @@ flight.
 ## Decision
 
 Option 2. `relay/builder.py` claims one task per repository, creates
-`feature/<ticket>-<slug>` from the default branch, renders `prompts/task.md`, runs one
-worker pass, requires a commit, pushes and opens one PR with `Closes #N` and Verification.
+`feature/<ticket>-<slug>` from the integration branch (`develop` if it exists), renders
+`prompts/task.md`, runs one worker pass, requires a commit, pushes and opens one PR with `Closes #N` and Verification.
 It never merges, never pushes the default branch, and never edits docs/status or guardrails.
-Paused/off refuses; a worker error or no commit opens no PR and keeps the claim with the
-reason.
+Paused/off refuses; a worker error or no commit opens no PR, reports
+the reason and releases the claim, so Start works again.
 
 ## Consequences
 
 - No model call happens without an owner action.
 - Human merge remains the only gate; the builder cannot approve or merge.
-- One task, one branch, one PR, one claim; a failed run is visible and needs a reset.
+- One task, one branch, one PR, one claim; a failed run is visible and can be started again.
 - The shared `relay/worker.py` ladder keeps fixes and builds on the same quota/limit rules.

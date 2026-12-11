@@ -25,6 +25,7 @@ def builder_branch(task: NextTask) -> str:
 
 
 def claim(store, repository: str) -> dict | None:
+    """The build running for this repository; outcomes live in the event log, not here."""
     raw = store.get_setting(_CLAIM + repository, "")
     try:
         value = json.loads(raw)
@@ -34,11 +35,8 @@ def claim(store, repository: str) -> dict | None:
 
 
 def reset_claim(store, repository: str) -> None:
+    """Release the claim: after every build, and at startup, when no build can be running."""
     store.set_setting(_CLAIM + repository, "")
-
-
-def _save(store, repository: str, data: dict) -> None:
-    store.set_setting(_CLAIM + repository, json.dumps(data))
 
 
 def builder_addendum(task: NextTask) -> str:
@@ -85,16 +83,8 @@ def build_once(
     if branch == base:
         raise ValueError("the builder branch must differ from its base branch")
 
-    data = {
-        "number": number,
-        "title": task.title,
-        "branch": branch,
-        "status": "running",
-        "started_at": now.isoformat(),
-        "model": "",
-        "pr": "",
-    }
-    _save(store, repository, data)
+    claimed = {"number": number, "branch": branch, "started_at": now.isoformat()}
+    store.set_setting(_CLAIM + repository, json.dumps(claimed))
     store.record_event(repository, number, "builder_start", branch, at=now)
     try:
         worktree, base_sha = workspace.prepare_new(repository, branch, base)
@@ -117,13 +107,11 @@ def build_once(
         )
         if model is None:
             reason = failure or "no worker ran"
-            _save(store, repository, {**data, "status": "failed", "reason": reason})
             store.record_event(repository, number, "builder_failed", reason[-800:], at=now)
             return f"failed: {reason}"
 
         head = workspace.head(worktree)
         if head == base_sha:
-            _save(store, repository, {**data, "status": "no_commit", "model": model})
             store.record_event(repository, number, "builder_no_commit", model, at=now)
             return "no commit"
 
@@ -135,11 +123,10 @@ def build_once(
             head=branch,
             base=base,
         )
-        _save(store, repository, {**data, "status": "pr_open", "model": model, "pr": url})
         store.record_event(repository, number, "builder_pr", url, at=now)
-        reset_claim(store, repository)
         return f"opened {url}"
     except Exception as error:
-        _save(store, repository, {**data, "status": "failed", "reason": str(error)})
         store.record_event(repository, number, "builder_failed", str(error)[-800:], at=now)
         raise
+    finally:
+        reset_claim(store, repository)

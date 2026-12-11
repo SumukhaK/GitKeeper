@@ -141,14 +141,15 @@ autopilot is doing, which models are resting and until when, and the last model 
 Home shows the next `task` issue. Press **Start builder**, confirm in the dialog, and GitKeeper:
 
 1. claims the task (one in flight per repository);
-2. creates `feature/<ticket>-<slug>` from the repository default branch;
+2. creates `feature/<ticket>-<slug>` from `develop`, or the default branch when there is
+   no `develop`;
 3. renders `prompts/task.md` plus the issue and runs one worker pass;
 4. requires a commit, pushes the branch and opens one PR with `Closes #N` and a **Verification**
    section;
 5. stops. It never merges, never pushes the default branch, and never edits docs/status or
    guardrails.
 
-A worker error or no commit opens no PR and keeps the task claimed with the reason. Start is
+A worker error or no commit opens no PR and shows the reason; press Start to try again. Start is
 disabled while autopilot is paused or off.
 
 ## What stays yours
