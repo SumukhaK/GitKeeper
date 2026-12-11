@@ -121,12 +121,21 @@ class Composition:
     def start(self) -> None:
         if self._stop.is_set() or self._thread is not None:
             return
-        self._thread = threading.Thread(target=self._run, name="gitkeeper-relay", daemon=True)
-        self._stepper = threading.Thread(
-            target=self._step_loop, name="gitkeeper-autopilot", daemon=True
-        )
+        self._thread = self._background("Watching GitHub", self._run, "gitkeeper-relay")
+        self._stepper = self._background("Autopilot", self._step_loop, "gitkeeper-autopilot")
         self._thread.start()
         self._stepper.start()
+
+    def _background(self, what: str, loop: Callable[[], None], name: str) -> threading.Thread:
+        def run() -> None:
+            try:
+                loop()
+            except Exception as error:  # A windowed app has no console: say why work stopped.
+                self.reviews.autopilot_status_posted.emit(
+                    f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
+                )
+
+        return threading.Thread(target=run, name=name, daemon=True)
 
     def _run(self) -> None:
         # Each poller connection is created and closed by the thread that uses it.

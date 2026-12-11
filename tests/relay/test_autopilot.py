@@ -8,6 +8,7 @@ import pytest
 
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.ladder import save_catalog, set_paused
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
@@ -88,6 +89,23 @@ def test_workspace_error_is_reported_not_raised(store):
 
     autopilot, _ = pilot(store, fix=broken)
     assert autopilot.step(NOW) == "#1: fix failed: fatal: branch is already used by worktree"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError("opencode is not installed"),
+        ValueError("template is required"),
+        CredentialStoreUnavailable("cannot read the worker token"),
+    ],
+)
+def test_an_error_in_a_run_is_reported_and_autopilot_keeps_going(store, error):
+    put(store, 1, Phase.changes_requested)
+
+    def broken(*args, **kwargs):
+        raise error
+
+    assert pilot(store, fix=broken)[0].step(NOW) == f"#1: fix failed: {error}"
 
 
 def test_progress_reports_the_started_action(store):

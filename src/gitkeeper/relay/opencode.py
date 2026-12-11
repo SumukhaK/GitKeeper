@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.process import NO_WINDOW, UTF8
 
-_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
 _VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
 _VERSION_TIMEOUT_S = 30
@@ -232,7 +232,7 @@ def _kill_tree(process: subprocess.Popen[str]) -> None:
         ["taskkill", "/T", "/F", "/PID", str(process.pid)],
         capture_output=True,
         shell=False,
-        creationflags=_NO_WINDOW,
+        creationflags=NO_WINDOW,
     )
 
 
@@ -264,8 +264,9 @@ def run_process(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            **UTF8,
             shell=False,
-            creationflags=_NO_WINDOW,
+            creationflags=NO_WINDOW,
             env=env,
         )
         _live.add(process)

@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -534,3 +535,10 @@ def test_closing_the_app_kills_a_running_model_and_starts_no_other(monkeypatch):
     assert kills == [["taskkill", "/T", "/F", "/PID", "4242"]]
     with pytest.raises(InterruptedError):
         run_process(["opencode", "run"], timeout=5)
+
+
+def test_run_process_reads_the_models_reply_as_utf8():
+    reply = "\u201cLooks good\u201d \u2014 caf\u00e9"
+    code = f"import sys; sys.stdout.buffer.write({reply!a}.encode('utf-8'))"
+
+    assert run_process([sys.executable, "-c", code], timeout=30).stdout == reply
