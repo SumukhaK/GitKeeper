@@ -15,11 +15,12 @@
 - `src/gitkeeper/relay/autopilot_review.py`: `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/builder.py`: `def builder_branch`, `def claim`, `def reset_claim`, `def builder_addendum`, `def build_once`
 - `src/gitkeeper/relay/cadence.py`: `def next_delay`
+- `src/gitkeeper/relay/ci_log.py`: `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_autopilot_enabled`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
 - `src/gitkeeper/relay/credentials.py`: `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
 - `src/gitkeeper/relay/github_reads.py`: `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: `class GoKey`
-- `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`
+- `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`, `def https_open_no_redirect`
 - `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def installed_version_error`

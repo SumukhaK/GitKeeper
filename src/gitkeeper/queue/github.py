@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.client import HTTPException
-from typing import NoReturn
+from typing import Any, NoReturn
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request
@@ -39,12 +39,15 @@ from gitkeeper.queue.checks import (
     PullRequestSnapshot,
 )
 from gitkeeper.relay.github_reads import GitHubReads
-from gitkeeper.relay.http import https_open
+from gitkeeper.relay.http import https_open, https_open_no_redirect
 
 _ACCEPT = "application/vnd.github+json"
 _USER_AGENT = "GitKeeper"
 _REMEMBERED_LIMIT = 256
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_MAX_LOG_BYTES = 1_048_576
+_LOG_CHUNK = 65_536
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 _CONCLUSIONS = {
     "success": CheckConclusion.success,
@@ -86,10 +89,12 @@ class GitHubRestClient(GitHubReads):
         token_provider: Callable[[], str],
         opener: Callable[..., object] = https_open,
         timeout_seconds: float = 20.0,
+        redirect_opener: Callable[..., object] = https_open_no_redirect,
     ) -> None:
         self._api_url = api_url.rstrip("/")
         self._token_provider = token_provider
         self._opener = opener
+        self._redirect_opener = redirect_opener
         self._timeout_seconds = timeout_seconds
         self._remembered: OrderedDict[str, _Remembered] = OrderedDict()
         self._remembered_lock = threading.Lock()
@@ -202,6 +207,36 @@ class GitHubRestClient(GitHubReads):
             payload={"body": body},
         )
         return _response_string(_decode_json(raw), "html_url")
+
+    def get_job_log(self, repository: str, job_id: int) -> str:
+        """The tail of a GitHub Actions job log; empty when the check has no job log.
+
+        GitHub redirects to a signed storage URL on another host. The redirect is
+        followed by hand, without the Authorization header, so the token stays on GitHub.
+        """
+        url = f"{self._repository_url(repository)}/actions/jobs/{_pr_number(job_id)}/logs"
+        request = Request(url, headers=self._headers(), method="GET")
+        try:
+            response = self._redirect_opener(request, timeout=self._timeout_seconds)
+        except HTTPError as error:
+            code = getattr(error, "code", None)
+            if code in (404, 410):
+                return ""
+            if code not in _REDIRECTS:
+                self._raise_http_error(error, False)
+            location = _header(getattr(error, "headers", None), "Location")
+            if not location or not location.startswith("https://"):
+                raise GitHubResponseError() from None
+            download = Request(location, headers={"User-Agent": _USER_AGENT}, method="GET")
+            try:
+                response = self._opener(download, timeout=self._timeout_seconds)
+            except HTTPError:
+                raise GitHubResponseError() from None
+            except (URLError, TimeoutError, ConnectionError):
+                raise GitHubUnavailable() from None
+        except (URLError, TimeoutError, ConnectionError):
+            raise GitHubUnavailable() from None
+        return _read_tail(response).decode("utf-8", errors="replace")
 
     def post_commit_status(
         self,
@@ -441,6 +476,17 @@ def _next_link(value: object) -> str | None:
             if rel.strip().strip('"').lower() == "next":
                 return target[1:-1]
     return None
+
+
+def _read_tail(response: Any) -> bytes:
+    tail = b""
+    try:
+        with response as stream:
+            while chunk := stream.read(_LOG_CHUNK):
+                tail = (tail + chunk)[-_MAX_LOG_BYTES:]
+    except (OSError, HTTPException):
+        raise GitHubUnavailable() from None
+    return tail
 
 
 def _read_body(response: object) -> object:

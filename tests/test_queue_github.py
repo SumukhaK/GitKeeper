@@ -69,9 +69,14 @@ class _Response:
             self.body = json.dumps(body).encode("utf-8")
         self.headers = headers if headers is not None else {}
         self.status = status
+        self._offset = 0
 
-    def read(self):
-        return self.body
+    def read(self, size=-1):
+        if size < 0:
+            return self.body
+        chunk = self.body[self._offset : self._offset + size]
+        self._offset += len(chunk)
+        return chunk
 
     def __enter__(self):
         return self
@@ -1175,3 +1180,58 @@ def test_post_commit_status_rejects_invalid_values_before_any_request(
         )
 
     assert opener.calls == []
+
+
+_LOG_URL = f"{API}/repos/{REPOSITORY}/actions/jobs/{RUN_ID}/logs"
+_SIGNED_URL = "https://results.blob.core.windows.net/logs/job.txt?sig=abc"
+
+
+def _redirect(location):
+    return HTTPError(_LOG_URL, 302, "Found", {"Location": location}, None)
+
+
+def _log_client(first, *downloads):
+    redirects = _Opener(first)
+    downloader = _Opener(*downloads)
+    client = GitHubRestClient(
+        API, lambda: TOKEN, opener=downloader, redirect_opener=redirects
+    )
+    return client, redirects, downloader
+
+
+def test_get_job_log_follows_the_redirect_without_the_token():
+    client, redirects, downloader = _log_client(
+        _redirect(_SIGNED_URL), _Response(b"line 1\nline 2\n")
+    )
+
+    assert client.get_job_log(REPOSITORY, RUN_ID) == "line 1\nline 2\n"
+    assert redirects.calls[0]["url"] == _LOG_URL
+    assert redirects.calls[0]["request"].get_header("Authorization") == f"Bearer {TOKEN}"
+    assert downloader.calls[0]["url"] == _SIGNED_URL
+    assert downloader.calls[0]["request"].get_header("Authorization") is None
+
+
+def test_get_job_log_keeps_only_the_tail_of_a_large_log():
+    body = b"x" * 3_000_000 + b"\nthe end\n"
+    client, _, _ = _log_client(_redirect(_SIGNED_URL), _Response(body))
+
+    log = client.get_job_log(REPOSITORY, RUN_ID)
+
+    assert len(log.encode()) <= 1_048_576
+    assert log.endswith("the end\n")
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_a_check_without_a_job_log_has_an_empty_log(status):
+    client, _, downloader = _log_client(_http_error(status, url=_LOG_URL))
+
+    assert client.get_job_log(REPOSITORY, RUN_ID) == ""
+    assert downloader.calls == []
+
+
+def test_a_redirect_off_https_is_refused_before_download():
+    client, _, downloader = _log_client(_redirect("http://results.example/job.txt"))
+
+    with pytest.raises(GitHubResponseError):
+        client.get_job_log(REPOSITORY, RUN_ID)
+    assert downloader.calls == []

@@ -1,0 +1,9 @@
+2026-12-11T05:54:21.6053732Z AdbdRecoveryTest > p10WarningWinsOverAStaleEndpoint FAILED
+2026-12-11T05:54:21.6069483Z     java.lang.AssertionError: Failed: assert exists (node with text 'Fix Android debugger')
+2026-12-11T05:54:21.6070000Z         at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:145)
+2026-12-11T05:54:21.6080000Z     Caused by: java.net.ConnectException: Connection refused
+2026-12-11T05:54:22.0000000Z 22 tests completed, 1 failed
+2026-12-11T05:54:22.1000000Z > Task :feature:host:testDebugUnitTest FAILED
+2026-12-11T05:54:31.0000000Z BUILD FAILED in 1m 12s
+2026-12-11T05:54:31.1000000Z ##[error]Process completed with exit code 1.
+2026-12-11T05:54:31.2000000Z Post job cleanup.
