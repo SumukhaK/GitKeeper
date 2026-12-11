@@ -25,7 +25,7 @@ MODELS = '{"data": [{"id": "opencode-go/kimi-k3.1-pro", "go": {"monthly_usage": 
 AUTH = {
     "Authorization": "Bearer secret",
     "Accept": "application/json",
-    "User-Agent": "GitKeeper/0.1.4",
+    "User-Agent": "GitKeeper",
 }
 
 

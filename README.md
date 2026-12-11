@@ -29,10 +29,9 @@ GitKeeper is the companion to
 [Vibe-code-Architect](https://github.com/SumukhaK/Vibe-code-Architect), the project template
 that defines the rules, prompts and verdict format this relay depends on.
 
-> **Status: pre-alpha.** The scope was reset on 2026-11-26 around the review relay
-> ([PRD](docs/PRD.md)). The v1 relay (R1–R19) and autopilot (A1–A13) were built from small
-> tasks in the [tracker](docs/TRACKER.md). Run it with `py -m gitkeeper`; the end-to-end test
-> on a real PR is next.
+> **Status: pre-alpha.** The review relay, autopilot and the owner-triggered builder work
+> ([PRD](docs/PRD.md)). Open work, such as the Telegram remote control, is in the
+> [tracker](docs/TRACKER.md). Run GitKeeper with `py -m gitkeeper`.
 
 ### Usage for any provider
 
@@ -228,6 +227,7 @@ opencode-go/iceman-contributor-free
 | --- | --- |
 | [`docs/PRD.md`](docs/PRD.md) | What GitKeeper does and doesn't do (one page, non-technical) |
 | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | Architecture, state machine, packet and verdict formats, GitHub API, storage |
+| [`docs/CODEMAP.md`](docs/CODEMAP.md) | Every module with a one-line summary (generated) |
 | [`docs/TRACKER.md`](docs/TRACKER.md) | The v1 and autopilot tasks in order; each links an issue with a ready worker prompt |
 
 ## Tech stack
@@ -261,6 +261,9 @@ Requires Python 3.10+ and, for the desktop UI, PySide6. Developed on Windows.
 ```powershell
 py -m pip install -e ".[test,ui]"
 py -m pytest -q
+py -m ruff check .
+py -m ruff format --check .
+py tools/codemap.py
 ```
 
 Run `py -m pip install -e ".[test,ui]"` again after every pull, not only after a fresh clone.

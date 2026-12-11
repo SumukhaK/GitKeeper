@@ -108,34 +108,10 @@ real models.
 a Go model reviews, a fixer model pushes the requested changes, the re-review
 approves, and GitKeeper merges, with every step visible as a PR comment.
 
-## Phase 7: Current queue (ranked 7 Dec 2026)
+## Phase 7: Home, quota and languages (done Dec 2026)
 
-Status still lives in GitHub. This table is only the order in which a worker should
-take the next open issue; one issue, one branch, one PR.
-
-### Worker queue — take the next one
-
-| Rank | Issue | Title | Depends on | Lane | Why here |
-| --- | --- | --- | --- | --- | --- |
-| 1 | [#264](https://github.com/SumukhaK/GitKeeper/issues/264) | GitHub account control: sign in on launch, sign out in Settings | — | home | Owner priority: account visibility and switching before other Home work. |
-| 2 | [#250](https://github.com/SumukhaK/GitKeeper/issues/250) | Home: show re-review round count below the kitsune | — | home | Small, independent, visible win. |
-| 3 | [#248](https://github.com/SumukhaK/GitKeeper/issues/248) | Data: OpenCode Go quota and per-model usage source | — | relay | Backend for the requested quota scoreboard. |
-| 4 | [#249](https://github.com/SumukhaK/GitKeeper/issues/249) | Home: live OpenCode quota scoreboard beside the activity log | #248 | home | The user-facing scoreboard; cannot start before its data source. |
-
-### Review/promotion queue — do not start a worker on these
-
-#225, #230 and #231 are already merged into `develop`. The rest are a stacked PR chain
-aimed at `develop`; review and promote in this order, then close the linked issues:
-
-| Order | PR | Issue | Base |
-| --- | --- | --- | --- |
-| 1 | [#235](https://github.com/SumukhaK/GitKeeper/pull/235) | #234 | `develop` |
-| 2 | [#237](https://github.com/SumukhaK/GitKeeper/pull/237) | #236 | `feature/languages-status-tokens` |
-| 3 | [#239](https://github.com/SumukhaK/GitKeeper/pull/239) | #238 | `feature/languages-update-messages` |
-| 4 | [#241](https://github.com/SumukhaK/GitKeeper/pull/241) | #240 | `feature/languages-setup-flow` |
-| 5 | [#243](https://github.com/SumukhaK/GitKeeper/pull/243) | #242 | `feature/languages-setup-saved-language` |
-| 6 | [#245](https://github.com/SumukhaK/GitKeeper/pull/245) | #244 | `bugfix/first-run-store-unavailable` |
-| 7 | [#247](https://github.com/SumukhaK/GitKeeper/pull/247) | #246 | `develop` |
+Account control (#264), re-review count (#250), quota data and scoreboard (#248, #249) and the
+language work (#234–#246) are merged into `develop`.
 
 ## Phase 8: Telegram remote control (planned 10 Dec 2026)
 
@@ -188,11 +164,6 @@ usage on Home; the Go meters and the Go key show only for Go users.
 
 ## Order at a glance
 
-- **Worker critical path:** #264 -> #250 -> #248 -> #249.
-- **GitHub account lane:** #264 is first; sign-in on launch, real CLI account and sign-out in Settings.
-- **Quota lane:** #248 (data) -> #249 (UI). #250 can run after #264 because it is independent.
-- **Review lane:** #235 -> #237 -> #239 -> #241 -> #243 -> #245 -> #247; #225/#230/#231 are already in `develop`.
-- **Promotion:** after the review chain is merged into `develop`, promote `develop` to `main` and close the linked issues before opening new worker tasks from that lane.
 - **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
 - **Provider lane:** BYO1 -> BYO2 -> BYO3; BYO4 -> BYO4b; then BYO5 -> BYO6 -> BYO7/8/9 -> BYO10 -> BYO11.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.

@@ -146,11 +146,7 @@ def _pull(
         "user": None if author is None else {"login": author},
         "head": {
             "sha": sha,
-            "repo": (
-                None
-                if head_repository is None
-                else {"full_name": head_repository}
-            ),
+            "repo": (None if head_repository is None else {"full_name": head_repository}),
         },
     }
 
@@ -177,9 +173,7 @@ def _check_page(*runs):
 
 
 def _checks_url():
-    return (
-        f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}/check-runs?per_page=100"
-    )
+    return f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}/check-runs?per_page=100"
 
 
 def _config_payload(**overrides):
@@ -195,9 +189,7 @@ def _config_payload(**overrides):
 
 def _contents_payload(body, *, content=None, encoding="base64"):
     if content is None:
-        content = base64.b64encode(json.dumps(body).encode("utf-8")).decode(
-            "ascii"
-        )
+        content = base64.b64encode(json.dumps(body).encode("utf-8")).decode("ascii")
     return {
         "type": "file",
         "name": "gitkeeper.json",
@@ -217,16 +209,11 @@ def _label(name):
 
 
 def _delete_label_url(name):
-    return (
-        f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels/"
-        f"{quote(name, safe='')}"
-    )
+    return f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels/{quote(name, safe='')}"
 
 
 def _labels_url():
-    return (
-        f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels?per_page=100"
-    )
+    return f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels?per_page=100"
 
 
 def _add_labels_url():
@@ -253,10 +240,7 @@ def test_surrounding_token_whitespace_is_trimmed():
 
     client.list_open_pull_requests(REPOSITORY)
 
-    headers = {
-        key.lower(): value
-        for key, value in opener.calls[0]["request"].header_items()
-    }
+    headers = {key.lower(): value for key, value in opener.calls[0]["request"].header_items()}
     assert headers["authorization"] == f"Bearer {TOKEN}"
 
 
@@ -266,15 +250,10 @@ def test_requests_carry_fixed_headers_and_timeout():
     client.list_open_pull_requests(REPOSITORY)
 
     (call,) = opener.calls
-    assert call["url"] == (
-        f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100"
-    )
+    assert call["url"] == (f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100")
     assert call["timeout"] == 7.5
     assert call["request"].get_method() == "GET"
-    assert {
-        key.lower(): value
-        for key, value in call["request"].header_items()
-    } == {
+    assert {key.lower(): value for key, value in call["request"].header_items()} == {
         "accept": "application/vnd.github+json",
         "authorization": f"Bearer {TOKEN}",
         "user-agent": "GitKeeper",
@@ -301,9 +280,7 @@ def test_plain_response_without_context_manager_is_supported():
 
 
 def test_list_open_pull_requests_maps_fields_and_follows_next_links():
-    next_url = (
-        f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
-    )
+    next_url = f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
     link = f'<{next_url}>; rel="next", <{next_url}>; rel="last"'
     first_page = [
         _pull(PR_NUMBER),
@@ -326,9 +303,7 @@ def test_list_open_pull_requests_maps_fields_and_follows_next_links():
         f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100",
         next_url,
     ]
-    assert all(
-        isinstance(snapshot, PullRequestSnapshot) for snapshot in snapshots
-    )
+    assert all(isinstance(snapshot, PullRequestSnapshot) for snapshot in snapshots)
     opened, forked, closed = snapshots
     assert opened.repository == REPOSITORY
     assert opened.title == "A pull request"
@@ -345,9 +320,7 @@ def test_list_open_pull_requests_maps_fields_and_follows_next_links():
 
 
 def test_list_observation_time_is_captured_before_each_page_request():
-    next_url = (
-        f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
-    )
+    next_url = f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
     client, opener = _client(
         _Response(
             [_pull(PR_NUMBER), _pull(7)],
@@ -410,9 +383,7 @@ def test_check_state_404_is_response_error():
     client, _ = _client(_http_error(404, url=_checks_url()))
 
     with pytest.raises(GitHubResponseError) as info:
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert type(info.value) is GitHubResponseError
     assert str(info.value) == RESPONSE_MESSAGE
@@ -428,9 +399,7 @@ def test_check_suite_404_is_response_error():
     )
 
     with pytest.raises(GitHubResponseError) as info:
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert type(info.value) is GitHubResponseError
     assert str(info.value) == RESPONSE_MESSAGE
@@ -512,8 +481,7 @@ def test_check_state_maps_success_and_failure_for_current_head():
     assert state.head_sha == HEAD_SHA
     assert state.required_check_ids == REQUIRED
     assert [
-        (result.check_id, result.check_run_id, result.conclusion)
-        for result in state.results
+        (result.check_id, result.check_run_id, result.conclusion) for result in state.results
     ] == [
         (REQUIRED[0], str(RUN_ID), CheckConclusion.success),
         (REQUIRED[1], "902", CheckConclusion.failure),
@@ -545,11 +513,7 @@ def test_duplicate_current_head_results_stay_unknown():
 
 def test_stale_check_evidence_is_not_success():
     client, _ = _client(
-        _Response(
-            _check_page(
-                _check_run(REQUIRED[0], sha=OTHER_SHA, conclusion="success")
-            )
-        )
+        _Response(_check_page(_check_run(REQUIRED[0], sha=OTHER_SHA, conclusion="success")))
     )
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
@@ -563,9 +527,7 @@ def test_stale_check_evidence_is_not_success():
     ["neutral", "cancelled", "skipped", "timed_out", "action_required"],
 )
 def test_non_deterministic_conclusions_map_verbatim(conclusion):
-    client, opener = _client(
-        _Response(_check_page(_check_run(REQUIRED[0], conclusion=conclusion)))
-    )
+    client, opener = _client(_Response(_check_page(_check_run(REQUIRED[0], conclusion=conclusion))))
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
@@ -613,26 +575,19 @@ def test_undetermined_conclusion_requires_a_linked_suite():
     client, opener = _client(_Response(_check_page(run)))
 
     with pytest.raises(GitHubResponseError):
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert len(opener.calls) == 1
 
 
 def test_check_state_follows_next_links():
-    next_url = (
-        f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}"
-        f"/check-runs?per_page=100&page=2"
-    )
+    next_url = f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}/check-runs?per_page=100&page=2"
     client, opener = _client(
         _Response(
             _check_page(_check_run(REQUIRED[0])),
             {"Link": f'<{next_url}>; rel="next"'},
         ),
-        _Response(
-            _check_page(_check_run(REQUIRED[1], run_id=902, conclusion="success"))
-        ),
+        _Response(_check_page(_check_run(REQUIRED[1], run_id=902, conclusion="success"))),
     )
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, REQUIRED)
@@ -654,21 +609,15 @@ def test_check_state_rejects_malformed_pages(page):
     client, _ = _client(_Response(page))
 
     with pytest.raises(GitHubResponseError):
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
 
 @pytest.mark.parametrize("run_id", [0, -1, "901", True, 1.5, None])
 def test_check_state_rejects_bad_run_ids(run_id):
-    client, _ = _client(
-        _Response(_check_page(_check_run(REQUIRED[0], run_id=run_id)))
-    )
+    client, _ = _client(_Response(_check_page(_check_run(REQUIRED[0], run_id=run_id))))
 
     with pytest.raises(GitHubResponseError):
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
 
 def test_check_state_rejects_duplicate_run_ids():
@@ -707,9 +656,7 @@ def test_response_errors_never_leak_token_url_body_or_headers():
 
 def test_authorization_errors_never_leak_http_details():
     client, _ = _client(
-        _http_error(
-            401, url=f"{API}/repos/{REPOSITORY}/pulls?access_token={TOKEN}"
-        )
+        _http_error(401, url=f"{API}/repos/{REPOSITORY}/pulls?access_token={TOKEN}")
     )
 
     with pytest.raises(GitHubAuthorizationError) as info:
@@ -727,13 +674,10 @@ def test_each_operation_issues_one_request_per_endpoint():
     list_client.list_open_pull_requests(REPOSITORY)
     assert len(list_opener.calls) == 1
 
-    checks_client, checks_opener = _client(
-        _Response(_check_page(_check_run(REQUIRED[0])))
-    )
-    checks_client.get_check_state(
-        REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-    )
+    checks_client, checks_opener = _client(_Response(_check_page(_check_run(REQUIRED[0]))))
+    checks_client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
     assert len(checks_opener.calls) == 1
+
 
 def test_failures_are_not_retried():
     client, opener = _client(_http_error(500), _Response([]))
@@ -744,17 +688,19 @@ def test_failures_are_not_retried():
     assert len(opener.calls) == 1
 
 
-
 # --- relay reads ---------------------------------------------------------
 
 
 def _pr_payload(body="Closes #61"):
     return {
-        "number": PR_NUMBER, "title": "Relay reads", "body": body,
+        "number": PR_NUMBER,
+        "title": "Relay reads",
+        "body": body,
         "html_url": f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}",
-        "state": "open", "merged": False, "draft": False,
-        "head": {"sha": HEAD_SHA, "ref": "feature/relay",
-                 "repo": {"full_name": REPOSITORY}},
+        "state": "open",
+        "merged": False,
+        "draft": False,
+        "head": {"sha": HEAD_SHA, "ref": "feature/relay", "repo": {"full_name": REPOSITORY}},
         "base": {"sha": BASE_SHA, "ref": "develop"},
         "user": {"login": "SumukhaK"},
     }
@@ -784,9 +730,19 @@ _RELAY_READS = (
 def test_get_pr_details_maps_fields_and_first_closing_reference():
     client, opener = _client(_Response(_pr_payload("Fixes #7; Closes #61")))
     assert client.get_pr_details(REPOSITORY, PR_NUMBER) == PrDetails(
-        PR_NUMBER, "Relay reads", "Fixes #7; Closes #61",
-        f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}", HEAD_SHA,
-        "feature/relay", REPOSITORY, "SumukhaK", False, True, False, 7, BASE_SHA,
+        PR_NUMBER,
+        "Relay reads",
+        "Fixes #7; Closes #61",
+        f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}",
+        HEAD_SHA,
+        "feature/relay",
+        REPOSITORY,
+        "SumukhaK",
+        False,
+        True,
+        False,
+        7,
+        BASE_SHA,
     )
     assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
 
@@ -860,8 +816,9 @@ def test_get_commit_diff_rejects_invalid_utf8():
 
 
 def test_get_check_annotations_formats_and_caps_at_fifty():
-    payload = [{"path": f"src/{i}.py", "start_line": i + 1, "message": f"failure {i}"}
-               for i in range(55)]
+    payload = [
+        {"path": f"src/{i}.py", "start_line": i + 1, "message": f"failure {i}"} for i in range(55)
+    ]
     client, opener = _client(_Response(payload))
     annotations = client.get_check_annotations(REPOSITORY, RUN_ID)
     assert len(annotations) == 50
@@ -891,11 +848,13 @@ def test_next_task_issue_skips_tasks_already_merged_into_develop():
     client, _ = _client(
         _Response([_issue_payload(60), _issue_payload(61), _issue_payload(62)]),
         _Response([]),
-        _Response([
-            {"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Closes #60"},
-            {"number": 71, "merged_at": None, "body": "Closes #61"},
-            {"number": 72, "merged_at": "2026-12-10T11:00:00Z", "body": None},
-        ]),
+        _Response(
+            [
+                {"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Closes #60"},
+                {"number": 71, "merged_at": None, "body": "Closes #61"},
+                {"number": 72, "merged_at": "2026-12-10T11:00:00Z", "body": None},
+            ]
+        ),
     )
     assert client.next_task_issue(REPOSITORY).number == 61
 
@@ -959,8 +918,7 @@ def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
     client, opener = _client(
         _Response([], {"Link": f'<{task_page}>; rel="next"'}),
         _Response([_issue_payload(61)]),
-        _Response([{"number": PR_NUMBER, "body": None}],
-                  {"Link": f'<{pr_page}>; rel="next"'}),
+        _Response([{"number": PR_NUMBER, "body": None}], {"Link": f'<{pr_page}>; rel="next"'}),
         _Response([{"number": 43, "body": "Closes #61"}]),
     )
     assert client.next_task_issue(REPOSITORY) is None
@@ -984,8 +942,13 @@ def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
     ],
 )
 def test_relay_reads_reject_unexpected_shapes(method, payload):
-    args = ((REPOSITORY, RUN_ID) if method == "get_check_annotations"
-            else (REPOSITORY,) if method == "next_task_issue" else (REPOSITORY, 61))
+    args = (
+        (REPOSITORY, RUN_ID)
+        if method == "get_check_annotations"
+        else (REPOSITORY,)
+        if method == "next_task_issue"
+        else (REPOSITORY, 61)
+    )
     responses = payload if isinstance(payload, tuple) else (payload,)
     client, _ = _client(*(_Response(p) for p in responses))
     with pytest.raises(GitHubResponseError):
@@ -1030,9 +993,7 @@ def test_post_pr_comment_sends_exact_request_and_returns_url():
     call = opener.calls[0]
     assert call["request"].get_method() == "POST"
     assert call["url"] == f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/comments"
-    assert call["request"].data == (
-        b'{"body":"VERDICT: APPROVE\\nChecks are green."}'
-    )
+    assert call["request"].data == (b'{"body":"VERDICT: APPROVE\\nChecks are green."}')
     assert {key.lower(): value for key, value in call["request"].header_items()} == {
         "accept": "application/vnd.github+json",
         "authorization": f"Bearer {TOKEN}",
@@ -1069,9 +1030,14 @@ def test_merge_pull_request_sends_exact_request_and_returns_commit_sha():
     merge_sha = "b" * 40
     client, opener = _client(_Response({"sha": merge_sha}))
 
-    assert client.merge_pull_request(
-        REPOSITORY, PR_NUMBER, expected_head_sha=HEAD_SHA,
-    ) == merge_sha
+    assert (
+        client.merge_pull_request(
+            REPOSITORY,
+            PR_NUMBER,
+            expected_head_sha=HEAD_SHA,
+        )
+        == merge_sha
+    )
 
     assert len(opener.calls) == 1
     call = opener.calls[0]
@@ -1185,9 +1151,7 @@ def _redirect(location):
 def _log_client(first, *downloads):
     redirects = _Opener(first)
     downloader = _Opener(*downloads)
-    client = GitHubRestClient(
-        API, lambda: TOKEN, opener=downloader, redirect_opener=redirects
-    )
+    client = GitHubRestClient(API, lambda: TOKEN, opener=downloader, redirect_opener=redirects)
     return client, redirects, downloader
 
 
