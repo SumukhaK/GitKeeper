@@ -12,6 +12,7 @@ from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
+from gitkeeper.relay.workspace import WorkspaceError
 
 REPO = "SumukhaK/GitKeeper"
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
@@ -125,23 +126,35 @@ def test_second_start_is_refused_while_claimed(store):
     assert runner.calls == []
 
 
-def test_worker_error_keeps_the_claim_and_opens_no_pr(store):
+def test_worker_error_opens_no_pr_and_the_next_start_runs(store):
     github, workspace = FakeGitHub(), FakeWorkspace()
 
     status = run(store, workspace, github, FakeRunner(RunResult("", "other", "timeout")))
 
     assert status == "failed: timeout"
     assert workspace.pushed == [] and github.pulls == []
-    saved = claim(store, REPO)
-    assert saved["status"] == "failed" and saved["reason"] == "timeout"
+    assert store.count_events(REPO, 308, "builder_failed", "timeout") == 1
+    assert run(store, workspace, github).startswith("opened ")
 
 
-def test_no_commit_keeps_the_claim_and_opens_no_pr(store):
-    github, workspace = FakeGitHub(), FakeWorkspace(head="base")
+def test_no_commit_opens_no_pr_and_the_next_start_runs(store):
+    github = FakeGitHub()
 
-    assert run(store, workspace, github) == "no commit"
-    assert workspace.pushed == [] and github.pulls == []
-    assert claim(store, REPO)["status"] == "no_commit"
+    assert run(store, FakeWorkspace(head="base"), github) == "no commit"
+    assert github.pulls == []
+    assert run(store, github=github).startswith("opened ")
+
+
+def test_a_git_failure_is_recorded_and_the_next_start_runs(store):
+    class Broken(FakeWorkspace):
+        def prepare_new(self, repository, branch, base):
+            raise WorkspaceError("disk full")
+
+    with pytest.raises(WorkspaceError):
+        run(store, Broken())
+
+    assert store.count_events(REPO, 308, "builder_failed", "disk full") == 1
+    assert run(store).startswith("opened ")
 
 
 def test_paused_refuses_without_claiming(store):

@@ -18,9 +18,9 @@ from PySide6.QtCore import QMetaObject, Qt
 from gitkeeper.queue.errors import QueueError, SchemaMismatch
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
-from gitkeeper.relay.builder import build_once
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.builder import build_once, reset_claim
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.poller import RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.store import RelayStore
@@ -218,6 +218,8 @@ def compose(
     if database is None:
         database = getattr(store, "path", None) or store_path()
     database = Path(database)
+    for repository in config.repositories:
+        reset_claim(store, repository)
     translator = Translator(store=store)
     go_key = GoKey()
     go_key.migrate(store)

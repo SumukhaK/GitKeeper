@@ -447,13 +447,14 @@ true.
 
 Home's **Start builder** is the only path that creates a task branch. It is not autonomous:
 the owner confirms in the dialog, the run claims one task per repository, creates
-`feature/<ticket>-<slug>` from the default branch, renders `prompts/task.md`, runs one worker
-pass, requires a commit, pushes the branch and opens one PR with `Closes #N` and a
+`feature/<ticket>-<slug>` from the integration branch (`develop` if it exists), renders
+`prompts/task.md`, runs one worker pass, requires a commit, pushes the branch and opens one PR with `Closes #N` and a
 **Verification** section, then stops.
 
 It never merges, never pushes the default branch, and never edits docs/status or guardrails.
-Paused/off refuses; a worker error or no commit opens no PR and keeps the claim with the
-reason. Evidence (branch, commit, model, PR, reason) lives in the claim JSON and events.
+Paused/off refuses; a worker error or no commit opens no PR and reports the
+reason. The claim exists only while a build runs; evidence (branch, model, PR, reason) lives in
+the event log.
 `relay/worker.py` is the shared ladder pass; `relay/builder.py` is the orchestration.
 
 ## 17. Decisions
