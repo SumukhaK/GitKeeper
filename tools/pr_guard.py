@@ -21,9 +21,10 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+import tomllib
 
 _ISSUE_LINK = re.compile(r"\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d+\b", re.IGNORECASE)
 _NO_TESTS = re.compile(r"^No tests:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)

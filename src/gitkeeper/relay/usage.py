@@ -13,8 +13,7 @@ from gitkeeper.relay.http import https_open
 USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
 MODELS_URL = "https://opencode.ai/inference/go/v1/models"
 SERVER_URL = "http://127.0.0.1:4096/api/experimental/usage/limits"
-KEY_SETTING = "opencode_go_key"
-USER_AGENT = "GitKeeper/0.1.4"
+USER_AGENT = "GitKeeper"
 _METERS = ("rolling", "weekly", "monthly")
 _GO_PREFIX = "opencode-go/"
 
@@ -176,12 +175,19 @@ class UsageProvider:
         return snapshot._replace(models=tuple(models + list(named.values())))
 
 
+def tracks_go(ladders: Sequence[Sequence[str]], has_key: bool) -> bool:
+    """Whether to read the Go plan at all: a Go model in a ladder, or a saved Go key."""
+    return has_key or any(model.startswith(_GO_PREFIX) for models in ladders for model in models)
+
+
 def ladder_rows(snapshot, review: Sequence[str], worker: Sequence[str]) -> list[dict]:
-    """Map the configured ladders to per-model rows; unknown values stay explicit."""
+    """Map the ladders' Go models to per-model rows; unknown values stay explicit."""
     found = {model.model.removeprefix(_GO_PREFIX): model for model in snapshot.models}
     rows = []
     for role, models in (("review", review), ("worker", worker)):
         for model in models:
+            if not model.startswith(_GO_PREFIX):
+                continue
             usage = found.get(model.removeprefix(_GO_PREFIX))
             rows.append(
                 {

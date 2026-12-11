@@ -38,7 +38,18 @@ _ENGLISH = {
     "home.reReviewRound": "Re-review {n} / {max}",
     "home.reviewRoundAccessible": "Review round {n} of {max} for PR {pr}",
     "home.reReviewRoundAccessible": "Re-review round {n} of {max} for PR {pr}",
-    "quota.header": "OPENCODE GO · live",
+    "quota.header": "OpenCode Go plan · live",
+    "usage.header": "GitKeeper usage",
+    "usage.today": "Today",
+    "usage.week": "Last 7 days",
+    "usage.runs": "{runs} runs · {limited} limited",
+    "usage.tokens": "{tokens} tokens",
+    "usage.cached": "Cached: {read} read, {write} written",
+    "usage.costUnknown": "n/a",
+    "usage.resting": "resting until {time}",
+    "usage.note": (
+        "Counts only runs GitKeeper started. Costs are estimates; subscription plans may show $0."
+    ),
     "quota.plan5h": "5h",
     "quota.planWeek": "week",
     "quota.planMonth": "month",
@@ -71,6 +82,15 @@ _ENGLISH = {
     "queue.many": "{n} reviews",
     "settings.repositories": "Repositories",
     "settings.repositoriesNote": "All configured repositories are watched.",
+    "settings.ownerHint": (
+        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
+        "account, not the repository owner."
+    ),
+    "settings.ownerFollowed": ("Watching PRs by @{account}, the signed-in GitHub account."),
+    "settings.sha256Note": (
+        "SHA-256 repositories: required checks need actions/checkout v6.0.3 or later; "
+        "older versions cannot fetch 64-hex commits."
+    ),
     "settings.remove": "Remove",
     "settings.repositoryPlaceholder": "owner/repo or https://github.com/owner/repo",
     "settings.checksPlaceholder": "build, test",
@@ -78,15 +98,28 @@ _ENGLISH = {
     "settings.connections": "Connections",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
+    "settings.goHeading": "OpenCode Go",
+    "settings.providers": "Signed in through OpenCode: {providers}",
+    "settings.providersNone": "none yet",
+    "settings.providersHint": "Sign in to more providers with `opencode auth login`, then Refresh.",
+    "settings.goKeyHint": "Optional: show your Go plan limits on Home",
     "settings.goKey": "OpenCode Go API key",
-    "settings.goKeySaved": "Key saved locally.",
+    "settings.goKeySaved": "Key saved in Windows Credential Manager.",
     "settings.goKeyCleared": "Key cleared.",
+    "settings.goKeySaveFailed": "Couldn't save the key to Windows Credential Manager.",
+    "settings.goKeyClearFailed": "Couldn't remove the key from Windows Credential Manager.",
     "settings.goKeyConfigured": "Key configured",
     "settings.goKeyMissing": "No key",
     "settings.goKeySaveAccessible": "Save the OpenCode Go API key",
     "settings.goKeyClearAccessible": "Clear the OpenCode Go API key",
     "settings.checkAgain": "Check again",
     "settings.signIn": "Sign in",
+    "settings.signOut": "Sign out",
+    "settings.signOutTitle": "Sign out of GitHub CLI",
+    "settings.signOutWarning": (
+        "Sign out of the GitHub CLI? Other local tools will also lose access."
+    ),
+    "settings.configOwner": "Config owner: {owner}",
     "settings.motion": "Motion preference",
     "settings.motionSystem": "system",
     "settings.motionReduced": "reduced",
@@ -96,13 +129,16 @@ _ENGLISH = {
     "settings.updateNow": "Update now",
     "settings.openRelease": "Open release page",
     "settings.autopilot": "Autopilot",
-    "settings.on": "On",
-    "settings.off": "Off",
     "settings.autopilotModels": "Autopilot models",
     "settings.ladders": "Ladders: {source}",
-    "settings.catalogHint": "  Run `opencode auth login`, then Refresh, to load your Go plan.",
+    "settings.catalogHint": (
+        "  Run `opencode auth login` for any provider, then Refresh, to load your models."
+    ),
     "settings.reviewModels": "Review models",
-    "settings.notInPlan": "not in your Go plan",
+    "settings.noReviewModels": "None of your review models are available. Pick models below.",
+    "settings.noWorkerModels": "None of your worker models are available. Pick models below.",
+    "settings.skippedModels": "Skipped, not signed in: {models}",
+    "settings.notInPlan": "not in your model list",
     "settings.moveUp": "Move up",
     "settings.moveDown": "Move down",
     "settings.addModel": "Add model",
@@ -126,6 +162,7 @@ _ENGLISH = {
     "reviews.action.ciPrompt": "Copy CI-fix prompt",
     "reviews.action.workerPrompt": "Copy worker prompt",
     "reviews.action.merge": "Merge",
+    "reviews.action.merging": "Merging…",
     "reviews.action.reset": "Reset",
     "reviews.mergeTitle": "Confirm merge",
     "reviews.mergeBody": (
@@ -137,14 +174,41 @@ _ENGLISH = {
     "state.signedIn": "signed in",
     "state.signedOut": "not signed in",
     "state.unknown": "unknown",
-    "phase.ci_pending": "ci_pending",
-    "phase.ci_failed": "ci_failed",
-    "phase.review_needed": "review_needed",
-    "phase.awaiting_verdict": "awaiting_verdict",
-    "phase.changes_requested": "changes_requested",
-    "phase.ready_to_merge": "ready_to_merge",
+    "phase.ci_pending": "CI running",
+    "phase.ci_failed": "CI failed",
+    "phase.review_needed": "review needed",
+    "phase.awaiting_verdict": "awaiting verdict",
+    "phase.changes_requested": "changes requested",
+    "phase.ready_to_merge": "ready to merge",
     "phase.blocked": "blocked",
     "phase.done": "done",
+    "blocked.ci_attempts_exhausted": (
+        "CI still fails after 3 fix attempts. Push a fix yourself, or press Reset for 3 more."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "The review still asks for changes after 3 rounds. Push a fix yourself, or press Reset "
+        "for 3 more."
+    ),
+    "blocked.ci_infrastructure": (
+        "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
+    ),
+    "blocked.sha256_checkout": (
+        "CI cannot check out this SHA-256 repository. Use actions/checkout v6.0.3 or later."
+    ),
+    "blocked.checks_missing": (
+        "These required checks never ran: {checks}. Compare their names in Settings with the "
+        "workflow on GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "The worker tried twice and pushed no fix. Push one yourself, or press Reset to try again."
+    ),
+    "blocked.review_failing": (
+        "The automatic review failed 3 times. Check the review models in Settings, then press "
+        "Reset."
+    ),
+    "blocked.review_unreadable": (
+        "The automatic review gave no clear verdict. Press Reset to review again."
+    ),
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
     "autopilot.stopped": "autopilot stopped",
@@ -166,6 +230,10 @@ _ENGLISH = {
     "update.checkFailed": "Could not check for updates: {error}",
     "update.updateFailed": "Could not update: {error}",
     "update.updated": "Updated to {sha} — restart GitKeeper.",
+    "update.updatedReinstall": (
+        "Updated to {sha}. Dependencies changed: "
+        "run pip install -e again (README → Development), then restart GitKeeper."
+    ),
     "update.download": ("Download the release from GitHub; this build cannot update itself."),
     "settings.language": "Language",
     "setup.title": "Set up GitKeeper",
@@ -173,6 +241,8 @@ _ENGLISH = {
     "setup.owner": "Owner",
     "setup.repository": "Repository URL",
     "setup.checks": "Required checks (comma separated)",
+    "setup.noChecks": "No required checks (this repository has no CI)",
+    "setup.checksRequired": ("Enter at least one required check, or tick “No required checks”."),
     "setup.save": "Save and restart",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
@@ -190,6 +260,19 @@ _ENGLISH = {
     "config.models": "{field} must be non-empty unique provider/model strings.",
     "tray.show": "Show GitKeeper",
     "tray.quit": "Quit GitKeeper",
+    "nextTask.open": "Open issue",
+    "nextTask.waitingOn": "Waiting on {n}",
+    "nextTask.start": "Start builder",
+    "nextTask.footnote": "Owner-triggered: one task, one PR; you merge.",
+    "nextTask.none": "No ready tasks — next is blocked or in review.",
+    "nextTask.paused": "Autopilot is paused.",
+    "nextTask.noPrompt": "No worker prompt available.",
+    "nextTask.dialogTitle": "Start the builder?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nOne task, no merge. Worker opens PR.",
+    "nextTask.after": "Next after this: {title} #{n}",
+    "nextTask.eyebrow": "NEXT UP · {repo}",
+    "nextTask.starting": "Starting…",
+    "nextTask.busy": "Builder is running.",
 }
 
 _SPANISH = {
@@ -213,7 +296,19 @@ _SPANISH = {
     "home.reReviewRound": "Nueva revisión {n} / {max}",
     "home.reviewRoundAccessible": "Ronda de revisión {n} de {max} para el PR {pr}",
     "home.reReviewRoundAccessible": "Nueva ronda de revisión {n} de {max} para el PR {pr}",
-    "quota.header": "OPENCODE GO · en vivo",
+    "quota.header": "Plan OpenCode Go · en vivo",
+    "usage.header": "Uso de GitKeeper",
+    "usage.today": "Hoy",
+    "usage.week": "Últimos 7 días",
+    "usage.runs": "{runs} ejecuciones · {limited} limitadas",
+    "usage.tokens": "{tokens} tokens",
+    "usage.cached": "En caché: {read} leídos, {write} escritos",
+    "usage.costUnknown": "n/d",
+    "usage.resting": "en pausa hasta {time}",
+    "usage.note": (
+        "Solo cuenta lo que GitKeeper ejecutó. Costes estimados; "
+        "las suscripciones pueden mostrar $0."
+    ),
     "quota.plan5h": "5 h",
     "quota.planWeek": "semana",
     "quota.planMonth": "mes",
@@ -246,6 +341,17 @@ _SPANISH = {
     "queue.many": "{n} revisiones",
     "settings.repositories": "Repositorios",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
+    "settings.ownerHint": (
+        "El autor de los PR que GitKeeper vigila. Ajustes sigue la cuenta de GitHub "
+        "con sesión iniciada, no al propietario del repositorio."
+    ),
+    "settings.ownerFollowed": (
+        "Vigilando los PR de @{account}, la cuenta de GitHub con sesión iniciada."
+    ),
+    "settings.sha256Note": (
+        "Repositorios SHA-256: las comprobaciones necesitan actions/checkout v6.0.3 o posterior; "
+        "las versiones anteriores no obtienen commits de 64 hex."
+    ),
     "settings.remove": "Quitar",
     "settings.repositoryPlaceholder": "propietario/repo o URL de GitHub",
     "settings.checksPlaceholder": "build, test",
@@ -253,15 +359,34 @@ _SPANISH = {
     "settings.connections": "Conexiones",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
+    "settings.goHeading": "OpenCode Go",
+    "settings.providers": "Sesión iniciada mediante OpenCode: {providers}",
+    "settings.providersNone": "ninguno aún",
+    "settings.providersHint": (
+        "Inicia sesión en más proveedores con `opencode auth login` y Actualizar."
+    ),
+    "settings.goKeyHint": "Opcional: muestra los límites de tu plan Go en Inicio",
     "settings.goKey": "Clave de API de OpenCode Go",
-    "settings.goKeySaved": "Clave guardada localmente.",
+    "settings.goKeySaved": "Clave guardada en el Administrador de credenciales de Windows.",
     "settings.goKeyCleared": "Clave borrada.",
+    "settings.goKeySaveFailed": (
+        "No se pudo guardar la clave en el Administrador de credenciales de Windows."
+    ),
+    "settings.goKeyClearFailed": (
+        "No se pudo quitar la clave del Administrador de credenciales de Windows."
+    ),
     "settings.goKeyConfigured": "Clave configurada",
     "settings.goKeyMissing": "Sin clave",
     "settings.goKeySaveAccessible": "Guardar la clave de API de OpenCode Go",
     "settings.goKeyClearAccessible": "Borrar la clave de API de OpenCode Go",
     "settings.checkAgain": "Comprobar de nuevo",
     "settings.signIn": "Iniciar sesión",
+    "settings.signOut": "Cerrar sesión",
+    "settings.signOutTitle": "Cerrar sesión de GitHub CLI",
+    "settings.signOutWarning": (
+        "¿Cerrar la sesión de GitHub CLI? Otras herramientas locales también perderán el acceso."
+    ),
+    "settings.configOwner": "Propietario configurado: {owner}",
     "settings.motion": "Preferencia de movimiento",
     "settings.motionSystem": "sistema",
     "settings.motionReduced": "reducido",
@@ -271,13 +396,18 @@ _SPANISH = {
     "settings.updateNow": "Actualizar ahora",
     "settings.openRelease": "Abrir la página de la versión",
     "settings.autopilot": "Piloto automático",
-    "settings.on": "Activado",
-    "settings.off": "Desactivado",
     "settings.autopilotModels": "Modelos del piloto automático",
     "settings.ladders": "Escalones: {source}",
-    "settings.catalogHint": "  Ejecuta `opencode auth login` y Actualizar para ver tu plan Go.",
+    "settings.catalogHint": "  Ejecuta `opencode auth login` para un proveedor y Actualizar.",
     "settings.reviewModels": "Modelos de revisión",
-    "settings.notInPlan": "no está en tu plan Go",
+    "settings.noReviewModels": (
+        "Ninguno de tus modelos de revisión está disponible. Elige modelos abajo."
+    ),
+    "settings.noWorkerModels": (
+        "Ninguno de tus modelos de trabajo está disponible. Elige modelos abajo."
+    ),
+    "settings.skippedModels": "Omitidos, sin sesión iniciada: {models}",
+    "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUp": "Subir",
     "settings.moveDown": "Bajar",
     "settings.addModel": "Añadir modelo",
@@ -301,6 +431,7 @@ _SPANISH = {
     "reviews.action.ciPrompt": "Copiar instrucción de arreglo de CI",
     "reviews.action.workerPrompt": "Copiar instrucción del trabajador",
     "reviews.action.merge": "Fusionar",
+    "reviews.action.merging": "Fusionando…",
     "reviews.action.reset": "Restablecer",
     "reviews.mergeTitle": "Confirmar fusión",
     "reviews.mergeBody": (
@@ -320,6 +451,36 @@ _SPANISH = {
     "phase.ready_to_merge": "lista para fusionar",
     "phase.blocked": "bloqueada",
     "phase.done": "terminada",
+    "blocked.ci_attempts_exhausted": (
+        "La CI sigue fallando tras 3 intentos. Sube una corrección o pulsa Restablecer para 3 más."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "La revisión aún pide cambios tras 3 rondas. Sube una corrección o pulsa Restablecer "
+        "para 3 más."
+    ),
+    "blocked.ci_infrastructure": (
+        "La CI se detuvo antes de probar el código. Vuelve a ejecutar los trabajos fallidos en "
+        "GitHub."
+    ),
+    "blocked.sha256_checkout": (
+        "La CI no puede descargar este repositorio SHA-256. Usa actions/checkout v6.0.3 o "
+        "posterior."
+    ),
+    "blocked.checks_missing": (
+        "Estas comprobaciones obligatorias no se ejecutaron: {checks}. Compara sus nombres en "
+        "Ajustes con el flujo de GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "El agente lo intentó dos veces sin subir nada. Sube una corrección o pulsa "
+        "Restablecer para reintentar."
+    ),
+    "blocked.review_failing": (
+        "La revisión automática falló 3 veces. Comprueba los modelos de revisión en Ajustes y "
+        "pulsa Restablecer."
+    ),
+    "blocked.review_unreadable": (
+        "La revisión automática no dio un veredicto claro. Pulsa Restablecer para revisar de nuevo."
+    ),
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
     "autopilot.stopped": "piloto automático detenido",
@@ -341,6 +502,10 @@ _SPANISH = {
     "update.checkFailed": "No se pudieron buscar actualizaciones: {error}",
     "update.updateFailed": "No se pudo actualizar: {error}",
     "update.updated": "Actualizado a {sha}: reinicia GitKeeper.",
+    "update.updatedReinstall": (
+        "Actualizado a {sha}. Las dependencias cambiaron: "
+        "vuelve a ejecutar pip install -e (README → Development) y reinicia GitKeeper."
+    ),
     "update.download": (
         "Descarga la versión desde GitHub; esta compilación no puede actualizarse sola."
     ),
@@ -353,6 +518,10 @@ _SPANISH = {
     "setup.owner": "Propietario",
     "setup.repository": "URL del repositorio",
     "setup.checks": "Comprobaciones requeridas (separadas por comas)",
+    "setup.noChecks": "Sin comprobaciones requeridas (el repositorio no tiene CI)",
+    "setup.checksRequired": (
+        "Indica al menos una comprobación requerida o marca “Sin comprobaciones requeridas”."
+    ),
     "setup.save": "Guardar y reiniciar",
     "setup.saveAccessible": "Guardar la primera configuración",
     "setup.saved": "Guardado. Reinicia GitKeeper para usar la nueva configuración.",
@@ -372,6 +541,19 @@ _SPANISH = {
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
     "tray.show": "Mostrar GitKeeper",
     "tray.quit": "Salir de GitKeeper",
+    "nextTask.open": "Abrir issue",
+    "nextTask.waitingOn": "Esperando a {n}",
+    "nextTask.start": "Iniciar constructor",
+    "nextTask.footnote": "Iniciado por el propietario: una tarea, un PR; tú fusionas.",
+    "nextTask.none": "No hay tareas listas — la siguiente está bloqueada o en revisión.",
+    "nextTask.paused": "El autopiloto está en pausa.",
+    "nextTask.noPrompt": "No hay prompt de worker disponible.",
+    "nextTask.dialogTitle": "¿Iniciar el constructor?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUna tarea, sin fusión. Abre un PR.",
+    "nextTask.after": "Siguiente después de esto: {title} #{n}",
+    "nextTask.eyebrow": "PRÓXIMO · {repo}",
+    "nextTask.starting": "Iniciando…",
+    "nextTask.busy": "El constructor está en marcha.",
 }
 
 _FRENCH = {
@@ -395,7 +577,19 @@ _FRENCH = {
     "home.reReviewRound": "Nouvelle revue {n} / {max}",
     "home.reviewRoundAccessible": "Ronde de revue {n} sur {max} pour la PR {pr}",
     "home.reReviewRoundAccessible": "Nouvelle ronde de revue {n} sur {max} pour la PR {pr}",
-    "quota.header": "OPENCODE GO · en direct",
+    "quota.header": "Offre OpenCode Go · en direct",
+    "usage.header": "Usage de GitKeeper",
+    "usage.today": "Aujourd'hui",
+    "usage.week": "7 derniers jours",
+    "usage.runs": "{runs} exécutions · {limited} limitées",
+    "usage.tokens": "{tokens} jetons",
+    "usage.cached": "En cache : {read} lus, {write} écrits",
+    "usage.costUnknown": "n/d",
+    "usage.resting": "en pause jusqu'à {time}",
+    "usage.note": (
+        "Seules les exécutions de GitKeeper comptent. Coûts estimés ; "
+        "un abonnement peut afficher 0 $."
+    ),
     "quota.plan5h": "5 h",
     "quota.planWeek": "semaine",
     "quota.planMonth": "mois",
@@ -428,6 +622,15 @@ _FRENCH = {
     "queue.many": "{n} revues",
     "settings.repositories": "Dépôts",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
+    "settings.ownerHint": (
+        "L'auteur des PR que GitKeeper surveille. Les réglages suivent le compte GitHub "
+        "connecté, pas le propriétaire du dépôt."
+    ),
+    "settings.ownerFollowed": ("Surveillance des PR de @{account}, le compte GitHub connecté."),
+    "settings.sha256Note": (
+        "Dépôts SHA-256 : les vérifications exigent actions/checkout v6.0.3 ou plus récent ; "
+        "les versions antérieures ne récupèrent pas les commits de 64 hex."
+    ),
     "settings.remove": "Retirer",
     "settings.repositoryPlaceholder": "propriétaire/dépôt ou URL GitHub",
     "settings.checksPlaceholder": "build, test",
@@ -435,15 +638,34 @@ _FRENCH = {
     "settings.connections": "Connexions",
     "settings.github": "GitHub : ",
     "settings.opencode": "OpenCode : ",
+    "settings.goHeading": "OpenCode Go",
+    "settings.providers": "Connecté via OpenCode : {providers}",
+    "settings.providersNone": "aucun pour le moment",
+    "settings.providersHint": (
+        "Connectez d'autres fournisseurs avec `opencode auth login`, puis Actualiser."
+    ),
+    "settings.goKeyHint": "Facultatif : afficher les limites de votre offre Go sur l'accueil",
     "settings.goKey": "Clé API OpenCode Go",
-    "settings.goKeySaved": "Clé enregistrée localement.",
+    "settings.goKeySaved": "Clé enregistrée dans le Gestionnaire d'identification Windows.",
     "settings.goKeyCleared": "Clé effacée.",
+    "settings.goKeySaveFailed": (
+        "Impossible d'enregistrer la clé dans le Gestionnaire d'identification Windows."
+    ),
+    "settings.goKeyClearFailed": (
+        "Impossible de retirer la clé du Gestionnaire d'identification Windows."
+    ),
     "settings.goKeyConfigured": "Clé configurée",
     "settings.goKeyMissing": "Aucune clé",
     "settings.goKeySaveAccessible": "Enregistrer la clé API OpenCode Go",
     "settings.goKeyClearAccessible": "Effacer la clé API OpenCode Go",
     "settings.checkAgain": "Vérifier à nouveau",
     "settings.signIn": "Se connecter",
+    "settings.signOut": "Se déconnecter",
+    "settings.signOutTitle": "Se déconnecter de GitHub CLI",
+    "settings.signOutWarning": (
+        "Se déconnecter de GitHub CLI ? D'autres outils locaux perdront aussi leur accès."
+    ),
+    "settings.configOwner": "Propriétaire configuré : {owner}",
     "settings.motion": "Préférence de mouvement",
     "settings.motionSystem": "système",
     "settings.motionReduced": "réduit",
@@ -453,13 +675,18 @@ _FRENCH = {
     "settings.updateNow": "Mettre à jour",
     "settings.openRelease": "Ouvrir la page de version",
     "settings.autopilot": "Pilote automatique",
-    "settings.on": "Activé",
-    "settings.off": "Désactivé",
     "settings.autopilotModels": "Modèles du pilote automatique",
     "settings.ladders": "Échelles : {source}",
-    "settings.catalogHint": "  Lancez `opencode auth login` puis Actualiser.",
+    "settings.catalogHint": "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser.",
     "settings.reviewModels": "Modèles de revue",
-    "settings.notInPlan": "absent de votre offre Go",
+    "settings.noReviewModels": (
+        "Aucun de vos modèles de revue n'est disponible. Choisissez des modèles ci-dessous."
+    ),
+    "settings.noWorkerModels": (
+        "Aucun de vos modèles de travail n'est disponible. Choisissez des modèles ci-dessous."
+    ),
+    "settings.skippedModels": "Ignorés, non connectés : {models}",
+    "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUp": "Monter",
     "settings.moveDown": "Descendre",
     "settings.addModel": "Ajouter un modèle",
@@ -483,6 +710,7 @@ _FRENCH = {
     "reviews.action.ciPrompt": "Copier la consigne de correction CI",
     "reviews.action.workerPrompt": "Copier la consigne de l'agent",
     "reviews.action.merge": "Fusionner",
+    "reviews.action.merging": "Fusion en cours…",
     "reviews.action.reset": "Réinitialiser",
     "reviews.mergeTitle": "Confirmer la fusion",
     "reviews.mergeBody": (
@@ -502,6 +730,37 @@ _FRENCH = {
     "phase.ready_to_merge": "prête à fusionner",
     "phase.blocked": "bloquée",
     "phase.done": "terminée",
+    "blocked.ci_attempts_exhausted": (
+        "La CI échoue encore après 3 tentatives. Poussez un correctif ou cliquez sur "
+        "Réinitialiser pour 3 de plus."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "La revue demande encore des modifications après 3 tours. Poussez un correctif ou "
+        "cliquez sur Réinitialiser."
+    ),
+    "blocked.ci_infrastructure": (
+        "La CI s'est arrêtée avant de tester le code. Relancez les tâches échouées sur GitHub."
+    ),
+    "blocked.sha256_checkout": (
+        "La CI ne peut pas récupérer ce dépôt SHA-256. Utilisez actions/checkout v6.0.3 ou "
+        "plus récent."
+    ),
+    "blocked.checks_missing": (
+        "Ces vérifications requises n'ont jamais démarré : {checks}. Comparez leurs noms dans "
+        "les réglages avec le workflow GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "L'agent a essayé deux fois sans rien pousser. Poussez un correctif ou cliquez sur "
+        "Réinitialiser."
+    ),
+    "blocked.review_failing": (
+        "La revue automatique a échoué 3 fois. Vérifiez les modèles de revue dans les "
+        "réglages, puis cliquez sur Réinitialiser."
+    ),
+    "blocked.review_unreadable": (
+        "La revue automatique n'a pas donné de verdict clair. Cliquez sur Réinitialiser pour "
+        "recommencer."
+    ),
     "autopilot.off": "pilote automatique désactivé",
     "autopilot.paused": "pilote automatique en pause",
     "autopilot.stopped": "pilote automatique arrêté",
@@ -523,6 +782,10 @@ _FRENCH = {
     "update.checkFailed": "Impossible de vérifier les mises à jour : {error}",
     "update.updateFailed": "Impossible de mettre à jour : {error}",
     "update.updated": "Mis à jour vers {sha} — redémarrez GitKeeper.",
+    "update.updatedReinstall": (
+        "Mis à jour vers {sha}. Les dépendances ont changé : "
+        "relancez pip install -e (README → Development), puis redémarrez GitKeeper."
+    ),
     "update.download": (
         "Téléchargez la version depuis GitHub ; elle ne peut pas se mettre à jour seule."
     ),
@@ -535,6 +798,10 @@ _FRENCH = {
     "setup.owner": "Propriétaire",
     "setup.repository": "URL du dépôt",
     "setup.checks": "Vérifications requises (séparées par des virgules)",
+    "setup.noChecks": "Aucune vérification requise (ce dépôt n’a pas de CI)",
+    "setup.checksRequired": (
+        "Indiquez au moins une vérification requise ou cochez « Aucune vérification requise »."
+    ),
     "setup.save": "Enregistrer et redémarrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
     "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
@@ -552,6 +819,19 @@ _FRENCH = {
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
     "tray.show": "Afficher GitKeeper",
     "tray.quit": "Quitter GitKeeper",
+    "nextTask.open": "Ouvrir le ticket",
+    "nextTask.waitingOn": "En attente de {n}",
+    "nextTask.start": "Démarrer le builder",
+    "nextTask.footnote": "Déclenché par le propriétaire : une tâche, un PR ; vous fusionnez.",
+    "nextTask.none": "Aucune tâche prête — la suivante est bloquée ou en revue.",
+    "nextTask.paused": "L'autopilote est en pause.",
+    "nextTask.noPrompt": "Aucun prompt worker disponible.",
+    "nextTask.dialogTitle": "Démarrer le builder ?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUne tâche, sans fusion. Ouvre un PR.",
+    "nextTask.after": "Ensuite : {title} #{n}",
+    "nextTask.eyebrow": "À SUIVRE · {repo}",
+    "nextTask.starting": "Démarrage…",
+    "nextTask.busy": "Le builder est en cours.",
 }
 
 _GERMAN = {
@@ -575,7 +855,16 @@ _GERMAN = {
     "home.reReviewRound": "Erneute Review {n} / {max}",
     "home.reviewRoundAccessible": "Review-Runde {n} von {max} für PR {pr}",
     "home.reReviewRoundAccessible": "Erneute Review-Runde {n} von {max} für PR {pr}",
-    "quota.header": "OPENCODE GO · live",
+    "quota.header": "OpenCode-Go-Plan · live",
+    "usage.header": "GitKeeper-Nutzung",
+    "usage.today": "Heute",
+    "usage.week": "Letzte 7 Tage",
+    "usage.runs": "{runs} Läufe · {limited} begrenzt",
+    "usage.tokens": "{tokens} Tokens",
+    "usage.cached": "Im Cache: {read} gelesen, {write} geschrieben",
+    "usage.costUnknown": "k. A.",
+    "usage.resting": "pausiert bis {time}",
+    "usage.note": "Zählt nur Läufe von GitKeeper. Kosten sind Schätzungen; Abos können $0 zeigen.",
     "quota.plan5h": "5 Std.",
     "quota.planWeek": "Woche",
     "quota.planMonth": "Monat",
@@ -608,6 +897,17 @@ _GERMAN = {
     "queue.many": "{n} Reviews",
     "settings.repositories": "Repositories",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
+    "settings.ownerHint": (
+        "Der Autor der PRs, die GitKeeper beobachtet. Die Einstellungen folgen dem "
+        "angemeldeten GitHub-Konto, nicht dem Repository-Eigentümer."
+    ),
+    "settings.ownerFollowed": (
+        "PRs von @{account}, dem angemeldeten GitHub-Konto, werden beobachtet."
+    ),
+    "settings.sha256Note": (
+        "SHA-256-Repositories: Pflicht-Checks brauchen actions/checkout v6.0.3 oder neuer; "
+        "ältere Versionen holen keine 64-Hex-Commits."
+    ),
     "settings.remove": "Entfernen",
     "settings.repositoryPlaceholder": "besitzer/repo oder https://github.com/besitzer/repo",
     "settings.checksPlaceholder": "build, test",
@@ -615,15 +915,34 @@ _GERMAN = {
     "settings.connections": "Verbindungen",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
+    "settings.goHeading": "OpenCode Go",
+    "settings.providers": "Über OpenCode angemeldet: {providers}",
+    "settings.providersNone": "noch keine",
+    "settings.providersHint": (
+        "Weitere Anbieter mit `opencode auth login` anmelden, dann Aktualisieren."
+    ),
+    "settings.goKeyHint": "Optional: Limits deines Go-Plans auf der Startseite zeigen",
     "settings.goKey": "OpenCode-Go-API-Schlüssel",
-    "settings.goKeySaved": "Schlüssel lokal gespeichert.",
+    "settings.goKeySaved": "Schlüssel in der Windows-Anmeldeinformationsverwaltung gespeichert.",
     "settings.goKeyCleared": "Schlüssel gelöscht.",
+    "settings.goKeySaveFailed": (
+        "Schlüssel konnte nicht in der Windows-Anmeldeinformationsverwaltung gespeichert werden."
+    ),
+    "settings.goKeyClearFailed": (
+        "Schlüssel konnte nicht aus der Windows-Anmeldeinformationsverwaltung entfernt werden."
+    ),
     "settings.goKeyConfigured": "Schlüssel konfiguriert",
     "settings.goKeyMissing": "Kein Schlüssel",
     "settings.goKeySaveAccessible": "OpenCode-Go-API-Schlüssel speichern",
     "settings.goKeyClearAccessible": "OpenCode-Go-API-Schlüssel löschen",
     "settings.checkAgain": "Erneut prüfen",
     "settings.signIn": "Anmelden",
+    "settings.signOut": "Abmelden",
+    "settings.signOutTitle": "Von GitHub CLI abmelden",
+    "settings.signOutWarning": (
+        "Von der GitHub CLI abmelden? Andere lokale Tools verlieren dann auch den Zugriff."
+    ),
+    "settings.configOwner": "Konfigurierter Besitzer: {owner}",
     "settings.motion": "Bewegungspräferenz",
     "settings.motionSystem": "System",
     "settings.motionReduced": "reduziert",
@@ -633,13 +952,14 @@ _GERMAN = {
     "settings.updateNow": "Jetzt aktualisieren",
     "settings.openRelease": "Release-Seite öffnen",
     "settings.autopilot": "Autopilot",
-    "settings.on": "An",
-    "settings.off": "Aus",
     "settings.autopilotModels": "Autopilot-Modelle",
     "settings.ladders": "Leitern: {source}",
-    "settings.catalogHint": "  `opencode auth login`, dann Aktualisieren, lädt deinen Go-Plan.",
+    "settings.catalogHint": "  `opencode auth login` für einen Anbieter, dann Aktualisieren.",
     "settings.reviewModels": "Review-Modelle",
-    "settings.notInPlan": "nicht in deinem Go-Plan",
+    "settings.noReviewModels": "Keines deiner Review-Modelle ist verfügbar. Wähle unten Modelle.",
+    "settings.noWorkerModels": "Keines deiner Worker-Modelle ist verfügbar. Wähle unten Modelle.",
+    "settings.skippedModels": "Übersprungen, nicht angemeldet: {models}",
+    "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUp": "Nach oben",
     "settings.moveDown": "Nach unten",
     "settings.addModel": "Modell hinzufügen",
@@ -663,6 +983,7 @@ _GERMAN = {
     "reviews.action.ciPrompt": "CI-Fix-Prompt kopieren",
     "reviews.action.workerPrompt": "Worker-Prompt kopieren",
     "reviews.action.merge": "Mergen",
+    "reviews.action.merging": "Wird gemergt…",
     "reviews.action.reset": "Zurücksetzen",
     "reviews.mergeTitle": "Merge bestätigen",
     "reviews.mergeBody": (
@@ -683,6 +1004,37 @@ _GERMAN = {
     "phase.ready_to_merge": "bereit zum Mergen",
     "phase.blocked": "blockiert",
     "phase.done": "fertig",
+    "blocked.ci_attempts_exhausted": (
+        "Die CI schlägt nach 3 Versuchen weiter fehl. Pushe selbst eine Korrektur oder klicke "
+        "auf Zurücksetzen."
+    ),
+    "blocked.review_rounds_exhausted": (
+        "Das Review verlangt nach 3 Runden noch Änderungen. Pushe selbst eine Korrektur oder "
+        "klicke auf Zurücksetzen."
+    ),
+    "blocked.ci_infrastructure": (
+        "Die CI brach ab, bevor sie den Code testen konnte. Starte die fehlgeschlagenen Jobs "
+        "auf GitHub neu."
+    ),
+    "blocked.sha256_checkout": (
+        "Die CI kann dieses SHA-256-Repository nicht auschecken. Nutze actions/checkout ab v6.0.3."
+    ),
+    "blocked.checks_missing": (
+        "Diese Pflicht-Checks liefen nie: {checks}. Vergleiche ihre Namen in den Einstellungen "
+        "mit dem Workflow auf GitHub."
+    ),
+    "blocked.worker_no_progress": (
+        "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst eine Korrektur "
+        "oder klicke auf Zurücksetzen."
+    ),
+    "blocked.review_failing": (
+        "Das automatische Review schlug 3-mal fehl. Prüfe die Review-Modelle in den "
+        "Einstellungen und klicke auf Zurücksetzen."
+    ),
+    "blocked.review_unreadable": (
+        "Das automatische Review ergab kein klares Verdikt. Klicke auf Zurücksetzen, um es zu "
+        "wiederholen."
+    ),
     "autopilot.off": "Autopilot aus",
     "autopilot.paused": "Autopilot pausiert",
     "autopilot.stopped": "Autopilot gestoppt",
@@ -704,6 +1056,10 @@ _GERMAN = {
     "update.checkFailed": "Updates konnten nicht geprüft werden: {error}",
     "update.updateFailed": "Update fehlgeschlagen: {error}",
     "update.updated": "Auf {sha} aktualisiert – GitKeeper neu starten.",
+    "update.updatedReinstall": (
+        "Auf {sha} aktualisiert. Abhängigkeiten geändert: "
+        "pip install -e erneut ausführen (README → Development), dann GitKeeper neu starten."
+    ),
     "update.download": (
         "Lade das Release von GitHub herunter; dieser Build kann sich nicht selbst aktualisieren."
     ),
@@ -716,6 +1072,11 @@ _GERMAN = {
     "setup.owner": "Besitzer",
     "setup.repository": "Repository-URL",
     "setup.checks": "Erforderliche Checks (kommagetrennt)",
+    "setup.noChecks": "Keine erforderlichen Checks (Repository ohne CI)",
+    "setup.checksRequired": (
+        "Mindestens einen erforderlichen Check eingeben "
+        "oder „Keine erforderlichen Checks“ ankreuzen."
+    ),
     "setup.save": "Speichern und neu starten",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
     "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
@@ -733,6 +1094,19 @@ _GERMAN = {
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
     "tray.quit": "GitKeeper beenden",
+    "nextTask.open": "Issue öffnen",
+    "nextTask.waitingOn": "Wartet auf {n}",
+    "nextTask.start": "Builder starten",
+    "nextTask.footnote": "Vom Eigentümer gestartet: eine Aufgabe, ein PR; du mergest.",
+    "nextTask.none": "Keine bereite Aufgabe — die nächste ist blockiert oder in Review.",
+    "nextTask.paused": "Autopilot ist pausiert.",
+    "nextTask.noPrompt": "Kein Worker-Prompt verfügbar.",
+    "nextTask.dialogTitle": "Builder starten?",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nEine Aufgabe, kein Merge. Öffnet PR.",
+    "nextTask.after": "Danach: {title} #{n}",
+    "nextTask.eyebrow": "ALS NÄCHSTES · {repo}",
+    "nextTask.starting": "Startet…",
+    "nextTask.busy": "Builder läuft.",
 }
 
 _CHINESE = {
@@ -756,7 +1130,16 @@ _CHINESE = {
     "home.reReviewRound": "重新审查 {n} / {max}",
     "home.reviewRoundAccessible": "PR {pr} 第 {n} 轮审查，共 {max} 轮",
     "home.reReviewRoundAccessible": "PR {pr} 第 {n} 轮重新审查，共 {max} 轮",
-    "quota.header": "OPENCODE GO · 实时",
+    "quota.header": "OpenCode Go 套餐 · 实时",
+    "usage.header": "GitKeeper 用量",
+    "usage.today": "今天",
+    "usage.week": "最近 7 天",
+    "usage.runs": "{runs} 次运行 · {limited} 次受限",
+    "usage.tokens": "{tokens} 个令牌",
+    "usage.cached": "缓存：读取 {read}，写入 {write}",
+    "usage.costUnknown": "不适用",
+    "usage.resting": "休息至 {time}",
+    "usage.note": "只统计 GitKeeper 发起的运行。费用为估算；订阅套餐可能显示 $0。",
     "quota.plan5h": "5小时",
     "quota.planWeek": "周",
     "quota.planMonth": "月",
@@ -789,6 +1172,14 @@ _CHINESE = {
     "queue.many": "{n} 个审查",
     "settings.repositories": "仓库",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
+    "settings.ownerHint": (
+        "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
+    ),
+    "settings.ownerFollowed": "正在监听 @{account}（已登录的 GitHub 账户）的 PR。",
+    "settings.sha256Note": (
+        "SHA-256 仓库：必需检查需要 actions/checkout v6.0.3 或更高版本；"
+        "旧版本无法获取 64 位十六进制提交。"
+    ),
     "settings.remove": "移除",
     "settings.repositoryPlaceholder": "所有者/仓库 或 https://github.com/所有者/仓库",
     "settings.checksPlaceholder": "build, test",
@@ -796,15 +1187,26 @@ _CHINESE = {
     "settings.connections": "连接",
     "settings.github": "GitHub： ",
     "settings.opencode": "OpenCode： ",
+    "settings.goHeading": "OpenCode Go",
+    "settings.providers": "已通过 OpenCode 登录：{providers}",
+    "settings.providersNone": "暂无",
+    "settings.providersHint": "使用 `opencode auth login` 登录更多提供商，然后刷新。",
+    "settings.goKeyHint": "可选：在首页显示你的 Go 套餐限额",
     "settings.goKey": "OpenCode Go API 密钥",
-    "settings.goKeySaved": "密钥已保存到本地。",
+    "settings.goKeySaved": "密钥已保存到 Windows 凭据管理器。",
     "settings.goKeyCleared": "密钥已清除。",
+    "settings.goKeySaveFailed": "无法将密钥保存到 Windows 凭据管理器。",
+    "settings.goKeyClearFailed": "无法从 Windows 凭据管理器中移除密钥。",
     "settings.goKeyConfigured": "已配置密钥",
     "settings.goKeyMissing": "未配置密钥",
     "settings.goKeySaveAccessible": "保存 OpenCode Go API 密钥",
     "settings.goKeyClearAccessible": "清除 OpenCode Go API 密钥",
     "settings.checkAgain": "重新检查",
     "settings.signIn": "登录",
+    "settings.signOut": "退出登录",
+    "settings.signOutTitle": "退出 GitHub CLI",
+    "settings.signOutWarning": "要退出 GitHub CLI 吗？其他本地工具也将失去访问权限。",
+    "settings.configOwner": "配置的所有者：{owner}",
     "settings.motion": "动效偏好",
     "settings.motionSystem": "跟随系统",
     "settings.motionReduced": "精简",
@@ -814,13 +1216,14 @@ _CHINESE = {
     "settings.updateNow": "立即更新",
     "settings.openRelease": "打开发布页面",
     "settings.autopilot": "自动驾驶",
-    "settings.on": "开",
-    "settings.off": "关",
     "settings.autopilotModels": "自动驾驶模型",
     "settings.ladders": "模型梯队：{source}",
-    "settings.catalogHint": "  运行 `opencode auth login`，然后刷新。",
+    "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新以加载模型。",
     "settings.reviewModels": "审查模型",
-    "settings.notInPlan": "不在你的 Go 计划中",
+    "settings.noReviewModels": "你的审查模型都不可用。请在下方选择模型。",
+    "settings.noWorkerModels": "你的工作模型都不可用。请在下方选择模型。",
+    "settings.skippedModels": "已跳过，未登录：{models}",
+    "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUp": "上移",
     "settings.moveDown": "下移",
     "settings.addModel": "添加模型",
@@ -844,6 +1247,7 @@ _CHINESE = {
     "reviews.action.ciPrompt": "复制 CI 修复提示",
     "reviews.action.workerPrompt": "复制工作提示",
     "reviews.action.merge": "合并",
+    "reviews.action.merging": "正在合并…",
     "reviews.action.reset": "重置",
     "reviews.mergeTitle": "确认合并",
     "reviews.mergeBody": (
@@ -863,6 +1267,22 @@ _CHINESE = {
     "phase.ready_to_merge": "可以合并",
     "phase.blocked": "已阻塞",
     "phase.done": "已完成",
+    "blocked.ci_attempts_exhausted": (
+        "3 次修复后 CI 仍然失败。请自行推送修复，或点击“重置”再试 3 次。"
+    ),
+    "blocked.review_rounds_exhausted": (
+        "3 轮审查后仍需修改。请自行推送修复，或点击“重置”再试 3 轮。"
+    ),
+    "blocked.ci_infrastructure": "CI 在测试代码之前就中断了。请在 GitHub 上重新运行失败的任务。",
+    "blocked.sha256_checkout": (
+        "CI 无法检出此 SHA-256 仓库。请使用 actions/checkout v6.0.3 或更高版本。"
+    ),
+    "blocked.checks_missing": (
+        "以下必需检查从未运行：{checks}。请将设置中的名称与 GitHub 工作流核对。"
+    ),
+    "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
+    "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
+    "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
     "autopilot.stopped": "自动驾驶已停止",
@@ -884,6 +1304,10 @@ _CHINESE = {
     "update.checkFailed": "无法检查更新：{error}",
     "update.updateFailed": "无法更新：{error}",
     "update.updated": "已更新到 {sha} — 请重启 GitKeeper。",
+    "update.updatedReinstall": (
+        "已更新到 {sha}。依赖已变更："
+        "请重新运行 pip install -e（README → Development），然后重启 GitKeeper。"
+    ),
     "update.download": "请从 GitHub 下载版本；此版本无法自行更新。",
     "settings.language": "语言",
     "setup.title": "设置 GitKeeper",
@@ -891,6 +1315,8 @@ _CHINESE = {
     "setup.owner": "所有者",
     "setup.repository": "仓库 URL",
     "setup.checks": "必需的检查（用逗号分隔）",
+    "setup.noChecks": "无必需的检查（此仓库没有 CI）",
+    "setup.checksRequired": ("请至少输入一个必需的检查，或勾选“无必需的检查”。"),
     "setup.save": "保存并重启",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
@@ -906,6 +1332,19 @@ _CHINESE = {
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",
     "tray.quit": "退出 GitKeeper",
+    "nextTask.open": "打开 Issue",
+    "nextTask.waitingOn": "等待 {n}",
+    "nextTask.start": "启动构建器",
+    "nextTask.footnote": "由所有者触发：一个任务，一个 PR；由你合并。",
+    "nextTask.none": "没有就绪任务 — 下一个任务被阻塞或正在审查。",
+    "nextTask.paused": "自动导航已暂停。",
+    "nextTask.noPrompt": "没有可用的 worker 提示。",
+    "nextTask.dialogTitle": "启动构建器？",
+    "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\n一个任务，不合并。worker 开 PR。",
+    "nextTask.after": "此任务之后：{title} #{n}",
+    "nextTask.eyebrow": "接下来 · {repo}",
+    "nextTask.starting": "正在启动…",
+    "nextTask.busy": "构建器正在运行。",
 }
 
 _CATALOGUES = {

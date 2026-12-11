@@ -8,6 +8,7 @@ class CiFailure:
     check_name: str
     annotations: tuple[str, ...]
     summary: str
+    log_excerpt: str = ""
 
     def __post_init__(self) -> None:
         if not self.check_name.strip():
@@ -49,7 +50,10 @@ def _failure_section(failure: CiFailure) -> str:
         annotation_lines = annotation_lines[:20]
     annotations = "\n".join(f"- {line}" for line in annotation_lines)
     summary = failure.summary[:4_000]
-    return f"### {failure.check_name}\n{annotations}\n\nSummary:\n{summary}"
+    section = f"### {failure.check_name}\n{annotations}\n\nSummary:\n{summary}"
+    if failure.log_excerpt.strip():
+        section += f"\n\nFrom the job log:\n```\n{failure.log_excerpt.strip()}\n```"
+    return section
 
 
 def ci_fix_prompt(
@@ -83,13 +87,22 @@ def task_prompt(
     issue_number: int,
     issue_title: str,
     issue_body: str,
+    base_branch: str = "main",
 ) -> str:
     _require("template", template)
     _require("issue_number", issue_number)
     _require("issue_title", issue_title)
     _require("issue_body", issue_body)
+    _require("base_branch", base_branch)
+    if "<BASE_BRANCH>" not in template:
+        # Older project templates name no base; say it so work lands on the right branch.
+        template += (
+            f"\n\nBase branch: `{base_branch}`. Create your branch from the latest "
+            f"`{base_branch}` and open the PR into `{base_branch}`, whatever the steps above say.\n"
+        )
     result = (
         template.replace("<ISSUE_NUMBER>", str(issue_number))
+        .replace("<BASE_BRANCH>", base_branch)
         .replace("<ISSUE_TITLE>", issue_title)
         .replace("<ISSUE_BODY>", issue_body)
     )
@@ -114,4 +127,21 @@ def autopilot_push_addendum(branch: str) -> str:
         "You are fixing under GitKeeper autopilot. Commit on this branch and push with "
         f"`git push origin HEAD:{branch}`; never push to another branch, never "
         "force-push, never merge."
+    )
+
+
+def builder_addendum(branch: str, base_branch: str) -> str:
+    """The one set of git rules for a build; it replaces the task prompt's branch and PR steps."""
+    _require("branch", branch)
+    _require("base branch", base_branch)
+    return (
+        "## You run inside GitKeeper\n\n"
+        "These rules replace any step above about creating a branch or opening a pull request.\n\n"
+        f"- `{branch}` is already checked out here, cut from `{base_branch}`. Commit on it.\n"
+        "- Do not push, merge or open a pull request. GitKeeper does that after you stop.\n"
+        "- Nobody can answer questions during this run. If the issue is ambiguous, take the "
+        "simplest reading and say which one you took.\n"
+        "- End your reply with the text of the pull request: a `## What changed` section, then a "
+        "`## Verification` section with the commands you ran, their output, and anything you "
+        "could not check."
     )

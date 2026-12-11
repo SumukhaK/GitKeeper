@@ -56,6 +56,10 @@ class UpdateChecker:
     def mode(self) -> str:
         return "source" if (self._root / ".git").exists() else "packaged"
 
+    @property
+    def version(self) -> str:
+        return self._version
+
     def _git(self, *args: str, timeout: int = TIMEOUT_S):
         return self._run(
             ["git", "-C", str(self._root), *args],
@@ -178,6 +182,7 @@ class UpdateChecker:
                 )
             if dirty.stdout.strip():
                 return UpdateResult("dirty", "Local changes — update manually.", key="update.dirty")
+            before = self._git("rev-parse", "HEAD").stdout.strip()
             pulled = self._git("pull", "--ff-only", "--quiet", timeout=60)
             if pulled.returncode != 0:
                 error = pulled.stderr.strip() or "git pull failed"
@@ -188,6 +193,16 @@ class UpdateChecker:
                     values={"error": error},
                 )
             new = self._short("HEAD")
+            diff = self._git("diff", "--name-only", before, "HEAD", "--", "pyproject.toml")
+            if diff.returncode != 0 or diff.stdout.strip():
+                return UpdateResult(
+                    "updated",
+                    f"Updated to {new}. Dependencies changed: run pip install -e again "
+                    "(README → Development), then restart GitKeeper.",
+                    f"Now at {new}.",
+                    key="update.updatedReinstall",
+                    values={"sha": new},
+                )
             return UpdateResult(
                 "updated",
                 f"Updated to {new} — restart GitKeeper.",

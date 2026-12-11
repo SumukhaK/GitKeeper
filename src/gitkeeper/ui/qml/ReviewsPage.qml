@@ -12,6 +12,37 @@ Item {
     Theme { id: theme }
 
     TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
+    Timer {
+        id: copyFeedbackTimer; objectName: "reviewCopyFeedbackTimer"
+        interval: 3000
+        onTriggered: root.copyFeedback = ({})
+    }
+    Connections {
+        target: reviewsViewModel
+        function onActionCompleted(action, repository, prNumber, result) {
+            var item = { repository: repository, pr_number: prNumber }
+            var text = result ? result : ""
+            root.copyFeedback = ({})
+            if (action === "review_packet") {
+                if (text) {
+                    root.copyText(item, text)
+                    reviewsViewModel.refresh()
+                }
+            } else if (action === "submit_verdict") {
+                if (reviewsViewModel.error_message === "") {
+                    if (text) root.remember("workerPrompts", root.itemKey(item), text)
+                    reviewsViewModel.refresh()
+                }
+            } else if (action === "ci_fix_prompt") {
+                if (text) {
+                    root.remember("workerPrompts", root.itemKey(item), text)
+                    root.copyText(item, text)
+                }
+            } else if (reviewsViewModel.error_message === "") {
+                reviewsViewModel.refresh()
+            }
+        }
+    }
     function itemKey(item) { return item.repository + "#" + item.pr_number }
     function promptIsOpen(item) {
         return root.workerPromptExpanded[root.itemKey(item)] === true
@@ -30,24 +61,16 @@ Item {
     function copyText(item, value) {
         copyBuffer.text = value; copyBuffer.selectAll(); copyBuffer.copy()
         remember("copyFeedback", itemKey(item), root.t["reviews.copied"])
+        copyFeedbackTimer.restart()
     }
     function copyPacket(item) {
-        var packet = reviewsViewModel.review_packet(item.repository, item.pr_number)
-        if (packet) {
-            copyText(item, packet)
-            reviewsViewModel.refresh()
-        }
+        reviewsViewModel.review_packet(item.repository, item.pr_number)
     }
     function recordVerdict(item, text) {
-        var prompt = reviewsViewModel.submit_verdict(item.repository, item.pr_number, text)
-        if (reviewsViewModel.error_message === "") {
-            if (prompt) remember("workerPrompts", itemKey(item), prompt)
-            reviewsViewModel.refresh()
-        }
+        reviewsViewModel.submit_verdict(item.repository, item.pr_number, text)
     }
     function copyCiPrompt(item) {
-        var prompt = reviewsViewModel.ci_fix_prompt(item.repository, item.pr_number)
-        if (prompt) { remember("workerPrompts", itemKey(item), prompt); copyText(item, prompt) }
+        reviewsViewModel.ci_fix_prompt(item.repository, item.pr_number)
     }
     function failed(item) {
         return item.phase === "changes_requested" || item.phase === "ci_failed" || item.phase === "blocked"
@@ -143,9 +166,11 @@ Item {
             readonly property string prompt: item.worker_prompt !== ""
                 ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
             readonly property bool promptOpen: root.promptIsOpen(item)
+            readonly property string busyAction: reviewsViewModel ? (reviewsViewModel.busyActions[key] || "") : ""
             objectName: "reviewsItem" + item.pr_number
             width: reviewList.width; height: content.implicitHeight + 20; radius: theme.radius
             color: theme.surface; border.color: theme.hairline; border.width: 1
+            enabled: busyAction === ""; opacity: enabled ? 1 : 0.6
             Accessible.name: accessibleLabel
 
             Rectangle {
@@ -178,7 +203,7 @@ Item {
                             id: phaseChip
                             objectName: "reviewsPhase" + item.pr_number
                             anchors.centerIn: parent
-                            text: t["phase." + item.phase]
+                            text: card.busyAction === "merge" ? t["reviews.action.merging"] : t["phase." + item.phase]
                             textFormat: Text.PlainText; Accessible.name: text
                             color: root.phaseColor(item)
                             font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
@@ -219,6 +244,16 @@ Item {
                     font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textStrong
                 }
                 Text {
+                    // "checks_missing: lint, test" is a code and its details.
+                    readonly property var reason: item.blocked_reason.split(": ")
+                    objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
+                    visible: item.phase === "blocked" && text !== ""
+                    text: (t["blocked." + reason[0]] || item.blocked_reason)
+                        .replace("{checks}", reason.slice(1).join(": "))
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+                    color: theme.text; font.pixelSize: 11
+                }
+                Text {
                     objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
                     visible: item.last_model !== ""
                     text: t["reviews.lastModel"].replace("{model}", item.last_model)
@@ -232,22 +267,39 @@ Item {
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
                     Accessible.name: accessibleLabel
                 }
-                TextArea {
-                    id: verdictInput
-                    objectName: "reviewVerdict" + item.pr_number + "Input"; Layout.fillWidth: true
-                    Layout.preferredHeight: 54; visible: root.allows(item, "submit_verdict"); textFormat: TextArea.PlainText
-                    placeholderText: t["reviews.verdictPlaceholder"]
-                    property string accessibleLabel: "Review verdict for PR #" + item.pr_number
-                    Accessible.name: accessibleLabel
-                    color: theme.text
-                    placeholderTextColor: theme.dim
-                    font.pixelSize: 12
-                    leftPadding: 11; rightPadding: 11; topPadding: 8; bottomPadding: 8
+                ScrollView {
+                    id: verdictScroll
+                    objectName: "reviewVerdict" + item.pr_number + "Scroll"; Layout.fillWidth: true
+                    // Grows with the text up to about eight lines, then scrolls.
+                    Layout.preferredHeight: Math.max(54, Math.min(verdictInput.implicitHeight, 140))
+                    visible: root.allows(item, "submit_verdict")
+                    ScrollBar.vertical: ScrollBar {
+                        objectName: "reviewVerdict" + item.pr_number + "ScrollBar"
+                        parent: verdictScroll
+                        anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        policy: ScrollBar.AlwaysOn
+                        visible: size < 1
+                        palette.mid: theme.buttonLine
+                        palette.window: theme.raised
+                    }
                     background: Rectangle {
                         radius: theme.radiusSmall
                         color: theme.inset
                         border.width: 1
                         border.color: verdictInput.activeFocus ? theme.accent : theme.hairlineSoft
+                    }
+                    TextArea {
+                        id: verdictInput
+                        objectName: "reviewVerdict" + item.pr_number + "Input"
+                        textFormat: TextArea.PlainText; wrapMode: TextArea.Wrap
+                        placeholderText: t["reviews.verdictPlaceholder"]
+                        property string accessibleLabel: "Review verdict for PR #" + item.pr_number
+                        Accessible.name: accessibleLabel
+                        color: theme.text
+                        placeholderTextColor: theme.dim
+                        font.pixelSize: 12
+                        leftPadding: 11; rightPadding: 18; topPadding: 8; bottomPadding: 8
+                        background: null
                     }
                 }
                 Rectangle {
@@ -286,7 +338,6 @@ Item {
                             }
                         }
                         Text {
-                            id: promptLabel
                             objectName: "reviewWorkerPrompt" + item.pr_number + "Text"
                             visible: promptOpen
                             height: promptOpen ? implicitHeight : 0
@@ -314,7 +365,10 @@ Item {
                         ]
                         model: actions
                         delegate: GkButton {
-                            objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]; text: modelData[1]
+                            objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]
+                            readonly property bool merging: modelData[0] === "reviewMerge" && card.busyAction === "merge"
+                            text: merging ? t["reviews.action.merging"] : modelData[1]
+                            opacity: enabled || merging ? 1 : 0.45
                             enabled: modelData[0] !== "reviewVerdictRecord" || verdictInput.text.trim() !== ""
                             tone: root.actionTone(modelData[0], item)
                             compact: true
@@ -325,7 +379,7 @@ Item {
                                 else if (modelData[0] === "reviewCiPrompt") root.copyCiPrompt(item)
                                 else if (modelData[0] === "reviewWorkerPrompt") root.copyText(item, prompt)
                                 else if (modelData[0] === "reviewMerge") { root.mergeItem = item; mergeDialog.open() }
-                                else if (reviewsViewModel.reset(item.repository, item.pr_number)) reviewsViewModel.refresh()
+                                else if (modelData[0] === "reviewReset") reviewsViewModel.reset(item.repository, item.pr_number)
                             }
                         }
                     }
@@ -509,8 +563,10 @@ Item {
                     fill: "#E0432F"; foreground: "#F8F4EC"
                     enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
                     onClicked: {
-                        if (reviewsViewModel.merge(root.mergeItem.repository, root.mergeItem.pr_number)) root.mergeItem = null
+                        var item = root.mergeItem
                         mergeDialog.close()
+                        root.mergeItem = null
+                        if (item) reviewsViewModel.merge(item.repository, item.pr_number)
                     }
                 }
             }

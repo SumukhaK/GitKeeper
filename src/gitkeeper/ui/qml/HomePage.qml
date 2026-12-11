@@ -11,6 +11,9 @@ Item {
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
     readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
+    Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
+    onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
+
     Theme { id: theme }
 
     function tone(value) {
@@ -45,11 +48,15 @@ Item {
                 readonly property bool roaming: root.motionEnabled && root.active
                     && roamPoses.indexOf(pose) >= 0
                 readonly property real foxMax: Math.max(0, width - homeFox.width - 4)
+                property string gait: "sit"
 
                 onRoamingChanged: {
-                    if (!roaming) {
+                    if (roaming) {
+                        gait = "walk"
+                    } else {
                         roam.stop()
                         homeFox.x = 0
+                        gait = "sit"
                     }
                 }
                 onWidthChanged: homeFox.x = Math.min(homeFox.x, foxMax)
@@ -61,8 +68,7 @@ Item {
                     x: 0; y: 0
                     z: 0
                     pose: statusStage.pose
-                    walking: statusStage.roaming
-                    sniffing: statusStage.roaming && x > statusStage.foxMax - 48
+                    gait: statusStage.gait
                     motionEnabled: root.motionEnabled
                     active: root.active
                 }
@@ -107,6 +113,7 @@ Item {
                         color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
                     }
                     Label {
+                        id: homeStatus
                         objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, Math.max(0, statusContent.width - 17))
@@ -117,19 +124,48 @@ Item {
 
                 SequentialAnimation {
                     id: roam
+                    objectName: "homeKitsuneRoam"
                     running: statusStage.roaming
                     loops: Animation.Infinite
+                    PropertyAction { target: statusStage; property: "gait"; value: "walk" }
                     NumberAnimation {
                         target: homeFox; property: "x"
-                        from: 0; to: statusStage.foxMax
-                        duration: 7000; easing.type: Easing.InOutSine
+                        from: 0; to: statusStage.foxMax * 0.34
+                        duration: 2400; easing.type: Easing.InOutSine
                     }
+                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
+                    PauseAnimation { duration: 600 }
+                    PropertyAction { target: statusStage; property: "gait"; value: "trot" }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        to: statusStage.foxMax * 0.68
+                        duration: 2000; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
+                    PauseAnimation { duration: 600 }
+                    PropertyAction { target: statusStage; property: "gait"; value: "run" }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        to: statusStage.foxMax
+                        duration: 1400; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "gait"; value: "sit" }
                     PauseAnimation { duration: 900 }
+                    PropertyAction { target: statusStage; property: "gait"; value: "walk" }
                     NumberAnimation {
                         target: homeFox; property: "x"
-                        from: statusStage.foxMax; to: 0
-                        duration: 8000; easing.type: Easing.InOutSine
+                        from: statusStage.foxMax; to: statusStage.foxMax * 0.4
+                        duration: 2600; easing.type: Easing.InOutSine
                     }
+                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
+                    PauseAnimation { duration: 500 }
+                    PropertyAction { target: statusStage; property: "gait"; value: "trot" }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        to: 0
+                        duration: 2600; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "gait"; value: "sit" }
                     PauseAnimation { duration: 1200 }
                 }
             }
@@ -254,6 +290,14 @@ Item {
                 property string accessibleLabel: "Run the third auth retry"
                 Accessible.name: accessibleLabel; compact: true
                 onClicked: root.homeViewModel.retryAuth(retryCommand.text)
+            }
+        }
+
+        NextTaskCard {
+            Layout.fillWidth: true
+            homeViewModel: root.homeViewModel
+            onStartRequested: function(repository, number) {
+                root.homeViewModel.startBuilder(repository, number)
             }
         }
 

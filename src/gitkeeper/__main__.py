@@ -20,14 +20,17 @@ from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.builder import build_once, reset_claim
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
-from gitkeeper.relay.poller import RelayPoller
-from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.go_key import GoKey
+from gitkeeper.relay.opencode import stop_all
+from gitkeeper.relay.poller import RelayPoller, ignored_line, poll_error_line
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import find_next_task
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
-from gitkeeper.relay.usage import KEY_SETTING, UsageProvider
+from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
@@ -99,8 +102,18 @@ class Composition:
     runtime: threading.Event = field(default_factory=threading.Event, repr=False)
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
+    _step_wanted: threading.Event = field(default_factory=threading.Event, repr=False)
+    _stepper: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
+    _last_poll_error: str = ""
+    _last_ignored: str = ""
+    _owner: str = field(default="", repr=False)
     translator: Any = None
+
+    def follow_owner(self, owner: str) -> None:
+        """Point the poller at the account that is now signed in."""
+        self._owner = owner
+        self.poller.set_owner(owner)
 
     def refresh(self, *_: object) -> None:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -108,8 +121,21 @@ class Composition:
     def start(self) -> None:
         if self._stop.is_set() or self._thread is not None:
             return
-        self._thread = threading.Thread(target=self._run, name="gitkeeper-relay", daemon=True)
+        self._thread = self._background("Watching GitHub", self._run, "gitkeeper-relay")
+        self._stepper = self._background("Autopilot", self._step_loop, "gitkeeper-autopilot")
         self._thread.start()
+        self._stepper.start()
+
+    def _background(self, what: str, loop: Callable[[], None], name: str) -> threading.Thread:
+        def run() -> None:
+            try:
+                loop()
+            except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
+                self.reviews.autopilot_status_posted.emit(
+                    f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
+                )
+
+        return threading.Thread(target=run, name=name, daemon=True)
 
     def _run(self) -> None:
         # Each poller connection is created and closed by the thread that uses it.
@@ -118,18 +144,44 @@ class Composition:
             self.poller = RelayPoller(
                 self.github, worker_store, self._config, self._clock, self.refresh
             )
-            autopilot = None
+            if self._owner:
+                self.poller.set_owner(self._owner)
             wait = self._clock.wait if self._clock else self.wake.wait
             while not self._stop.is_set():
                 self.wake.clear()
                 result = self.poller.poll_once()
+                line, self._last_poll_error = poll_error_line(result.error, self._last_poll_error)
+                if line:
+                    self.reviews.autopilot_status_posted.emit(line)
+                owner = self._owner or self._config.owner
+                line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
+                if line:
+                    self.reviews.autopilot_status_posted.emit(line)
                 if self.runtime.is_set():
-                    if autopilot is None:
-                        autopilot = self.autopilot_factory(worker_store)
-                    self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
-                    self.reviews.autopilot_status_posted.emit(self.autopilot_status)
+                    self._step_wanted.set()
                 self.refresh()
-                wait(self.wake, result.delay)
+                if wait(self.wake, result.delay):
+                    self.poller.hurry()
+        finally:
+            worker_store.close()
+
+    def _step_loop(self) -> None:
+        # Model runs take minutes, so they run here, one at a time, never on the poll thread.
+        worker_store = RelayStore(self._database)
+        try:
+            autopilot = None
+            while True:
+                self._step_wanted.wait()
+                self._step_wanted.clear()
+                if self._stop.is_set():
+                    return
+                if not self.runtime.is_set():
+                    continue
+                if autopilot is None:
+                    autopilot = self.autopilot_factory(worker_store)
+                self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
+                self.reviews.autopilot_status_posted.emit(self.autopilot_status)
+                self.refresh()
         finally:
             worker_store.close()
 
@@ -138,9 +190,77 @@ class Composition:
             return
         self._stop.set()
         self.wake.set()
-        if self._thread is not None:
-            self._thread.join()
+        self._step_wanted.set()
+        for thread in (self._thread, self._stepper):
+            if thread is not None:
+                thread.join()
         self.store.close()
+
+
+def _next_task_finder(config: Config, github: Any, templates: Any) -> Callable[[], Any]:
+    def next_task():
+        for repository in config.repositories:
+            task = find_next_task(repository, github, templates)
+            if task is not None:
+                return task
+        return None
+
+    return next_task
+
+
+def _builder_starter(
+    config: Config,
+    github: Any,
+    store: RelayStore,
+    runtime: threading.Event,
+    wake: threading.Event,
+) -> Callable[..., str]:
+    def start_builder(task, progress):
+        worker_store = RelayStore(store.path)  # sqlite connections stay on their own thread
+        try:
+            return build_once(
+                task,
+                worker_store,
+                Workspace(),
+                github,
+                config=config,
+                now=datetime.now(timezone.utc),
+                progress=progress,
+                paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
+            )
+        finally:
+            worker_store.close()
+            wake.set()
+
+    return start_builder
+
+
+def _autopilot_factory(
+    config: Config,
+    github: Any,
+    templates: Any,
+    runtime: threading.Event,
+    progress: Callable[[str], None],
+) -> Callable[[RelayStore], Autopilot]:
+    def build(worker_store: RelayStore) -> Autopilot:
+        actions = RelayActions(
+            github,
+            worker_store,
+            templates,
+            config.required_checks,
+            review_status=config.review_status,
+        )
+        return Autopilot(
+            actions,
+            worker_store,
+            Workspace(),
+            github,
+            config,
+            runtime=runtime,
+            progress=progress,
+        )
+
+    return build
 
 
 def compose(
@@ -152,23 +272,28 @@ def compose(
     database: Path | None = None,
     autopilot_factory: Callable[[RelayStore], Any] | None = None,
     catalog_run: Callable[..., Any] | None = None,
+    reviews_async: bool = True,
 ) -> Composition:
     clock = clock or SimpleNamespace(monotonic=time.monotonic, wait=threading.Event.wait)
     github = github or GitHubRestClient("https://api.github.com", gh_token_provider())
     templates = load_templates(github, config.repositories)
     owns_store = store is None
-    if store is None:
-        store = RelayStore(database or store_path())
-    if database is None:
-        database = getattr(store, "path", None) or store_path()
-    database = Path(database)
+    store = store or RelayStore(database or store_path())
+    database = Path(database or store.path)
+    for repository in config.repositories:
+        reset_claim(store, repository)
     translator = Translator(store=store)
+    go_key = GoKey()
+    go_key.migrate(store)
     reviews = ReviewsViewModel(
         github,
         store,
         templates,
         config.required_checks,
         autopilot_enabled=config.autopilot.enabled,
+        review_status=config.review_status,
+        refresh_async=reviews_async,
+        actions_async=reviews_async,
         translator=translator,
     )
     settings = SettingsViewModel(
@@ -180,6 +305,8 @@ def compose(
         pause_runtime=lambda: home.stop(),
         resume_runtime=lambda: home.resume(),
         translator=translator,
+        follow_account=True,
+        go_key=go_key,
     )
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
     reviews.setAutopilotOn(settings.autopilotEnabled)
@@ -194,32 +321,30 @@ def compose(
     def stop_runtime() -> None:
         runtime.clear()
 
-    def next_task():
-        for repository in config.repositories:
-            task = find_next_task(repository, github, templates)
-            if task is not None:
-                return task
-        return None
-
     home = HomeViewModel(
         store,
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
         connection_check=connection_status,
         quota_provider=UsageProvider(),
-        quota_key=lambda: store.get_setting(KEY_SETTING, ""),
+        quota_key=go_key.read,
         ladders=lambda: (
             ladder.review_models(config, store),
             ladder.worker_models(config, store),
         ),
-        next_task=next_task,
+        next_task=_next_task_finder(config, github, templates),
+        start_builder=_builder_starter(config, github, store, runtime, wake),
+        connections_async=True,
         translator=translator,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    home.account_seen.connect(settings.followAccount)
 
     def changed(result: Any) -> None:
         for record in result.changed:
             reviews.autopilot_status_posted.emit(_phase_status(record))
+        if any(record.phase is Phase.done for record in result.changed):
+            home.reloadNextTask()
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     poller = RelayPoller(github, store, config, clock, changed)
@@ -231,20 +356,10 @@ def compose(
             store.close()
         raise
 
-    def default_autopilot(worker_store: RelayStore) -> Autopilot:
-        actions = RelayActions(github, worker_store, templates, config.required_checks)
-        return Autopilot(
-            actions,
-            worker_store,
-            Workspace(),
-            github,
-            config,
-            runtime=runtime,
-            progress=reviews.autopilot_status_posted.emit,
-        )
-
-    factory = autopilot_factory or default_autopilot
-    return Composition(
+    factory = autopilot_factory or _autopilot_factory(
+        config, github, templates, runtime, reviews.autopilot_status_posted.emit
+    )
+    composition = Composition(
         github,
         store,
         poller,
@@ -259,6 +374,8 @@ def compose(
         wake=wake,
         translator=translator,
     )
+    settings.owner_changed.connect(composition.follow_owner)
+    return composition
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -294,6 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             translator=composition.translator,
         )
     finally:
+        stop_all()  # Before close(), which waits for the thread that runs the model.
         composition.close()
 
 

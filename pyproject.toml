@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gitkeeper"
-version = "0.1.4"
+version = "0.1.5"
 description = "Local GitHub pull request repair companion"
 requires-python = ">=3.10"
 dependencies = ['tomli>=2.0; python_version < "3.11"', "certifi>=2024.2.2"]
@@ -15,15 +15,6 @@ ui = ["PySide6", "pytest-qt"]
 
 [tool.ruff]
 line-length = 100
-include = [
-    "src/gitkeeper/relay/**/*.py",
-    "tests/relay/**/*.py",
-    "src/gitkeeper/ui/**/*.py",
-    "tests/ui/**/*.py",
-]
-extend-exclude = [
-    "src/gitkeeper/queue",
-]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "C90", "ERA", "TID", "BLE"]

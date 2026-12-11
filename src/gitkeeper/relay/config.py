@@ -23,7 +23,6 @@ repositories = ["SumukhaK/Setu-mobile"]
 
 [autopilot]
 enabled = true
-merge = "auto"
 review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]
 worker_models = [
     "opencode-go/deepseek-v4.1-flash",
@@ -62,7 +61,6 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class AutopilotConfig:
     enabled: bool = False
-    merge: str = "auto"
     review_models: tuple[str, ...] = (
         "opencode-go/kimi-k3.1-pro",
         "opencode-go/deepseek-v4-pro",
@@ -95,29 +93,29 @@ class Config:
     repositories: tuple[str, ...]
     required_checks: dict[str, tuple[str, ...]]
     autopilot: AutopilotConfig = field(default_factory=AutopilotConfig)
+    review_status: frozenset[str] = frozenset()
 
 
-def _names(value: object) -> bool:
+def _names(value: object, *, allow_empty: bool = False) -> bool:
     return (
         isinstance(value, list)
-        and bool(value)
+        and (allow_empty or bool(value))
         and all(isinstance(name, str) and bool(name) and name == name.strip() for name in value)
         and len(set(value)) == len(value)
     )
 
 
-def _is_model(name: str) -> bool:
-    if name.count("/") != 1:
-        return False
-    provider, _, model = name.partition("/")
-    return bool(provider) and bool(model)
+def is_model_id(name: str) -> bool:
+    """`provider/model`, where the model part may hold more slashes."""
+    provider, slash, model = name.partition("/")
+    return bool(slash) and bool(provider) and bool(model) and name == name.strip()
 
 
 def _models(value: object) -> bool:
     return (
         _names(value)
         and all("claude-fable" not in name.lower() for name in value)
-        and all(_is_model(name) for name in value)
+        and all(is_model_id(name) for name in value)
     )
 
 
@@ -174,6 +172,25 @@ def set_autopilot_enabled(path: str | Path, enabled: bool) -> None:
         lines[enabled_at] = f"{indent}enabled = {value}"
     else:
         lines.insert(section + 1, f"enabled = {value}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    load_config(path)
+
+
+def set_owner(path: str | Path, owner: str) -> None:
+    """Rewrite the top-level owner login and keep the rest of the file."""
+    if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):
+        raise ConfigError("owner must be a valid GitHub login.", key="config.ownerLogin")
+    path = Path(path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if line.strip().startswith("["):
+            lines.insert(index, f'owner = "{owner}"')
+            break
+        if re.match(r"^\s*owner\s*=", line):
+            lines[index] = f'owner = "{owner}"'
+            break
+    else:
+        lines.insert(0, f'owner = "{owner}"')
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     load_config(path)
 
@@ -258,10 +275,18 @@ def save_repositories(
             key="config.checksPerRepository",
         )
     entries = [f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories]
-    lines = re.sub(
+    text = re.sub(
         r"(?m)^repositories\s*=\s*\[[^\]]*\]",
         f"repositories = {_toml_array(repositories)}",
         original,
+        count=1,
+    )
+    opted_in = load_config(path).review_status
+    kept = [repo for repo in repositories if repo in opted_in]
+    lines = re.sub(
+        r"(?m)^review_status\s*=\s*\[[^\]]*\]",
+        f"review_status = {_toml_array(kept)}",
+        text,
         count=1,
     ).splitlines()
     out: list[str] = []
@@ -297,7 +322,7 @@ def create_config(
     repositories: Sequence[str],
     required_checks: dict[str, Sequence[str]],
 ) -> None:
-    """Write a first-run config with autopilot on, leaving no file on error."""
+    """Write a first-run config with autopilot off, leaving no file on error."""
     path = Path(path)
     repositories = tuple(repositories)
     if not isinstance(owner, str) or not _LOGIN.fullmatch(owner):
@@ -317,7 +342,7 @@ def create_config(
                 *(f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories),
                 "",
                 "[autopilot]",
-                "enabled = true",
+                "enabled = false",
             ]
         )
         + "\n"
@@ -347,10 +372,11 @@ def load_config(path: str | Path | None = None) -> Config:
         raise ConfigError(f"Invalid TOML in {path}: {error}") from None
     except (OSError, UnicodeError) as error:
         raise ConfigError(f"Cannot read GitKeeper config at {path}: {error}") from None
-    allowed_top = {"owner", "repositories", "required_checks", "autopilot"}
+    allowed_top = {"owner", "repositories", "required_checks", "autopilot", "review_status"}
     if not ({"owner", "repositories", "required_checks"} <= set(raw) <= allowed_top):
         raise ConfigError(
-            "unknown config key; use exactly owner, repositories, required_checks and autopilot."
+            "unknown config key; use exactly owner, repositories, required_checks, "
+            "review_status and autopilot."
         )
     owner, repositories, checks = raw["owner"], raw["repositories"], raw["required_checks"]
     if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):
@@ -360,12 +386,16 @@ def load_config(path: str | Path | None = None) -> Config:
     if (
         not isinstance(checks, dict)
         or set(checks) != set(repositories)
-        or not all(_names(checks[repo]) for repo in repositories)
+        or not all(_names(checks[repo], allow_empty=True) for repo in repositories)
     ):
         raise ConfigError(
             "required_checks must contain non-empty names for every repository.",
             key="config.checksPerRepository",
         )
+
+    review_status = raw.get("review_status", [])
+    if not _names(review_status, allow_empty=True) or not set(review_status) <= set(repositories):
+        raise ConfigError("review_status must list configured repositories, each once.")
 
     autopilot = _parse_autopilot(raw.get("autopilot", {}))
     return Config(
@@ -373,18 +403,13 @@ def load_config(path: str | Path | None = None) -> Config:
         tuple(repositories),
         {repo: tuple(checks[repo]) for repo in repositories},
         autopilot,
+        frozenset(review_status),
     )
 
 
 def _require_bool(value: object, label: str) -> bool:
     if not isinstance(value, bool):
         raise ConfigError(f"{label} must be a bool.")
-    return value
-
-
-def _require_choice(value: object, choices: tuple[str, ...], message: str) -> str:
-    if not isinstance(value, str) or value not in choices:
-        raise ConfigError(message)
     return value
 
 
@@ -416,7 +441,7 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
         raise ConfigError("autopilot must be a table.")
     allowed_ap = {
         "enabled",
-        "merge",
+        "merge",  # retired; still accepted so an older config.toml keeps loading
         "review_models",
         "worker_models",
         "retry_after_minutes",
@@ -427,9 +452,6 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
     if set(ap_raw) - allowed_ap:
         raise ConfigError("unknown autopilot key.")
     enabled = _require_bool(ap_raw.get("enabled", False), "autopilot.enabled")
-    merge = _require_choice(
-        ap_raw.get("merge", "auto"), ("auto", "manual"), "autopilot.merge must be auto or manual."
-    )
     review_models_raw = ap_raw.get("review_models", list(AutopilotConfig.review_models))
     review_models = validate_models("autopilot.review_models", review_models_raw)
     worker_models_raw = ap_raw.get("worker_models", list(AutopilotConfig.worker_models))
@@ -449,7 +471,6 @@ def _parse_autopilot(ap_raw: object) -> AutopilotConfig:
 
     return AutopilotConfig(
         enabled=enabled,
-        merge=merge,
         review_models=review_models,
         worker_models=worker_models,
         retry_after_minutes=retry_after_minutes,

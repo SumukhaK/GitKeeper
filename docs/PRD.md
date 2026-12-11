@@ -25,8 +25,9 @@ The judgement stays with the reviewer and with me.
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
 loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involved:
 
-- **Models: only my OpenCode Go plan** (`opencode-go/…`), so nothing is billed per token.
-  Claude Opus and Sonnet aren't in the Go plan, so they aren't used (decided 2026-12-02).
+- **Models: any provider OpenCode is signed in to** (decided 2026-12-10, ADR 0004). My own
+  defaults stay on my OpenCode Go plan (`opencode-go/…`), so nothing is billed per token;
+  someone else can pick models from Anthropic, OpenAI, OpenRouter, a local server and so on.
 - **Review:** `kimi-k3.1-pro`; when its quota or rate limit is hit, `deepseek-v4-pro`.
   Fable is never used. The reviewer only reads the packet.
 - **Fixes:** the reviewer's worker prompt (or a CI-fix prompt) goes to the first available of
@@ -35,10 +36,12 @@ loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involve
 - **The next model is used only when a model hits its quota or rate limit** (or is
   unavailable). A bad fix is a normal attempt and counts toward the caps.
 - **"For the owner" items:** the reviewer decides them and says so on the PR.
-- **Merge:** automatic on APPROVE with every required check green, pinned to the reviewed commit.
+- **Merge:** only the owner merges, by clicking Merge with every required check green, pinned
+  to the reviewed commit. Neither autopilot nor the builder can merge (auto-merge removed
+  2026-12-10).
 - **Brakes that always stay:** the 3 CI-attempt and 3 review-round caps (then the PR is
   blocked and I'm notified), one model call at a time, a Pause switch that stops every model
-  call and merge, and a PR comment for every review, fix run and merge so I can audit it.
+  call, and a PR comment for every review and fix run so I can audit it.
 
 ## Who it is for
 
@@ -60,16 +63,19 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
 6. **Changes requested.** GitKeeper records the review on the PR as a comment and prepares the
    change request for the worker on the same branch. The worker updates the PR and the loop
    returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
-7. **Approved.** GitKeeper shows "ready to merge". I click Merge (with autopilot on, it merges itself).
+7. **Approved.** GitKeeper shows "ready to merge". I click Merge. Autopilot never merges.
 8. **After merge.** The linked issue closes. GitKeeper shows the next open issue with a
-   ready-to-copy worker prompt, then goes back to sleep until the next PR.
+   ready-to-copy worker prompt. The owner can press **Start builder** to run that one task.
 
 ## How work reaches the worker
 
-- **First version:** GitKeeper prepares the worker prompt and tells me. I paste it into OpenCode
-  or Copilot. This works with any worker and any model.
-- **Later:** GitKeeper launches OpenCode itself, behind the safety gates already built
-  (per-command approval, patch-scope check, attempt cap).
+- **Manual:** GitKeeper prepares the worker prompt and tells me. I paste it into OpenCode or
+  Copilot. This works with any worker and any model.
+- **Owner-triggered builder (built):** I confirm **Start builder** on Home. GitKeeper claims one
+  task, creates `feature/<ticket>-<slug>` from `develop` (or the default branch), runs one worker
+  pass, opens one PR with `Closes #N` and **Verification**, and stops. It never merges, never pushes the
+  default branch, and never edits docs/status or guardrails. A failed or no-commit run
+  reports why and can be started again.
 
 ## What I no longer do by hand
 
@@ -94,7 +100,9 @@ Documentation changes only when a decision changes, and always inside the PR tha
   the OpenCode CLI.
 - Using `claude-fable-*` models.
 - Writing docs, trackers or memory updates with AI after a merge.
-- Supporting other people, other machines, or repositories I don't own.
+- Watching repositories the user only collaborates on and doesn't own. Other people can run
+  GitKeeper on their own machines with their own model providers (decided 2026-12-10), but
+  each person points it only at repositories they own.
 
 ## Guardrails that stay
 
@@ -102,7 +110,62 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - Workers never merge, approve, force-push, or push to `main`.
 - At most 3 automatic fix attempts for CI failures and 3 review rounds per PR before GitKeeper
   stops and asks me.
-- Autopilot can be paused at any time; while paused, nothing calls a model or merges.
+- Autopilot never merges; only I do.
+- Autopilot can be paused at any time; while paused, nothing calls a model.
+
+## Upcoming: Telegram remote control (planned 2026-12-10)
+
+GitKeeper won't run on its own any more: no agent merges, and each step waits for me. To
+follow and steer it away from my desk, GitKeeper will message my phone through a Telegram bot
+and take a short, fixed list of commands. Design: [ADR 0003](adr/0003-telegram-remote-control.md).
+Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
+
+- **Updates on my phone:** CI results, reviews, a PR ready to merge (with its link), a blocked
+  PR and why, and builder results.
+- **Commands:** `/status`, `/next` (show the next ready task), `/go` (confirm the step on
+  offer), `/cancel`, `/pause`, `/resume`, `/help`. Nothing else is accepted.
+- **One step at a time:** after a PR is raised GitKeeper stops and waits for `/next`. Review
+  and fix runs also wait for `/go`.
+- **Safe by default:** only my own chat, paired once from Settings, is answered. Chat text
+  never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
+  Manager, never in `config.toml`. Telegram is off unless I turn it on.
+
+## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B upcoming)
+
+GitKeeper works with the model accounts people already have, not only the OpenCode Go plan.
+Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
+a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
+GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
+for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
+keys. Upcoming (Phase B): Claude Code, Codex CLI and Gemini CLI as engines too. Design:
+[ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in [`TRACKER.md`](TRACKER.md).
+
+## Future: GitKeeper GitHub App (not scheduled, noted 2026-12-10)
+
+Today workers push and open PRs as a separate worker account (`sumukha-bot`) with a classic
+token saved in Credential Manager ([`worker-token.md`](worker-token.md), #428), and only the
+owner can merge. That is enough while I am the only user. Once other people run GitKeeper,
+asking each of them to make a second GitHub account and token by hand doesn't scale, so
+GitKeeper will get its own GitHub App.
+
+- **Install per repo:** each user installs the App on the repositories they pick, and can
+  remove a repository (or the whole App) at any time to revoke access.
+- **Workers act as `gitkeeper[bot]`:** each run gets a short-lived installation token limited to
+  that repository and to the permissions workers need (contents, pull requests). No second
+  account per user, no long-lived token on disk.
+- **Unforgeable review gate:** the `gitkeeper/review` status ([review-status.md](review-status.md),
+  #435) can be required from the App only. Today any account with write access, the worker
+  account included, could post a fake approval; a status pinned to the App can't be posted by
+  anyone else.
+- **Workers can't touch protected files:** today only the worker prompt and the token's missing
+  `workflow` scope keep a worker away from guard files (`tools/`, `guardrails.toml`), workflows
+  and `CODEOWNERS`. Alongside the App, GitKeeper will check a worker's commits before they are
+  pushed and refuse any that change those files. Running workers in a sandbox comes later.
+- **Open question:** how installation tokens are minted. Either a small hosted service holds the
+  App's private key and hands out tokens, or each PC holds the private key itself (simpler, but
+  every install then carries a key that can act on every installation).
+
+Until then the worker account and token stay the supported setup.
 
 ## Open questions
 

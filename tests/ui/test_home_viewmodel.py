@@ -1,12 +1,17 @@
+import json
 import sqlite3
 import subprocess
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
@@ -72,6 +77,12 @@ class FakeStore:
     def list_active(self):
         return self.active
 
+    def usage_since(self, since):
+        return []
+
+    def resting_models(self, now):
+        return {}
+
     def focus_pr(self):
         return self.focus
 
@@ -79,6 +90,50 @@ class FakeStore:
 def make(auth="", store=None, times=None, **kwargs):
     times = times or [NOW]
     return HomeViewModel(store, auth_check=lambda: auth, now=lambda: times[0], **kwargs)
+
+
+def test_refresh_connections_does_not_block_the_caller():
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+    home = make(connection_check=check, connections_async=True)
+
+    home.refreshConnections()
+
+    assert started.wait(2)
+    thread = home._connections_thread
+    release.set()
+    if thread is not None:
+        thread.join(2)
+    QApplication.processEvents()
+
+
+@pytest.mark.parametrize("slot", ["checkAuth", "start"])
+def test_auth_slots_return_before_the_check_finishes(slot):
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+    home = make(connection_check=check, connections_async=True)
+
+    began = time.monotonic()
+    getattr(home, slot)()
+    elapsed = time.monotonic() - began
+
+    assert started.wait(2)
+    assert elapsed < 1.0
+    thread = home._auth_thread
+    release.set()
+    if thread is not None:
+        thread.join(2)
+    QApplication.processEvents()
 
 
 def test_start_checks_auth_then_resumes_and_stop_pauses():
@@ -109,6 +164,36 @@ def test_resume_clears_the_pause_and_starts_the_runtime():
 
     assert (home.state, store.settings["autopilot_paused"]) == ("working", "false")
     assert runtime == ["stop", "start"]
+
+
+def test_a_good_check_names_no_provider():
+    home = make("")
+    home.checkAuth()
+    assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
+
+
+@pytest.mark.parametrize("slot", ["checkAuth", "start"])
+def test_a_good_check_says_which_ladder_models_cannot_run(slot):
+    store = FakeStore()
+    store.settings["model_catalog"] = json.dumps(["anthropic/claude-sonnet-4-5"])
+    ladders = (("opencode-go/kimi",), ("anthropic/claude-sonnet-4-5", "ollama/qwen"))
+    home = make("", store=store, ladders=lambda: ladders)
+
+    getattr(home, slot)()
+
+    messages = [(entry["level"], entry["message"]) for entry in home.activity]
+    assert (
+        "WARN",
+        "None of your review models are available. Pick models in Settings.",
+    ) in messages
+    assert ("INFO", "Skipped, not signed in: ollama/qwen") in messages
+
+
+def test_no_saved_catalog_means_no_model_notice():
+    store = FakeStore()
+    home = make("", store=store, ladders=lambda: (("a/x",), ("b/y",)))
+    home.checkAuth()
+    assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
 
 
 def test_two_failures_show_commands_and_open_the_terminal():
@@ -253,18 +338,18 @@ def test_current_review_metrics_follow_the_active_store_record():
 
     assert home.hasCurrentReview is True
     assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
-    assert (home.currentReviewRounds, home.currentCiAttempts) == (1, 2)
+    assert home.currentReviewRounds == 1
 
     store.active = [record(56, Phase.review_needed, 2, 3)]
     home.tick()
-    assert (home.currentReviewRounds, home.currentCiAttempts) == (2, 3)
+    assert home.currentReviewRounds == 2
 
 
 def test_current_review_metrics_are_empty_without_an_active_pr():
     home = make(store=FakeStore())
 
     assert home.hasCurrentReview is False
-    assert (home.currentPrNumber, home.currentReviewRounds, home.currentCiAttempts) == (0, 0, 0)
+    assert (home.currentPrNumber, home.currentReviewRounds) == (0, 0)
     assert home.currentPhase == ""
 
 
@@ -297,7 +382,9 @@ def test_default_auth_check_runs_the_token_provider(monkeypatch):
     monkeypatch.setattr(
         home_module.model_catalog, "list_models", lambda: SimpleNamespace(error="", models=())
     )
-    assert home_module.default_auth_check() == "No OpenCode Go models are available."
+    assert home_module.default_auth_check() == (
+        "No models are available. Sign in to a provider with opencode auth login."
+    )
 
     def failing():
         raise OSError("gh missing")
@@ -318,9 +405,9 @@ class FakeQuota:
         return self.snapshots.pop(0) if self.snapshots else UsageSnapshot()
 
 
-def quota_home(provider, ladders=((), ()), quota_key=None):
+def quota_home(provider, ladders=(("opencode-go/kimi-k3.1-pro",), ()), quota_key=None, store=None):
     return HomeViewModel(
-        None,
+        store,
         auth_check=lambda: "",
         now=lambda: NOW,
         quota_provider=provider,
@@ -353,11 +440,7 @@ def test_quota_refresh_maps_meters_and_ladder_rows():
         FakeQuota(quota_snapshot()), (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
     )
     home.refreshQuota()
-    assert (home.quotaLoading, home.quotaSource, home.quotaUpdated) == (
-        False,
-        "official",
-        "10:00:00",
-    )
+    assert (home.quotaSource, home.quotaUpdated) == ("official", "10:00:00")
     assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
         ("32% used", "resets 2h14m", 32),
         ("48% used", "resets Mon 00:00 UTC", 48),
@@ -449,10 +532,7 @@ def test_next_task_refresh_publishes_the_contract():
         306,
         "Home next task",
     )
-    assert (home.nextTaskBody, home.nextTaskUrl) == (
-        "Body",
-        "https://github.com/repo/issues/306",
-    )
+    assert home.nextTaskUrl == "https://github.com/repo/issues/306"
     assert (home.nextTaskState, list(home.nextTaskBlockedBy), home.nextTaskPromptAvailable) == (
         "ready",
         [],
@@ -490,6 +570,64 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
     assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
 
 
+def test_next_task_model_handles_short_ladders():
+    assert make(ladders=lambda: ()).nextTaskModel == ""
+    assert make(ladders=lambda: (("review",),)).nextTaskModel == ""
+    assert make(ladders=lambda: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
+
+
+def test_start_builder_reports_progress_and_done():
+    calls = []
+
+    def start(task, progress):
+        calls.append(task.number)
+        progress("building with worker-x")
+        return "opened https://github.com/x/pull/1"
+
+    home = make(start_builder=start, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert calls == [306]
+    assert home.builderState == "done"
+    assert "opened" in home.builderMessage
+    assert any("Builder: opened" in entry["message"] for entry in home.activity)
+
+
+def test_start_builder_surfaces_a_failure():
+    def start(task, progress):
+        raise ValueError("no branch")
+
+    home = make(start_builder=start, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert (home.builderState, home.builderMessage) == ("failed", "no branch")
+
+
+def test_start_builder_surfaces_a_storage_failure():
+    def start(task, progress):
+        raise sqlite3.ProgrammingError("cross-thread store")
+
+    home = make(start_builder=start, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert (home.builderState, home.builderMessage) == ("failed", "cross-thread store")
+
+
+def test_start_builder_refuses_a_stale_task():
+    home = make(start_builder=lambda task, progress: "opened", builder_async=False)
+
+    home.startBuilder("repo", 999)
+
+    assert home.builderState == "failed"
+    assert "no longer available" in home.builderMessage
+
+
 def test_next_task_refreshes_are_throttled_until_forced():
     now, calls = [100.0], []
 
@@ -511,3 +649,131 @@ def test_next_task_refreshes_are_throttled_until_forced():
     home.refreshNextTask()
     home.reloadNextTask()
     assert calls == [1, 1, 1]
+
+
+def test_start_reports_the_signed_in_account():
+    status = {"github": "signed in", "account": "Rakeshcool", "opencode": "signed in"}
+    home = make(connection_check=lambda: status)
+    accounts = []
+    home.account_seen.connect(accounts.append)
+
+    home.start()
+
+    assert accounts == ["Rakeshcool"]
+
+
+def test_a_check_without_an_account_reports_none():
+    status = {"github": "not signed in", "account": "", "opencode": "signed in"}
+    home = make(connection_check=lambda: status)
+    accounts = []
+    home.account_seen.connect(accounts.append)
+
+    home.checkAuth()
+
+    assert accounts == []
+
+
+class UsageStore(FakeStore):
+    def __init__(self):
+        super().__init__()
+        self.since = []
+        self.resting = {}
+
+    def usage_since(self, since):
+        self.since.append(since)
+        week = since <= datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        return [
+            ModelTotals("anthropic/claude", 9 if week else 2, 1, 41_000, 2_500, 0, 900, 0, 0.0412),
+            ModelTotals("ollama/qwen", 1, 0, 300, 20, 0, 0, 0, None),
+        ]
+
+    def resting_models(self, now):
+        return self.resting
+
+
+NON_GO = (("anthropic/claude",), ("ollama/qwen", "anthropic/claude"))
+
+
+def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
+    provider, store = FakeQuota(quota_snapshot()), UsageStore()
+    store.resting = {"anthropic/claude": datetime(2026, 12, 8, 11, 30, tzinfo=timezone.utc)}
+    home = quota_home(provider, NON_GO, store=store)
+
+    home.refreshQuota()
+    home.pollQuota()
+
+    assert (home.tracksGo, provider.calls) == (False, [])
+    assert home.usagePeriod == "today"
+    assert home.usageRows == [
+        {
+            "model": "anthropic/claude",
+            "runs": "2 runs · 1 limited",
+            "tokens": "43.5k tokens",
+            "cached": "Cached: 900 read, 0 written",
+            "cost": "$0.04",
+            "resting": "resting until "
+            + datetime(2026, 12, 8, 11, 30, tzinfo=timezone.utc).astimezone().strftime("%H:%M"),
+        },
+        {
+            "model": "ollama/qwen",
+            "runs": "1 runs · 0 limited",
+            "tokens": "320 tokens",
+            "cached": "Cached: 0 read, 0 written",
+            "cost": "n/a",
+            "resting": "",
+        },
+    ]
+
+
+def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
+    store = UsageStore()
+    home = quota_home(FakeQuota(), NON_GO, store=store)
+
+    home.setUsagePeriod("week")
+
+    assert home.usagePeriod == "week"
+    assert store.since[-1] == datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+    assert home.usageRows[0]["runs"] == "9 runs · 1 limited"
+    home.setUsagePeriod("today")
+    midnight = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc).astimezone()
+    assert store.since[-1] == midnight.replace(hour=0, minute=0, second=0, microsecond=0)
+    home.setUsagePeriod("year")
+    assert home.usagePeriod == "today"
+
+
+def test_a_ladder_model_with_no_runs_shows_zero_and_unknown_cost():
+    store = UsageStore()
+    home = quota_home(FakeQuota(), (("openai/gpt",), ()), store=store)
+    home.refreshQuota()
+    assert home.usageRows[0] == {
+        "model": "openai/gpt",
+        "runs": "0 runs · 0 limited",
+        "tokens": "0 tokens",
+        "cached": "Cached: 0 read, 0 written",
+        "cost": "n/a",
+        "resting": "",
+    }
+
+
+def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
+    provider = FakeQuota(quota_snapshot())
+    ladders = (("opencode-go/kimi-k3.1-pro", "anthropic/claude"), ("ollama/qwen",))
+    home = quota_home(provider, ladders, store=UsageStore())
+
+    home.refreshQuota()
+
+    assert (home.tracksGo, provider.calls) == (True, [True])
+    assert [row["model"] for row in home.quotaReviewRows] == ["kimi-k3.1-pro"]
+    assert home.quotaWorkerRows == []
+    assert [row["model"] for row in home.usageRows] == [
+        "opencode-go/kimi-k3.1-pro",
+        "anthropic/claude",
+        "ollama/qwen",
+    ]
+
+
+def test_a_saved_go_key_keeps_the_go_card_for_non_go_ladders():
+    provider = FakeQuota(quota_snapshot())
+    home = quota_home(provider, NON_GO, quota_key=lambda: "key", store=UsageStore())
+    home.refreshQuota()
+    assert (home.tracksGo, provider.keys) == (True, ["key"])

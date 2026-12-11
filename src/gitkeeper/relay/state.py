@@ -6,6 +6,7 @@ from typing import Literal
 
 MAX_CI_ATTEMPTS = 3
 MAX_REVIEW_ROUNDS = 3
+_BLOCKING_CHECKS = {"infra": "ci_infrastructure", "sha256": "sha256_checkout"}
 
 
 class Phase(str, Enum):
@@ -29,6 +30,7 @@ class PrRecord:
     ci_attempts: int
     reviewed_sha: str | None
     blocked_reason: str | None
+    title: str = ""
 
 
 @dataclass(frozen=True)
@@ -37,9 +39,11 @@ class PrFacts:
     is_open: bool
     is_merged: bool
     is_draft: bool
-    checks: Literal["pending", "passed", "failed", "infra"]
+    checks: Literal["pending", "passed", "failed", "infra", "sha256", "missing"]
     repository: str = ""
     number: int = 0
+    title: str = ""
+    missing_checks: tuple[str, ...] = ()
 
 
 def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
@@ -52,6 +56,7 @@ def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
         ci_attempts=0,
         reviewed_sha=None,
         blocked_reason=None,
+        title=facts.title,
     )
 
 
@@ -66,40 +71,64 @@ def _ci_failure(record: PrRecord) -> PrRecord:
     )
 
 
-def _from_checks(record: PrRecord, checks: str) -> PrRecord:
-    if checks == "infra":
-        return replace(record, phase=Phase.blocked, blocked_reason="ci_infrastructure")
-    if checks == "failed":
+def _blocked_reason(facts: PrFacts) -> str | None:
+    if facts.checks == "missing":
+        return "checks_missing: " + ", ".join(facts.missing_checks)
+    return _BLOCKING_CHECKS.get(facts.checks)
+
+
+def _from_checks(record: PrRecord, facts: PrFacts) -> PrRecord:
+    reason = _blocked_reason(facts)
+    if reason is not None:
+        return replace(record, phase=Phase.blocked, blocked_reason=reason)
+    if facts.checks == "failed":
         return _ci_failure(record)
-    phase = Phase.ci_pending if checks == "pending" else Phase.review_needed
+    phase = Phase.ci_pending if facts.checks == "pending" else Phase.review_needed
     return replace(record, phase=phase, blocked_reason=None)
 
 
 def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
+    if record is not None and facts.title and facts.title != record.title:
+        record = replace(record, title=facts.title)
     if facts.is_merged or not facts.is_open:
         if record is None:
             return _new_record(facts, Phase.done)
         return replace(record, phase=Phase.done)
     if record is None:
-        return _from_checks(_new_record(facts, Phase.ci_pending), facts.checks)
+        return _from_checks(_new_record(facts, Phase.ci_pending), facts)
     if record.phase is Phase.done:
         return record
     if facts.head_sha != record.head_sha:
         current = replace(record, head_sha=facts.head_sha, reviewed_sha=None)
-        return _from_checks(current, facts.checks)
-    if facts.checks == "infra":
-        return replace(record, phase=Phase.blocked, blocked_reason="ci_infrastructure")
-    if record.phase is Phase.ci_pending:
-        return _from_checks(record, facts.checks)
+        return _from_checks(current, facts)
+    if record.phase is Phase.ci_pending or _blocked_reason(facts) is not None:
+        return _from_checks(record, facts)
+    if record.phase is Phase.blocked and record.blocked_reason == _BLOCKING_CHECKS["infra"]:
+        return _from_checks(record, facts)
     if record.phase is Phase.ci_failed and facts.checks == "passed":
         return replace(record, phase=Phase.review_needed, blocked_reason=None)
     return record
+
+
+def infra_rerun_due(record: PrRecord, *, rerun_sha: str) -> bool:
+    """An infrastructure block earns one automatic CI re-run per head; code failures none."""
+    return (
+        record.phase is Phase.blocked
+        and record.blocked_reason == _BLOCKING_CHECKS["infra"]
+        and record.head_sha != rerun_sha
+    )
 
 
 def packet_copied(record: PrRecord) -> PrRecord:
     if record.phase not in (Phase.review_needed, Phase.awaiting_verdict):
         raise ValueError(f"packet copy is not allowed from {record.phase.value}")
     return replace(record, phase=Phase.awaiting_verdict)
+
+
+def unreviewed(record: PrRecord) -> PrRecord:
+    if record.phase is not Phase.awaiting_verdict:
+        raise ValueError(f"review reset is not allowed from {record.phase.value}")
+    return replace(record, phase=Phase.review_needed, blocked_reason=None)
 
 
 def verdict_recorded(record: PrRecord, approved: bool) -> PrRecord:
@@ -122,6 +151,12 @@ def verdict_recorded(record: PrRecord, approved: bool) -> PrRecord:
         review_rounds=rounds,
         reviewed_sha=None,
     )
+
+
+def merged(record: PrRecord) -> PrRecord:
+    if record.phase is not Phase.ready_to_merge:
+        raise ValueError(f"merged is not allowed from {record.phase.value}")
+    return replace(record, phase=Phase.done)
 
 
 def owner_reset(record: PrRecord) -> PrRecord:

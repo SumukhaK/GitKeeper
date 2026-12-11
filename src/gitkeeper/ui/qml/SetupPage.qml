@@ -35,6 +35,8 @@ Rectangle {
             objectName: "setupOwnerInput"; placeholderText: "SumukhaK"
             onTextChanged: root.setupViewModel.setField("owner", text)
         }
+        Label { objectName: "setupOwnerHint"; text: t["settings.ownerHint"]; wrapMode: Text.Wrap
+            Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10 }
         Label { objectName: "setupRepositoryLabel"; text: t["setup.repository"]; color: theme.muted
             font.pixelSize: 11 }
         Field {
@@ -46,7 +48,15 @@ Rectangle {
             font.pixelSize: 11 }
         Field {
             objectName: "setupChecksInput"; placeholderText: t["settings.checksPlaceholder"]
+            enabled: !setupNoChecks.checked
             onTextChanged: root.setupViewModel.setField("checks", text)
+        }
+        CheckBox {
+            id: setupNoChecks; objectName: "setupNoChecks"; text: t["setup.noChecks"]
+            palette { windowText: theme.muted; base: theme.inset; text: theme.accent; mid: theme.dim }
+            property string accessibleLabel: text
+            Accessible.name: accessibleLabel
+            onToggled: root.setupViewModel.setNoChecks(checked)
         }
         GkButton {
             objectName: "setupSave"; text: t["setup.save"]; tone: "primary"; compact: true

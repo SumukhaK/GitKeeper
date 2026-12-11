@@ -2,14 +2,15 @@ import sqlite3
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
-from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
-from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.config import AutopilotConfig, Config
-from gitkeeper.relay.ladder import set_paused
+from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.ladder import save_catalog, set_paused
+from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
@@ -29,33 +30,19 @@ def config(**autopilot):
 
 
 class FakeGitHub:
-    def __init__(self, conclusion=CheckConclusion.success, checks_error=None, comment_error=None):
-        self.conclusion = conclusion
+    def __init__(self):
         self.comments = []
-        self.checks_error = checks_error
-        self.comment_error = comment_error
-
-    def get_check_state(self, repository, number, head_sha, required):
-        if self.checks_error:
-            raise self.checks_error
-        results = tuple(CheckResult(c, "1", head_sha, self.conclusion) for c in required)
-        return CheckState(head_sha, tuple(required), results)
 
     def post_pr_comment(self, repository, number, body):
-        if self.comment_error:
-            raise self.comment_error
         self.comments.append((number, body))
         return "url"
 
 
 class FakeActions:
-    def __init__(self, error=None):
+    def __init__(self):
         self.merged = []
-        self.error = error
 
     def merge(self, repository, number):
-        if self.error:
-            raise self.error
         self.merged.append(number)
         return True
 
@@ -84,7 +71,7 @@ def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=
     return Autopilot(
         actions or FakeActions(),
         store,
-        workspace=object(),
+        workspace=SimpleNamespace(pull_requests=lambda: []),
         github=github or FakeGitHub(),
         config=cfg or config(),
         runtime=runtime,
@@ -102,6 +89,23 @@ def test_workspace_error_is_reported_not_raised(store):
 
     autopilot, _ = pilot(store, fix=broken)
     assert autopilot.step(NOW) == "#1: fix failed: fatal: branch is already used by worktree"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError("opencode is not installed"),
+        ValueError("template is required"),
+        CredentialStoreUnavailable("cannot read the worker token"),
+    ],
+)
+def test_an_error_in_a_run_is_reported_and_autopilot_keeps_going(store, error):
+    put(store, 1, Phase.changes_requested)
+
+    def broken(*args, **kwargs):
+        raise error
+
+    assert pilot(store, fix=broken)[0].step(NOW) == f"#1: fix failed: {error}"
 
 
 def test_progress_reports_the_started_action(store):
@@ -131,19 +135,12 @@ def test_off_paused_or_idle_does_nothing(store, cfg, paused, phase, status):
     assert calls == []
 
 
-def test_priority_merge_then_review_then_changes_then_ci_one_action_per_step(store):
+def test_priority_review_then_changes_then_ci_one_action_per_step(store):
     put(store, 1, Phase.ci_failed)
     put(store, 2, Phase.changes_requested)
     put(store, 3, Phase.review_needed)
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    github, actions = FakeGitHub(), FakeActions()
-    autopilot, calls = pilot(store, github=github, actions=actions)
+    autopilot, calls = pilot(store)
 
-    assert autopilot.step(NOW) == f"merged #4 at {SHA[:7]}"
-    assert actions.merged == [4] and calls == []
-    assert github.comments == [(4, f"Merged by GitKeeper autopilot at {SHA}")]
-
-    store.put(replace(store.get(REPO, 4), phase=Phase.done))
     assert autopilot.step(NOW) == "#3: done"
     store.put(replace(store.get(REPO, 3), phase=Phase.ci_pending))
     assert autopilot.step(NOW) == "#2: done"
@@ -204,62 +201,23 @@ def test_done_or_missing_focus_is_cleared_with_a_notice_and_the_rest_continues(
     assert store.focus_pr() is None
 
 
-@pytest.mark.parametrize(
-    ("cfg", "head", "conclusion", "status"),
-    [
-        (config(merge="manual"), SHA, CheckConclusion.success, "#3: done"),
-        (config(), "b" * 40, CheckConclusion.success, "#3: done"),
-        (config(), SHA, CheckConclusion.failure, "#3: done"),
-    ],
-)
-def test_never_merges_when_manual_moved_or_failing_and_moves_on(
-    store, cfg, head, conclusion, status
-):
-    put(store, 4, Phase.ready_to_merge, head=head, reviewed=SHA)
-    put(store, 3, Phase.review_needed)
-    actions = FakeActions()
-    autopilot, _ = pilot(store, cfg, github=FakeGitHub(conclusion), actions=actions)
-    assert autopilot.step(NOW) == status
-    assert actions.merged == []
-
-
-def test_github_refusal_is_reported_not_raised(store):
+def test_never_merges_a_reviewed_pr_with_green_checks(store):
     put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    github = FakeGitHub()
-    autopilot, _ = pilot(store, github=github, actions=FakeActions(error=StaleHead()))
-    status = autopilot.step(NOW)
-    assert status.startswith("#4: merge failed:")
-    assert github.comments == []
+    github, actions = FakeGitHub(), FakeActions()
+    autopilot, calls = pilot(store, github=github, actions=actions)
+
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    assert actions.merged == [] and calls == [] and github.comments == []
 
 
-def test_github_error_while_choosing_is_reported_not_raised(store):
+def test_ready_to_merge_pr_does_not_hold_up_other_work(store):
     put(store, 4, Phase.ready_to_merge, reviewed=SHA)
     put(store, 3, Phase.review_needed)
-    github = FakeGitHub(checks_error=GitHubUnavailable())
-    autopilot, calls = pilot(store, github=github)
-    status = autopilot.step(NOW)
-    assert status.startswith("autopilot error:")
-    assert calls == []
-
-
-def test_merge_that_succeeds_with_a_failed_comment_says_merged(store):
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
     actions = FakeActions()
-    github = FakeGitHub(comment_error=GitHubUnavailable())
-    autopilot, _ = pilot(store, github=github, actions=actions)
-    status = autopilot.step(NOW)
-    assert actions.merged == [4]
-    assert status.startswith(f"merged #4 at {SHA[:7]} (comment failed:")
+    autopilot, calls = pilot(store, actions=actions)
 
-
-def test_merging_does_not_change_the_recorded_last_model(store):
-    put(store, 4, Phase.ready_to_merge, reviewed=SHA)
-    store.set_last_model(REPO, 4, "opencode-go/kimi-k3.1-pro")
-    autopilot, calls = pilot(store)
-
-    assert autopilot.step(NOW) == f"merged #4 at {SHA[:7]}"
-    assert store.last_model(REPO, 4) == "opencode-go/kimi-k3.1-pro"
-    assert calls == []
+    assert autopilot.step(NOW) == "#3: done"
+    assert actions.merged == [] and calls == [("review", 3)]
 
 
 @pytest.mark.parametrize("method", ["is_paused_setting", "list_active"])
@@ -270,3 +228,125 @@ def test_storage_error_is_reported_not_raised(store, monkeypatch, method):
     monkeypatch.setattr(store, "get_setting" if method == "is_paused_setting" else method, broken)
     autopilot, calls = pilot(store)
     assert autopilot.step(NOW) == "autopilot error: database is locked"
+
+
+def test_a_ladder_with_no_available_model_waits_for_settings(store):
+    put(store, 1, Phase.review_needed)
+    put(store, 2, Phase.changes_requested)
+    cfg = config(review_models=("gone/reviewer",), worker_models=("signed/worker",))
+    save_catalog(store, Catalog(("signed/worker",)))
+    autopilot, calls = pilot(store, cfg)
+
+    assert autopilot.step(NOW) == "#2: done"
+    assert calls == [("fix", 2)]
+    store.put(replace(store.get(REPO, 2), phase=Phase.ci_pending))
+    assert autopilot.step(NOW) == "waiting: pick models in Settings"
+    assert calls == [("fix", 2)]
+
+    save_catalog(store, Catalog(("signed/worker", "gone/reviewer")))
+    assert autopilot.step(NOW) == "#1: done"
+
+
+class RerunActions(FakeActions):
+    def __init__(self):
+        super().__init__()
+        self.reruns = []
+
+        self.runs = (900,)
+
+    def infra_rerun_runs(self, repository, number):
+        return self.runs
+
+    def rerun_runs(self, repository, runs):
+        self.reruns.append(runs)
+
+
+def put_infra(store, number, head=SHA):
+    store.put(PrRecord(REPO, number, head, Phase.blocked, 0, 0, None, "ci_infrastructure"))
+
+
+def test_an_infrastructure_failure_is_rerun_once_per_head(store):
+    actions = RerunActions()
+    put_infra(store, 7)
+    autopilot, calls = pilot(store, actions=actions)
+
+    assert autopilot.step(NOW) == "#7: re-ran the failed jobs of 1 CI run (infrastructure)"
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    put_infra(store, 7, head="b" * 40)
+    autopilot.step(NOW)
+
+    assert actions.reruns == [(900,), (900,)]
+    assert calls == []
+
+
+def test_a_rerun_waits_for_the_ci_run_to_finish_without_using_its_try(store):
+    actions = RerunActions()
+    actions.runs = None
+    put_infra(store, 7)
+    autopilot, _ = pilot(store, actions=actions)
+
+    autopilot.step(NOW)
+    assert actions.reruns == []
+
+    actions.runs = (900,)
+    autopilot.step(NOW)
+    assert actions.reruns == [(900,)]
+
+
+def test_a_real_ci_failure_is_never_rerun(store):
+    actions = RerunActions()
+    put(store, 7, Phase.ci_failed)
+    autopilot, _ = pilot(store, actions=actions)
+
+    autopilot.step(NOW)
+
+    assert actions.reruns == []
+
+
+def test_paused_or_stopped_autopilot_does_not_rerun(store):
+    actions = RerunActions()
+    put_infra(store, 7)
+    set_paused(store, True)
+    assert pilot(store, actions=actions)[0].step(NOW) == "autopilot paused"
+    set_paused(store, False)
+    assert pilot(store, config(enabled=False), actions=actions)[0].step(NOW) == "autopilot off"
+    stopped = threading.Event()
+    assert pilot(store, actions=actions, runtime=stopped)[0].step(NOW) == "autopilot stopped"
+
+    assert actions.reruns == []
+
+
+class FakeWorkspace:
+    def __init__(self, *pull_requests, error=None):
+        self.pulls, self.error, self.removed = list(pull_requests), error, []
+
+    def pull_requests(self):
+        return self.pulls
+
+    def remove(self, repository, number):
+        self.removed.append((repository, number))
+        if self.error:
+            raise self.error
+
+
+def test_the_worktree_of_a_finished_pr_is_removed(store):
+    put(store, 1, Phase.ready_to_merge)
+    put(store, 2, Phase.done)
+    autopilot, _ = pilot(store)
+    autopilot.workspace = FakeWorkspace((REPO, 1), (REPO, 2))
+
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    assert autopilot.workspace.removed == [(REPO, 2)]
+
+
+def test_a_worktree_that_cannot_be_removed_is_reported_once_and_work_goes_on(store):
+    put(store, 1, Phase.review_needed)
+    lines = []
+    autopilot, calls = pilot(store, progress=lines.append)
+    autopilot.workspace = FakeWorkspace((REPO, 2), error=WorkspaceError("file in use"))
+
+    autopilot.step(NOW)
+    autopilot.step(NOW)
+
+    assert len(calls) == 2
+    assert lines.count("#2: could not remove the old worktree: file in use") == 1

@@ -1,4 +1,4 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
@@ -10,6 +10,8 @@ from gitkeeper.relay.state import (
     PrRecord,
     advance,
     block,
+    infra_rerun_due,
+    merged,
     owner_reset,
     packet_copied,
     verdict_recorded,
@@ -113,6 +115,14 @@ def test_fourth_ci_failure_blocks_without_exceeding_cap() -> None:
     assert result.phase is Phase.blocked
     assert result.ci_attempts == MAX_CI_ATTEMPTS
     assert result.blocked_reason == "ci_attempts_exhausted"
+
+
+@pytest.mark.parametrize("current", [None, *(record(p) for p in Phase if p is not Phase.done)])
+def test_missing_checks_block_naming_the_checks(current: PrRecord | None) -> None:
+    missing = replace(facts("missing"), missing_checks=("build", "lint"))
+    result = advance(current, missing)
+    assert result.phase is Phase.blocked
+    assert result.blocked_reason == "checks_missing: build, lint"
 
 
 @pytest.mark.parametrize("phase", [phase for phase in Phase if phase is not Phase.done])
@@ -286,3 +296,47 @@ def test_blocked_record_rechecks_checks_on_a_new_head() -> None:
 
     assert result.phase is Phase.review_needed
     assert result.blocked_reason is None
+
+
+@pytest.mark.parametrize(
+    "checks, phase", [("passed", Phase.review_needed), ("pending", Phase.ci_pending)]
+)
+def test_a_re_run_recovers_an_infrastructure_block_on_the_same_head(checks, phase) -> None:
+    result = advance(record(Phase.blocked, blocked_reason="ci_infrastructure"), facts(checks))
+    assert (result.phase, result.blocked_reason, result.ci_attempts) == (phase, None, 0)
+
+
+def test_other_blocks_stay_blocked_when_checks_pass() -> None:
+    blocked = record(Phase.blocked, blocked_reason="review_rounds_exhausted")
+    assert advance(blocked, facts("passed")) == blocked
+
+
+def test_a_merged_pull_request_is_done() -> None:
+    ready = record(Phase.ready_to_merge, reviewed_sha="old")
+    assert merged(ready) == replace(ready, phase=Phase.done)
+
+
+@pytest.mark.parametrize("phase", [p for p in Phase if p is not Phase.ready_to_merge])
+def test_only_a_ready_pull_request_can_be_marked_merged(phase: Phase) -> None:
+    with pytest.raises(ValueError):
+        merged(record(phase))
+
+
+def test_an_infrastructure_block_is_due_one_rerun_per_head() -> None:
+    infra = record(Phase.blocked, blocked_reason="ci_infrastructure")
+    assert infra_rerun_due(infra, rerun_sha="")
+    assert not infra_rerun_due(infra, rerun_sha=infra.head_sha)
+    assert infra_rerun_due(infra, rerun_sha="older")
+
+
+@pytest.mark.parametrize(
+    "phase, reason",
+    [
+        (Phase.ci_failed, None),
+        (Phase.blocked, "ci_attempts_exhausted"),
+        (Phase.blocked, "sha256_checkout"),
+        (Phase.review_needed, None),
+    ],
+)
+def test_only_an_infrastructure_block_is_rerun(phase: Phase, reason: str | None) -> None:
+    assert not infra_rerun_due(record(phase, blocked_reason=reason), rerun_sha="")

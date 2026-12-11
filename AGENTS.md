@@ -25,7 +25,7 @@ script can check is already enforced in CI. What is left here needs judgement.
 
 ## The loop
 
-1. Take **one issue**. Create **one branch** from `main`:
+1. Take **one issue**. Create **one branch** from `develop` and target `develop` with the PR:
    `feature/<short-title>`, `bugfix/<short-title>` or `upkeep/<short-title>`.
 2. **Write the failing test first** and commit it. Then make it pass.
 3. **Run the code yourself.** Collect proof that it works (see below).
@@ -43,6 +43,21 @@ A diff shows what changed, not that it works. Every PR fills in **Verification**
 - **Behaviour across states:** a small state diagram of what the user sees.
 
 Prefer evidence that CI produces for the exact commit over evidence you paste.
+
+## Check your work before you push
+
+These are the commands CI runs. Run them from the repository root:
+
+```
+python -m pip install -e ".[test,ui]"
+python tools/codemap.py
+ruff check .
+ruff format --check .
+python -m pytest -q
+```
+
+A PR may change at most 12 files and 400 lines (`guardrails.toml`). Split the work before you start
+if it will not fit.
 
 ## Code is the input for the next agent
 
@@ -73,7 +88,7 @@ in a PR whose issue asks for it. CI rejects guardrail edits on any other branch.
 - `docs/PRD.md` — what we are building and why (non-technical).
 - `docs/TECHNICAL.md` + `docs/adr/` — how, and why each decision was made.
 - **GitHub Issues** — the tracker. There is no status document to update.
-- `docs/CODEMAP.md` — generated map of the code. Never edit by hand; run
+- `docs/CODEMAP.md` — generated map of the code: what each module is for. Start here. Never edit by hand; run
   `python tools/codemap.py`.
 - `docs/corrections.md` — every repeated mistake and the rule that now prevents it.
 - `prompts/` — the task, review and change-request prompts.

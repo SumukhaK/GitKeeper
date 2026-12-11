@@ -4,14 +4,17 @@ import threading
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
-from unittest.mock import ANY, Mock
+from types import SimpleNamespace
+from unittest.mock import ANY, Mock, call
 
 import pytest
+from PySide6.QtCore import Qt
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase
@@ -58,6 +61,7 @@ def github_client():
     )
     client.next_task_issue.return_value = None
     client.blocked_by_issue_numbers.return_value = ()
+    client.integration_branch.return_value = "develop"
     return client
 
 
@@ -102,6 +106,7 @@ def test_composition_polls_once_and_exposes_live_reviews(relay):
             store=store,
             clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
             database=relay[1].path,
+            reviews_async=False,
         )
     ) as app:
         assert app.github is github
@@ -109,6 +114,129 @@ def test_composition_polls_once_and_exposes_live_reviews(relay):
         assert store.get(REPO, 19).phase is Phase.review_needed
         assert app.reviews.refresh()
         assert app.reviews.items[0]["title"] == "Setu-mobile pilot"
+
+
+def test_owner_switch_reaches_a_poller_restarted_on_the_relay_thread(relay, monkeypatch):
+    config, store = relay
+    restarted = threading.Event()
+    owners = []
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            self._owner = ""
+
+        def set_owner(self, owner):
+            self._owner = owner
+            owners.append(owner)
+            restarted.set()
+
+        def poll_once(self):
+            return SimpleNamespace(delay=1, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait()),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        app.settings.owner_changed.emit("Rakeshcool")
+        assert app.poller._owner == "Rakeshcool"
+
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+
+        assert restarted.wait(2), "relay poller did not restart"
+        assert app.poller._owner == "Rakeshcool"
+
+
+def test_builder_worker_opens_its_own_store(relay, monkeypatch):
+    config, store = relay
+    store.set_setting("marker", "value")
+    seen = []
+
+    def fake_build_once(
+        task,
+        worker_store,
+        workspace,
+        github,
+        *,
+        config,
+        now,
+        progress=None,
+        paused=None,
+        runner=None,
+    ):
+        seen.append((worker_store is not store, now.tzinfo is not None))
+        return f"opened {worker_store.get_setting('marker', '')}"
+
+    monkeypatch.setattr("gitkeeper.__main__.build_once", fake_build_once)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        thread = threading.Thread(
+            target=app.home._start_builder, args=(object(), lambda line: None)
+        )
+        thread.start()
+        thread.join(2)
+
+    assert not thread.is_alive()
+    assert seen == [(True, True)]
+
+
+def test_a_finished_builder_wakes_the_poller(relay, monkeypatch):
+    config, store = relay
+    monkeypatch.setattr("gitkeeper.__main__.build_once", lambda *args, **kwargs: "opened")
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.wake.clear()
+        app.home._start_builder(object(), lambda line: None)
+        assert app.wake.is_set()
+
+
+def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
+    config, store = relay
+    hurried = threading.Event()
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            hurried.set()
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait()),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+        assert not hurried.wait(0.1)
+        app.wake.set()
+        assert hurried.wait(2), "a wake did not reset the poll interval"
 
 
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
@@ -142,7 +270,7 @@ def test_autopilot_off_runs_the_poller_loop_unchanged(relay, monkeypatch):
     assert app.autopilot_status == "autopilot off"
 
 
-def test_autopilot_on_steps_after_each_poll_on_the_relay_thread(relay):
+def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
     steps = []
@@ -167,7 +295,7 @@ def test_autopilot_on_steps_after_each_poll_on_the_relay_thread(relay):
         assert stepped.wait(2)
         assert app.autopilot_status == "idle: nothing to do"
     assert not app._thread.is_alive()
-    assert steps[0] == ("gitkeeper-relay", timezone.utc)
+    assert steps[0] == ("gitkeeper-autopilot", timezone.utc)
 
 
 def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(relay):
@@ -205,6 +333,92 @@ def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(rel
         release.set()
         assert finished.wait(2)
         assert steps == ["start", "finish"]
+
+
+def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    polls, running, most = [], [], []
+    in_flight, release = threading.Event(), threading.Event()
+    lock = threading.Lock()
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            polls.append(threading.current_thread().name)
+            return SimpleNamespace(delay=0, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    class FakeAutopilot:
+        def step(self, now):
+            with lock:
+                running.append(1)
+                most.append(len(running))
+            in_flight.set()
+            release.wait(5)
+            with lock:
+                running.pop()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(
+                monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait(0.01)
+            ),
+            database=store.path,
+            autopilot_factory=lambda worker_store: FakeAutopilot(),
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+        assert in_flight.wait(2)
+        seen = len(polls)
+        for _ in range(200):
+            if len(polls) >= seen + 3:
+                break
+            release.wait(0.01)
+        assert len(polls) >= seen + 3, "polling stopped while a model step ran"
+        assert set(polls) == {"gitkeeper-relay"}
+        release.set()
+    assert max(most) == 1, "two autopilot steps ran at once"
+
+
+def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monkeypatch):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    lines = []
+
+    class Broken:
+        def step(self, now):
+            raise RuntimeError("boom")
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: Broken(),
+        )
+    ) as app:
+        app.reviews.autopilot_status_posted.connect(
+            lines.append, Qt.ConnectionType.DirectConnection
+        )
+        app.start()
+        app._stepper.join(5)
+        assert not app._stepper.is_alive()
+
+    assert "Autopilot stopped: RuntimeError: boom. Restart GitKeeper." in lines
 
 
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
@@ -264,6 +478,9 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
     monkeypatch.setattr(entrypoint, "config_path", lambda: path)
     composition = Mock(reviews=object())
     app_main = Mock(return_value=17)
+    order = Mock()
+    order.attach_mock(composition.close, "close")
+    monkeypatch.setattr(entrypoint, "stop_all", order.stop_all)
     monkeypatch.setattr(entrypoint, "load_config", Mock(return_value=object()))
     monkeypatch.setattr(entrypoint, "compose", Mock(return_value=composition))
     monkeypatch.setattr(ui_app, "main", app_main)
@@ -279,7 +496,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         store=composition.store,
         translator=composition.translator,
     )
-    composition.close.assert_called_once_with()
+    assert order.mock_calls == [call.stop_all(), call.close()]
 
 
 def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tmp_path):
@@ -394,10 +611,19 @@ def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalo
         assert composed.settings._store is store
         assert composed.settings._config is config
         assert composed.settings._run is catalog_run
+        assert composed.settings._follow_account is True
         assert composed.settings.autopilotEnabled is config.autopilot.enabled
         assert [row["id"] for row in composed.settings.reviewModels] == list(
             config.autopilot.review_models
         )
+
+
+def test_a_build_cut_off_by_a_crash_does_not_block_the_next_start(relay):
+    config, store = relay
+    store.set_setting(f"builder_claim/{REPO}", '{"number": 308}')
+
+    with closing(compose(config, github=github_client(), store=store, database=store.path)):
+        assert claim(store, REPO) is None
 
 
 def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
@@ -414,5 +640,23 @@ def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
 
     assert task.repository == REPO
     assert task.number == 306
-    assert task.branch == "feature/home-expose-next-task-state"
+    assert task.branch == "feature/306-home-expose-next-task-state"
     assert "Scope" in task.prompt
+
+
+def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
+    config, store = relay
+    monkeypatch.setattr("gitkeeper.ui.viewmodels.settings.set_owner", lambda path, owner: None)
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.home.account_seen.emit("Rakeshcool")
+
+        assert app.poller._owner == "Rakeshcool"
+
+
+def test_the_review_status_opt_in_reaches_every_review_path(relay):
+    config, store = relay
+    config = replace(config, review_status=frozenset({REPO}))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        autopilot = app.autopilot_factory(store)
+        assert autopilot.actions.review_status == {REPO}
+        assert app.reviews._actions.review_status == {REPO}

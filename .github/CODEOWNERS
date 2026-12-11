@@ -1,0 +1,6 @@
+# Guardrail files: a change to any of these always asks the owner for review (#427).
+/.github/ @SumukhaK
+/tools/ @SumukhaK
+/guardrails.toml @SumukhaK
+/AGENTS.md @SumukhaK
+/pyproject.toml @SumukhaK

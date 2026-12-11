@@ -17,16 +17,43 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # The guard and its config come from the base branch, never from the PR,
+      # so a PR cannot loosen the rules it is judged by (#427). The PR is only
+      # read as git data. Worker tokens have no `workflow` scope, and the guard
+      # rejects workflow edits outside upkeep/ branches.
+      - name: Take the guard from the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          GUARD="$RUNNER_TEMP/guard"
+          mkdir -p "$GUARD"
+          for file in tools/pr_guard.py guardrails.toml; do
+            git show "origin/$BASE_REF:$file" > "$GUARD/$(basename "$file")"
+          done
+          # A guard the base branch does not have yet (a release PR into main
+          # before it ships) is skipped, never taken from the PR.
+          if git cat-file -e "origin/$BASE_REF:tools/ui_thread_guard.py" 2>/dev/null; then
+            git show "origin/$BASE_REF:tools/ui_thread_guard.py" > "$GUARD/ui_thread_guard.py"
+          else
+            echo "::notice::tools/ui_thread_guard.py is not on $BASE_REF yet; the UI thread guard is skipped."
+          fi
+          echo "GUARD=$GUARD" >> "$GITHUB_ENV"
       - name: Branch, size, tests, issue link, proof, protected files
         env:
           # Passed as data through the environment, never interpolated into the shell.
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
-        run: python tools/pr_guard.py --base "origin/$BASE_REF" --head HEAD --branch "$HEAD_REF"
+        run: python -I "$GUARD/pr_guard.py" --config "$GUARD/guardrails.toml" --base "origin/$BASE_REF" --head HEAD --branch "$HEAD_REF"
+      - name: UI thread guard
+        run: |
+          if [ -f "$GUARD/ui_thread_guard.py" ]; then
+            python -I "$GUARD/ui_thread_guard.py"
+          fi
 
   codemap:
     name: Code map is current

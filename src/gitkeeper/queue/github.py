@@ -1,7 +1,9 @@
 """GitHub control-plane REST adapter.
 
 Every public operation issues the minimum HTTP requests the endpoint requires
-and raises only the fixed queue error categories. Backoff belongs to the
+and raises only the fixed queue error categories. JSON reads are conditional:
+the client remembers each answer's ETag, and a 304 (free against GitHub's rate
+limit) replays the remembered answer. Backoff belongs to the
 poller, so nothing is retried or logged here, and no response detail, URL, or
 credential ever reaches an error message. Relay writes validate their inputs
 and response shapes at the boundary.
@@ -9,18 +11,24 @@ and response shapes at the boundary.
 
 from __future__ import annotations
 
-import base64
 import json
 import re
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.client import HTTPException
-from typing import NoReturn
+from typing import Any, NoReturn
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
 from urllib.request import Request
 
+from gitkeeper.queue.checks import (
+    CheckConclusion,
+    CheckResult,
+    CheckState,
+    PullRequestSnapshot,
+)
 from gitkeeper.queue.errors import (
     GitHubAuthorizationError,
     GitHubResponseError,
@@ -28,18 +36,17 @@ from gitkeeper.queue.errors import (
     MergeRefused,
     PullRequestNotFound,
 )
-from gitkeeper.queue.checks import (
-    CheckConclusion,
-    CheckResult,
-    CheckState,
-    PullRequestSnapshot,
-)
 from gitkeeper.relay.github_reads import GitHubReads
-from gitkeeper.relay.http import https_open
+from gitkeeper.relay.http import https_open, https_open_no_redirect
 
 _ACCEPT = "application/vnd.github+json"
 _USER_AGENT = "GitKeeper"
+_REMEMBERED_LIMIT = 256
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_MAX_LOG_BYTES = 1_048_576
+_LOG_CHUNK = 65_536
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+_STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 _CONCLUSIONS = {
     "success": CheckConclusion.success,
     "failure": CheckConclusion.failure,
@@ -49,6 +56,17 @@ _CONCLUSIONS = {
     "timed_out": CheckConclusion.timed_out,
     "action_required": CheckConclusion.action_required,
 }
+
+
+@dataclass(frozen=True)
+class _Remembered:
+    etag: str
+    body: object
+    headers: object
+
+
+class _NotModified(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -69,11 +87,15 @@ class GitHubRestClient(GitHubReads):
         token_provider: Callable[[], str],
         opener: Callable[..., object] = https_open,
         timeout_seconds: float = 20.0,
+        redirect_opener: Callable[..., object] = https_open_no_redirect,
     ) -> None:
         self._api_url = api_url.rstrip("/")
         self._token_provider = token_provider
         self._opener = opener
+        self._redirect_opener = redirect_opener
         self._timeout_seconds = timeout_seconds
+        self._remembered: OrderedDict[str, _Remembered] = OrderedDict()
+        self._remembered_lock = threading.Lock()
 
     def _repository_url(self, repository: str) -> str:
         _repository_parts(repository)
@@ -91,13 +113,9 @@ class GitHubRestClient(GitHubReads):
             url = _next_link(_header(headers, "Link"))
         return entries
 
-    def list_open_pull_requests(
-        self, repository: str
-    ) -> list[PullRequestSnapshot]:
+    def list_open_pull_requests(self, repository: str) -> list[PullRequestSnapshot]:
         owner, name = _repository_parts(repository)
-        url: str | None = (
-            f"{self._api_url}/repos/{owner}/{name}/pulls?state=open&per_page=100"
-        )
+        url: str | None = f"{self._api_url}/repos/{owner}/{name}/pulls?state=open&per_page=100"
         visited: set[str] = set()
         snapshots: list[PullRequestSnapshot] = []
         while url is not None:
@@ -111,20 +129,9 @@ class GitHubRestClient(GitHubReads):
             url = _next_link(_header(headers, "Link"))
         return snapshots
 
-    def get_check_state(
-        self,
-        repository: str,
-        pr_number: int,
-        head_sha: str,
-        required_check_ids: tuple[str, ...],
-    ) -> CheckState:
-        owner, name = _repository_parts(repository)
-        _pr_number(pr_number)
-        sha = _requested_sha(head_sha)
-        required = _required_check_ids(required_check_ids)
+    def _check_runs(self, owner: str, name: str, sha: str) -> list[_CheckRun]:
         url: str | None = (
-            f"{self._api_url}/repos/{owner}/{name}/commits/{sha}"
-            "/check-runs?per_page=100"
+            f"{self._api_url}/repos/{owner}/{name}/commits/{sha}/check-runs?per_page=100"
         )
         visited: set[str] = set()
         runs: list[_CheckRun] = []
@@ -140,6 +147,20 @@ class GitHubRestClient(GitHubReads):
             url = _next_link(_header(headers, "Link"))
         if len({run.run_id for run in runs}) != len(runs):
             raise GitHubResponseError()
+        return runs
+
+    def get_check_state(
+        self,
+        repository: str,
+        pr_number: int,
+        head_sha: str,
+        required_check_ids: tuple[str, ...],
+    ) -> CheckState:
+        owner, name = _repository_parts(repository)
+        _pr_number(pr_number)
+        sha = _requested_sha(head_sha)
+        required = _required_check_ids(required_check_ids)
+        runs = self._check_runs(owner, name, sha)
         suites: dict[int, str | None] = {}
         results: list[CheckResult] = []
         for run in runs:
@@ -150,9 +171,7 @@ class GitHubRestClient(GitHubReads):
             else:
                 conclusion = _CONCLUSIONS.get(run.conclusion)
                 if conclusion is None:
-                    conclusion = self._undetermined_conclusion(
-                        owner, name, run, suites
-                    )
+                    conclusion = self._undetermined_conclusion(owner, name, run, suites)
             try:
                 results.append(
                     CheckResult(
@@ -184,9 +203,100 @@ class GitHubRestClient(GitHubReads):
         )
         return _response_string(_decode_json(raw), "html_url")
 
-    def merge_pull_request(
-        self, repository: str, pr_number: int, *, expected_head_sha: str
+    def get_job_log(self, repository: str, job_id: int) -> str:
+        """The tail of a GitHub Actions job log; empty when the check has no job log.
+
+        GitHub redirects to a signed storage URL on another host. The redirect is
+        followed by hand, without the Authorization header, so the token stays on GitHub.
+        """
+        url = f"{self._repository_url(repository)}/actions/jobs/{_pr_number(job_id)}/logs"
+        request = Request(url, headers=self._headers(), method="GET")
+        try:
+            response = self._redirect_opener(request, timeout=self._timeout_seconds)
+        except HTTPError as error:
+            code = getattr(error, "code", None)
+            if code in (404, 410):
+                return ""
+            if code not in _REDIRECTS:
+                self._raise_http_error(error, False)
+            location = _header(getattr(error, "headers", None), "Location")
+            if not location or not location.startswith("https://"):
+                raise GitHubResponseError() from None
+            download = Request(location, headers={"User-Agent": _USER_AGENT}, method="GET")
+            try:
+                response = self._opener(download, timeout=self._timeout_seconds)
+            except HTTPError:
+                raise GitHubResponseError() from None
+            except (URLError, TimeoutError, ConnectionError):
+                raise GitHubUnavailable() from None
+        except (URLError, TimeoutError, ConnectionError):
+            raise GitHubUnavailable() from None
+        return _read_tail(response).decode("utf-8", errors="replace")
+
+    def post_commit_status(
+        self,
+        repository: str,
+        sha: str,
+        *,
+        state: str,
+        description: str,
+        target_url: str,
+        context: str,
+    ) -> None:
+        if not isinstance(sha, str) or _SHA_PATTERN.fullmatch(sha) is None:
+            raise ValueError("A commit status needs a full commit SHA.")
+        if state not in _STATUS_STATES:
+            raise ValueError("A commit status state must be pending, success, failure or error.")
+        if not isinstance(description, str) or not 1 <= len(description) <= 140:
+            raise ValueError("A commit status description must contain 1 to 140 characters.")
+        if not isinstance(target_url, str) or not target_url.startswith("https://"):
+            raise ValueError("A commit status link must be an https URL.")
+        if not isinstance(context, str) or not 1 <= len(context) <= 255:
+            raise ValueError("A commit status context must contain 1 to 255 characters.")
+        self._write(
+            f"{self._repository_url(repository)}/statuses/{sha}",
+            method="POST",
+            payload={
+                "state": state,
+                "description": description,
+                "target_url": target_url,
+                "context": context,
+            },
+        )
+
+    def workflow_run_of_job(self, repository: str, job_id: int) -> tuple[int, bool]:
+        """The Actions run a job (check run) belongs to, and whether every job in it finished."""
+        base = self._repository_url(repository)
+        job, _ = self._get(f"{base}/actions/jobs/{_pr_number(job_id)}")
+        run_id = job.get("run_id") if isinstance(job, Mapping) else None
+        if isinstance(run_id, bool) or not isinstance(run_id, int) or run_id <= 0:
+            raise GitHubResponseError()
+        run, _ = self._get(f"{base}/actions/runs/{run_id}")
+        if not isinstance(run, Mapping) or not isinstance(run.get("status"), str):
+            raise GitHubResponseError()
+        return run_id, run["status"] == "completed"
+
+    def rerun_failed_jobs(self, repository: str, run_id: int) -> None:
+        """Re-run the failed and cancelled jobs of one finished Actions run, in one call."""
+        if isinstance(run_id, bool) or not isinstance(run_id, int) or run_id <= 0:
+            raise ValueError("A run id must be a positive integer.")
+        url = f"{self._repository_url(repository)}/actions/runs/{run_id}/rerun-failed-jobs"
+        self._write(url, method="POST")
+
+    def create_pull_request(
+        self, repository: str, *, title: str, body: str, head: str, base: str
     ) -> str:
+        for value, limit in ((title, 256), (body, 60_000), (head, 250), (base, 250)):
+            if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                raise ValueError("A pull request field is empty or too long.")
+        raw, _ = self._write(
+            f"{self._repository_url(repository)}/pulls",
+            method="POST",
+            payload={"title": title, "body": body, "head": head, "base": base},
+        )
+        return _response_string(_decode_json(raw), "html_url")
+
+    def merge_pull_request(self, repository: str, pr_number: int, *, expected_head_sha: str) -> str:
         number = _pr_number(pr_number)
         head_sha = _requested_sha(expected_head_sha)
         raw, _ = self._write(
@@ -197,13 +307,33 @@ class GitHubRestClient(GitHubReads):
         )
         return _requested_sha(_response_string(_decode_json(raw), "sha"))
 
-    def _get(
-        self, url: str, *, not_found_is_missing: bool = False
-    ) -> tuple[object, object]:
-        payload, headers = self._request(
-            url, method="GET", not_found_is_missing=not_found_is_missing
-        )
-        return _decode_json(payload), headers
+    def _get(self, url: str, *, not_found_is_missing: bool = False) -> tuple[object, object]:
+        with self._remembered_lock:
+            remembered = self._remembered.get(url)
+        try:
+            body, headers = self._request(
+                url,
+                method="GET",
+                not_found_is_missing=not_found_is_missing,
+                if_none_match=remembered.etag if remembered else None,
+            )
+        except _NotModified:
+            body, headers = remembered.body, remembered.headers
+            with self._remembered_lock:
+                if url in self._remembered:
+                    self._remembered.move_to_end(url)
+        else:
+            self._remember(url, body, headers)
+        return _decode_json(body), headers
+
+    def _remember(self, url: str, body: object, headers: object) -> None:
+        etag = _header(headers, "ETag")
+        with self._remembered_lock:
+            self._remembered.pop(url, None)
+            if etag:
+                self._remembered[url] = _Remembered(etag, body, headers)
+            while len(self._remembered) > _REMEMBERED_LIMIT:
+                self._remembered.popitem(last=False)
 
     def _write(
         self,
@@ -216,9 +346,7 @@ class GitHubRestClient(GitHubReads):
         body = None
         if payload is not None:
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        return self._request(
-            url, method=method, body=body, merge_refused=merge_refused
-        )
+        return self._request(url, method=method, body=body, merge_refused=merge_refused)
 
     def _request(
         self,
@@ -229,16 +357,21 @@ class GitHubRestClient(GitHubReads):
         not_found_is_missing: bool = False,
         accept: str | None = None,
         merge_refused: bool = False,
+        if_none_match: str | None = None,
     ) -> tuple[object, object]:
         headers = self._headers()
         if accept is not None:
             headers["Accept"] = accept
+        if if_none_match is not None:
+            headers["If-None-Match"] = if_none_match
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(url, data=body, headers=headers, method=method)
         try:
             response = self._opener(request, timeout=self._timeout_seconds)
         except HTTPError as error:
+            if if_none_match is not None and getattr(error, "code", None) == 304:
+                raise _NotModified() from None
             self._raise_http_error(error, not_found_is_missing, merge_refused)
         except (URLError, TimeoutError, ConnectionError):
             raise GitHubUnavailable() from None
@@ -289,8 +422,7 @@ class GitHubRestClient(GitHubReads):
             raise GitHubResponseError()
         if run.suite_id not in suites:
             payload, _ = self._get(
-                f"{self._api_url}/repos/{owner}/{name}"
-                f"/check-suites/{run.suite_id}"
+                f"{self._api_url}/repos/{owner}/{name}/check-suites/{run.suite_id}"
             )
             if not isinstance(payload, Mapping):
                 raise GitHubResponseError()
@@ -301,8 +433,7 @@ class GitHubRestClient(GitHubReads):
         if suites[run.suite_id] == "failure":
             return CheckConclusion.startup_failure
         # ``CheckConclusion`` has no ``blocked`` member; ``action_required`` is
-        # the conservative non-deterministic evidence value. Any conclusion
-        # other than success/failure makes ``CheckState.outcome`` blocked.
+        # the conservative non-deterministic evidence value: neither passed nor failed.
         return CheckConclusion.action_required
 
 
@@ -327,11 +458,7 @@ def _header(headers: object, name: str) -> str | None:
     items = getattr(headers, "items", None)
     if callable(items):
         for key, value in items():
-            if (
-                isinstance(key, str)
-                and key.lower() == name.lower()
-                and isinstance(value, str)
-            ):
+            if isinstance(key, str) and key.lower() == name.lower() and isinstance(value, str):
                 return value
     return None
 
@@ -351,6 +478,17 @@ def _next_link(value: object) -> str | None:
             if rel.strip().strip('"').lower() == "next":
                 return target[1:-1]
     return None
+
+
+def _read_tail(response: Any) -> bytes:
+    tail = b""
+    try:
+        with response as stream:
+            while chunk := stream.read(_LOG_CHUNK):
+                tail = (tail + chunk)[-_MAX_LOG_BYTES:]
+    except (OSError, HTTPException):
+        raise GitHubUnavailable() from None
+    return tail
 
 
 def _read_body(response: object) -> object:
@@ -427,54 +565,30 @@ def _required_check_ids(
     return frozenset(required)
 
 
-def _snapshot(
-    item: object, repository: str, observed_at: datetime
-) -> PullRequestSnapshot:
-    if not isinstance(item, Mapping):
+def _mapping(value: object) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
         raise GitHubResponseError()
-    number = item.get("number")
-    if type(number) is not int:
-        raise GitHubResponseError()
-    author: str | None = None
-    user = item.get("user")
-    if user is not None:
-        if not isinstance(user, Mapping):
-            raise GitHubResponseError()
-        login = user.get("login")
-        if login is not None and not isinstance(login, str):
-            raise GitHubResponseError()
-        author = login
-    head = item.get("head")
-    if not isinstance(head, Mapping):
-        raise GitHubResponseError()
-    head_sha = head.get("sha")
-    if not isinstance(head_sha, str):
-        raise GitHubResponseError()
-    head_repository: str | None = None
-    head_repo = head.get("repo")
-    if head_repo is not None:
-        if not isinstance(head_repo, Mapping):
-            raise GitHubResponseError()
-        full_name = head_repo.get("full_name")
-        if full_name is not None and not isinstance(full_name, str):
-            raise GitHubResponseError()
-        head_repository = full_name
-    state = item.get("state")
-    if not isinstance(state, str):
-        raise GitHubResponseError()
-    draft = item.get("draft", False)
-    if not isinstance(draft, bool):
+    return value
+
+
+def _snapshot(item: object, repository: str, observed_at: datetime) -> PullRequestSnapshot:
+    """Read one pull request; ``PullRequestSnapshot`` validates the field types."""
+    item = _mapping(item)
+    user, head = item.get("user"), _mapping(item.get("head"))
+    head_repo = head.get("repo")  # null once the fork is deleted
+    if item.get("state") not in ("open", "closed"):
         raise GitHubResponseError()
     try:
         return PullRequestSnapshot(
             repository=repository,
-            pr_number=number,
-            author=author,
-            head_repository=head_repository,
-            head_sha=head_sha,
-            is_open=state == "open",
-            is_draft=draft,
+            pr_number=item.get("number"),
+            author=None if user is None else _mapping(user).get("login"),
+            head_repository=None if head_repo is None else _mapping(head_repo).get("full_name"),
+            head_sha=head.get("sha"),
+            is_open=item["state"] == "open",
+            is_draft=item.get("draft", False),
             observed_at=observed_at,
+            title=item.get("title", ""),
         )
     except (TypeError, ValueError):
         raise GitHubResponseError() from None

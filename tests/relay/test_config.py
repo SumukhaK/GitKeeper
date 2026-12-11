@@ -7,6 +7,7 @@ from gitkeeper.relay.config import (
     ConfigError,
     create_config,
     data_dir,
+    is_model_id,
     load_config,
     parse_repository_input,
     save_repositories,
@@ -40,12 +41,21 @@ def test_load_config_reads_the_pilot_shape(tmp_path):
     assert config.required_checks == {REPO: ("build", "test")}
 
 
+def test_an_empty_check_list_means_no_required_checks(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE.replace(' = ["build", "test"]', " = []"), encoding="utf-8")
+    assert load_config(path).required_checks == {REPO: ()}
+    save_repositories(path, [REPO, "other/repo"], {REPO: (), "other/repo": ()})
+    assert load_config(path).required_checks == {REPO: (), "other/repo": ()}
+    create_config(tmp_path / "new.toml", OWNER, [REPO], {REPO: ()})
+    assert load_config(tmp_path / "new.toml").required_checks == {REPO: ()}
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
         (EXAMPLE.replace("\n[required_checks]", "\nunknown = true\n[required_checks]"), "unknown"),
         ('owner = "SumukhaK"\nrepositories = []\n[required_checks]\n', "repositories"),
-        (EXAMPLE.replace(' = ["build", "test"]', " = []"), "required_checks"),
         (EXAMPLE.replace('"SumukhaK/Setu-mobile" = ["build", "test"]\n', ""), "required_checks"),
         (EXAMPLE + '\n[required_checks."SumukhaK/other"]\nbuild = ["build"]\n', "required_checks"),
         (EXAMPLE.replace('["build", "test"]', '"build"'), "required_checks"),
@@ -110,7 +120,6 @@ def test_autopilot_defaults_when_table_missing(tmp_path):
     text = EXAMPLE.split("\n[autopilot]")[0] + "\n"
     config = load_config(write_config(tmp_path / "config.toml", text))
     assert config.autopilot.enabled is False
-    assert config.autopilot.merge == "auto"
     assert config.autopilot.review_models == (
         "opencode-go/kimi-k3.1-pro",
         "opencode-go/deepseek-v4-pro",
@@ -140,15 +149,21 @@ def test_autopilot_defaults_when_table_missing(tmp_path):
 def test_autopilot_reads_table(tmp_path):
     config = load_config(write_config(tmp_path / "config.toml"))
     assert config.autopilot.enabled is True
-    assert config.autopilot.merge == "auto"
     assert "opencode-go/deepseek-v4.1-flash" in config.autopilot.worker_models
     assert config.autopilot.limit_patterns
+
+
+@pytest.mark.parametrize("value", ['"auto"', '"manual"', '"bogus"'])
+def test_retired_merge_key_in_an_older_config_is_ignored(tmp_path, value):
+    text = EXAMPLE.replace("enabled = true\n", f"enabled = true\nmerge = {value}\n")
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.enabled is True
+    assert not hasattr(config.autopilot, "merge")
 
 
 def test_autopilot_reads_nondefault_full_table(tmp_path):
     text = (
         EXAMPLE.replace("enabled = true", "enabled = false")
-        .replace('merge = "auto"', 'merge = "manual"')
         .replace(
             'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
             'review_models = ["opencode/reviewer-x", "opencode/reviewer-y"]',
@@ -161,7 +176,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
     )
     config = load_config(write_config(tmp_path / "config.toml", text))
     assert config.autopilot.enabled is False
-    assert config.autopilot.merge == "manual"
     assert config.autopilot.review_models == (
         "opencode/reviewer-x",
         "opencode/reviewer-y",
@@ -177,7 +191,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
     ("text", "message"),
     [
         (EXAMPLE.replace("enabled = true", "enabled = 1"), "autopilot.enabled"),
-        (EXAMPLE.replace('merge = "auto"', 'merge = "bogus"'), "autopilot.merge"),
         (
             EXAMPLE.replace(
                 'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
@@ -228,13 +241,6 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
         (
             EXAMPLE.replace(
                 'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
-                'review_models = ["a/b/c"]',
-            ),
-            "autopilot.review_models",
-        ),
-        (
-            EXAMPLE.replace(
-                'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
                 'review_models = ["a/"]',
             ),
             "autopilot.review_models",
@@ -265,6 +271,34 @@ def test_autopilot_reads_nondefault_full_table(tmp_path):
 def test_autopilot_rejects_invalid_settings(tmp_path, text, message):
     with pytest.raises(ConfigError, match=message):
         load_config(write_config(tmp_path / "config.toml", text))
+
+
+@pytest.mark.parametrize(
+    "name, valid",
+    [
+        ("opencode-go/kimi-k3.1-pro", True),
+        ("anthropic/claude-sonnet-4-5", True),
+        ("openrouter/anthropic/claude-sonnet-4.5", True),
+        ("a/b/c", True),
+        ("a/", False),
+        ("/b", False),
+        ("noslash", False),
+        ("", False),
+        (" leading/space", False),
+        ("trailing/space ", False),
+    ],
+)
+def test_a_model_id_is_a_provider_and_a_non_empty_rest(name, valid):
+    assert is_model_id(name) is valid
+
+
+def test_autopilot_accepts_multi_slash_model_ids(tmp_path):
+    text = EXAMPLE.replace(
+        'review_models = ["opencode-go/kimi-k3.1-pro", "opencode-go/deepseek-v4-pro"]',
+        'review_models = ["openrouter/anthropic/claude-sonnet-4.5"]',
+    )
+    config = load_config(write_config(tmp_path / "config.toml", text))
+    assert config.autopilot.review_models == ("openrouter/anthropic/claude-sonnet-4.5",)
 
 
 def test_autopilot_rejects_empty_limit_patterns(tmp_path):
@@ -366,7 +400,7 @@ def test_save_repositories_preserves_comments_and_validates(tmp_path):
         save_repositories(path, ["SumukhaK/GitKeeper"], {})
 
 
-def test_create_config_writes_a_valid_autopilot_config(tmp_path):
+def test_create_config_writes_a_valid_config_with_autopilot_off(tmp_path):
     path = tmp_path / "GitKeeper" / "config.toml"
     create_config(
         path, "SumukhaK", ["SumukhaK/GitKeeper"], {"SumukhaK/GitKeeper": ("build", "test")}
@@ -375,7 +409,8 @@ def test_create_config_writes_a_valid_autopilot_config(tmp_path):
     assert config.owner == "SumukhaK"
     assert config.repositories == ("SumukhaK/GitKeeper",)
     assert config.required_checks == {"SumukhaK/GitKeeper": ("build", "test")}
-    assert config.autopilot.enabled is True
+    assert config.autopilot.enabled is False
+    assert "merge" not in path.read_text(encoding="utf-8")
 
 
 def test_create_config_rejects_invalid_values_without_leaving_a_file(tmp_path):
@@ -394,7 +429,6 @@ def test_validate_models_returns_the_models_as_a_tuple_in_order():
     [
         [],
         ["a/b", "a/b"],
-        ["a/b/c"],
         ["a/"],
         ["/b"],
         [" a/b"],
@@ -405,3 +439,33 @@ def test_validate_models_returns_the_models_as_a_tuple_in_order():
 def test_validate_models_rejects_lists_that_break_the_rules(models):
     with pytest.raises(ConfigError, match="non-empty unique provider/model strings"):
         validate_models("autopilot.review_models", models)
+
+
+def test_review_status_is_off_unless_a_repository_opts_in(tmp_path):
+    assert load_config(write_config(tmp_path / "config.toml")).review_status == frozenset()
+
+
+def test_review_status_lists_the_opted_in_repositories(tmp_path):
+    opt_in = f'review_status = ["{REPO}"]\n\n[required_checks]'
+    text = EXAMPLE.replace("\n[required_checks]", opt_in)
+    assert load_config(write_config(tmp_path / "config.toml", text)).review_status == {REPO}
+
+
+@pytest.mark.parametrize("value", ['["other/repo"]', f'"{REPO}"', f'["{REPO}", "{REPO}"]'])
+def test_review_status_must_name_configured_repositories(tmp_path, value):
+    text = EXAMPLE.replace("\n[required_checks]", f"review_status = {value}\n\n[required_checks]")
+    with pytest.raises(ConfigError, match="review_status"):
+        load_config(write_config(tmp_path / "config.toml", text))
+
+
+def test_saving_repositories_drops_removed_ones_from_review_status(tmp_path):
+    text = EXAMPLE.replace(
+        "\n[required_checks]", f'review_status = ["{REPO}", "other/repo"]\n\n[required_checks]'
+    ).replace('repositories = ["SumukhaK/Setu-mobile"]', f'repositories = ["{REPO}", "other/repo"]')
+    text = text.replace(
+        '"SumukhaK/Setu-mobile" = ["build", "test"]',
+        '"SumukhaK/Setu-mobile" = ["build", "test"]\n"other/repo" = []',
+    )
+    path = write_config(tmp_path / "config.toml", text)
+    save_repositories(path, ["other/repo"], {"other/repo": ()})
+    assert load_config(path).review_status == {"other/repo"}

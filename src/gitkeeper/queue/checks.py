@@ -15,8 +15,6 @@ _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _CHECK_RUN_PATTERN = re.compile(r"[0-9]+")
 _REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")
 
-OWNER_LOGIN = "SumukhaK"
-
 
 def is_repository_name(value: object) -> bool:
     """True only for an exact ``owner/repository`` name."""
@@ -96,13 +94,6 @@ class CheckConclusion(str, Enum):
     startup_failure = "startup_failure"
 
 
-class CheckOutcome(str, Enum):
-    passed = "passed"
-    deterministic_failure = "deterministic_failure"
-    blocked = "blocked"
-    unknown = "unknown"
-
-
 @dataclass(frozen=True)
 class CheckResult:
     check_id: str
@@ -117,7 +108,9 @@ class CheckResult:
             raise _invalid("check_run_id")
         object.__setattr__(self, "check_run_id", run_id)
         object.__setattr__(self, "head_sha", _sha(self.head_sha))
-        object.__setattr__(self, "conclusion", _enum(self.conclusion, CheckConclusion, "conclusion"))
+        object.__setattr__(
+            self, "conclusion", _enum(self.conclusion, CheckConclusion, "conclusion")
+        )
 
 
 @dataclass(frozen=True)
@@ -145,23 +138,6 @@ class CheckState:
             raise _invalid("results")
         object.__setattr__(self, "results", results)
 
-    @property
-    def outcome(self) -> CheckOutcome:
-        for result in self.results:
-            if result.head_sha != self.head_sha or result.conclusion not in (
-                CheckConclusion.success,
-                CheckConclusion.failure,
-            ):
-                return CheckOutcome.blocked
-        counts = {check_id: 0 for check_id in self.required_check_ids}
-        for result in self.results:
-            counts[result.check_id] += 1
-        if any(count != 1 for count in counts.values()):
-            return CheckOutcome.unknown
-        if any(result.conclusion is CheckConclusion.failure for result in self.results):
-            return CheckOutcome.deterministic_failure
-        return CheckOutcome.passed
-
 
 @dataclass(frozen=True)
 class PullRequestSnapshot:
@@ -173,21 +149,18 @@ class PullRequestSnapshot:
     is_open: bool
     is_draft: bool
     observed_at: datetime
+    title: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "repository", _repository(self.repository))
         object.__setattr__(self, "pr_number", _integer(self.pr_number, "pr_number", 1))
         object.__setattr__(self, "author", _optional_string(self.author, "author"))
-        object.__setattr__(self, "head_repository", _optional_repository(self.head_repository, "head_repository"))
+        object.__setattr__(
+            self, "head_repository", _optional_repository(self.head_repository, "head_repository")
+        )
         object.__setattr__(self, "head_sha", _sha(self.head_sha))
         object.__setattr__(self, "is_open", _boolean(self.is_open, "is_open"))
         object.__setattr__(self, "is_draft", _boolean(self.is_draft, "is_draft"))
         object.__setattr__(self, "observed_at", _utc(self.observed_at, "observed_at"))
-
-    @property
-    def same_repository(self) -> bool:
-        return self.head_repository == self.repository
-
-    @property
-    def author_is_owner(self) -> bool:
-        return self.author == OWNER_LOGIN
+        if not isinstance(self.title, str):
+            raise _invalid("title")

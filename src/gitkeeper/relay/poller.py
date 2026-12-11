@@ -1,18 +1,33 @@
+"""The GitHub poll loop: read pull requests and checks, advance each record, set the next delay."""
+
+import re
 import threading
 import time
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from gitkeeper.queue.checks import CheckConclusion, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
-from gitkeeper.relay.github_reads import IssueDetails
+from gitkeeper.relay.cadence import FAST, next_delay
+from gitkeeper.relay.ci_log import infra_signature
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
 
 _INFRA = {CheckConclusion.cancelled, CheckConclusion.timed_out, CheckConclusion.startup_failure}
+_INFRA_TEXT = re.compile(
+    r"429\s+too many requests|too many requests|http\s*429|status(?:\s*code)?\s*429"
+    r"|could not (?:resolve|get)\b[^\n]*(?:429|5\d\d|connection|timeout|timed out)"
+    r"|connection (?:reset|timed out|refused)"
+    r"|unknownhost|name or service not known|temporary failure in name resolution"
+    r"|\bdns\b",
+    re.IGNORECASE,
+)
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_CHECKOUT_TEXT = re.compile(
+    r"couldn't find remote ref|/usr/bin/git' failed with exit code 128", re.IGNORECASE
+)
 
 
 class _Config(Protocol):
@@ -29,25 +44,83 @@ class _Clock(Protocol):
 @dataclass(frozen=True)
 class PollResult:
     changed: tuple[PrRecord, ...]
-    next_tasks: dict[str, IssueDetails | None]
     active: bool
     delay: int
     error: QueueError | None = None
+    ignored: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
     return pr.author == owner and pr.head_repository == repository and not pr.is_draft
 
 
-def _check_outcome(state: CheckState, missing_expired: bool = False) -> str:
+def poll_error_line(error: object, previous: str) -> tuple[str, str]:
+    """Return (activity line, next previous); a repeated failure produces no line."""
+    if error is None:
+        return "", ""
+    line = f"poll failed: {error}"
+    return ("", previous) if line == previous else (line, line)
+
+
+def ignored_line(
+    ignored: Mapping[str, Sequence[str]], owner: str, previous: str
+) -> tuple[str, str]:
+    """Return (activity line, next previous) naming authors the owner filter drops."""
+    line = "\n".join(
+        f"{repo}: open PRs by {', '.join('@' + name for name in authors)} are not watched; "
+        f"GitKeeper watches PRs by @{owner}."
+        for repo, authors in sorted(ignored.items())
+    )
+    return ("", previous) if line == previous else (line, line)
+
+
+def _ignored_authors(pulls: Mapping[str, Sequence[PullRequestSnapshot]], owner: str):
+    ignored = {}
+    for repo, items in pulls.items():
+        authors = sorted(
+            {pr.author for pr in items if pr.author and pr.author != owner and not pr.is_draft}
+        )
+        if authors:
+            ignored[repo] = tuple(authors)
+    return ignored
+
+
+def _failed_jobs(state: CheckState) -> tuple[int, ...]:
+    return tuple(
+        int(result.check_run_id)
+        for result in state.results
+        if result.conclusion is CheckConclusion.failure
+    )
+
+
+def _missing(state: CheckState) -> tuple[str, ...]:
+    seen = {item.check_id for item in state.results}
+    return tuple(name for name in state.required_check_ids if name not in seen)
+
+
+def _is_infra(job: tuple[str, str]) -> bool:
+    """A job's (annotations, log): network words count in annotations, signatures in the log."""
+    annotations, log = job
+    return bool(_INFRA_TEXT.search(annotations) or infra_signature(log))
+
+
+def _check_outcome(
+    state: CheckState,
+    missing_expired: bool = False,
+    failures: Mapping[int, tuple[str, str]] | None = None,
+) -> str:
+    """failures: each failed job's (annotations, log tail), by job id."""
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
-        return "failed"
+        jobs = list((failures or {}).values())
+        if _SHA256.fullmatch(state.head_sha) and any(_CHECKOUT_TEXT.search(a) for a, _ in jobs):
+            return "sha256"
+        # Infrastructure only when every failed job shows it: one real failure is code.
+        return "infra" if jobs and all(_is_infra(job) for job in jobs) else "failed"
     if _INFRA.intersection(results):
         return "infra"
-    counts = Counter(item.check_id for item in state.results)
-    if set(state.required_check_ids) - counts.keys():
-        return "infra" if missing_expired else "pending"
+    if _missing(state):
+        return "missing" if missing_expired else "pending"
     if all(item.conclusion is CheckConclusion.success for item in state.results):
         return "passed"
     return "pending"
@@ -65,25 +138,64 @@ class RelayPoller:
         self._github = github
         self._store = store
         self._config = config
+        self._owner = config.owner
         self._clock = clock
         self._on_change = on_change
         self._failures = 0
+        self._delay = FAST
+        self._hurried = False
         self._first_seen: dict[tuple[str, int, str], float] = {}
+        self._job_logs: dict[tuple[str, int], str] = {}
+
+    def set_owner(self, owner: str) -> None:
+        """Follow a GitHub account switch without rebuilding the poller."""
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError("owner is required")
+        self._owner = owner
+
+    def hurry(self) -> None:
+        """Poll fast again after the next poll: the owner or a bot just acted."""
+        self._hurried = True
+
+    def _failure_texts(self, repository: str, state: CheckState) -> dict[int, tuple[str, str]]:
+        """Each failed job's annotations and log; a log is downloaded once per job id."""
+        texts = {}
+        for job_id in _failed_jobs(state):
+            if (repository, job_id) not in self._job_logs:
+                self._job_logs[(repository, job_id)] = self._github.get_job_log(repository, job_id)
+            notes = self._github.get_check_annotations(repository, job_id)
+            texts[job_id] = ("\n".join(notes), self._job_logs[(repository, job_id)])
+        return texts
 
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
-            eligible = [pr for pr in items if _eligible(pr, repo, self._config.owner)]
+            eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
             if not eligible:
                 continue
             required = tuple(self._config.required_checks[repo])
             for pr in eligible:
                 key = (repo, pr.pr_number, pr.head_sha)
                 first_seen = self._first_seen.setdefault(key, now)
-                state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
-                outcome = _check_outcome(state, now - first_seen >= 600)
-                facts = PrFacts(pr.head_sha, True, False, False, outcome, repo, pr.pr_number)
+                outcome, missing = "passed", ()
+                if required:
+                    state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
+                    outcome = _check_outcome(
+                        state, now - first_seen >= 600, self._failure_texts(repo, state)
+                    )
+                    missing = _missing(state) if outcome == "missing" else ()
+                facts = PrFacts(
+                    pr.head_sha,
+                    True,
+                    False,
+                    False,
+                    outcome,
+                    repo,
+                    pr.pr_number,
+                    pr.title,
+                    missing,
+                )
                 updates.append(advance(self._store.get(repo, pr.pr_number), facts))
         return updates
 
@@ -104,35 +216,34 @@ class RelayPoller:
                     status = details.is_open, details.is_merged, details.is_draft
                     facts = PrFacts(old.head_sha, *status, "pending", repo, number)
                     updates.append(advance(old, facts))
-            completed = {item.repository for item in updates if item.phase is Phase.done}
-            next_tasks = {repo: self._github.next_task_issue(repo) for repo in sorted(completed)}
         except QueueError as error:
             if isinstance(error, StorageUnavailable):
                 raise
             self._failures = min(self._failures + 1, 5)
             active = any(item.phase is not Phase.done for item in previous.values())
-            return PollResult((), {}, active, min(300, 30 * 2 ** (self._failures - 1)), error)
+            return PollResult((), active, min(300, 30 * 2 ** (self._failures - 1)), error)
 
         changed: list[PrRecord] = []
+        activity, self._hurried = self._hurried, False
         for item in updates:
             old = self._store.get(item.repository, item.number)
             if old == item:
                 continue
+            activity = True
             stale_prompt = old is None or old.head_sha != item.head_sha
             self._store.put(item, worker_prompt="" if stale_prompt else None)
             if old is None or old.phase is not item.phase:
                 changed.append(item)
         latest = {**previous, **{(item.repository, item.number): item for item in updates}}
         active = any(item.phase is not Phase.done for item in latest.values())
-        result = PollResult(tuple(changed), next_tasks, active, 15 if active else 60)
+        self._delay = next_delay(self._delay, (item.phase for item in latest.values()), activity)
+        result = PollResult(
+            tuple(changed),
+            active,
+            self._delay,
+            ignored=_ignored_authors(pulls, self._owner),
+        )
         self._failures = 0
         if changed and self._on_change is not None:
             self._on_change(result)
         return result
-
-    def run_until(self, stop: threading.Event) -> None:
-        wait = self._clock.wait if self._clock else stop.wait
-        while not stop.is_set():
-            result = self.poll_once()
-            if wait(stop, result.delay):
-                break

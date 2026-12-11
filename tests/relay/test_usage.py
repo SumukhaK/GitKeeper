@@ -3,8 +3,11 @@ from gitkeeper.relay.usage import (
     SERVER_URL,
     USAGE_URL,
     HttpResponse,
+    ModelUsage,
     UsageProvider,
+    UsageSnapshot,
     ladder_rows,
+    tracks_go,
 )
 
 OFFICIAL = (
@@ -22,7 +25,7 @@ MODELS = '{"data": [{"id": "opencode-go/kimi-k3.1-pro", "go": {"monthly_usage": 
 AUTH = {
     "Authorization": "Bearer secret",
     "Accept": "application/json",
-    "User-Agent": "GitKeeper/0.1.4",
+    "User-Agent": "GitKeeper",
 }
 
 
@@ -103,3 +106,16 @@ def test_explicit_key_overrides_the_provider_key():
     http, calls = routed({USAGE_URL: HttpResponse(200, OFFICIAL)})
     UsageProvider(key=lambda: "", http=http).snapshot(key="secret")
     assert calls[0][1]["Authorization"] == "Bearer secret"
+
+
+def test_tracks_go_needs_a_go_model_in_a_ladder_or_a_saved_key():
+    assert tracks_go((("opencode-go/kimi",), ("anthropic/claude",)), False) is True
+    assert tracks_go((("anthropic/claude",), ("ollama/qwen",)), False) is False
+    assert tracks_go((("anthropic/claude",), ()), True) is True
+    assert tracks_go(((), ()), False) is False
+
+
+def test_ladder_rows_list_only_go_models():
+    snapshot = UsageSnapshot(models=(ModelUsage("opencode-go/kimi", 1, 10, "server"),))
+    rows = ladder_rows(snapshot, ["anthropic/claude", "opencode-go/kimi"], ["ollama/qwen"])
+    assert [(row["role"], row["model"]) for row in rows] == [("review", "opencode-go/kimi")]

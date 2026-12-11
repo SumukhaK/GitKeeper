@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from gitkeeper.relay.prompts import task_prompt
 
 _SLUG = re.compile(r"[^a-z0-9]+")
-_MAX_SLUG = 50
+_MAX_SLUG = 40
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class NextTask:
 
 def _branch(number: int, title: str) -> str:
     slug = _SLUG.sub("-", title.lower()).strip("-")[:_MAX_SLUG].strip("-")
-    return f"feature/{slug or f'task-{number}'}"
+    return f"feature/{number}-{slug or 'task'}"
 
 
 def _template(templates: Mapping, repository: str) -> str:
@@ -39,13 +39,14 @@ def _template(templates: Mapping, repository: str) -> str:
     return template if isinstance(template, str) else ""
 
 
-def render_task_prompt(template: str, issue) -> str:
+def render_task_prompt(template: str, issue, base_branch: str) -> str:
     """The one place an issue becomes a task prompt; actions reuse it."""
     return task_prompt(
         template,
         issue_number=issue.number,
         issue_title=issue.title,
         issue_body=issue.body,
+        base_branch=base_branch,
     )
 
 
@@ -54,7 +55,11 @@ def find_next_task(repository: str, github, templates: Mapping) -> NextTask | No
     if issue is None:
         return None
     template = _template(templates, repository)
-    prompt = render_task_prompt(template, issue) if template.strip() else ""
+    prompt = (
+        render_task_prompt(template, issue, github.integration_branch(repository))
+        if template.strip()
+        else ""
+    )
     blocked_by = tuple(github.blocked_by_issue_numbers(repository, issue.number))
     return NextTask(
         repository=repository,

@@ -8,7 +8,7 @@ from gitkeeper.relay.tasks import find_next_task
 
 REPO = "SumukhaK/GitKeeper"
 TEMPLATE = (
-    "#<ISSUE_NUMBER>: <ISSUE_TITLE>\n"
+    "#<ISSUE_NUMBER>: <ISSUE_TITLE> (<BASE_BRANCH>)\n"
     "<ISSUE_BODY — goal, acceptance criteria, files likely to change, expected proof>"
 )
 
@@ -17,6 +17,7 @@ def github(issue, blocked_by=()):
     client = Mock()
     client.next_task_issue.return_value = issue
     client.blocked_by_issue_numbers.return_value = blocked_by
+    client.integration_branch.return_value = "develop"
     return client
 
 
@@ -35,9 +36,9 @@ def test_find_next_task_returns_the_ready_issue_with_the_full_contract():
         f"https://github.com/{REPO}/issues/306",
         "ready",
     )
-    assert (task.blocked_by, task.branch) == ((), "feature/home-expose-next-task-state")
+    assert (task.blocked_by, task.branch) == ((), "feature/306-home-expose-next-task-state")
     assert (task.prompt, task.prompt_available) == (
-        "#306: Home: expose next task state\nScope\n\n- data",
+        "#306: Home: expose next task state (develop)\nScope\n\n- data",
         True,
     )
     client.next_task_issue.assert_called_once_with(REPO)
@@ -71,8 +72,17 @@ def test_missing_template_and_slug_title_are_handled():
     task = find_next_task(REPO, client, {})
 
     assert (task.branch, task.prompt, task.prompt_available, task.state) == (
-        "feature/task-8",
+        "feature/8-task",
         "",
         False,
         "ready",
     )
+
+
+def test_task_prompt_names_the_repository_integration_branch():
+    client = github(IssueDetails(27, "AT-08", "Body", True))
+
+    task = find_next_task(REPO, client, {REPO: {"task": "Branch from <BASE_BRANCH>."}})
+
+    assert task.prompt == "Branch from develop."
+    client.integration_branch.assert_called_once_with(REPO)

@@ -5,8 +5,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from gitkeeper.queue.errors import ErrorCategory, SchemaMismatch
+from gitkeeper.relay.opencode import RunUsage
 from gitkeeper.relay.state import Phase, PrRecord
-from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.store import ModelTotals, RelayStore
 
 REPO = "SumukhaK/GitKeeper"
 
@@ -32,6 +33,7 @@ def record(
     repository: str = REPO,
     review_rounds: int = 0,
     ci_attempts: int = 0,
+    title: str = "",
 ) -> PrRecord:
     return PrRecord(
         repository=repository,
@@ -42,10 +44,11 @@ def record(
         ci_attempts=ci_attempts,
         reviewed_sha="reviewed" if phase is Phase.ready_to_merge else None,
         blocked_reason="ci_infrastructure" if phase is Phase.blocked else None,
+        title=title,
     )
 
 
-def test_creates_one_wal_database_with_version_two_and_the_required_schema(
+def test_creates_one_wal_database_with_version_four_and_the_required_schema(
     tmp_path,
 ) -> None:
     path = tmp_path / "state" / "relay.sqlite3"
@@ -53,7 +56,7 @@ def test_creates_one_wal_database_with_version_two_and_the_required_schema(
     try:
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
             columns = {row[1] for row in db.execute("PRAGMA table_info(pull_requests)").fetchall()}
             assert columns == {
                 "repository",
@@ -66,6 +69,7 @@ def test_creates_one_wal_database_with_version_two_and_the_required_schema(
                 "blocked_reason",
                 "worker_prompt",
                 "updated_at",
+                "title",
             }
             primary_key = [
                 row[1]
@@ -89,6 +93,14 @@ def test_creates_one_wal_database_with_version_two_and_the_required_schema(
             settings_info = db.execute("PRAGMA table_info(settings)").fetchall()
             assert [row[1] for row in settings_info] == ["key", "value"]
             assert [row[1] for row in settings_info if row[5]] == ["key"]
+            usage_info = db.execute("PRAGMA table_info(run_usage)").fetchall()
+            columns = "at repository number kind model input output reasoning cache_read"
+            assert [row[1] for row in usage_info] == [
+                *columns.split(),
+                "cache_write",
+                "cost",
+                "outcome",
+            ]
     finally:
         store.close()
 
@@ -116,7 +128,7 @@ def test_refuses_a_database_inside_a_git_checkout_without_creating_it(
 @pytest.mark.parametrize("phase", [Phase.ready_to_merge, Phase.blocked])
 def test_round_trips_every_record_field_and_a_worker_prompt(tmp_path, phase: Phase) -> None:
     path = tmp_path / "relay.sqlite3"
-    expected = record(phase=phase, review_rounds=2, ci_attempts=3)
+    expected = record(phase=phase, review_rounds=2, ci_attempts=3, title="Fix the fox")
     store = RelayStore(path)
     try:
         assert store.get(REPO, 56) is None
@@ -217,7 +229,7 @@ def test_migrates_a_version_one_database_and_keeps_its_data(tmp_path) -> None:
         assert store.get(REPO, 56) == record()
         assert store.get_prompt(REPO, 56) == "stored prompt"
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
         now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
         store.rest_model("a/model", now + timedelta(minutes=30))
@@ -342,7 +354,7 @@ def test_focus_pr_round_trips_clears_and_rejects_garbage(tmp_path) -> None:
         store.close()
 
 
-@pytest.mark.parametrize("version", [0, 3])
+@pytest.mark.parametrize("version", [0, 5])
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
 ) -> None:
@@ -361,3 +373,92 @@ def test_a_different_schema_version_raises_without_deleting_or_changing_the_file
     assert path.read_bytes() == before
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT value FROM sentinel").fetchone()[0] == "keep me"
+
+
+USAGE = RunUsage(input=100, output=20, reasoning=5, cache_read=300, cache_write=7, cost=0.5)
+ZERO = RunUsage(input=0, output=0, reasoning=0, cache_read=0, cache_write=0, cost=None)
+
+
+def usage_rows(path):
+    with closing(sqlite3.connect(path)) as db:
+        return db.execute(
+            "SELECT at, repository, number, kind, model, input, output, reasoning, "
+            "cache_read, cache_write, cost, outcome FROM run_usage ORDER BY rowid"
+        ).fetchall()
+
+
+def test_record_run_usage_stores_one_row_with_utc_time(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        at = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        store.record_run_usage(at, REPO, 7, "review", "anthropic/claude-x", USAGE, "none")
+        store.record_run_usage(at, REPO, 7, "fix", "ollama/qwen", None, "limit")
+        utc = at.astimezone(timezone.utc).isoformat()
+        assert usage_rows(store.path) == [
+            (utc, REPO, 7, "review", "anthropic/claude-x", 100, 20, 5, 300, 7, 0.5, "none"),
+            (utc, REPO, 7, "fix", "ollama/qwen", 0, 0, 0, 0, 0, None, "limit"),
+        ]
+    finally:
+        store.close()
+
+
+def test_usage_since_groups_by_model_and_keeps_unknown_cost_unknown(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        now = datetime.now(timezone.utc)
+        old, recent = now - timedelta(days=2), now - timedelta(hours=1)
+        store.record_run_usage(old, REPO, 1, "review", "a/x", USAGE, "none")
+        store.record_run_usage(recent, REPO, 1, "review", "a/x", USAGE, "none")
+        store.record_run_usage(recent, REPO, 2, "build", "a/x", None, "limit")
+        store.record_run_usage(recent, REPO, 2, "fix", "b/y/z", ZERO, "other")
+
+        assert store.usage_since(now - timedelta(days=1)) == [
+            ModelTotals("a/x", 2, 1, 100, 20, 5, 300, 7, 0.5),
+            ModelTotals("b/y/z", 1, 0, 0, 0, 0, 0, 0, None),
+        ]
+        assert store.usage_since(now - timedelta(days=3))[0] == ModelTotals(
+            "a/x", 3, 1, 200, 40, 10, 600, 14, 1.0
+        )
+        assert store.usage_since(now) == []
+    finally:
+        store.close()
+
+
+def test_opening_the_store_deletes_usage_older_than_90_days(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    store = RelayStore(path)
+    now = datetime.now(timezone.utc)
+    store.record_run_usage(now - timedelta(days=91), REPO, 1, "review", "a/x", USAGE, "none")
+    store.record_run_usage(now - timedelta(days=89), REPO, 1, "review", "a/x", USAGE, "none")
+    store.close()
+
+    reopened = RelayStore(path)
+    try:
+        assert [row[0] for row in usage_rows(path)] == [(now - timedelta(days=89)).isoformat()]
+    finally:
+        reopened.close()
+
+
+def test_upgrades_a_version_three_database_and_keeps_its_data(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    store = RelayStore(path)
+    store.put(record())
+    store.set_setting("autopilot_paused", "true")
+    store.close()
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("DROP TABLE run_usage")
+        db.execute("PRAGMA user_version = 3")
+        db.commit()
+
+    upgraded = RelayStore(path)
+    try:
+        assert upgraded.get(REPO, 56) == record()
+        assert upgraded.get_setting("autopilot_paused", "false") == "true"
+        upgraded.record_run_usage(
+            datetime.now(timezone.utc), REPO, 56, "review", "a/x", USAGE, "none"
+        )
+        assert len(usage_rows(path)) == 1
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+    finally:
+        upgraded.close()

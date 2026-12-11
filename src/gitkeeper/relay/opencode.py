@@ -3,15 +3,67 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
-from collections.abc import Callable, Iterable, Sequence
+import threading
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.process import NO_WINDOW, UTF8
 
-_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
+_VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
+_VERSION_TIMEOUT_S = 30
+_STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
+_STATUS_AFTER = r"(?![\w./-])"
+
+
+def version_error(text: str) -> str:
+    """The reason this CLI version cannot run worker commands, or an empty string."""
+    match = _VERSION.fullmatch(text.strip())
+    if match is None:
+        return "GitKeeper needs OpenCode 1.x; could not read the installed version."
+    found = match.group(0).lstrip("v")
+    if match.group(1) != "1":
+        return f"GitKeeper needs OpenCode 1.x; found {found}."
+    return ""
+
+
+def _resolve_executable(command: str) -> str:
+    """Avoid npm .cmd shims: cmd.exe truncates multi-line arguments.
+
+    A .cmd is launched through cmd.exe, where a newline inside an argument ends
+    the command. The OpenCode npm shim simply calls a real .exe, so run that
+    executable directly and the full prompt survives.
+    """
+    resolved = shutil.which(command)
+    if resolved is None or not resolved.lower().endswith((".cmd", ".bat")):
+        return resolved or command
+    try:
+        text = Path(resolved).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return resolved
+    for match in _CMD_TARGET.finditer(text):
+        candidate = Path(match.group(1).replace("%dp0%", str(Path(resolved).parent)))
+        if candidate.is_file():
+            return str(candidate)
+    return resolved
+
+
+@dataclass(frozen=True)
+class RunUsage:
+    """Tokens and estimated cost the engine reported for one run."""
+
+    input: int
+    output: int
+    reasoning: int
+    cache_read: int
+    cache_write: int
+    cost: float | None
 
 
 @dataclass(frozen=True)
@@ -19,6 +71,7 @@ class RunResult:
     text: str
     error_kind: str
     raw_error: str
+    usage: RunUsage | None = None
 
 
 def build_argv(
@@ -38,6 +91,7 @@ def build_argv(
         "--format",
         "json",
         "--pure",
+        "--print-logs",
         "--dir",
         directory,
     ]
@@ -79,6 +133,24 @@ def _error_messages(event: dict[str, Any]) -> list[str]:
     return messages
 
 
+def _status_code(event: dict[str, Any]) -> int | None:
+    error = event.get("error")
+    data = error.get("data") if isinstance(error, dict) else None
+    value = data.get("statusCode") if isinstance(data, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _matches_limit(pattern: str, error_text: str, status_codes: set[int]) -> bool:
+    """A status pattern matches a structured code or a standalone number; words match whole."""
+    if pattern.isdigit():
+        if int(pattern) in status_codes:
+            return True
+        regex = _STATUS_BEFORE + re.escape(pattern) + _STATUS_AFTER
+    else:
+        regex = r"(?<!\w)" + re.escape(pattern) + r"(?!\w)"
+    return re.search(regex, error_text, re.IGNORECASE) is not None
+
+
 def _coerce_text(value: object) -> str:
     if isinstance(value, str):
         return value
@@ -87,17 +159,64 @@ def _coerce_text(value: object) -> str:
     return ""
 
 
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def _count(mapping: object, key: str) -> int:
+    value = _number(mapping.get(key)) if isinstance(mapping, dict) else None
+    return int(value) if value is not None else 0
+
+
+def _usage(steps: Sequence[dict[str, Any]]) -> RunUsage | None:
+    """The summed usage of every `step_finish` part; None when there were none."""
+    if not steps:
+        return None
+    tokens = [part.get("tokens") for part in steps]
+    caches = [value.get("cache") if isinstance(value, dict) else None for value in tokens]
+    costs = [cost for part in steps if (cost := _number(part.get("cost"))) is not None]
+    return RunUsage(
+        input=sum(_count(value, "input") for value in tokens),
+        output=sum(_count(value, "output") for value in tokens),
+        reasoning=sum(_count(value, "reasoning") for value in tokens),
+        cache_read=sum(_count(value, "read") for value in caches),
+        cache_write=sum(_count(value, "write") for value in caches),
+        cost=float(sum(costs)) if costs else None,
+    )
+
+
+def _own_errors(stderr: str) -> str:
+    """What went wrong in this run, without OpenCode's log or its title model's errors."""
+    errors = []
+    for line in stderr.splitlines():
+        if not line.startswith("timestamp="):
+            errors.append(line)
+        elif " level=ERROR " in line and " small=true " not in line:
+            _, found, message = line.partition(' error.error="')
+            errors.append(message.rstrip('"') if found else line)
+    return "\n".join(errors).strip()
+
+
+def _waits_for_reset(line: str) -> bool:
+    """OpenCode retries a used-up plan until it resets, days later, and prints no event."""
+    error = _own_errors(line).lower()
+    return any(words in error for words in ("usage limit", "quota", "insufficient"))
+
+
 def parse_events(
     stdout: str,
     stderr: str,
     exit_code: int,
     limit_patterns: Sequence[str],
 ) -> RunResult:
+    stderr = _own_errors(stderr)
     text = ""
     messages: list[str] = []
-    if stderr:
-        messages.append(stderr)
+    status_codes: set[int] = set()
     failed = exit_code != 0
+    steps: list[dict[str, Any]] = []
 
     for event in _json_objects(stdout):
         kind = event.get("type")
@@ -105,42 +224,96 @@ def parse_events(
             part = event.get("part")
             if isinstance(part, dict) and isinstance(part.get("text"), str):
                 text = part["text"]
+        elif kind == "step_finish" and isinstance(event.get("part"), dict):
+            steps.append(event["part"])
         elif kind == "error":
             messages.extend(_error_messages(event))
+            if (code := _status_code(event)) is not None:
+                status_codes.add(code)
             failed = True
 
-    error_text = "\n".join(messages)
-    if any(pattern.lower() in error_text.lower() for pattern in limit_patterns):
-        return RunResult(text, "limit", error_text)
-    if failed or messages:
-        return RunResult(text, "other", error_text)
-    return RunResult(text, "none", "")
+    usage = _usage(steps)
+    failed = failed or (bool(stderr) and not text)
+    if not failed:
+        return RunResult(text, "none", "", usage)
+    error_text = "\n".join([stderr, *messages] if stderr else messages)
+    if any(_matches_limit(pattern, error_text, status_codes) for pattern in limit_patterns):
+        return RunResult(text, "limit", error_text, usage)
+    return RunResult(text, "other", error_text, usage)
 
 
-def run_process(argv: Sequence[str], *, timeout: int, **_: Any) -> subprocess.CompletedProcess[str]:
-    command = list(argv)
-    resolved = shutil.which(command[0]) if command else None
-    if resolved:
-        command[0] = resolved
-    process = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
+_live: set[subprocess.Popen[str]] = set()
+_live_lock = threading.Lock()
+_closing = threading.Event()
+
+
+def _kill_tree(process: subprocess.Popen[str]) -> None:
+    subprocess.run(
+        ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+        capture_output=True,
         shell=False,
-        creationflags=_NO_WINDOW,
+        creationflags=NO_WINDOW,
     )
-    try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            capture_output=True,
+
+
+def stop_all() -> None:
+    """Kill every running CLI process and refuse new ones: the app is closing."""
+    with _live_lock:
+        _closing.set()
+        running = tuple(_live)
+    for process in running:
+        _kill_tree(process)
+
+
+def _stop_if_closing() -> None:
+    # An OSError, so a cut-off run is reported as an error and never as the model's result.
+    if _closing.is_set():
+        raise InterruptedError("GitKeeper is closing.")
+
+
+def run_process(
+    argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
+) -> subprocess.CompletedProcess[str]:
+    """Run one CLI command; end it early once its log says the plan is used up."""
+    command = list(argv)
+    if command:
+        command[0] = _resolve_executable(command[0])
+    with _live_lock:
+        _stop_if_closing()
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            **UTF8,
             shell=False,
-            creationflags=_NO_WINDOW,
+            creationflags=NO_WINDOW,
+            env=env,
         )
+        _live.add(process)
+    errors, log = [], process.stderr
+    process.stderr = None  # communicate() would wait for the end before showing a line
+
+    def read_log() -> None:
+        with log:
+            for line in log:
+                errors.append(line)
+                if _waits_for_reset(line):
+                    _kill_tree(process)
+
+    reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
+    reader.start()
+    try:
+        stdout = process.communicate(timeout=timeout)[0]
+    except subprocess.TimeoutExpired:
+        _kill_tree(process)
         raise
-    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+    finally:
+        with _live_lock:
+            _live.discard(process)
+    reader.join()
+    _stop_if_closing()
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, "".join(errors))
 
 
 def run_opencode(
@@ -149,20 +322,47 @@ def run_opencode(
     timeout_s: int,
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
+    env: Mapping[str, str] | None = None,
 ) -> RunResult:
+    execute = run_process if run is None else run
+    extra = {} if env is None else {"env": env}
     try:
-        completed = (run_process if run is None else run)(
+        completed = execute(
             list(argv),
+            capture_output=True,
+            text=True,
+            shell=False,
+            timeout=timeout_s,
+            **extra,
+        )
+    except subprocess.TimeoutExpired:
+        return RunResult("", "other", "timeout")
+    result = parse_events(
+        _coerce_text(completed.stdout),
+        _coerce_text(completed.stderr),
+        completed.returncode,
+        limit_patterns,
+    )
+    if result.error_kind != "other":
+        return result
+    unsupported = installed_version_error(execute, timeout_s=min(timeout_s, _VERSION_TIMEOUT_S))
+    return RunResult("", "other", unsupported, result.usage) if unsupported else result
+
+
+def installed_version_error(
+    run: Callable[..., subprocess.CompletedProcess[str]], *, timeout_s: int
+) -> str:
+    """Why the installed CLI cannot run worker commands, or an empty string."""
+    try:
+        completed = run(
+            ["opencode", "--version"],
             capture_output=True,
             text=True,
             shell=False,
             timeout=timeout_s,
         )
     except subprocess.TimeoutExpired:
-        return RunResult("", "other", "timeout")
-    return parse_events(
-        _coerce_text(completed.stdout),
-        _coerce_text(completed.stderr),
-        completed.returncode,
-        limit_patterns,
-    )
+        return version_error("")
+    if completed.returncode != 0:
+        return version_error("")
+    return version_error(_coerce_text(completed.stdout))

@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
+from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.go_key import GO_KEY_TARGET
 from gitkeeper.ui import app
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -48,6 +50,8 @@ def fake_run(calls=None, threads=None):
             calls.append(list(argv))
         if threads is not None:
             threads.append(threading.current_thread().name)
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "1.19.6", "")
         return subprocess.CompletedProcess(argv, 0, stdout, "")
 
     return run
@@ -57,6 +61,8 @@ def failing_run(stderr, calls=None):
     def run(argv, **kwargs):
         if calls is not None:
             calls.append(list(argv))
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "1.19.6", "")
         return subprocess.CompletedProcess(argv, 1, "", stderr)
 
     return run
@@ -149,10 +155,10 @@ def test_ladders_start_from_the_config_and_autopilot_follows_it():
     assert view_model.autopilotEnabled is True
     assert SettingsViewModel(FakeStore(), make_config(enabled=False)).autopilotEnabled is False
     assert view_model.reviewModels == [
-        {"id": GO_KIMI, "inGoPlan": False},
-        {"id": GO_DEEP, "inGoPlan": False},
+        {"id": GO_KIMI, "available": False},
+        {"id": GO_DEEP, "available": False},
     ]
-    assert view_model.workerModels == [{"id": GO_GLM, "inGoPlan": False}]
+    assert view_model.workerModels == [{"id": GO_GLM, "available": False}]
 
 
 def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
@@ -161,8 +167,8 @@ def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
     view_model = SettingsViewModel(store, make_config())
 
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_GLM, "inGoPlan": False}]
-    assert view_model.workerModels == [{"id": GO_KIMI, "inGoPlan": False}]
+    assert view_model.reviewModels == [{"id": GO_GLM, "available": False}]
+    assert view_model.workerModels == [{"id": GO_KIMI, "available": False}]
 
 
 def test_edits_stay_local_until_save():
@@ -191,7 +197,7 @@ def test_save_persists_both_ladders_and_marks_them_set_in_the_app():
     load_catalog(view_model)
 
     assert view_model.catalogModels == [GO_KIMI, GO_GLM, GO_DEEP]
-    assert view_model.reviewModels[0]["inGoPlan"] is True
+    assert view_model.reviewModels[0]["available"] is True
 
     view_model.addModel("worker", GO_KIMI)
     view_model.save()
@@ -212,7 +218,8 @@ def test_save_shows_the_not_in_plan_error_and_saves_nothing():
     view_model.save()
 
     assert view_model.validationError == (
-        "review_models has opencode-go/rogue, which is not in your Go plan."
+        "review_models has opencode-go/rogue, which is not in your model list. Sign in to its "
+        "provider with `opencode auth login`, then Refresh."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -224,7 +231,8 @@ def test_save_fails_closed_until_the_catalog_loads():
     view_model.save()
 
     assert view_model.validationError == (
-        "review_models has opencode-go/kimi-k3.1-pro, which is not in your Go plan."
+        "review_models has opencode-go/kimi-k3.1-pro, which is not in your model list. Sign in "
+        "to its provider with `opencode auth login`, then Refresh."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -280,8 +288,8 @@ def test_refresh_loads_once_and_runs_off_the_ui_thread():
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
-    assert len(calls) == 1
-    assert threads[0] != threading.current_thread().name
+    assert calls == [["opencode", "--version"], ["opencode", "models"]]
+    assert all(name != threading.current_thread().name for name in threads)
     assert view_model.catalogError == ""
 
 
@@ -294,7 +302,16 @@ def test_catalog_failure_keeps_the_ladders_editable():
     assert view_model.catalogModels == []
     assert view_model.catalogError == "opencode: not logged in"
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_KIMI, "inGoPlan": False}]
+    assert view_model.reviewModels == [{"id": GO_KIMI, "available": False}]
+    assert "model_catalog" not in store.settings
+
+
+def test_a_loaded_catalog_is_saved_for_the_relay():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+
+    assert json.loads(store.settings["model_catalog"]) == [GO_KIMI, GO_GLM, GO_DEEP]
 
 
 def test_catalog_loader_reports_a_missing_opencode_binary():
@@ -476,7 +493,13 @@ def test_repositories_edit_the_config_and_focus_prs(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(EXAMPLE, encoding="utf-8")
     store = FakeStore()
-    view_model = SettingsViewModel(store, load_config(path), config_path=path, github=FakeGithub())
+    view_model = SettingsViewModel(
+        store,
+        load_config(path),
+        config_path=path,
+        github=FakeGithub(),
+        repository_async=False,
+    )
     view_model.addRepository("https://github.com/other/repo/pull/9", "")
     assert store.settings["focus_pr"] == "other/repo#9"
     assert [(r["name"], r["checks"]) for r in view_model.repositories] == [
@@ -493,7 +516,11 @@ def test_closed_pr_and_invalid_input(tmp_path):
     path.write_text(EXAMPLE, encoding="utf-8")
     store = FakeStore()
     view_model = SettingsViewModel(
-        store, load_config(path), config_path=path, github=FakeGithub(open_=False)
+        store,
+        load_config(path),
+        config_path=path,
+        github=FakeGithub(open_=False),
+        repository_async=False,
     )
     view_model.addRepository("https://github.com/other/repo/pull/9", "lint")
     assert "focus_pr" not in store.settings
@@ -504,6 +531,32 @@ def test_closed_pr_and_invalid_input(tmp_path):
     assert load_config(path).repositories == ("SumukhaK/Setu-mobile", "other/repo")
 
 
+def test_adding_a_pr_runs_the_lookup_off_the_caller_thread(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    started, release = threading.Event(), threading.Event()
+    names = []
+
+    class BlockingGithub(FakeGithub):
+        def get_pr_details(self, repository, pr):
+            names.append(threading.current_thread().name)
+            started.set()
+            release.wait(2)
+            return super().get_pr_details(repository, pr)
+
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, github=BlockingGithub()
+    )
+    view_model.addRepository("https://github.com/other/repo/pull/9", "")
+    assert started.wait(2)
+    thread = view_model._repository_thread
+    view_model._repository_focused.disconnect()
+    release.set()
+    if thread is not None:
+        thread.join(2)
+    assert names == ["gitkeeper-add-repository"]
+
+
 def test_connections_status_and_sign_in_are_injected():
     opened = []
     status = {"github": "signed in", "account": "SumukhaK", "opencode": "signed in", "error": ""}
@@ -511,6 +564,7 @@ def test_connections_status_and_sign_in_are_injected():
         FakeStore(),
         make_config(),
         connection_check=lambda: status,
+        connections_async=False,
         open_terminal=opened.append,
     )
     view_model.refreshConnections()
@@ -520,23 +574,123 @@ def test_connections_status_and_sign_in_are_injected():
     def missing():
         raise OSError("gh missing")
 
-    failing = SettingsViewModel(FakeStore(), make_config(), connection_check=missing)
+    failing = SettingsViewModel(
+        FakeStore(), make_config(), connection_check=missing, connections_async=False
+    )
     failing.refreshConnections()
     assert "gh missing" in failing.connectionsError
 
 
-def test_go_key_saves_and_clears_in_the_store_without_being_exposed(caplog):
+def test_connections_follow_the_signed_in_account(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(),
+        load_config(path),
+        config_path=path,
+        follow_account=True,
+        connection_check=lambda: _status(account="Rakeshcool"),
+        connections_async=False,
+    )
+    owners = []
+    view_model.owner_changed.connect(owners.append)
+
+    view_model.refreshConnections()
+
+    assert load_config(path).owner == "Rakeshcool"
+    assert view_model.configOwner == "Rakeshcool"
+    assert owners == ["Rakeshcool"]
+    assert "@Rakeshcool" in view_model.ownerNotice
+
+
+def test_account_follow_ignores_an_invalid_login(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(),
+        load_config(path),
+        config_path=path,
+        follow_account=True,
+        connection_check=lambda: _status(account="bad owner"),
+        connections_async=False,
+    )
+
+    view_model.refreshConnections()
+
+    assert load_config(path).owner == "SumukhaK"
+    assert view_model.configOwner == "SumukhaK"
+    assert view_model.ownerNotice == ""
+
+
+def test_refresh_connections_does_not_block_the_caller():
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": "", "opencode": "signed in", "error": ""}
+
+    view_model = SettingsViewModel(FakeStore(), make_config(), connection_check=check)
+
+    view_model.refreshConnections()
+
+    assert started.wait(2)
+    assert view_model._connections_loading is True
+    release.set()
+    deadline = time.monotonic() + 5
+    while view_model._connections_loading:
+        assert time.monotonic() < deadline, "connections did not load"
+        QTest.qWait(10)
+
+
+def test_go_key_saves_and_clears_in_credential_manager_not_the_store(caplog, credentials):
     store = FakeStore()
     view_model = SettingsViewModel(store, make_config())
 
     view_model.saveGoKey("sk-secret-value")
-    assert store.get_setting("opencode_go_key", "") == "sk-secret-value"
+    assert credentials.entries[GO_KEY_TARGET] == "sk-secret-value".encode("utf-16-le")
+    assert store.settings == {}
     assert (view_model.goKeySet, view_model.goKeyNoticeKey) == (True, "settings.goKeySaved")
     assert "sk-secret-value" not in caplog.text
 
     view_model.clearGoKey()
-    assert (store.get_setting("opencode_go_key", ""), view_model.goKeySet) == ("", False)
+    assert (GO_KEY_TARGET in credentials.entries, view_model.goKeySet) == (False, False)
     assert view_model.goKeyNoticeKey == "settings.goKeyCleared"
+
+
+def test_a_go_key_that_cannot_be_saved_says_so(monkeypatch):
+    def unavailable():
+        raise CredentialStoreUnavailable("Windows Credential Manager is only on Windows.")
+
+    monkeypatch.setattr("gitkeeper.relay.go_key.default_backend", unavailable)
+    view_model = SettingsViewModel(FakeStore(), make_config())
+    view_model.saveGoKey("sk-secret-value")
+    assert (view_model.goKeySet, view_model.goKeyNoticeKey) == (False, "settings.goKeySaveFailed")
+    view_model.clearGoKey()
+    assert view_model.goKeyNoticeKey == "settings.goKeyClearFailed"
+
+
+def test_the_go_key_shows_only_for_go_ladders_or_a_saved_key(credentials):
+    store = FakeStore()
+    non_go = make_config(review=("anthropic/claude",), worker=("ollama/qwen",))
+    view_model = SettingsViewModel(store, non_go)
+    assert view_model.showsGoKey is False
+
+    view_model.addModel("worker", GO_GLM)
+    assert view_model.showsGoKey is True
+    view_model.removeModel("worker", 1)
+    assert view_model.showsGoKey is False
+
+    credentials.entries[GO_KEY_TARGET] = "sk-secret-value".encode("utf-16-le")
+    assert SettingsViewModel(store, non_go).showsGoKey is True
+    assert SettingsViewModel(FakeStore(), make_config()).showsGoKey is True
+
+
+def test_providers_lists_what_opencode_is_signed_in_to():
+    view_model = SettingsViewModel(FakeStore(), make_config(), run=fake_run())
+    assert view_model.providers == ""
+    load_catalog(view_model)
+    assert view_model.providers == "opencode-go"
 
 
 def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
@@ -550,7 +704,7 @@ def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
     config = load_config(path)
     assert config.repositories == ("SumukhaK/GitKeeper",)
     assert config.required_checks == {"SumukhaK/GitKeeper": ("build", "test")}
-    assert config.autopilot.enabled is True
+    assert config.autopilot.enabled is False
 
     invalid = SetupViewModel(tmp_path / "other.toml")
     invalid.setField("owner", "bad owner")
@@ -558,12 +712,44 @@ def test_setup_writes_a_valid_config_and_reports_restart(tmp_path):
     assert invalid.error and not (tmp_path / "other.toml").exists()
 
 
+def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.save()
+    assert setup.error == "Enter at least one required check, or tick “No required checks”."
+    assert not path.exists()
+    setup.setNoChecks(True)
+    setup.save()
+    assert (setup.error, setup.saved) == ("", True)
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ()}
+
+
+def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    view_model.addRepository("other/repo", "")
+    assert "No required checks" in view_model.repositoryError
+    assert load_config(path).repositories == ("SumukhaK/Setu-mobile",)
+    view_model.setNoChecks(True)
+    view_model.addRepository("other/repo", "")
+    view_model.addRepository("SumukhaK/Setu-mobile", "")
+    assert load_config(path).required_checks == {"SumukhaK/Setu-mobile": (), "other/repo": ()}
+    assert [r["checks"] for r in view_model.repositories] == ["", ""]
+
+
 def test_catalog_recovers_from_a_non_oserror_failure():
     calls = []
 
     def run(argv, **kwargs):
         calls.append(argv)
-        if len(calls) == 1:
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "1.19.6", "")
+        if len(calls) == 2:
             raise ValueError("catalog exploded")
         return subprocess.CompletedProcess(argv, 0, GO_KIMI + "\n" + GO_GLM + "\n", "")
 
@@ -590,7 +776,6 @@ def test_home_keeps_github_signed_in_when_opencode_is_missing():
     home = HomeViewModel(connection_check=lambda: status)
     home.checkAuth()
     assert (home.authStatus, home.githubAccount) == ("signed_in", "Octo-Dev")
-    assert home.opencodeError == "OpenCode is not installed."
 
 
 def test_sign_out_pauses_refreshes_and_reports_failures():
@@ -600,6 +785,7 @@ def test_sign_out_pauses_refreshes_and_reports_failures():
         FakeStore(),
         make_config(),
         connection_check=lambda: next(states),
+        connections_async=False,
         sign_out=lambda: calls.append("logout"),
         pause_runtime=lambda: paused.append(True),
     )
@@ -611,7 +797,60 @@ def test_sign_out_pauses_refreshes_and_reports_failures():
         raise GitHubAuthorizationError()
 
     failing = SettingsViewModel(
-        FakeStore(), make_config(), connection_check=lambda: _status(), sign_out=fail
+        FakeStore(),
+        make_config(),
+        connection_check=lambda: _status(),
+        sign_out=fail,
+        connections_async=False,
     )
     failing.signOut()
     assert "sign-out failed" in failing.signOutError and failing.signOutNotice == ""
+
+
+def test_settings_publishes_the_installed_version():
+    view_model = SettingsViewModel(
+        FakeStore(),
+        make_config(),
+        run=fake_run(),
+        updates=SimpleNamespace(mode="source", version="0.1.4"),
+    )
+
+    assert view_model.version == "0.1.4"
+
+
+def test_follow_account_from_start_rewrites_the_owner(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, follow_account=True
+    )
+    owners = []
+    view_model.owner_changed.connect(owners.append)
+
+    view_model.followAccount("Rakeshcool")
+    view_model.followAccount("Rakeshcool")
+
+    assert load_config(path).owner == "Rakeshcool"
+    assert owners == ["Rakeshcool"]
+
+
+def test_model_notices_wait_for_a_good_catalog_read():
+    view_model = SettingsViewModel(
+        FakeStore(), make_config(review=("gone/x",), worker=(GO_GLM, "gone/y")), run=fake_run()
+    )
+    assert view_model.modelNotices == []
+
+    load_catalog(view_model)
+
+    assert view_model.modelNotices == [
+        {"key": "settings.noReviewModels", "models": "gone/x"},
+        {"key": "settings.skippedModels", "models": "gone/y"},
+    ]
+
+
+def test_a_failed_catalog_read_shows_no_model_notice():
+    view_model = SettingsViewModel(
+        FakeStore(), make_config(review=("gone/x",)), run=failing_run("timeout")
+    )
+    load_catalog(view_model)
+    assert view_model.modelNotices == []

@@ -1,18 +1,33 @@
 import os
+import threading
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
+from unittest.mock import Mock
+
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QMetaObject,
+    QObject,
+    QPoint,
+    QPointF,
+    Qt,
+    QUrl,
+)
+from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
@@ -62,6 +77,8 @@ def load_main_window(
     home_store=None,
     quota_provider=None,
     quota_ladders=((), ()),
+    settings_updates=None,
+    home_next_task=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -70,7 +87,12 @@ def load_main_window(
     else:
         run = fake_run(calls=catalog_calls)
     settings_view_model = SettingsViewModel(
-        FakeStore(), config, run=run, connection_check=connection_check or connection_status
+        FakeStore(),
+        config,
+        run=run,
+        connection_check=connection_check or connection_status,
+        connections_async=False,
+        updates=settings_updates,
     )
     load_catalog(settings_view_model)
     home_view_model = HomeViewModel(
@@ -80,6 +102,8 @@ def load_main_window(
         quota_provider=quota_provider,
         ladders=lambda: quota_ladders,
         quota_async=False,
+        next_task=home_next_task,
+        next_task_async=home_next_task is None,
     )
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
@@ -160,6 +184,227 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     assert stage.property("roaming") is False
     assert fox.property("x") == 0
     assert prey.property("opacity") == 0
+    engine.deleteLater()
+
+
+def test_kitsune_steps_sniffs_and_runs():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    window._home_view_model._state = "working"
+    window._home_view_model._stage = "reviewing"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    leg = find_control(window, "homeKitsuneLeg0")
+
+    QTest.qWait(600)
+    assert stage.property("gait") == "walk"
+    before = leg.property("y")
+    QTest.qWait(200)
+    assert leg.property("y") != before
+
+    deadline = time.time() + 4
+    while time.time() < deadline and stage.property("gait") != "sniff":
+        QTest.qWait(100)
+    assert stage.property("gait") == "sniff"
+    assert find_control(window, "homeKitsuneHead").property("rotation") > 0
+
+    deadline = time.time() + 5
+    while time.time() < deadline and stage.property("gait") != "run":
+        QTest.qWait(100)
+    assert stage.property("gait") == "run"
+    engine.deleteLater()
+
+
+def next_task_card_task(number=306, state="ready", blocked_by=(), prompt_available=True):
+    return NextTask(
+        repository="SumukhaK/Setu-mobile",
+        number=number,
+        title="AT-07 · Connected desktops",
+        body="Body",
+        url=f"https://github.com/SumukhaK/Setu-mobile/issues/{number}",
+        state=state,
+        blocked_by=blocked_by,
+        branch="feature/AT-07-connected-desktops",
+        prompt="# prompt",
+        prompt_available=prompt_available,
+    )
+
+
+def show_next_task(window, task=None, error="", loading=False):
+    home = window._home_view_model
+    home._next_task_value = task
+    home._next_task_error = error
+    home._next_task_loading = loading
+    home.changed.emit()
+    card = find_control(window, "nextTaskCard")
+    if card is not None and card.property("visible") is False:
+        window.findChild(QObject, "foxPetButton").click()
+
+
+def test_next_task_card_loads_on_startup():
+    task = NextTask(
+        "SumukhaK/Setu-mobile",
+        306,
+        "AT-07 · Connected desktops",
+        "Body",
+        "https://github.com/SumukhaK/Setu-mobile/issues/306",
+        "ready",
+        (),
+        "feature/AT-07-connected-desktops",
+        "# prompt",
+        True,
+    )
+    application, engine, window, *_ = load_main_window(home_next_task=lambda: task)
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+
+    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    engine.deleteLater()
+
+
+def test_next_task_card_shows_builder_progress():
+    application, engine, window, *_ = load_main_window()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    home = window._home_view_model
+    home._builder_state = "running"
+    home._builder_message = "building with worker-x"
+    home.changed.emit()
+    application.processEvents()
+
+    status = find_control(window, "nextTaskBuilderStatus")
+    assert status.property("visible") is True
+    assert status.property("text") == "building with worker-x"
+    assert find_control(window, "nextTaskStart").property("enabled") is False
+    engine.deleteLater()
+
+
+def test_next_task_card_ready_shows_the_task_and_actions():
+    application, engine, window, *_ = load_main_window()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+
+    assert find_control(window, "nextTaskCard").property("visible") is True
+    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    assert "AT-07" in find_control(window, "nextTaskMeta").property("text")
+    assert find_control(window, "nextTaskStart").property("enabled") is True
+    assert find_control(window, "nextTaskCopy").property("enabled") is True
+
+    click(window, "nextTaskCopy")
+    assert find_control(window, "nextTaskCopied").property("visible") is True
+
+    window._home_view_model._state = "paused"
+    window._home_view_model.changed.emit()
+    application.processEvents()
+    start = find_control(window, "nextTaskStart")
+    assert start.property("enabled") is False
+    assert "Autopilot is paused." in start.property("accessibleLabel")
+
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task(prompt_available=False))
+    application.processEvents()
+    assert start.property("enabled") is False
+    assert "No worker prompt" in start.property("accessibleLabel")
+    engine.deleteLater()
+
+
+def test_next_task_card_blocked_disables_start_with_the_reason():
+    application, engine, window, *_ = load_main_window()
+    show_next_task(window, next_task_card_task(state="blocked", blocked_by=(300, 305)))
+    application.processEvents()
+
+    start = find_control(window, "nextTaskStart")
+    assert "Waiting on #300, #305" in find_control(window, "nextTaskMeta").property("text")
+    assert start.property("enabled") is False
+    assert "Waiting on #300, #305" in start.property("accessibleLabel")
+    engine.deleteLater()
+
+
+def test_next_task_card_none_and_error_states_offer_a_refresh():
+    application, engine, window, *_ = load_main_window()
+    show_next_task(window)
+    application.processEvents()
+    assert "No ready tasks" in find_control(window, "nextTaskNone").property("text")
+    assert find_control(window, "nextTaskRefresh") is not None
+
+    show_next_task(window, error="GitHub is unavailable.")
+    application.processEvents()
+    assert find_control(window, "nextTaskError").property("text") == "GitHub is unavailable."
+    assert find_control(window, "nextTaskRetry") is not None
+    engine.deleteLater()
+
+
+def test_next_task_start_requires_confirmation():
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    dialog = find_control(window, "nextTaskDialog")
+
+    click(window, "nextTaskStart")
+    assert dialog.property("visible") is True
+    assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
+    click(window, "nextTaskDialogCancel")
+    assert dialog.property("visible") is False
+
+    click(window, "nextTaskStart")
+    click(window, "nextTaskDialogStart")
+    assert dialog.property("visible") is False
+    engine.deleteLater()
+
+
+def test_next_task_dialog_reads_as_an_indigo_handscroll():
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    click(window, "nextTaskStart")
+
+    dialog = find_control(window, "nextTaskDialog")
+    assert dialog.property("visible") is True
+    assert find_control(window, "nextTaskBuilderTitleText").property("text") == dialog.property(
+        "title"
+    )
+    assert find_control(window, "nextTaskBuilderHankoText").property("text") == "建"
+    start = find_control(window, "nextTaskDialogStart")
+    assert start.property("fill").name() == "#4f7cc9"
+    assert start.property("foreground").name() == "#f4f7fd"
+    engine.deleteLater()
+
+
+def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
+    application, engine, window, *_ = load_main_window()
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    card = find_control(window, "nextTaskCard")
+
+    window.setWidth(700)
+    application.processEvents()
+    assert card.property("stacked") is True
+
+    home = window._home_view_model
+    home._current_pr_number = 57
+    home.changed.emit()
+    application.processEvents()
+    after = find_control(window, "nextTaskAfter")
+    assert after.property("visible") is True
+    assert "#306" in after.property("text") and "##" not in after.property("text")
+    assert find_control(window, "nextTaskStart").property("visible") is False
+    engine.deleteLater()
+
+
+def test_settings_shows_the_current_version():
+    from types import SimpleNamespace
+
+    application, engine, window, *_ = load_main_window(
+        settings_updates=SimpleNamespace(mode="source", version="0.1.4")
+    )
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+
+    assert find_control(window, "settingsVersion").property("text") == "GitKeeper v0.1.4"
     engine.deleteLater()
 
 
@@ -374,7 +619,9 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
     assert find_control(window, "quotaPanel").property("stacked") is False
-    assert find_control(window, "quotaHeader").property("text") == "OPENCODE GO · live"
+    assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
+    assert find_control(window, "usageHeader").property("text") == "GitKeeper usage"
+    assert find_control(window, "quotaGoCard").property("visible") is True
     expected = (
         ("32% used", "resets "),
         ("48% used", "resets Mon 00:00 UTC"),
@@ -386,11 +633,35 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         assert reset in meter.property("accessibleLabel")
     assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
     assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
+    assert (
+        find_control(window, "usageRow0")
+        .property("accessibleLabel")
+        .startswith("opencode-go/kimi-k3.1-pro, 0 runs")
+    )
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
     click(window, "quotaRefresh")
     assert provider.calls[before:] == [True]
+    engine.deleteLater()
+
+
+def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
+    application, engine, window, _, provider = open_home_quota(
+        ladders=(("anthropic/claude-sonnet-4-5",), ("ollama/qwen",))
+    )
+    home = window._home_view_model
+
+    assert find_control(window, "quotaGoCard").property("visible") is False
+    assert provider.calls == []
+    assert find_control(window, "usageRow1").property("accessibleLabel").startswith("ollama/qwen")
+    assert find_control(window, "usageNote").property("text") == (
+        "Counts only runs GitKeeper started. Costs are estimates; subscription plans may show $0."
+    )
+    click(window, "usageWeek")
+    assert home.usagePeriod == "week"
+    click(window, "usageToday")
+    assert home.usagePeriod == "today"
     engine.deleteLater()
 
 
@@ -555,16 +826,41 @@ def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     assert f"head {HEAD}" in copied
     assert "+ fox spirit" in copied
     assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
-    assert find_control(window, "reviewsPhase56").property("text") == "awaiting_verdict"
+    assert find_control(window, "reviewsPhase56").property("text") == "awaiting verdict"
     assert find_control(window, "reviewVerdict56Input").property("visible") is True
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
+
+
+def test_review_copied_label_disappears_after_three_seconds():
+    _, _, window, _ = open_reviews()
+    timer = window.findChild(QObject, "reviewCopyFeedbackTimer")
+    assert timer.property("interval") == 3000
+    timer.setProperty("interval", 50)
+
+    click(window, "reviewPacket56Button")
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+
+    QTest.qWait(200)
+    assert find_control(window, "reviewCopyFeedback56").property("text") == ""
+
+
+def test_review_copied_label_does_not_carry_over_to_the_next_step():
+    _, _, window, _ = open_reviews()
+    click(window, "reviewPacket56Button")
+    assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
+
+    find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
+    click(window, "reviewVerdictRecord56Button")
+
+    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
+    assert find_control(window, "reviewCopyFeedback56").property("text") == ""
 
 
 def test_changes_requested_verdict_can_copy_returned_worker_prompt():
     application, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
     click(window, "reviewVerdictRecord56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "changes_requested"
+    assert find_control(window, "reviewsPhase56").property("text") == "changes requested"
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     prompt = find_control(window, "reviewWorkerPrompt56Text")
     expected = "Fix PR 56 on feature/fox: Fix the fox."
@@ -580,10 +876,50 @@ def test_approval_refreshes_ready_to_merge_controls():
     _, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
     click(window, "reviewVerdictRecord56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "ready_to_merge"
+    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     assert find_control(window, "reviewMerge56Button").property("visible") is True
     assert find_control(window, "reviewMerge56Button").property("enabled") is True
+
+
+def test_long_verdict_wraps_and_scrolls_with_wheel_and_keyboard():
+    application, _, window, _ = open_reviews(Phase.awaiting_verdict)
+    verdict = find_control(window, "reviewVerdict56Input")
+    box = find_control(window, "reviewVerdict56Scroll")
+    view = box.property("contentItem")
+    empty_height = box.height()
+
+    verdict.setProperty("text", "\n".join(f"{n}. " + "long finding " * 40 for n in range(30)))
+    QTest.qWait(50)
+    assert empty_height < box.height() <= 160
+    assert verdict.property("contentWidth") <= box.width()
+    assert view.property("contentHeight") > view.height()
+    assert find_control(window, "reviewVerdict56ScrollBar").property("visible") is True
+
+    verdict.forceActiveFocus()
+    verdict.setProperty("cursorPosition", 0)
+    QTest.qWait(50)
+    assert view.property("contentY") == 0
+    QTest.keyClick(window, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+    QTest.qWait(50)
+    assert view.property("contentY") > 0
+
+    verdict.setProperty("cursorPosition", 0)
+    QTest.qWait(50)
+    middle = box.mapToScene(QPointF(box.width() / 2, box.height() / 2))
+    wheel = QWheelEvent(
+        middle,
+        window.mapToGlobal(middle),
+        QPoint(),
+        QPoint(0, -120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    application.sendEvent(window, wheel)
+    QTest.qWait(300)
+    assert view.property("contentY") > 0
 
 
 def test_stored_worker_prompt_is_copyable_without_a_current_session_verdict():
@@ -635,6 +971,79 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
         REPO, 56, expected_head_sha=HEAD
     )
     assert dialog.property("visible") is False
+
+
+def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    release, calls = threading.Event(), []
+
+    class FakeStore:
+        def __init__(self, path):
+            pass
+
+        def close(self):
+            pass
+
+    class FakeActions:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def merge(self, repository, pr_number):
+            calls.append(pr_number)
+            release.wait(5)
+            raise MergeRefused()
+
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    monkeypatch.setattr(reviews_module, "RelayStore", FakeStore)
+    monkeypatch.setattr(reviews_module, "RelayActions", FakeActions)
+    reviews._actions_async = True
+    merge = find_control(window, "reviewMerge56Button")
+    try:
+        reviews.merge(REPO, 56)
+        QTest.qWait(50)
+        assert merge.property("enabled") is False
+        assert merge.property("text") == "Merging…"
+        assert find_control(window, "reviewsItem56").property("opacity") < 1
+        assert find_control(window, "reviewsPhase56").property("text") == "Merging…"
+        assert reviews.merge(REPO, 56) is False
+    finally:
+        release.set()
+    deadline = time.monotonic() + 2
+    while reviews.busyActions and time.monotonic() < deadline:
+        QTest.qWait(10)
+    QTest.qWait(50)
+
+    assert calls == [56]
+    merge = find_control(window, "reviewMerge56Button")
+    assert merge.property("enabled") is True
+    assert merge.property("text") == "Merge"
+    assert find_control(window, "reviewsItem56").property("opacity") == 1
+    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
+    assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
+
+
+def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    relay = reviews._store
+    monkeypatch.setattr(reviews_module, "RelayStore", lambda path: Mock())
+    monkeypatch.setattr(reviews_module, "RelayActions", lambda *a, **k: Mock(merge=lambda *a: True))
+    reviews._actions_async = True
+    reviews.merge(REPO, 56)
+    reviews._action_thread and reviews._action_thread.join(2)
+    QTest.qWait(100)
+
+    merge = find_control(window, "reviewMerge56Button")
+    assert merge.property("enabled") is False
+    assert merge.property("text") == "Merging…"
+    assert reviews.merge(REPO, 56) is False
+
+    relay.list_active.return_value = []
+    reviews.refresh()
+    assert reviews.items == []
+    assert reviews.busyActions == {}
 
 
 def test_merge_dialog_reads_as_a_ninja_scroll():
@@ -811,6 +1220,8 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel"), object_name
+    refresh = find_control(window, "settingsRefreshCatalog")
+    assert refresh.property("accessibleLabel") == "Refresh the model list"
     for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
         add_label = find_control(window, object_name)
         assert add_label is not None, object_name
@@ -820,11 +1231,18 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     engine.deleteLater()
 
 
-def test_go_key_controls_are_masked_named_and_drive_the_store():
+def test_go_key_controls_are_masked_named_and_save_the_key():
     application, engine, window, settings = open_settings()
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
-    assert find_control(window, "settingsGoKeyLabel").property("text") == "OpenCode Go API key"
+    assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go"
+    assert find_control(window, "settingsGoKeyLabel").property("text") == (
+        "Optional: show your Go plan limits on Home"
+    )
+    assert find_control(window, "settingsGoSection").property("visible") is True
+    assert find_control(window, "settingsProviders").property("text") == (
+        "Signed in through OpenCode: opencode-go"
+    )
     state = find_control(window, "settingsGoKeyState")
     assert state.property("text") == "No key"
 
@@ -835,12 +1253,23 @@ def test_go_key_controls_are_masked_named_and_drive_the_store():
     status = find_control(window, "settingsGoKeyStatus").property("text")
     assert (settings.goKeySet, status, state.property("text")) == (
         True,
-        "Key saved locally.",
+        "Key saved in Windows Credential Manager.",
         "Key configured",
     )
 
     click(window, "settingsGoKeyClear")
     assert (settings.goKeySet, state.property("text")) == (False, "No key")
+    engine.deleteLater()
+
+
+def test_the_go_key_is_hidden_without_a_go_model_or_key():
+    config = make_config(review=("anthropic/claude",), worker=("ollama/qwen",))
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    assert find_control(window, "settingsGoSection").property("visible") is False
+    assert find_control(window, "settingsProvidersHint").property("text") == (
+        "Sign in to more providers with `opencode auth login`, then Refresh."
+    )
     engine.deleteLater()
 
 
@@ -850,6 +1279,7 @@ def test_repositories_section_lists_and_names_its_controls():
     assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
     note = find_control(window, "settingsRepositoryWatchedNote")
     assert note.property("text") == "All configured repositories are watched."
+    assert "SHA-256" in find_control(window, "settingsSha256Note").property("text")
     for name in (
         "settingsRepositoryRemove0",
         "settingsRepositoryInput",
@@ -861,10 +1291,10 @@ def test_repositories_section_lists_and_names_its_controls():
     engine.deleteLater()
 
 
-def test_autopilot_models_section_is_hidden_when_autopilot_is_disabled():
+def test_autopilot_models_section_stays_visible_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
     engine.deleteLater()
 
 
@@ -875,11 +1305,24 @@ def test_not_in_plan_models_are_marked_in_text():
     assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
     rogue = find_control(window, "settingsReviewNotInPlan1")
     assert rogue.property("visible") is True
-    assert rogue.property("text") == "not in your Go plan"
+    assert rogue.property("text") == "not in your model list"
     engine.deleteLater()
 
 
-def test_add_model_pickers_list_only_the_go_catalog():
+def test_settings_names_a_ladder_with_no_available_model():
+    config = make_config(review=("gone/reviewer",), worker=(GO_GLM, "gone/worker"))
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    assert find_control(window, "settingsModelNotice0").property("text") == (
+        "None of your review models are available. Pick models below."
+    )
+    assert find_control(window, "settingsModelNotice1").property("text") == (
+        "Skipped, not signed in: gone/worker"
+    )
+    engine.deleteLater()
+
+
+def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
@@ -914,14 +1357,19 @@ def test_refresh_button_reloads_the_catalog():
     calls = []
     application, engine, window, _ = open_settings(catalog_calls=calls)
 
-    assert len(calls) == 1
+    assert [call[1:] for call in calls] == [["--version"], ["models"]]
 
     click(window, "settingsRefreshCatalog")
     for _ in range(500):
-        if len(calls) >= 2:
+        if len(calls) >= 4:
             break
         QTest.qWait(10)
-    assert len(calls) == 2
+    assert [call[1:] for call in calls] == [
+        ["--version"],
+        ["models"],
+        ["--version"],
+        ["models"],
+    ]
     engine.deleteLater()
 
 
@@ -944,7 +1392,7 @@ def test_validation_error_is_shown_after_a_failed_save():
 
     error = find_control(window, "settingsValidationError")
     assert error.property("visible") is True
-    assert "not in your Go plan" in error.property("text")
+    assert "not in your model list" in error.property("text")
     engine.deleteLater()
 
 
@@ -952,8 +1400,42 @@ def test_setup_screen_has_named_controls(tmp_path):
     setup = SetupViewModel(tmp_path / "config.toml")
     application, engine, window, *_ = load_main_window(setup_view_model=setup)
     assert find_control(window, "setupPage").property("visible") is True
-    for name in ("setupOwnerInput", "setupRepositoryInput", "setupChecksInput", "setupSave"):
+    for name in (
+        "setupOwnerInput",
+        "setupRepositoryInput",
+        "setupChecksInput",
+        "setupSave",
+        "setupOwnerHint",
+    ):
         assert find_control(window, name) is not None, name
+    assert find_control(window, "setupOwnerHint").property("text") == (
+        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
+        "account, not the repository owner."
+    )
+    engine.deleteLater()
+
+
+def test_no_checks_box_disables_the_checks_field_and_saves(tmp_path):
+    setup = SetupViewModel(tmp_path / "config.toml")
+    application, engine, window, *_ = load_main_window(setup_view_model=setup)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    box = find_control(window, "setupNoChecks")
+    assert box.property("text") == "No required checks (this repository has no CI)"
+    assert find_control(window, "setupChecksInput").property("enabled") is True
+    QMetaObject.invokeMethod(box, "toggle")
+    box.toggled.emit()
+    application.processEvents()
+    assert find_control(window, "setupChecksInput").property("enabled") is False
+    setup.save()
+    assert (setup.error, setup.saved) == ("", True)
+    engine.deleteLater()
+
+
+def test_settings_offers_no_required_checks_for_a_new_repository():
+    application, engine, window, _ = open_settings()
+    box = find_control(window, "settingsRepositoryNoChecks")
+    assert box.property("text") == "No required checks (this repository has no CI)"
     engine.deleteLater()
 
 
@@ -993,7 +1475,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
     assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
     assert window.findChild(QObject, "settingsAutopilotSwitch") is None
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
-    assert find_control(window, "settingsAutopilotModels").property("visible") is False
+    assert find_control(window, "settingsAutopilotModels").property("visible") is True
     engine.deleteLater()
 
 
@@ -1079,6 +1561,10 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     status = find_control(window, "settingsGithubStatus").property("text")
     owner = find_control(window, "settingsConfigOwner").property("text")
     assert "Octo-Dev" in status and owner == "Config owner: ConfigOwner"
+    assert find_control(window, "settingsOwnerHint").property("text") == (
+        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
+        "account, not the repository owner."
+    )
     errors = find_control(window, "settingsGithubError").property("text") + find_control(
         window, "settingsOpencodeError"
     ).property("text")

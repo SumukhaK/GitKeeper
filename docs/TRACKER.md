@@ -108,41 +108,63 @@ real models.
 a Go model reviews, a fixer model pushes the requested changes, the re-review
 approves, and GitKeeper merges, with every step visible as a PR comment.
 
-## Phase 7: Current queue (ranked 7 Dec 2026)
+## Phase 7: Home, quota and languages (done Dec 2026)
 
-Status still lives in GitHub. This table is only the order in which a worker should
-take the next open issue; one issue, one branch, one PR.
+Account control (#264), re-review count (#250), quota data and scoreboard (#248, #249) and the
+language work (#234–#246) are merged into `develop`.
 
-### Worker queue — take the next one
+## Phase 8: Telegram remote control (planned 10 Dec 2026)
 
-| Rank | Issue | Title | Depends on | Lane | Why here |
-| --- | --- | --- | --- | --- | --- |
-| 1 | [#264](https://github.com/SumukhaK/GitKeeper/issues/264) | GitHub account control: sign in on launch, sign out in Settings | — | home | Owner priority: account visibility and switching before other Home work. |
-| 2 | [#250](https://github.com/SumukhaK/GitKeeper/issues/250) | Home: show re-review round count below the kitsune | — | home | Small, independent, visible win. |
-| 3 | [#248](https://github.com/SumukhaK/GitKeeper/issues/248) | Data: OpenCode Go quota and per-model usage source | — | relay | Backend for the requested quota scoreboard. |
-| 4 | [#249](https://github.com/SumukhaK/GitKeeper/issues/249) | Home: live OpenCode quota scoreboard beside the activity log | #248 | home | The user-facing scoreboard; cannot start before its data source. |
+Phone updates and a fixed set of commands; no merge from Telegram. Design:
+[ADR 0003](adr/0003-telegram-remote-control.md). Each issue body is the full worker prompt,
+written so DeepSeek or GLM can follow it alone. TG1–TG5 can start at once.
 
-### Review/promotion queue — do not start a worker on these
-
-#225, #230 and #231 are already merged into `develop`. The rest are a stacked PR chain
-aimed at `develop`; review and promote in this order, then close the linked issues:
-
-| Order | PR | Issue | Base |
+| Task | Issue | Depends on | Lane |
 | --- | --- | --- | --- |
-| 1 | [#235](https://github.com/SumukhaK/GitKeeper/pull/235) | #234 | `develop` |
-| 2 | [#237](https://github.com/SumukhaK/GitKeeper/pull/237) | #236 | `feature/languages-status-tokens` |
-| 3 | [#239](https://github.com/SumukhaK/GitKeeper/pull/239) | #238 | `feature/languages-update-messages` |
-| 4 | [#241](https://github.com/SumukhaK/GitKeeper/pull/241) | #240 | `feature/languages-setup-flow` |
-| 5 | [#243](https://github.com/SumukhaK/GitKeeper/pull/243) | #242 | `feature/languages-setup-saved-language` |
-| 6 | [#245](https://github.com/SumukhaK/GitKeeper/pull/245) | #244 | `bugfix/first-run-store-unavailable` |
-| 7 | [#247](https://github.com/SumukhaK/GitKeeper/pull/247) | #246 | `develop` |
+| TG1 Telegram Bot API client with token-safe errors | [#381](https://github.com/SumukhaK/GitKeeper/issues/381) | — | telegram |
+| TG2 Bot token in Windows Credential Manager | [#382](https://github.com/SumukhaK/GitKeeper/issues/382) | — | telegram |
+| TG3 Fixed command parser and sender check | [#383](https://github.com/SumukhaK/GitKeeper/issues/383) | — | telegram |
+| TG4 Message texts for phases, builds and /status | [#384](https://github.com/SumukhaK/GitKeeper/issues/384) | — | telegram |
+| TG5 `[telegram]` config that refuses a token | [#385](https://github.com/SumukhaK/GitKeeper/issues/385) | — | relay |
+| TG6 Pair with the owner's chat | [#386](https://github.com/SumukhaK/GitKeeper/issues/386) | TG3 | telegram |
+| TG7 Bot loop: commands, replies, notifications | [#387](https://github.com/SumukhaK/GitKeeper/issues/387) | TG1, TG3, TG4, TG5, TG6 | telegram |
+| TG8 Run the bot with the app and send PR updates | [#388](https://github.com/SumukhaK/GitKeeper/issues/388) | TG2, TG7 | relay |
+| TG9 Settings view model: token and pairing | [#389](https://github.com/SumukhaK/GitKeeper/issues/389) | TG1, TG2, TG5, TG6 | ui |
+| TG10 Telegram card on Settings + README setup | [#390](https://github.com/SumukhaK/GitKeeper/issues/390) | TG9 | ui |
+| TG11 Wait for /go before each review or fix run | [#391](https://github.com/SumukhaK/GitKeeper/issues/391) | TG8, #379 | autopilot |
+
+**Telegram is done when** the owner pairs the bot from Settings, gets a phone message for each
+PR phase change, starts one task with `/next` + `/go`, sees the PR link when it opens, and a
+review run waits for `/go`. Merging still happens only on GitHub.
+
+## Phase 9: Bring your own provider (planned 10 Dec 2026)
+
+Any model provider, and later other agent CLIs, for review, fix and build runs. Design:
+[ADR 0004](adr/0004-bring-your-own-provider.md) and #375. Phase A (BYO1–BYO4b) runs every
+provider through OpenCode; Phase B (BYO5–BYO11) adds other engines.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| BYO1 ADR 0004 and tracker | [#405](https://github.com/SumukhaK/GitKeeper/issues/405) | — | docs |
+| BYO2 List models from every provider OpenCode is signed in to | [#406](https://github.com/SumukhaK/GitKeeper/issues/406) | — | relay |
+| BYO3 Tell the owner to pick models when none are available | [#407](https://github.com/SumukhaK/GitKeeper/issues/407) | BYO2 | relay |
+| BYO4 Record tokens and cost for every run | [#408](https://github.com/SumukhaK/GitKeeper/issues/408) | — | relay |
+| BYO4b Home usage for any provider; Go key only for Go users | [#420](https://github.com/SumukhaK/GitKeeper/issues/420) | BYO2, BYO4 | ui |
+| BYO5 Engine seam: `Run` request and `OpenCodeEngine` | [#409](https://github.com/SumukhaK/GitKeeper/issues/409) | — | engines |
+| BYO6 Engine registry and `engine:model` ladder entries | [#410](https://github.com/SumukhaK/GitKeeper/issues/410) | BYO5 | engines |
+| BYO7 Claude Code engine | [#411](https://github.com/SumukhaK/GitKeeper/issues/411) | BYO6 | engines |
+| BYO8 Codex CLI engine | [#412](https://github.com/SumukhaK/GitKeeper/issues/412) | BYO6 | engines |
+| BYO9 Gemini CLI engine | [#413](https://github.com/SumukhaK/GitKeeper/issues/413) | BYO6 | engines |
+| BYO10 Settings engines card and tested models | [#414](https://github.com/SumukhaK/GitKeeper/issues/414) | BYO2, BYO6 | ui |
+| BYO11 README: choose your models | [#415](https://github.com/SumukhaK/GitKeeper/issues/415) | BYO2, BYO3, BYO4, BYO4b, BYO10 | docs |
+
+**Phase A is done when** an owner signed in to any OpenCode provider sees its models in Settings,
+runs a review on one, is told plainly when no ladder model is available, and sees GitKeeper's
+usage on Home; the Go meters and the Go key show only for Go users.
 
 ## Order at a glance
 
-- **Worker critical path:** #264 -> #250 -> #248 -> #249.
-- **GitHub account lane:** #264 is first; sign-in on launch, real CLI account and sign-out in Settings.
-- **Quota lane:** #248 (data) -> #249 (UI). #250 can run after #264 because it is independent.
-- **Review lane:** #235 -> #237 -> #239 -> #241 -> #243 -> #245 -> #247; #225/#230/#231 are already in `develop`.
-- **Promotion:** after the review chain is merged into `develop`, promote `develop` to `main` and close the linked issues before opening new worker tasks from that lane.
+- **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
+- **Provider lane:** BYO1 -> BYO2 -> BYO3; BYO4 -> BYO4b; then BYO5 -> BYO6 -> BYO7/8/9 -> BYO10 -> BYO11.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
 - **Historical autopilot path:** A1 -> A4 -> A7 -> A9 -> A10 (A2, A3, A5, A6 alongside). All merged.

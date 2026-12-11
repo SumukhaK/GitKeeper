@@ -63,15 +63,22 @@ Rectangle {
             Layout.fillWidth: true
             Rectangle { width: 6; height: 6; radius: 3; color: theme.pass }
             Text {
-                objectName: "quotaHeader"; text: t["quota.header"]; color: theme.text
+                objectName: "usageHeader"; text: t["usage.header"]; color: theme.text
                 font.family: theme.mono; font.pixelSize: 11; font.letterSpacing: 1.0
                 font.capitalization: Font.AllUppercase; Accessible.name: text
             }
             Item { Layout.fillWidth: true }
-            Text {
-                objectName: "quotaSource"; visible: text !== ""
-                text: root.homeViewModel ? root.homeViewModel.quotaSource : ""
-                color: theme.dim; font.family: theme.mono; font.pixelSize: 11
+            Repeater {
+                model: [["usageToday", "today", "usage.today"], ["usageWeek", "week", "usage.week"]]
+                delegate: GkButton {
+                    required property var modelData
+                    objectName: modelData[0]; text: t[modelData[2]]; compact: true
+                    tone: root.homeViewModel && root.homeViewModel.usagePeriod === modelData[1]
+                        ? "secondary" : "ghost"
+                    property string accessibleLabel: t["usage.header"] + ", " + text
+                    Accessible.name: accessibleLabel
+                    onClicked: root.homeViewModel?.setUsagePeriod(modelData[1])
+                }
             }
         }
 
@@ -97,80 +104,142 @@ Rectangle {
                 width: body.availableWidth
                 spacing: 10
 
-                ColumnLayout {
-                    objectName: "quotaMeters"; visible: root.hasData
-                    Layout.fillWidth: true; spacing: 8
-                    Repeater {
-                        model: root.meters
-                        delegate: Item {
-                            objectName: "quotaMeter" + index
-                            Layout.fillWidth: true; implicitHeight: meterBody.implicitHeight
-                            property string accessibleLabel: modelData.label + ", " + modelData.percent
-                                + ", " + modelData.reset
-                            Accessible.name: accessibleLabel
-                            ColumnLayout {
-                                id: meterBody
-                                anchors.left: parent.left; anchors.right: parent.right; spacing: 3
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text {
-                                        text: modelData.label; color: theme.muted
-                                        font.family: theme.mono; font.pixelSize: 11
-                                        font.capitalization: Font.AllUppercase
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Text {
-                                        text: modelData.percent; color: theme.text
-                                        font.family: theme.mono; font.pixelSize: 11
-                                    }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true; height: 4; radius: 2; color: theme.inset
-                                    Rectangle {
-                                        width: parent.width * modelData.bar / 100; height: parent.height
-                                        radius: 2; color: root.barColor(modelData.bar)
-                                        Behavior on width {
-                                            enabled: root.motionEnabled
-                                            NumberAnimation { duration: 160 }
-                                        }
-                                    }
-                                }
-                                Text {
-                                    text: modelData.reset; color: theme.dim
-                                    font.family: theme.mono; font.pixelSize: 10
-                                }
-                            }
+                Repeater {
+                    model: root.homeViewModel ? root.homeViewModel.usageRows : []
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        required property int index
+                        objectName: "usageRow" + index
+                        Layout.fillWidth: true; spacing: 2
+                        property string accessibleLabel: [modelData.model, modelData.runs,
+                            modelData.tokens, modelData.cost, modelData.resting]
+                            .filter(part => part !== "").join(", ")
+                        Accessible.name: accessibleLabel
+                        Text {
+                            Layout.fillWidth: true; text: modelData.model; elide: Text.ElideRight
+                            color: theme.muted; font.family: theme.mono; font.pixelSize: 11
+                        }
+                        Text {
+                            Layout.fillWidth: true; wrapMode: Text.Wrap
+                            text: [modelData.runs, modelData.tokens, modelData.cost,
+                                modelData.resting].filter(part => part !== "").join(" · ")
+                            color: theme.text; font.family: theme.mono; font.pixelSize: 11
+                            HoverHandler { id: tokensHover }
+                            ToolTip.visible: tokensHover.hovered
+                            ToolTip.text: modelData.cached
                         }
                     }
                 }
-
                 Text {
-                    objectName: "quotaReviewerLabel"; text: t["quota.reviewer"]; color: theme.mutedSoft
-                    font.family: theme.mono; font.pixelSize: 10; font.capitalization: Font.AllUppercase
-                }
-                Repeater {
-                    model: root.homeViewModel ? root.homeViewModel.quotaReviewRows : []
-                    delegate: modelRow
-                }
-                Text {
-                    objectName: "quotaWorkersLabel"; text: t["quota.workers"]; color: theme.mutedSoft
-                    font.family: theme.mono; font.pixelSize: 10; font.capitalization: Font.AllUppercase
-                }
-                Repeater {
-                    model: root.homeViewModel ? root.homeViewModel.quotaWorkerRows : []
-                    delegate: modelRow
+                    objectName: "usageNote"; text: t["usage.note"]; Layout.fillWidth: true
+                    wrapMode: Text.Wrap; color: theme.dim; font.family: theme.mono
+                    font.pixelSize: 10; Accessible.name: text
                 }
 
-                Text {
-                    objectName: "quotaError"; visible: root.error !== ""; Layout.fillWidth: true
-                    wrapMode: Text.Wrap; text: root.error; color: theme.fail
-                    font.family: theme.mono; font.pixelSize: 11; Accessible.name: text
-                }
-                Text {
-                    objectName: "quotaStale"; visible: root.homeViewModel && root.homeViewModel.quotaStale
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; text: t["quota.stale"]
-                    color: theme.accent; font.family: theme.mono; font.pixelSize: 10
-                    Accessible.name: text
+                Rectangle {
+                    objectName: "quotaGoCard"
+                    visible: root.homeViewModel ? root.homeViewModel.tracksGo : false
+                    Layout.fillWidth: true; implicitHeight: goBody.implicitHeight + 20
+                    color: "transparent"; radius: theme.radius; border.color: theme.hairline
+
+                    ColumnLayout {
+                        id: goBody
+                        anchors.left: parent.left; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.margins: 10
+                        spacing: 10
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                objectName: "quotaHeader"; text: t["quota.header"]
+                                color: theme.text; font.family: theme.mono; font.pixelSize: 11
+                                font.letterSpacing: 1.0; font.capitalization: Font.AllUppercase
+                                Accessible.name: text
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                objectName: "quotaSource"; visible: text !== ""
+                                text: root.homeViewModel ? root.homeViewModel.quotaSource : ""
+                                color: theme.dim; font.family: theme.mono; font.pixelSize: 11
+                            }
+                        }
+
+                        ColumnLayout {
+                            objectName: "quotaMeters"; visible: root.hasData
+                            Layout.fillWidth: true; spacing: 8
+                            Repeater {
+                                model: root.meters
+                                delegate: Item {
+                                    objectName: "quotaMeter" + index
+                                    Layout.fillWidth: true; implicitHeight: meterBody.implicitHeight
+                                    property string accessibleLabel: modelData.label + ", " + modelData.percent
+                                        + ", " + modelData.reset
+                                    Accessible.name: accessibleLabel
+                                    ColumnLayout {
+                                        id: meterBody
+                                        anchors.left: parent.left; anchors.right: parent.right; spacing: 3
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text {
+                                                text: modelData.label; color: theme.muted
+                                                font.family: theme.mono; font.pixelSize: 11
+                                                font.capitalization: Font.AllUppercase
+                                            }
+                                            Item { Layout.fillWidth: true }
+                                            Text {
+                                                text: modelData.percent; color: theme.text
+                                                font.family: theme.mono; font.pixelSize: 11
+                                            }
+                                        }
+                                        Rectangle {
+                                            Layout.fillWidth: true; height: 4; radius: 2; color: theme.inset
+                                            Rectangle {
+                                                width: parent.width * modelData.bar / 100; height: parent.height
+                                                radius: 2; color: root.barColor(modelData.bar)
+                                                Behavior on width {
+                                                    enabled: root.motionEnabled
+                                                    NumberAnimation { duration: 160 }
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: modelData.reset; color: theme.dim
+                                            font.family: theme.mono; font.pixelSize: 10
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            objectName: "quotaReviewerLabel"; text: t["quota.reviewer"]; color: theme.mutedSoft
+                            font.family: theme.mono; font.pixelSize: 10; font.capitalization: Font.AllUppercase
+                        }
+                        Repeater {
+                            model: root.homeViewModel ? root.homeViewModel.quotaReviewRows : []
+                            delegate: modelRow
+                        }
+                        Text {
+                            objectName: "quotaWorkersLabel"; text: t["quota.workers"]; color: theme.mutedSoft
+                            font.family: theme.mono; font.pixelSize: 10; font.capitalization: Font.AllUppercase
+                        }
+                        Repeater {
+                            model: root.homeViewModel ? root.homeViewModel.quotaWorkerRows : []
+                            delegate: modelRow
+                        }
+
+                        Text {
+                            objectName: "quotaError"; visible: root.error !== ""; Layout.fillWidth: true
+                            wrapMode: Text.Wrap; text: root.error; color: theme.fail
+                            font.family: theme.mono; font.pixelSize: 11; Accessible.name: text
+                        }
+                        Text {
+                            objectName: "quotaStale"; visible: root.homeViewModel && root.homeViewModel.quotaStale
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; text: t["quota.stale"]
+                            color: theme.accent; font.family: theme.mono; font.pixelSize: 10
+                            Accessible.name: text
+                        }
+                    }
                 }
             }
         }

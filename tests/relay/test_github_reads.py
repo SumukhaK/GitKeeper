@@ -6,6 +6,7 @@ import base64
 import json
 from urllib.error import HTTPError
 
+from gitkeeper.queue.errors import GitHubResponseError
 from gitkeeper.queue.github import GitHubRestClient
 
 API = "https://api.github.com"
@@ -54,6 +55,34 @@ def _content(text):
         "encoding": "base64",
         "content": base64.b64encode(text.encode()).decode(),
     }
+
+
+def test_default_branch_reads_repository_metadata():
+    client = _client(_Response({"default_branch": "develop"}))
+
+    assert client.default_branch(REPOSITORY) == "develop"
+
+
+def test_integration_branch_is_develop_when_it_exists():
+    client = _client(_Response({"ref": "refs/heads/develop", "object": {"sha": SHA}}))
+
+    assert client.integration_branch(REPOSITORY) == "develop"
+
+
+def test_integration_branch_falls_back_to_the_default_branch():
+    client = _client(_http_error(404), _Response({"default_branch": "main"}))
+
+    assert client.integration_branch(REPOSITORY) == "main"
+
+
+def test_integration_branch_rejects_an_unexpected_ref():
+    client = _client(_Response([{"ref": "refs/heads/develop-old"}]))
+
+    try:
+        client.integration_branch(REPOSITORY)
+    except GitHubResponseError:
+        return
+    raise AssertionError("expected GitHubResponseError")
 
 
 def test_get_prompt_templates_reads_default_branch_templates():

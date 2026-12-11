@@ -1,11 +1,15 @@
 """Small metadata-only SQLite store for the pull-request relay."""
 
 import sqlite3
-from datetime import datetime, timezone
+from dataclasses import astuple, dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from gitkeeper.queue.errors import SchemaMismatch
+from gitkeeper.relay.opencode import RunUsage
 from gitkeeper.relay.state import Phase, PrRecord
+
+_USAGE_DAYS = 90
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS pull_requests (
@@ -13,6 +17,7 @@ CREATE TABLE IF NOT EXISTS pull_requests (
     head_sha TEXT NOT NULL, phase TEXT NOT NULL,
     review_rounds INTEGER NOT NULL, ci_attempts INTEGER NOT NULL,
     reviewed_sha TEXT, blocked_reason TEXT, worker_prompt TEXT, updated_at TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (repository, number)
 );
 CREATE TABLE IF NOT EXISTS events (
@@ -29,10 +34,34 @@ CREATE TABLE IF NOT EXISTS model_rest (
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS run_usage (
+    at TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL,
+    kind TEXT NOT NULL, model TEXT NOT NULL,
+    input INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+    cost REAL, outcome TEXT NOT NULL
+);
 """
 
+
+@dataclass(frozen=True)
+class ModelTotals:
+    """One model's runs and usage over a period; cost is None when never reported."""
+
+    model: str
+    runs: int
+    limited: int
+    input: int
+    output: int
+    reasoning: int
+    cache_read: int
+    cache_write: int
+    cost: float | None
+
+
 _RECORD_COLUMNS = (
-    "repository, number, head_sha, phase, review_rounds, ci_attempts, reviewed_sha, blocked_reason"
+    "repository, number, head_sha, phase, review_rounds, ci_attempts, reviewed_sha, "
+    "blocked_reason, title"
 )
 
 
@@ -54,11 +83,21 @@ class RelayStore:
                 ).fetchone()
             ):
                 raise SchemaMismatch()
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3, 4):
                 raise SchemaMismatch()
             self._db.execute("PRAGMA journal_mode = WAL")
             self._db.executescript(_SCHEMA)
-            self._db.execute("PRAGMA user_version = 2")
+            columns = {
+                row["name"]
+                for row in self._db.execute("PRAGMA table_info(pull_requests)").fetchall()
+            }
+            if "title" not in columns:
+                self._db.execute(
+                    "ALTER TABLE pull_requests ADD COLUMN title TEXT NOT NULL DEFAULT ''"
+                )
+            cutoff = datetime.now(timezone.utc) - timedelta(days=_USAGE_DAYS)
+            self._db.execute("DELETE FROM run_usage WHERE at < ?", (cutoff.isoformat(),))
+            self._db.execute("PRAGMA user_version = 4")
             self._db.commit()
         except Exception:
             self._db.close()
@@ -75,6 +114,7 @@ class RelayStore:
             ci_attempts=row["ci_attempts"],
             reviewed_sha=row["reviewed_sha"],
             blocked_reason=row["blocked_reason"],
+            title=row["title"],
         )
 
     def get(self, repo: str, number: int) -> PrRecord | None:
@@ -103,10 +143,14 @@ class RelayStore:
             record.blocked_reason,
             worker_prompt,
             datetime.now(timezone.utc).isoformat(),
+            record.title,
         )
         with self._db:
             self._db.execute(
-                "INSERT INTO pull_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "INSERT INTO pull_requests "
+                "(repository, number, head_sha, phase, review_rounds, ci_attempts, "
+                "reviewed_sha, blocked_reason, worker_prompt, updated_at, title) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(repository, number) DO UPDATE SET "
                 "head_sha = excluded.head_sha, phase = excluded.phase, "
                 "review_rounds = excluded.review_rounds, "
@@ -114,7 +158,8 @@ class RelayStore:
                 "reviewed_sha = excluded.reviewed_sha, "
                 "blocked_reason = excluded.blocked_reason, "
                 "worker_prompt = COALESCE(excluded.worker_prompt, worker_prompt), "
-                "updated_at = excluded.updated_at",
+                "updated_at = excluded.updated_at, "
+                "title = excluded.title",
                 values,
             )
 
@@ -162,6 +207,35 @@ class RelayStore:
         parsed = {row["model"]: datetime.fromisoformat(row["until"]) for row in rows}
         return {model: until for model, until in parsed.items() if until > now}
 
+    def record_run_usage(
+        self,
+        at: datetime,
+        repository: str,
+        number: int,
+        kind: str,
+        model: str,
+        usage: RunUsage | None,
+        outcome: str,
+    ) -> None:
+        """One review, fix or build call; a run that reported nothing counts as zero."""
+        counts = usage or RunUsage(0, 0, 0, 0, 0, None)
+        with self._db:
+            self._db.execute(
+                "INSERT INTO run_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (at.astimezone(timezone.utc).isoformat(), repository, number, kind, model)
+                + astuple(counts)
+                + (outcome,),
+            )
+
+    def usage_since(self, since: datetime) -> list[ModelTotals]:
+        rows = self._db.execute(
+            "SELECT model, COUNT(*), SUM(outcome = 'limit'), SUM(input), SUM(output), "
+            "SUM(reasoning), SUM(cache_read), SUM(cache_write), SUM(cost) "
+            "FROM run_usage WHERE at >= ? GROUP BY model ORDER BY model",
+            (since.astimezone(timezone.utc).isoformat(),),
+        ).fetchall()
+        return [ModelTotals(*row) for row in rows]
+
     def get_setting(self, key: str, default: str) -> str:
         row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return default if row is None else row["value"]
@@ -173,6 +247,14 @@ class RelayStore:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (key, value),
             )
+
+    def forget_setting(self, key: str) -> None:
+        """Delete a setting and leave no copy of its value in the file or the WAL."""
+        self._db.execute("PRAGMA secure_delete = ON")
+        with self._db:
+            self._db.execute("DELETE FROM settings WHERE key = ?", (key,))
+        self._db.execute("VACUUM")
+        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def set_last_model(self, repo: str, number: int, model: str) -> None:
         self.set_setting(f"last_model/{repo}#{number}", model)

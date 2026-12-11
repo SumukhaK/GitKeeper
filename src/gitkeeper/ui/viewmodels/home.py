@@ -8,18 +8,19 @@ import subprocess
 import threading
 import time
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog, process, state, usage
+from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 
 _MAX_ENTRIES = 200
-_AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
 _METER_KEYS = {
     "rolling": "quota.plan5h",
     "weekly": "quota.planWeek",
@@ -32,6 +33,20 @@ _ERROR_KEYS = {
     "malformed response": "quota.error.unreachable",
 }
 _GO_PREFIX = "opencode-go/"
+_USAGE_PERIODS = ("today", "week")
+_USAGE_REFRESH = timedelta(seconds=30)
+
+
+def _compact(count: int) -> str:
+    if count < 1000:
+        return str(count)
+    if count < 1_000_000:
+        return f"{count / 1000:.1f}k"
+    return f"{count / 1_000_000:.1f}M"
+
+
+def _dollars(cost: float) -> str:
+    return f"${cost:.2f}" if cost == 0 or cost >= 0.01 else f"${cost:.4f}"
 
 
 def default_auth_check() -> str:
@@ -42,7 +57,18 @@ def default_auth_check() -> str:
         return str(error)
     if catalog.error:
         return catalog.error
-    return "" if catalog.models else "No OpenCode Go models are available."
+    return (
+        ""
+        if catalog.models
+        else "No models are available. Sign in to a provider with opencode auth login."
+    )
+
+
+_MODEL_NOTICES = {
+    "no_review": ("WARN", "None of your review models are available. Pick models in Settings."),
+    "no_worker": ("WARN", "None of your worker models are available. Pick models in Settings."),
+    "skipped": ("INFO", "Skipped, not signed in: {models}"),
+}
 
 
 def default_open_terminal(commands: str) -> str:
@@ -86,6 +112,13 @@ class HomeViewModel(QObject):
     changed = Signal()
     _quota_loaded = Signal(object)
     _next_task_loaded = Signal(object, str)
+    _builder_progress = Signal(str)
+    _builder_finished = Signal(str, str)
+    _connections_loaded = Signal(object, str)
+    _start_checked = Signal(str)
+    _auth_checked = Signal(str)
+    account_seen = Signal(str)
+    _retry_done = Signal(object, object)
 
     def __init__(
         self,
@@ -98,6 +131,7 @@ class HomeViewModel(QObject):
         run_command=None,
         connection_check=None,
         retry_timeout=120,
+        connections_async=False,
         quota_provider=None,
         quota_key=None,
         ladders=None,
@@ -107,6 +141,8 @@ class HomeViewModel(QObject):
         next_task_async=True,
         next_task_interval=60.0,
         next_task_clock=None,
+        start_builder=None,
+        builder_async=True,
         utcnow=None,
     ) -> None:
         super().__init__()
@@ -118,12 +154,17 @@ class HomeViewModel(QObject):
         self._open_terminal = open_terminal
         self._run_command = run_command
         self._connection_check = connection_check
+        self._connections_async = connections_async
+        self._connections_loading = False
+        self._connections_thread = None
+        self._auth_thread = None
+        self._retry_thread = None
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
         self._current_pr_number, self._current_review_rounds = 0, 0
-        self._current_ci_attempts, self._current_phase = 0, ""
+        self._current_phase = ""
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
@@ -138,6 +179,7 @@ class HomeViewModel(QObject):
         self._quota_rows: list[dict] = []
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
+        self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
         self._next_task = next_task
         self._next_task_async = next_task_async
         self._next_task_interval = next_task_interval
@@ -147,10 +189,21 @@ class HomeViewModel(QObject):
         self._next_task_value = None
         self._next_task_loading = False
         self._next_task_error = ""
+        self._start_builder = start_builder
+        self._builder_async = builder_async
+        self._builder_thread = None
+        self._builder_state = "idle"
+        self._builder_message = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
         self._next_task_loaded.connect(self._apply_next_task)
+        self._builder_progress.connect(self._builder_line)
+        self._builder_finished.connect(self._apply_builder)
+        self._connections_loaded.connect(self._connections_refreshed)
+        self._start_checked.connect(self._finish_start)
+        self._auth_checked.connect(self._finish_check_auth)
+        self._retry_done.connect(self._finish_retry)
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -159,7 +212,6 @@ class HomeViewModel(QObject):
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
     currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
-    currentCiAttempts = Property(int, lambda self: self._current_ci_attempts, notify=changed)
     currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
     maxReviewRounds = Property(int, lambda self: state.MAX_REVIEW_ROUNDS, notify=changed)
     hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
@@ -169,15 +221,11 @@ class HomeViewModel(QObject):
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
-    opencodeError = Property(
-        str, lambda self: self._status_map.get("opencode_error", ""), notify=changed
-    )
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
-    authCommands = Property(str, lambda self: _AUTH_COMMANDS, notify=changed)
+    authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
     mascotPose = Property(
         str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
     )
-    quotaLoading = Property(bool, lambda self: self._quota_loading, notify=changed)
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
     quotaStale = Property(
@@ -187,10 +235,12 @@ class HomeViewModel(QObject):
     quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
     quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
     quotaSource = Property(str, lambda self: self._source(), notify=changed)
+    tracksGo = Property(bool, lambda self: self._tracks_go(), notify=changed)
+    usagePeriod = Property(str, lambda self: self._usage_period, notify=changed)
+    usageRows = Property("QVariantList", lambda self: self._usage_rows, notify=changed)
     nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
     nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
     nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
-    nextTaskBody = Property(str, lambda self: self._task("body", ""), notify=changed)
     nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
     nextTaskState = Property(
         str,
@@ -202,15 +252,22 @@ class HomeViewModel(QObject):
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
     nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
+    nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
     nextTaskPromptAvailable = Property(
         bool, lambda self: self._task("prompt_available", False), notify=changed
     )
     nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
     nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
     hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
+    builderState = Property(str, lambda self: self._builder_state, notify=changed)
+    builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
+
+    def _next_task_model(self) -> str:
+        ladders = self._ladders() if self._ladders else ((), ())
+        return ladders[1][0] if len(ladders) > 1 and ladders[1] else ""
 
     def _source(self) -> str:
         source = self._quota_source
@@ -284,6 +341,61 @@ class HomeViewModel(QObject):
             )
         return rows
 
+    def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The review and worker ladders; a missing one is empty."""
+        ladders = tuple(self._ladders()) if self._ladders else ()
+        return (*ladders, (), ())[:2]
+
+    def _tracks_go(self) -> bool:
+        key = self._quota_key() if self._quota_key is not None else ""
+        return usage.tracks_go(self._ladder_pair(), bool(key))
+
+    @Slot(str)
+    def setUsagePeriod(self, period: str) -> None:
+        if period in _USAGE_PERIODS and period != self._usage_period:
+            self._usage_period = period
+            self._load_usage()
+
+    def _load_usage(self) -> None:
+        """GitKeeper's own runs per ladder model, for any provider."""
+        now = self._utcnow()
+        if self._usage_period == "week":
+            since = now - timedelta(days=7)
+        else:
+            since = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        totals, resting = {}, {}
+        if self._store is not None:
+            with suppress(sqlite3.Error):
+                totals = {row.model: row for row in self._store.usage_since(since)}
+                resting = self._store.resting_models(now)
+        review, worker = self._ladder_pair()
+        self._usage_rows = [
+            self._usage_row(model, totals.get(model), resting.get(model))
+            for model in dict.fromkeys((*review, *worker))
+        ]
+        self._usage_loaded_at = self._now()
+        self.changed.emit()
+
+    def _usage_row(self, model: str, totals, resting_until) -> dict:
+        t = self._translator.text
+        totals = totals or ModelTotals(model, 0, 0, 0, 0, 0, 0, 0, None)
+        resting = ""
+        if resting_until is not None:
+            time_text = resting_until.astimezone().strftime("%H:%M")
+            resting = t("usage.resting").replace("{time}", time_text)
+        return {
+            "model": model,
+            "runs": t("usage.runs")
+            .replace("{runs}", str(totals.runs))
+            .replace("{limited}", str(totals.limited)),
+            "tokens": t("usage.tokens").replace("{tokens}", _compact(totals.input + totals.output)),
+            "cached": t("usage.cached")
+            .replace("{read}", _compact(totals.cache_read))
+            .replace("{write}", _compact(totals.cache_write)),
+            "cost": t("usage.costUnknown") if totals.cost is None else _dollars(totals.cost),
+            "resting": resting,
+        }
+
     def _snapshot(self, refresh: bool, key: str | None = None):
         try:
             return self._quota_provider.snapshot(refresh=refresh, key=key)
@@ -291,7 +403,8 @@ class HomeViewModel(QObject):
             return usage.UsageSnapshot(error="unreachable")
 
     def _fetch_quota(self, refresh: bool) -> None:
-        if self._quota_provider is None or self._quota_loading:
+        self._load_usage()
+        if self._quota_provider is None or self._quota_loading or not self._tracks_go():
             return
         key = self._quota_key() if self._quota_key is not None else None
         self._quota_loading = True
@@ -315,8 +428,7 @@ class HomeViewModel(QObject):
             self._quota, self._quota_error = snapshot, ""
             self._quota_source = snapshot.source
             self._quota_updated = self._now().strftime("%H:%M:%S")
-            review, worker = self._ladders() if self._ladders else ((), ())
-            self._quota_rows = usage.ladder_rows(snapshot, review, worker)
+            self._quota_rows = usage.ladder_rows(snapshot, *self._ladder_pair())
         self.changed.emit()
 
     @Slot()
@@ -377,6 +489,57 @@ class HomeViewModel(QObject):
         """Owner refresh: ignore the interval and look up the task now."""
         self._fetch_next_task(force=True)
 
+    @Slot(str, int)
+    def startBuilder(self, repository: str, number: int) -> None:
+        if self._start_builder is None or self._builder_thread is not None:
+            return
+        task = self._next_task_value
+        if task is None or task.repository != repository or task.number != number:
+            self._builder_state, self._builder_message = (
+                "failed",
+                ("The task is no longer available."),
+            )
+            self.changed.emit()
+            return
+        self._builder_state, self._builder_message = "starting", ""
+        self.changed.emit()
+        if not self._builder_async:
+            self._apply_builder(*self._run_builder(task))
+            return
+        self._builder_thread = threading.Thread(
+            target=lambda: self._builder_finished.emit(*self._run_builder(task)),
+            name="gitkeeper-builder",
+            daemon=True,
+        )
+        self._builder_thread.start()
+
+    def _run_builder(self, task) -> tuple[str, str]:
+        try:
+            return self._start_builder(task, self._builder_progress.emit), ""
+        except (QueueError, OSError, ValueError, sqlite3.Error) as error:
+            return "", str(error)
+
+    @Slot(str)
+    def _builder_line(self, message: str) -> None:
+        self._builder_state = "running"
+        self._builder_message = message
+        self.append("INFO", message)
+        self.changed.emit()
+
+    def _apply_builder(self, status: str, error: str) -> None:
+        self._builder_thread = None
+        if error:
+            self._builder_state, self._builder_message = "failed", error
+            self.append("ERROR", f"Builder failed: {error}")
+        else:
+            done = status.startswith("opened")
+            self._builder_state = "done" if done else "failed"
+            self._builder_message = status
+            self.append("OK" if done else "WARN", f"Builder: {status}")
+            if done:
+                self.reloadNextTask()
+        self.changed.emit()
+
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
         entry = {"time": self._now().strftime("%H:%M:%S"), "level": level, "message": message}
@@ -407,11 +570,10 @@ class HomeViewModel(QObject):
     def _apply_current_record(self, record) -> None:
         if record is None:
             self._current_pr_number, self._current_review_rounds = 0, 0
-            self._current_ci_attempts, self._current_phase = 0, ""
+            self._current_phase = ""
             return
         self._current_pr_number = record.number
         self._current_review_rounds = record.review_rounds
-        self._current_ci_attempts = record.ci_attempts
         self._current_phase = record.phase.value
 
     @Slot()
@@ -424,6 +586,9 @@ class HomeViewModel(QObject):
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
+        loaded = self._usage_loaded_at
+        if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
+            self._load_usage()
         if self._progress_started is not None:
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
@@ -440,38 +605,105 @@ class HomeViewModel(QObject):
             return False
         return True
 
-    def _apply_connection_status(self) -> str:
-        if self._connection_check is None:
-            return self._auth_check()
-        self._status_map = dict(self._connection_check())
-        return self._status_map.get("github_error", "")
+    def _check_connection(self) -> tuple[dict, str]:
+        try:
+            if self._connection_check is None:
+                return {}, self._auth_check()
+            return dict(self._connection_check()), ""
+        except (OSError, QueueError, ValueError) as error:
+            return {}, str(error)
+
+    def _apply_connection(self, status: dict, error: str) -> str:
+        if status:
+            self._status_map = status
+        if status.get("account"):
+            self.account_seen.emit(status["account"])
+        return error
+
+    def _connections_refreshed(self, status: dict, error: str) -> None:
+        self._connections_loading = False
+        self._apply_connection(status, error)
+        self.changed.emit()
 
     @Slot()
     def refreshConnections(self) -> None:
-        self._apply_connection_status()
-        self.changed.emit()
+        if self._connections_loading:
+            return
+        self._connections_loading = True
+        if not self._connections_async:
+            self._connections_refreshed(*self._check_connection())
+            return
+        self._connections_thread = threading.Thread(
+            target=lambda: self._connections_loaded.emit(*self._check_connection()),
+            name="gitkeeper-connections",
+            daemon=True,
+        )
+        self._connections_thread.start()
 
-    def _sign_in(self) -> str:
+    def _begin_sign_in(self) -> None:
         self._auth = "checking"
         self.changed.emit()
-        error = self._apply_connection_status()
+
+    def _apply_sign_in(self, error: str) -> str:
         self._auth = "signed_out" if error else "signed_in"
         self._auth_failures = 0 if not error else self._auth_failures + 1
         if error:
             self.append("ERROR", f"Auth failed: {error}")
         return error
 
+    def _sign_in_check(self) -> str:
+        return self._apply_connection(*self._check_connection())
+
     @Slot()
     def checkAuth(self) -> None:
-        if not self._sign_in():
-            self.append("OK", "GitHub and OpenCode Go are signed in.")
+        self._begin_sign_in()
+        if not self._connections_async:
+            self._finish_check_auth(self._sign_in_check())
+            return
+        self._auth_thread = threading.Thread(
+            target=lambda: self._auth_checked.emit(self._sign_in_check()),
+            name="gitkeeper-auth-check",
+            daemon=True,
+        )
+        self._auth_thread.start()
+
+    def _finish_check_auth(self, error: str) -> None:
+        if not self._apply_sign_in(error):
+            self.append("OK", "GitHub and OpenCode are signed in.")
+            self._append_model_notices()
         self.changed.emit()
+
+    def _append_model_notices(self) -> None:
+        if self._store is None or self._ladders is None:
+            return
+        try:
+            catalog = ladder.saved_catalog(self._store)
+            review, worker = self._ladders()
+        except sqlite3.Error:
+            return
+        if catalog is None:
+            return
+        for code, models in ladder.model_notices(review, worker, catalog):
+            level, text = _MODEL_NOTICES[code]
+            self.append(level, text.format(models=", ".join(models)))
 
     @Slot()
     def start(self) -> None:
         self._state, self._status, self._stage = "authenticating", "Authenticating", "Checking"
         self.append("INFO", "Checking authentication…")
-        if self._sign_in():
+        self._begin_sign_in()
+        if not self._connections_async:
+            self._finish_start(self._sign_in_check())
+            return
+        self._auth_thread = threading.Thread(
+            target=lambda: self._start_checked.emit(self._sign_in_check()),
+            name="gitkeeper-start-auth",
+            daemon=True,
+        )
+        self._auth_thread.start()
+
+    def _finish_start(self, error: str) -> None:
+        if self._apply_sign_in(error):
             if self._stop_runtime is not None:
                 self._stop_runtime()
             self._started_at = None
@@ -485,6 +717,7 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
         self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
+        self._append_model_notices()
         self.tick()
 
     @Slot()
@@ -512,7 +745,7 @@ class HomeViewModel(QObject):
     def openTerminal(self) -> None:
         opener = self._open_terminal or default_open_terminal
         try:
-            notice = opener(_AUTH_COMMANDS)
+            notice = opener(AUTH_COMMANDS)
         except OSError as error:
             notice = f"Could not open a terminal: {error}"
         self.append("INFO", notice)
@@ -523,11 +756,26 @@ class HomeViewModel(QObject):
         if not command:
             return self.append("ERROR", "Enter a command to run.")
         self.append("WARN", "This command runs locally on your machine.")
+        if not self._connections_async:
+            self._finish_retry(*self._run_retry(command))
+            return
+        self._retry_thread = threading.Thread(
+            target=lambda: self._retry_done.emit(*self._run_retry(command)),
+            name="gitkeeper-auth-retry",
+            daemon=True,
+        )
+        self._retry_thread.start()
+
+    def _run_retry(self, command: str) -> tuple[object, object]:
         try:
-            result = (self._run_command or default_run_command)(command, self._retry_timeout)
-        except subprocess.TimeoutExpired:
+            return (self._run_command or default_run_command)(command, self._retry_timeout), None
+        except (subprocess.TimeoutExpired, OSError) as error:
+            return None, error
+
+    def _finish_retry(self, result, error) -> None:
+        if isinstance(error, subprocess.TimeoutExpired):
             self.append("ERROR", f"Command timed out after {self._retry_timeout} seconds.")
-        except OSError as error:
+        elif error is not None:
             self.append("ERROR", f"Command could not run: {error}")
         else:
             output = ((result.stdout or "") + (result.stderr or "")).strip()

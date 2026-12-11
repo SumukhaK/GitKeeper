@@ -2,23 +2,55 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
+from gitkeeper.relay.ci_log import failure_excerpt
 from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
-from gitkeeper.relay.tasks import render_task_prompt
+from gitkeeper.relay.review_status import (
+    CONTEXT,
+    ReviewStatus,
+    error_status,
+    files_url,
+    pending_status,
+    verdict_status,
+)
 from gitkeeper.relay.verdict import parse_verdict
+
+_RERUNNABLE = frozenset(
+    {
+        CheckConclusion.failure,
+        CheckConclusion.cancelled,
+        CheckConclusion.timed_out,
+        CheckConclusion.startup_failure,
+    }
+)
 
 
 class RelayActions:
-    def __init__(self, github, store, templates, required_checks) -> None:
+    def __init__(
+        self, github, store, templates, required_checks, *, review_status: Collection[str] = ()
+    ) -> None:
         self.github = github
         self.store = store
         self.templates = templates
         self.required_checks = required_checks
+        self.review_status = frozenset(review_status)
+
+    def _post_status(self, record: state.PrRecord, status: ReviewStatus) -> None:
+        if record.repository not in self.review_status:
+            return
+        self.github.post_commit_status(
+            record.repository,
+            record.head_sha,
+            state=status.state,
+            description=status.description,
+            target_url=status.target_url,
+            context=CONTEXT,
+        )
 
     def _template(self, repository: str, name: str) -> str:
         repository_templates = self.templates.get(repository, {})
@@ -41,24 +73,42 @@ class RelayActions:
         return record, pr
 
     def review_packet(self, repository: str, pr_number: int) -> str:
+        return self.pinned_review_packet(repository, pr_number)[0]
+
+    def pinned_review_packet(self, repository: str, pr_number: int) -> tuple[str, str]:
+        """Return the packet and the head SHA its diff, checks and status are pinned to."""
         record, pr = self._record(repository, pr_number, remote=True)
-        checks = self.github.get_check_state(
-            repository, pr_number, record.head_sha, self.required_checks[repository]
-        )
+        head_sha = record.head_sha
+        required = self.required_checks[repository]
+        results = ()
+        if required:
+            checks = self.github.get_check_state(repository, pr_number, head_sha, required)
+            results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
-            repository=repository,
-            pr=PacketPr(pr.number, pr.title, pr.body, pr.head_sha, pr.url),
+            pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
-            checks=tuple((result.check_id, result.conclusion.value) for result in checks.results),
-            diff=self.github.get_pr_diff(repository, pr_number),
+            checks=tuple((result.check_id, result.conclusion.value) for result in results),
+            diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
         )
+        self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
-        return packet
+        return packet, head_sha
 
-    def submit_verdict(self, repository: str, pr_number: int, text: str) -> str:
+    def submit_verdict(
+        self,
+        repository: str,
+        pr_number: int,
+        text: str,
+        reviewed_sha: str | None = None,
+        *,
+        byline: str = "",
+    ) -> str:
+        """Record a verdict; reviewed_sha, when given, must still be the PR's head."""
         record, pr = self._record(repository, pr_number, remote=True)
+        if reviewed_sha is not None and reviewed_sha != record.head_sha:
+            raise StaleHead()
         verdict = parse_verdict(text)
         updated = state.verdict_recorded(record, verdict.approved)
         prompt = ""
@@ -69,7 +119,10 @@ class RelayActions:
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
             )
-        self.github.post_pr_comment(repository, pr_number, text)
+        comment = f"{byline}\n\n{text}" if byline else text
+        comment_url = self.github.post_pr_comment(repository, pr_number, comment)
+        status = verdict_status(verdict.approved, text, verdict.worker_prompt, comment_url)
+        self._post_status(record, status)
         self.store.put(updated, worker_prompt=prompt or None)
         return prompt
 
@@ -85,6 +138,7 @@ class RelayActions:
                 result.check_id,
                 self.github.get_check_annotations(repository, int(result.check_run_id)),
                 f"Check {result.check_id} failed.",
+                failure_excerpt(self.github.get_job_log(repository, int(result.check_run_id))),
             )
             for result in checks.results
             if result.conclusion is CheckConclusion.failure
@@ -111,18 +165,47 @@ class RelayActions:
         if record.head_sha != record.reviewed_sha or pr.head_sha != record.reviewed_sha:
             raise StaleHead()
         self.github.merge_pull_request(repository, pr_number, expected_head_sha=record.reviewed_sha)
+        self.store.put(state.merged(record))
         return True
 
     def reset(self, repository: str, pr_number: int) -> bool:
         self.store.put(state.owner_reset(self._record(repository, pr_number)))
         return True
 
-    def next_task_prompt(self, repository: str) -> str:
-        issue = self.github.next_task_issue(repository)
-        if issue is None:
-            raise ValueError("no next task")
-        return render_task_prompt(self._template(repository, "task"), issue)
+    def infra_rerun_runs(self, repository: str, pr_number: int) -> tuple[int, ...] | None:
+        """The Actions runs whose failed jobs to re-run on the stored head, each once.
+
+        None while a required check has not reported or a run is still going: GitHub
+        refuses to re-run jobs of an unfinished run, and that must not use up the one try.
+        """
+        record = self._record(repository, pr_number)
+        required = self.required_checks[repository]
+        checks = self.github.get_check_state(repository, pr_number, record.head_sha, required)
+        if set(required) - {result.check_id for result in checks.results}:
+            return None
+        runs: dict[int, None] = {}
+        for result in checks.results:
+            if result.conclusion not in _RERUNNABLE:
+                continue
+            run_id, finished = self.github.workflow_run_of_job(repository, int(result.check_run_id))
+            if not finished:
+                return None
+            runs[run_id] = None
+        return tuple(runs)
+
+    def rerun_runs(self, repository: str, runs: Collection[int]) -> None:
+        for run_id in runs:
+            self.github.rerun_failed_jobs(repository, run_id)
+
+    def review_failed(self, repository: str, pr_number: int, reason: str) -> None:
+        """Return an autopilot review that produced no verdict to the queue."""
+        record = self.store.get(repository, pr_number)
+        if record is not None and record.phase is state.Phase.awaiting_verdict:
+            self.store.put(state.unreviewed(record))
+            self._post_status(record, error_status(reason, files_url(repository, pr_number)))
 
     def block(self, repository: str, number: int, reason: str) -> None:
         record = self._record(repository, number)
         self.store.put(state.block(record, reason))
+        if record.phase is state.Phase.awaiting_verdict:
+            self._post_status(record, error_status(reason, files_url(repository, number)))

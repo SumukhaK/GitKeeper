@@ -19,16 +19,16 @@ import pytest
 
 from gitkeeper.queue.checks import (
     CheckConclusion,
-    CheckOutcome,
     PullRequestSnapshot,
 )
 from gitkeeper.queue.errors import (
+    ErrorCategory,
     GitHubAuthorizationError,
     GitHubResponseError,
     GitHubUnavailable,
+    MergeRefused,
     PullRequestNotFound,
 )
-from gitkeeper.queue.errors import ErrorCategory, MergeRefused
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.github_reads import PrDetails
 
@@ -40,6 +40,7 @@ HEAD_SHA = "a153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 OTHER_SHA = "b153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 COMMIT_SHA = "c153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 BLOB_SHA = "d153271a18241b3cf5b9d5ed7025916c6b11e9f8"
+BASE_SHA = "e153271a18241b3cf5b9d5ed7025916c6b11e9f8"
 TOKEN = "ghp_test_token"
 DEFAULT_BRANCH = "main"
 RUN_ID = 901
@@ -68,9 +69,14 @@ class _Response:
             self.body = json.dumps(body).encode("utf-8")
         self.headers = headers if headers is not None else {}
         self.status = status
+        self._offset = 0
 
-    def read(self):
-        return self.body
+    def read(self, size=-1):
+        if size < 0:
+            return self.body
+        chunk = self.body[self._offset : self._offset + size]
+        self._offset += len(chunk)
+        return chunk
 
     def __enter__(self):
         return self
@@ -130,19 +136,17 @@ def _pull(
     draft=False,
     author="SumukhaK",
     head_repository=REPOSITORY,
+    title="A pull request",
 ):
     return {
         "number": number,
+        "title": title,
         "state": state,
         "draft": draft,
         "user": None if author is None else {"login": author},
         "head": {
             "sha": sha,
-            "repo": (
-                None
-                if head_repository is None
-                else {"full_name": head_repository}
-            ),
+            "repo": (None if head_repository is None else {"full_name": head_repository}),
         },
     }
 
@@ -169,9 +173,7 @@ def _check_page(*runs):
 
 
 def _checks_url():
-    return (
-        f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}/check-runs?per_page=100"
-    )
+    return f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}/check-runs?per_page=100"
 
 
 def _config_payload(**overrides):
@@ -187,9 +189,7 @@ def _config_payload(**overrides):
 
 def _contents_payload(body, *, content=None, encoding="base64"):
     if content is None:
-        content = base64.b64encode(json.dumps(body).encode("utf-8")).decode(
-            "ascii"
-        )
+        content = base64.b64encode(json.dumps(body).encode("utf-8")).decode("ascii")
     return {
         "type": "file",
         "name": "gitkeeper.json",
@@ -209,16 +209,11 @@ def _label(name):
 
 
 def _delete_label_url(name):
-    return (
-        f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels/"
-        f"{quote(name, safe='')}"
-    )
+    return f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels/{quote(name, safe='')}"
 
 
 def _labels_url():
-    return (
-        f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels?per_page=100"
-    )
+    return f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/labels?per_page=100"
 
 
 def _add_labels_url():
@@ -245,10 +240,7 @@ def test_surrounding_token_whitespace_is_trimmed():
 
     client.list_open_pull_requests(REPOSITORY)
 
-    headers = {
-        key.lower(): value
-        for key, value in opener.calls[0]["request"].header_items()
-    }
+    headers = {key.lower(): value for key, value in opener.calls[0]["request"].header_items()}
     assert headers["authorization"] == f"Bearer {TOKEN}"
 
 
@@ -258,15 +250,10 @@ def test_requests_carry_fixed_headers_and_timeout():
     client.list_open_pull_requests(REPOSITORY)
 
     (call,) = opener.calls
-    assert call["url"] == (
-        f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100"
-    )
+    assert call["url"] == (f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100")
     assert call["timeout"] == 7.5
     assert call["request"].get_method() == "GET"
-    assert {
-        key.lower(): value
-        for key, value in call["request"].header_items()
-    } == {
+    assert {key.lower(): value for key, value in call["request"].header_items()} == {
         "accept": "application/vnd.github+json",
         "authorization": f"Bearer {TOKEN}",
         "user-agent": "GitKeeper",
@@ -293,9 +280,7 @@ def test_plain_response_without_context_manager_is_supported():
 
 
 def test_list_open_pull_requests_maps_fields_and_follows_next_links():
-    next_url = (
-        f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
-    )
+    next_url = f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
     link = f'<{next_url}>; rel="next", <{next_url}>; rel="last"'
     first_page = [
         _pull(PR_NUMBER),
@@ -318,17 +303,15 @@ def test_list_open_pull_requests_maps_fields_and_follows_next_links():
         f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100",
         next_url,
     ]
-    assert all(
-        isinstance(snapshot, PullRequestSnapshot) for snapshot in snapshots
-    )
+    assert all(isinstance(snapshot, PullRequestSnapshot) for snapshot in snapshots)
     opened, forked, closed = snapshots
     assert opened.repository == REPOSITORY
+    assert opened.title == "A pull request"
     assert opened.author == "SumukhaK"
     assert opened.head_repository == REPOSITORY
     assert opened.head_sha == HEAD_SHA
     assert opened.is_open is True
     assert opened.is_draft is False
-    assert opened.same_repository is True
     assert forked.author is None
     assert forked.head_repository is None
     assert forked.head_sha == OTHER_SHA
@@ -337,9 +320,7 @@ def test_list_open_pull_requests_maps_fields_and_follows_next_links():
 
 
 def test_list_observation_time_is_captured_before_each_page_request():
-    next_url = (
-        f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
-    )
+    next_url = f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100&page=2"
     client, opener = _client(
         _Response(
             [_pull(PR_NUMBER), _pull(7)],
@@ -402,9 +383,7 @@ def test_check_state_404_is_response_error():
     client, _ = _client(_http_error(404, url=_checks_url()))
 
     with pytest.raises(GitHubResponseError) as info:
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert type(info.value) is GitHubResponseError
     assert str(info.value) == RESPONSE_MESSAGE
@@ -420,9 +399,7 @@ def test_check_suite_404_is_response_error():
     )
 
     with pytest.raises(GitHubResponseError) as info:
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert type(info.value) is GitHubResponseError
     assert str(info.value) == RESPONSE_MESSAGE
@@ -504,13 +481,11 @@ def test_check_state_maps_success_and_failure_for_current_head():
     assert state.head_sha == HEAD_SHA
     assert state.required_check_ids == REQUIRED
     assert [
-        (result.check_id, result.check_run_id, result.conclusion)
-        for result in state.results
+        (result.check_id, result.check_run_id, result.conclusion) for result in state.results
     ] == [
         (REQUIRED[0], str(RUN_ID), CheckConclusion.success),
         (REQUIRED[1], "902", CheckConclusion.failure),
     ]
-    assert state.outcome is CheckOutcome.deterministic_failure
 
 
 def test_missing_required_check_stays_unknown():
@@ -519,7 +494,6 @@ def test_missing_required_check_stays_unknown():
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, REQUIRED)
 
     assert [result.check_id for result in state.results] == [REQUIRED[0]]
-    assert state.outcome is CheckOutcome.unknown
 
 
 def test_duplicate_current_head_results_stay_unknown():
@@ -535,23 +509,17 @@ def test_duplicate_current_head_results_stay_unknown():
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert len(state.results) == 2
-    assert state.outcome is CheckOutcome.unknown
 
 
 def test_stale_check_evidence_is_not_success():
     client, _ = _client(
-        _Response(
-            _check_page(
-                _check_run(REQUIRED[0], sha=OTHER_SHA, conclusion="success")
-            )
-        )
+        _Response(_check_page(_check_run(REQUIRED[0], sha=OTHER_SHA, conclusion="success")))
     )
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert state.results[0].conclusion is CheckConclusion.stale
     assert state.results[0].head_sha == OTHER_SHA
-    assert state.outcome is CheckOutcome.blocked
 
 
 @pytest.mark.parametrize(
@@ -559,9 +527,7 @@ def test_stale_check_evidence_is_not_success():
     ["neutral", "cancelled", "skipped", "timed_out", "action_required"],
 )
 def test_non_deterministic_conclusions_map_verbatim(conclusion):
-    client, opener = _client(
-        _Response(_check_page(_check_run(REQUIRED[0], conclusion=conclusion)))
-    )
+    client, opener = _client(_Response(_check_page(_check_run(REQUIRED[0], conclusion=conclusion))))
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
@@ -590,7 +556,6 @@ def test_undetermined_conclusion_uses_suite_failure_and_caches_suite():
         _checks_url(),
         f"{API}/repos/{REPOSITORY}/check-suites/{SUITE_ID}",
     ]
-    assert state.outcome is CheckOutcome.blocked
 
 
 def test_undetermined_conclusion_without_suite_failure_is_not_deterministic():
@@ -602,7 +567,6 @@ def test_undetermined_conclusion_without_suite_failure_is_not_deterministic():
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert state.results[0].conclusion is CheckConclusion.action_required
-    assert state.outcome is CheckOutcome.blocked
 
 
 def test_undetermined_conclusion_requires_a_linked_suite():
@@ -611,33 +575,25 @@ def test_undetermined_conclusion_requires_a_linked_suite():
     client, opener = _client(_Response(_check_page(run)))
 
     with pytest.raises(GitHubResponseError):
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
     assert len(opener.calls) == 1
 
 
 def test_check_state_follows_next_links():
-    next_url = (
-        f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}"
-        f"/check-runs?per_page=100&page=2"
-    )
+    next_url = f"{API}/repos/{REPOSITORY}/commits/{HEAD_SHA}/check-runs?per_page=100&page=2"
     client, opener = _client(
         _Response(
             _check_page(_check_run(REQUIRED[0])),
             {"Link": f'<{next_url}>; rel="next"'},
         ),
-        _Response(
-            _check_page(_check_run(REQUIRED[1], run_id=902, conclusion="success"))
-        ),
+        _Response(_check_page(_check_run(REQUIRED[1], run_id=902, conclusion="success"))),
     )
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, REQUIRED)
 
     assert [result.check_id for result in state.results] == list(REQUIRED)
     assert [call["url"] for call in opener.calls] == [_checks_url(), next_url]
-    assert state.outcome is CheckOutcome.passed
 
 
 @pytest.mark.parametrize(
@@ -653,21 +609,15 @@ def test_check_state_rejects_malformed_pages(page):
     client, _ = _client(_Response(page))
 
     with pytest.raises(GitHubResponseError):
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
 
 @pytest.mark.parametrize("run_id", [0, -1, "901", True, 1.5, None])
 def test_check_state_rejects_bad_run_ids(run_id):
-    client, _ = _client(
-        _Response(_check_page(_check_run(REQUIRED[0], run_id=run_id)))
-    )
+    client, _ = _client(_Response(_check_page(_check_run(REQUIRED[0], run_id=run_id))))
 
     with pytest.raises(GitHubResponseError):
-        client.get_check_state(
-            REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-        )
+        client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
 
 def test_check_state_rejects_duplicate_run_ids():
@@ -706,9 +656,7 @@ def test_response_errors_never_leak_token_url_body_or_headers():
 
 def test_authorization_errors_never_leak_http_details():
     client, _ = _client(
-        _http_error(
-            401, url=f"{API}/repos/{REPOSITORY}/pulls?access_token={TOKEN}"
-        )
+        _http_error(401, url=f"{API}/repos/{REPOSITORY}/pulls?access_token={TOKEN}")
     )
 
     with pytest.raises(GitHubAuthorizationError) as info:
@@ -726,13 +674,10 @@ def test_each_operation_issues_one_request_per_endpoint():
     list_client.list_open_pull_requests(REPOSITORY)
     assert len(list_opener.calls) == 1
 
-    checks_client, checks_opener = _client(
-        _Response(_check_page(_check_run(REQUIRED[0])))
-    )
-    checks_client.get_check_state(
-        REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],)
-    )
+    checks_client, checks_opener = _client(_Response(_check_page(_check_run(REQUIRED[0]))))
+    checks_client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
     assert len(checks_opener.calls) == 1
+
 
 def test_failures_are_not_retried():
     client, opener = _client(_http_error(500), _Response([]))
@@ -743,17 +688,20 @@ def test_failures_are_not_retried():
     assert len(opener.calls) == 1
 
 
-
 # --- relay reads ---------------------------------------------------------
 
 
 def _pr_payload(body="Closes #61"):
     return {
-        "number": PR_NUMBER, "title": "Relay reads", "body": body,
+        "number": PR_NUMBER,
+        "title": "Relay reads",
+        "body": body,
         "html_url": f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}",
-        "state": "open", "merged": False, "draft": False,
-        "head": {"sha": HEAD_SHA, "ref": "feature/relay",
-                 "repo": {"full_name": REPOSITORY}},
+        "state": "open",
+        "merged": False,
+        "draft": False,
+        "head": {"sha": HEAD_SHA, "ref": "feature/relay", "repo": {"full_name": REPOSITORY}},
+        "base": {"sha": BASE_SHA, "ref": "develop"},
         "user": {"login": "SumukhaK"},
     }
 
@@ -773,7 +721,7 @@ def _replace(payload, path, value):
 _RELAY_READS = (
     ("get_pr_details", (REPOSITORY, PR_NUMBER)),
     ("get_issue", (REPOSITORY, PR_NUMBER)),
-    ("get_pr_diff", (REPOSITORY, PR_NUMBER)),
+    ("get_commit_diff", (REPOSITORY, BASE_SHA, HEAD_SHA)),
     ("get_check_annotations", (REPOSITORY, RUN_ID)),
     ("next_task_issue", (REPOSITORY,)),
 )
@@ -782,9 +730,19 @@ _RELAY_READS = (
 def test_get_pr_details_maps_fields_and_first_closing_reference():
     client, opener = _client(_Response(_pr_payload("Fixes #7; Closes #61")))
     assert client.get_pr_details(REPOSITORY, PR_NUMBER) == PrDetails(
-        PR_NUMBER, "Relay reads", "Fixes #7; Closes #61",
-        f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}", HEAD_SHA,
-        "feature/relay", REPOSITORY, "SumukhaK", False, True, False, 7,
+        PR_NUMBER,
+        "Relay reads",
+        "Fixes #7; Closes #61",
+        f"https://github.com/{REPOSITORY}/pull/{PR_NUMBER}",
+        HEAD_SHA,
+        "feature/relay",
+        REPOSITORY,
+        "SumukhaK",
+        False,
+        True,
+        False,
+        7,
+        BASE_SHA,
     )
     assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
 
@@ -817,31 +775,50 @@ def test_get_issue_maps_fields_and_rejects_pull_requests():
         client.get_issue(REPOSITORY, 61)
 
 
-def test_get_pr_diff_uses_diff_media_type_and_decodes_utf8():
+def test_get_commit_diff_compares_base_to_the_pinned_head():
     client, opener = _client(_Response(b"diff --git a/a b/a\n"))
-    assert client.get_pr_diff(REPOSITORY, PR_NUMBER) == "diff --git a/a b/a\n"
+    assert client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA) == "diff --git a/a b/a\n"
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/compare/{BASE_SHA}...{HEAD_SHA}"
     assert opener.calls[0]["request"].get_header("Accept") == "application/vnd.github.diff"
 
 
+@pytest.mark.parametrize(
+    ("base", "head"), [("", HEAD_SHA), (BASE_SHA, "develop"), (BASE_SHA, HEAD_SHA[:7])]
+)
+def test_get_commit_diff_refuses_anything_but_full_shas(base, head):
+    client, opener = _client()
+    with pytest.raises(GitHubResponseError):
+        client.get_commit_diff(REPOSITORY, base, head)
+    assert opener.calls == []
+
+
+def test_get_pr_details_requires_the_base_sha():
+    payload = _replace(_pr_payload(), ("base",), {"ref": "develop"})
+    client, _ = _client(_Response(payload))
+    with pytest.raises(GitHubResponseError):
+        client.get_pr_details(REPOSITORY, PR_NUMBER)
+
+
 @pytest.mark.parametrize("size,valid", [(2 * 1024 * 1024, True), (2 * 1024 * 1024 + 1, False)])
-def test_get_pr_diff_enforces_two_megabyte_limit(size, valid):
+def test_get_commit_diff_enforces_two_megabyte_limit(size, valid):
     client, _ = _client(_Response(b"a" * size))
     if valid:
-        assert len(client.get_pr_diff(REPOSITORY, PR_NUMBER)) == size
+        assert len(client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA)) == size
     else:
         with pytest.raises(GitHubResponseError):
-            client.get_pr_diff(REPOSITORY, PR_NUMBER)
+            client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA)
 
 
-def test_get_pr_diff_rejects_invalid_utf8():
+def test_get_commit_diff_rejects_invalid_utf8():
     client, _ = _client(_Response(b"\xff"))
     with pytest.raises(GitHubResponseError):
-        client.get_pr_diff(REPOSITORY, PR_NUMBER)
+        client.get_commit_diff(REPOSITORY, BASE_SHA, HEAD_SHA)
 
 
 def test_get_check_annotations_formats_and_caps_at_fifty():
-    payload = [{"path": f"src/{i}.py", "start_line": i + 1, "message": f"failure {i}"}
-               for i in range(55)]
+    payload = [
+        {"path": f"src/{i}.py", "start_line": i + 1, "message": f"failure {i}"} for i in range(55)
+    ]
     client, opener = _client(_Response(payload))
     annotations = client.get_check_annotations(REPOSITORY, RUN_ID)
     assert len(annotations) == 50
@@ -857,12 +834,58 @@ def test_next_task_issue_skips_all_issues_linked_by_open_prs():
     client, opener = _client(
         _Response([_issue_payload(60), pull, _issue_payload(62)]),
         _Response([{"number": PR_NUMBER, "body": "Closes #60\nFixes #61"}]),
+        _Response([]),
     )
     assert client.next_task_issue(REPOSITORY).number == 62
     assert [call["url"] for call in opener.calls] == [
         f"{API}/repos/{REPOSITORY}/issues?state=open&labels=task&sort=created&direction=asc",
         f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100",
+        f"{API}/repos/{REPOSITORY}/pulls?state=closed&sort=updated&direction=desc&per_page=100",
     ]
+
+
+def test_next_task_issue_skips_tasks_already_merged_into_develop():
+    client, _ = _client(
+        _Response([_issue_payload(60), _issue_payload(61), _issue_payload(62)]),
+        _Response([]),
+        _Response(
+            [
+                {"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Closes #60"},
+                {"number": 71, "merged_at": None, "body": "Closes #61"},
+                {"number": 72, "merged_at": "2026-12-10T11:00:00Z", "body": None},
+            ]
+        ),
+    )
+    assert client.next_task_issue(REPOSITORY).number == 61
+
+
+def test_next_task_issue_returns_none_when_every_task_has_shipped():
+    client, opener = _client(
+        _Response([_issue_payload(60)]),
+        _Response([]),
+        _Response([{"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Fixes #60"}]),
+    )
+    assert client.next_task_issue(REPOSITORY) is None
+    assert len(opener.calls) == 3
+
+
+@pytest.mark.parametrize("closed", [{}, [[]]])
+def test_next_task_issue_rejects_unexpected_closed_pull_shapes(closed):
+    client, _ = _client(_Response([_issue_payload(60)]), _Response([]), _Response(closed))
+    with pytest.raises(GitHubResponseError):
+        client.next_task_issue(REPOSITORY)
+
+
+def test_create_pull_request_posts_the_branch_and_returns_the_url():
+    client, opener = _client(_Response({"html_url": "https://github.com/x/pull/400"}))
+
+    url = client.create_pull_request(
+        REPOSITORY, title="t", body="b", head="feature/x", base="develop"
+    )
+
+    assert url == "https://github.com/x/pull/400"
+    assert opener.calls[0]["url"].endswith("/pulls")
+    assert opener.calls[0]["request"].get_method() == "POST"
 
 
 def test_blocked_by_issue_numbers_keeps_only_open_blockers():
@@ -895,8 +918,7 @@ def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
     client, opener = _client(
         _Response([], {"Link": f'<{task_page}>; rel="next"'}),
         _Response([_issue_payload(61)]),
-        _Response([{"number": PR_NUMBER, "body": None}],
-                  {"Link": f'<{pr_page}>; rel="next"'}),
+        _Response([{"number": PR_NUMBER, "body": None}], {"Link": f'<{pr_page}>; rel="next"'}),
         _Response([{"number": 43, "body": "Closes #61"}]),
     )
     assert client.next_task_issue(REPOSITORY) is None
@@ -920,8 +942,13 @@ def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
     ],
 )
 def test_relay_reads_reject_unexpected_shapes(method, payload):
-    args = ((REPOSITORY, RUN_ID) if method == "get_check_annotations"
-            else (REPOSITORY,) if method == "next_task_issue" else (REPOSITORY, 61))
+    args = (
+        (REPOSITORY, RUN_ID)
+        if method == "get_check_annotations"
+        else (REPOSITORY,)
+        if method == "next_task_issue"
+        else (REPOSITORY, 61)
+    )
     responses = payload if isinstance(payload, tuple) else (payload,)
     client, _ = _client(*(_Response(p) for p in responses))
     with pytest.raises(GitHubResponseError):
@@ -930,7 +957,7 @@ def test_relay_reads_reject_unexpected_shapes(method, payload):
 
 @pytest.mark.parametrize(
     ("method", "args"),
-    [entry for entry in _RELAY_READS if entry[0] != "get_pr_diff"],
+    [entry for entry in _RELAY_READS if entry[0] != "get_commit_diff"],
 )
 def test_relay_reads_reject_malformed_json(method, args):
     client, _ = _client(_Response(b"not json"))
@@ -966,9 +993,7 @@ def test_post_pr_comment_sends_exact_request_and_returns_url():
     call = opener.calls[0]
     assert call["request"].get_method() == "POST"
     assert call["url"] == f"{API}/repos/{REPOSITORY}/issues/{PR_NUMBER}/comments"
-    assert call["request"].data == (
-        b'{"body":"VERDICT: APPROVE\\nChecks are green."}'
-    )
+    assert call["request"].data == (b'{"body":"VERDICT: APPROVE\\nChecks are green."}')
     assert {key.lower(): value for key, value in call["request"].header_items()} == {
         "accept": "application/vnd.github+json",
         "authorization": f"Bearer {TOKEN}",
@@ -1005,9 +1030,14 @@ def test_merge_pull_request_sends_exact_request_and_returns_commit_sha():
     merge_sha = "b" * 40
     client, opener = _client(_Response({"sha": merge_sha}))
 
-    assert client.merge_pull_request(
-        REPOSITORY, PR_NUMBER, expected_head_sha=HEAD_SHA,
-    ) == merge_sha
+    assert (
+        client.merge_pull_request(
+            REPOSITORY,
+            PR_NUMBER,
+            expected_head_sha=HEAD_SHA,
+        )
+        == merge_sha
+    )
 
     assert len(opener.calls) == 1
     call = opener.calls[0]
@@ -1057,4 +1087,143 @@ def test_merge_pull_request_rejects_invalid_expected_head_without_request(head_s
     client, opener = _client()
     with pytest.raises(GitHubResponseError):
         client.merge_pull_request(REPOSITORY, PR_NUMBER, expected_head_sha=head_sha)
+    assert opener.calls == []
+
+
+def test_post_commit_status_writes_the_status_on_the_given_sha():
+    client, opener = _client(_Response({"id": 1}))
+
+    client.post_commit_status(
+        REPOSITORY,
+        HEAD_SHA,
+        state="success",
+        description="Approved",
+        target_url=COMMENT_URL,
+        context="gitkeeper/review",
+    )
+
+    request = opener.calls[0]["request"]
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/statuses/{HEAD_SHA}"
+    assert request.get_method() == "POST"
+    assert json.loads(request.data) == {
+        "state": "success",
+        "description": "Approved",
+        "target_url": COMMENT_URL,
+        "context": "gitkeeper/review",
+    }
+
+
+@pytest.mark.parametrize(
+    "sha, state, description, target_url",
+    [
+        ("not-a-sha", "success", "Approved", COMMENT_URL),
+        (HEAD_SHA, "approved", "Approved", COMMENT_URL),
+        (HEAD_SHA, "success", "x" * 141, COMMENT_URL),
+        (HEAD_SHA, "success", "Approved", "http://github.com/x"),
+    ],
+)
+def test_post_commit_status_rejects_invalid_values_before_any_request(
+    sha, state, description, target_url
+):
+    client, opener = _client()
+
+    with pytest.raises(ValueError):
+        client.post_commit_status(
+            REPOSITORY,
+            sha,
+            state=state,
+            description=description,
+            target_url=target_url,
+            context="gitkeeper/review",
+        )
+
+    assert opener.calls == []
+
+
+_LOG_URL = f"{API}/repos/{REPOSITORY}/actions/jobs/{RUN_ID}/logs"
+_SIGNED_URL = "https://results.blob.core.windows.net/logs/job.txt?sig=abc"
+
+
+def _redirect(location):
+    return HTTPError(_LOG_URL, 302, "Found", {"Location": location}, None)
+
+
+def _log_client(first, *downloads):
+    redirects = _Opener(first)
+    downloader = _Opener(*downloads)
+    client = GitHubRestClient(API, lambda: TOKEN, opener=downloader, redirect_opener=redirects)
+    return client, redirects, downloader
+
+
+def test_get_job_log_follows_the_redirect_without_the_token():
+    client, redirects, downloader = _log_client(
+        _redirect(_SIGNED_URL), _Response(b"line 1\nline 2\n")
+    )
+
+    assert client.get_job_log(REPOSITORY, RUN_ID) == "line 1\nline 2\n"
+    assert redirects.calls[0]["url"] == _LOG_URL
+    assert redirects.calls[0]["request"].get_header("Authorization") == f"Bearer {TOKEN}"
+    assert downloader.calls[0]["url"] == _SIGNED_URL
+    assert downloader.calls[0]["request"].get_header("Authorization") is None
+
+
+def test_get_job_log_keeps_only_the_tail_of_a_large_log():
+    body = b"x" * 3_000_000 + b"\nthe end\n"
+    client, _, _ = _log_client(_redirect(_SIGNED_URL), _Response(body))
+
+    log = client.get_job_log(REPOSITORY, RUN_ID)
+
+    assert len(log.encode()) <= 1_048_576
+    assert log.endswith("the end\n")
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_a_check_without_a_job_log_has_an_empty_log(status):
+    client, _, downloader = _log_client(_http_error(status, url=_LOG_URL))
+
+    assert client.get_job_log(REPOSITORY, RUN_ID) == ""
+    assert downloader.calls == []
+
+
+def test_a_redirect_off_https_is_refused_before_download():
+    client, _, downloader = _log_client(_redirect("http://results.example/job.txt"))
+
+    with pytest.raises(GitHubResponseError):
+        client.get_job_log(REPOSITORY, RUN_ID)
+    assert downloader.calls == []
+
+
+def test_workflow_run_of_job_reads_the_run_and_whether_it_finished():
+    client, opener = _client(
+        _Response({"id": 11, "run_id": 4872}), _Response({"id": 4872, "status": "in_progress"})
+    )
+
+    assert client.workflow_run_of_job(REPOSITORY, 11) == (4872, False)
+
+    assert [call["url"] for call in opener.calls] == [
+        f"{API}/repos/{REPOSITORY}/actions/jobs/11",
+        f"{API}/repos/{REPOSITORY}/actions/runs/4872",
+    ]
+
+
+def test_a_completed_run_is_reported_finished():
+    client, _ = _client(_Response({"run_id": 7}), _Response({"status": "completed"}))
+    assert client.workflow_run_of_job(REPOSITORY, 11) == (7, True)
+
+
+def test_rerun_failed_jobs_posts_once_for_the_run():
+    client, opener = _client(_Response({}))
+
+    client.rerun_failed_jobs(REPOSITORY, 4872)
+
+    request = opener.calls[0]["request"]
+    assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/actions/runs/4872/rerun-failed-jobs"
+    assert request.get_method() == "POST"
+
+
+@pytest.mark.parametrize("run_id", [0, -1, "12", True])
+def test_rerun_failed_jobs_rejects_a_bad_run_id_without_request(run_id):
+    client, opener = _client()
+    with pytest.raises(ValueError):
+        client.rerun_failed_jobs(REPOSITORY, run_id)
     assert opener.calls == []

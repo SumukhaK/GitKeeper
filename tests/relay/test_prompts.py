@@ -96,6 +96,43 @@ def test_task_prompt_fills_real_template_and_preserves_unknown_placeholders() ->
     )
 
 
+def test_task_prompt_names_the_integration_branch_for_branch_and_pr() -> None:
+    template = (PROMPTS / "task.md").read_text(encoding="utf-8")
+
+    result = task_prompt(
+        template,
+        issue_number=27,
+        issue_title="AT-08",
+        issue_body="Body",
+        base_branch="develop",
+    )
+
+    assert "from the latest `develop`" in result
+    assert "PR into `develop`" in result
+    assert "`main`" not in result
+    assert "<BASE_BRANCH>" not in result
+
+
+def test_task_prompt_without_the_placeholder_states_the_base_branch() -> None:
+    result = task_prompt(
+        "Branch from the latest `main`.",
+        issue_number=1,
+        issue_title="T",
+        issue_body="B",
+        base_branch="develop",
+    )
+
+    assert result.startswith("Branch from the latest `main`.")
+    assert "open the PR into `develop`" in result
+
+
+def test_task_prompt_rejects_an_empty_base_branch() -> None:
+    with pytest.raises(ValueError, match="base_branch"):
+        task_prompt(
+            "<BASE_BRANCH>", issue_number=1, issue_title="T", issue_body="B", base_branch=""
+        )
+
+
 def test_task_prompt_preserves_similarly_prefixed_unknown_placeholder() -> None:
     template = (
         "#<ISSUE_NUMBER>: <ISSUE_TITLE>\n"
@@ -273,3 +310,22 @@ def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
 def test_autopilot_push_addendum_rejects_missing_branch(branch: object) -> None:
     with pytest.raises(ValueError, match="branch"):
         autopilot_push_addendum(branch)
+
+
+def test_ci_fix_prompt_shows_the_log_excerpt_of_each_check() -> None:
+    prompt = ci_fix_prompt(
+        pr_number=36,
+        branch="feature/at-08",
+        failures=(
+            CiFailure(
+                "Android CI",
+                ("Process completed with exit code 1.",),
+                "Check Android CI failed.",
+                log_excerpt="AdbdRecoveryTest > p10 FAILED\n    java.lang.AssertionError: boom",
+            ),
+        ),
+        attempt=1,
+        max_attempts=3,
+    )
+    assert "From the job log:\n```\nAdbdRecoveryTest > p10 FAILED\n" in prompt
+    assert "java.lang.AssertionError: boom\n```" in prompt

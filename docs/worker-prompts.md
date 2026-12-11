@@ -32,7 +32,7 @@ Before writing code, read:
 - docs/TECHNICAL.md (how; the sections the issue refers to)
 
 Rules:
-1. Start from the latest main. Use exactly the branch name given in the issue.
+1. Start from the latest develop. Use exactly the branch name given in the issue.
 2. Test first: write tests from the acceptance criteria, run them, see them
    fail, commit. Then write the least code that makes them pass.
 3. Change only the files the issue lists, plus docs/CODEMAP.md, which is

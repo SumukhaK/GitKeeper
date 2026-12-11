@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,19 +7,21 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import RunResult, RunUsage
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
+BASE = "b" * 40
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 OPUS, SONNET = "opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"
 APPROVE = "Looks good.\n\nVERDICT: APPROVE"
@@ -31,6 +34,7 @@ CHANGES = (
 class FakeGitHub:
     def __init__(self):
         self.comments = []
+        self.diffs = []
 
     def get_pr_details(self, repository, number):
         return PrDetails(
@@ -46,13 +50,15 @@ class FakeGitHub:
             True,
             False,
             None,
+            BASE,
         )
 
     def get_check_state(self, repository, number, head_sha, required):
         results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.success) for c in required)
         return CheckState(head_sha, tuple(required), results)
 
-    def get_pr_diff(self, repository, number):
+    def get_commit_diff(self, repository, base_sha, head_sha):
+        self.diffs.append((base_sha, head_sha))
         return "diff --git a/x b/x\n+x\n"
 
     def post_pr_comment(self, repository, number, body):
@@ -67,6 +73,8 @@ class FakeRunner:
 
     def __call__(self, argv, *, timeout_s, limit_patterns):
         self.calls.append(argv)
+        folder = Path(argv[argv.index("--dir") + 1])
+        self.files = {item.name: item.read_text(encoding="utf-8") for item in folder.iterdir()}
         return self.results.pop(0)
 
 
@@ -148,7 +156,7 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     folder = argv[argv.index("--dir") + 1]
     packet = argv[argv.index("-f") + 1]
     assert packet.endswith("packet.md") and packet.startswith(folder)
-    assert "Review it." in Path(packet).read_text(encoding="utf-8")
+    assert "Review it." in runner.files["packet.md"]
     assert autopilot_review_addendum() in argv
     assert argv.index(autopilot_review_addendum()) < argv.index("-f")
 
@@ -156,8 +164,7 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
 def test_opencode_json_denies_everything_but_read_glob_grep(env):
     runner = FakeRunner(ok(APPROVE))
     run(env, runner)
-    folder = runner.calls[0][runner.calls[0].index("--dir") + 1]
-    config = json.loads((Path(folder) / "opencode.json").read_text(encoding="utf-8"))
+    config = json.loads(runner.files["opencode.json"])
     permission = config["agent"]["gitkeeper-review"]["permission"]
     for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
         assert permission[denied] == "deny"
@@ -191,6 +198,7 @@ def test_a_failed_review_run_still_records_the_model_that_ran(env):
     status = run(env, runner)
     assert status == "review failed on claude-opus-5-5: timeout"
     assert env.store.last_model(REPO, 18) == OPUS
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
 def test_all_models_resting_waits_without_calling(env):
@@ -208,6 +216,7 @@ def test_both_models_limited_waits(env):
     status = run(env, FakeRunner(LIMIT, LIMIT))
     assert status.startswith("waiting: all review models resting until")
     assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
 def test_unreadable_verdict_retries_same_model_then_blocks(env):
@@ -251,3 +260,90 @@ def test_a_saved_review_ladder_is_used_on_the_next_run(env):
     assert status == "approved by kimi-k3.1-pro"
     argv = runner.calls[0]
     assert argv[argv.index("-m") + 1] == kimi
+
+
+def test_a_review_that_keeps_failing_on_one_head_is_blocked(env):
+    failure = RunResult("", "other", "timeout")
+    for _ in range(2):
+        assert run(env, FakeRunner(failure)).startswith("review failed on")
+        assert env.store.get(REPO, 18).phase is Phase.review_needed
+
+    assert run(env, FakeRunner(failure)) == "blocked: review_failing (timeout)"
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_failing")
+
+
+@pytest.mark.parametrize("error", [GitHubUnavailable(), FileNotFoundError("opencode")])
+def test_an_error_during_the_review_returns_the_pr_to_the_queue(env, error):
+    def broken(*args, **kwargs):
+        raise error
+
+    with pytest.raises(type(error)):
+        run(env, broken)
+
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
+
+
+def test_the_packet_folder_is_removed_after_the_review(env):
+    run(env, FakeRunner(ok(APPROVE)))
+
+    assert list(env.root.iterdir()) == []
+
+
+def usage_rows(store):
+    db = sqlite3.connect(store.path)
+    try:
+        return db.execute(
+            "SELECT at, number, kind, model, input, cost, outcome FROM run_usage ORDER BY rowid"
+        ).fetchall()
+    finally:
+        db.close()
+
+
+def test_every_review_call_records_its_usage_including_limits_and_failures(env):
+    paid = RunUsage(input=40, output=4, reasoning=0, cache_read=0, cache_write=0, cost=0.02)
+    runner = FakeRunner(
+        RunResult("", "limit", "429 rate limit", paid),
+        RunResult("", "other", "timeout"),
+    )
+
+    run(env, runner)
+
+    assert usage_rows(env.store) == [
+        (NOW.isoformat(), 18, "review", OPUS, 40, 0.02, "limit"),
+        (NOW.isoformat(), 18, "review", SONNET, 0, None, "other"),
+    ]
+
+
+def test_an_unreadable_retry_records_both_review_calls(env):
+    runner = FakeRunner(ok("no verdict here"), ok(APPROVE))
+
+    run(env, runner)
+
+    assert [row[2:4] for row in usage_rows(env.store)] == [("review", OPUS), ("review", OPUS)]
+
+
+def test_packet_diff_is_pinned_to_the_reviewed_head(env):
+    run(env, FakeRunner(ok(APPROVE)))
+    assert env.github.diffs == [(BASE, HEAD)]
+
+
+def test_a_push_during_the_review_refuses_the_verdict(env):
+    pushed = "c" * 40
+
+    def push_then_approve(argv, *, timeout_s, limit_patterns):
+        env.github.get_pr_details = lambda repository, number: PrDetails(
+            number, "t", "", "u", pushed, "f", repository, "SumukhaK", False, True, False, None
+        )
+        env.store.put(PrRecord(REPO, 18, pushed, Phase.awaiting_verdict, 0, 0, None, None))
+        return ok(APPROVE)
+
+    with pytest.raises(StaleHead):
+        run(env, push_then_approve)
+    assert env.github.comments == []
+    record = env.store.get(REPO, 18)
+    assert (record.head_sha, record.phase, record.reviewed_sha) == (
+        pushed,
+        Phase.awaiting_verdict,
+        None,
+    )

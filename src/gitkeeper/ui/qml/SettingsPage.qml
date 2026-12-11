@@ -48,6 +48,13 @@ Item {
             spacing: 14
 
             Label {
+                objectName: "settingsVersion"
+                text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
+                visible: root.settingsViewModel && root.settingsViewModel.version !== ""
+                color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                Accessible.name: text
+            }
+            Label {
                 text: t["settings.language"]
                 color: theme.muted
                 font.pixelSize: 12
@@ -80,6 +87,14 @@ Item {
                     color: theme.muted; font.pixelSize: 11
                     Accessible.name: text
                 }
+                Label {
+                    objectName: "settingsSha256Note"
+                    text: t["settings.sha256Note"]
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap; Layout.fillWidth: true
+                    color: theme.dim; font.pixelSize: 10
+                    Accessible.name: text
+                }
                 Repeater {
                     model: root.settingsViewModel ? root.settingsViewModel.repositories : []
                     delegate: ColumnLayout {
@@ -89,7 +104,7 @@ Item {
                             Label {
                                 Layout.fillWidth: true
                                 objectName: "settingsRepositoryName" + index
-                                text: modelData.name + "  [" + modelData.checks + "]"
+                                text: modelData.name + "  [" + (modelData.checks || t["setup.noChecks"]) + "]"
                                 elide: Text.ElideRight; color: theme.textStrong; font.pixelSize: 12
                             }
                             GkButton {
@@ -113,6 +128,15 @@ Item {
                     property string accessibleLabel: "Required check names"
                     Accessible.name: accessibleLabel
                     placeholderText: t["settings.checksPlaceholder"]
+                    enabled: !repositoryNoChecks.checked
+                }
+                CheckBox {
+                    id: repositoryNoChecks; objectName: "settingsRepositoryNoChecks"
+                    text: t["setup.noChecks"]
+                    palette { windowText: theme.muted; base: theme.inset; text: theme.accent; mid: theme.dim }
+                    property string accessibleLabel: text
+                    Accessible.name: accessibleLabel
+                    onToggled: root.settingsViewModel.setNoChecks(checked)
                 }
                 GkButton {
                     objectName: "settingsRepositoryAdd"
@@ -149,7 +173,13 @@ Item {
                     text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
                 }
                 Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
-                    text: "Config owner: " + (root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
+                    text: t["settings.configOwner"].replace("{owner}", root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
+                Label { objectName: "settingsOwnerHint"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10
+                    visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
+                    text: t["settings.ownerHint"] }
+                Label { objectName: "settingsOwnerNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.pass; font.pixelSize: 10
+                    visible: text !== ""
+                    text: root.settingsViewModel ? root.settingsViewModel.ownerNotice : "" }
                 Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
                     visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== "" || root.settingsViewModel.connections.github_error)
                     text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.github_error || "") : "" }
@@ -171,7 +201,7 @@ Item {
                         onClicked: root.settingsViewModel.signIn()
                     }
                     GkButton {
-                        objectName: "settingsSignOut"; text: "Sign out"
+                        objectName: "settingsSignOut"; text: t["settings.signOut"]
                         property string accessibleLabel: "Sign out of the GitHub CLI"
                         Accessible.name: accessibleLabel; tone: "danger"; compact: true
                         implicitHeight: 32; onClicked: signOutDialog.open()
@@ -181,31 +211,48 @@ Item {
                     visible: text !== ""
                     text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
-                Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKey"]; Accessible.name: text
-                    color: theme.text; font.pixelSize: 11; Layout.topMargin: 4 }
-                Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
-                    text: root.settingsViewModel && root.settingsViewModel.goKeySet
-                        ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
-                    color: root.settingsViewModel && root.settingsViewModel.goKeySet
-                        ? theme.pass : theme.muted }
-                RowLayout { Layout.fillWidth: true; spacing: 6
-                    GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
-                        readonly property bool masked: echoMode === TextInput.Password
-                        property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
-                        placeholderText: t["settings.goKey"] }
-                    GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
-                        property string accessibleLabel: t["settings.goKeySaveAccessible"]
-                        Accessible.name: accessibleLabel; tone: "primary"; compact: true
-                        onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
-                    GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
-                        property string accessibleLabel: t["settings.goKeyClearAccessible"]
-                        Accessible.name: accessibleLabel; tone: "secondary"; compact: true
-                        onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
+                Label { objectName: "settingsProviders"; Accessible.name: text; Layout.topMargin: 4
+                    text: t["settings.providers"].replace("{providers}",
+                        root.settingsViewModel && root.settingsViewModel.providers
+                            ? root.settingsViewModel.providers : t["settings.providersNone"])
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    color: theme.text; font.pixelSize: 11 }
+                Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
+                ColumnLayout { objectName: "settingsGoSection"; Layout.fillWidth: true; spacing: 4
+                    visible: root.settingsViewModel ? root.settingsViewModel.showsGoKey : false
+                    Label { objectName: "settingsGoHeading"; text: t["settings.goHeading"]
+                        Accessible.name: text; color: theme.text; font.pixelSize: 12
+                        font.bold: true; Layout.topMargin: 4 }
+                    Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKeyHint"]; Accessible.name: text
+                        color: theme.text; font.pixelSize: 11 }
+                    Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
+                        text: root.settingsViewModel && root.settingsViewModel.goKeySet
+                            ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
+                        color: root.settingsViewModel && root.settingsViewModel.goKeySet
+                            ? theme.pass : theme.muted }
+                    RowLayout { Layout.fillWidth: true; spacing: 6
+                        GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
+                            readonly property bool masked: echoMode === TextInput.Password
+                            property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
+                            placeholderText: t["settings.goKey"] }
+                        GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
+                            property string accessibleLabel: t["settings.goKeySaveAccessible"]
+                            Accessible.name: accessibleLabel; tone: "primary"; compact: true
+                            onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
+                        GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
+                            property string accessibleLabel: t["settings.goKeyClearAccessible"]
+                            Accessible.name: accessibleLabel; tone: "secondary"; compact: true
+                            onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
+                    }
+                    Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
+                        color: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey.endsWith("Failed")
+                            ? theme.fail : theme.pass
+                        font.pixelSize: 10
+                        text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
+                            ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
                 }
-                Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
-                    color: theme.pass; font.pixelSize: 10
-                    text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
-                        ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
             }
 
             Label {
@@ -323,7 +370,7 @@ Item {
             ColumnLayout {
                 id: autopilotModels
                 objectName: "settingsAutopilotModels"
-                visible: root.settingsViewModel && root.settingsViewModel.autopilotEnabled
+                visible: root.settingsViewModel !== null
                 Layout.fillWidth: true
                 spacing: 10
 
@@ -343,6 +390,21 @@ Item {
                     font.family: theme.mono
                     font.pixelSize: 10
                     Accessible.name: text
+                }
+                Repeater {
+                    model: root.settingsViewModel ? root.settingsViewModel.modelNotices : []
+                    delegate: Label {
+                        required property var modelData
+                        required property int index
+                        objectName: "settingsModelNotice" + index
+                        text: t[modelData.key].replace("{models}", modelData.models)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        color: modelData.key === "settings.skippedModels" ? theme.dim : theme.fail
+                        font.pixelSize: 11
+                        Accessible.name: text
+                    }
                 }
                 Label {
                     objectName: "settingsCatalogError"
@@ -392,7 +454,7 @@ Item {
                         Label {
                             objectName: "settingsReviewNotInPlan" + index
                             text: t["settings.notInPlan"]
-                            visible: !modelData.inGoPlan
+                            visible: !modelData.available
                             color: theme.fail
                             font.pixelSize: 11
                             Accessible.name: text
@@ -475,7 +537,7 @@ Item {
                         Label {
                             objectName: "settingsWorkerNotInPlan" + index
                             text: t["settings.notInPlan"]
-                            visible: !modelData.inGoPlan
+                            visible: !modelData.available
                             color: theme.fail
                             font.pixelSize: 11
                             Accessible.name: text
@@ -536,7 +598,7 @@ Item {
                     GkButton {
                         objectName: "settingsRefreshCatalog"
                         text: t["settings.refresh"]
-                        property string accessibleLabel: "Refresh the OpenCode Go model list"
+                        property string accessibleLabel: "Refresh the model list"
                         Accessible.name: accessibleLabel
                         tone: "secondary"
                         compact: true
@@ -566,19 +628,19 @@ Item {
     }
 
     Dialog {
-        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: "Sign out of GitHub CLI"; width: 420
+        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: t["settings.signOutTitle"]; width: 420
         palette.window: theme.surface; palette.windowText: theme.text
         palette.text: theme.text; palette.button: theme.raised
         palette.buttonText: theme.text; palette.mid: theme.buttonLine
         palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
         contentItem: Text {
             objectName: "settingsSignOutWarning"; Accessible.name: text; textFormat: Text.PlainText; wrapMode: Text.Wrap
-            text: "Sign out of the GitHub CLI? Other local tools will also lose access."; color: theme.text; font.pixelSize: 12
+            text: t["settings.signOutWarning"]; color: theme.text; font.pixelSize: 12
         }
         footer: RowLayout {
             spacing: 8; Item { Layout.fillWidth: true }
-            GkButton { objectName: "settingsSignOutCancel"; text: "Cancel"; Accessible.name: "Cancel sign out"; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
-            GkButton { objectName: "settingsSignOutConfirm"; text: "Sign out"; Accessible.name: "Confirm GitHub CLI sign out"; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
+            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; Accessible.name: "Cancel sign out"; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
+            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; Accessible.name: "Confirm GitHub CLI sign out"; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
         }
     }
 }

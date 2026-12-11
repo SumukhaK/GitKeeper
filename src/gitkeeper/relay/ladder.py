@@ -9,6 +9,8 @@ from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 
+PICK_MODELS = "waiting: pick models in Settings"
+
 
 def next_model(models: Sequence[str], resting: Mapping[str, datetime], now: datetime) -> str | None:
     for model in models:
@@ -87,7 +89,63 @@ def save_ladders(
 def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
     missing = [model for model in models if model not in catalog.models]
     if missing:
-        raise ConfigError(f"{field} has {missing[0]}, which is not in your Go plan.")
+        raise ConfigError(
+            f"{field} has {missing[0]}, which is not in your model list. Sign in to its "
+            "provider with `opencode auth login`, then Refresh."
+        )
+
+
+def unavailable(models: Sequence[str], catalog: Catalog) -> tuple[str, ...]:
+    """OpenCode entries missing from the catalog; a failed read makes none unavailable."""
+    if catalog.error:
+        return ()
+    return tuple(
+        model for model in models if not _other_engine(model) and model not in catalog.models
+    )
+
+
+def _other_engine(model: str) -> bool:
+    engine, colon, _ = model.partition(":")
+    return bool(colon) and "/" not in engine
+
+
+def model_notices(
+    review: Sequence[str], worker: Sequence[str], catalog: Catalog
+) -> list[tuple[str, tuple[str, ...]]]:
+    """`no_review` / `no_worker` for a ladder with nothing to run, then the `skipped` rest."""
+    notices: list[tuple[str, tuple[str, ...]]] = []
+    skipped: list[str] = []
+    for role, models in (("review", review), ("worker", worker)):
+        missing = unavailable(models, catalog)
+        if missing and len(missing) == len(models):
+            notices.append((f"no_{role}", missing))
+        else:
+            skipped.extend(model for model in missing if model not in skipped)
+    if skipped:
+        notices.append(("skipped", tuple(skipped)))
+    return notices
+
+
+def save_catalog(store: RelayStore, catalog: Catalog) -> None:
+    """Keep the last catalog that was read without an error, for the relay thread."""
+    if not catalog.error:
+        store.set_setting("model_catalog", json.dumps(list(catalog.models)))
+
+
+def saved_catalog(store: RelayStore) -> Catalog | None:
+    try:
+        value = json.loads(store.get_setting("model_catalog", ""))
+    except ValueError:
+        return None
+    if not isinstance(value, list) or not all(isinstance(model, str) for model in value):
+        return None
+    return Catalog(tuple(value))
+
+
+def all_unavailable(models: Sequence[str], store: RelayStore) -> bool:
+    """True only when a saved catalog shows that no entry of the ladder can run."""
+    catalog = saved_catalog(store)
+    return catalog is not None and len(unavailable(models, catalog)) == len(models)
 
 
 def reset_ladders(store: RelayStore) -> None:
