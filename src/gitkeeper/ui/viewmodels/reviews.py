@@ -95,6 +95,7 @@ class ReviewsViewModel(QObject):
         self._actions_async = actions_async
         self._action_thread = None
         self._busy = {}
+        self._merged = set()
         self._items_loaded.connect(self._apply_items)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
@@ -225,6 +226,11 @@ class ReviewsViewModel(QObject):
         self._paused = data["paused"]
         self._resting = data["resting"]
         self.changed.emit()
+        listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
+        for key in self._merged - listed:
+            self._busy.pop(key, None)
+            self._merged.discard(key)
+            self.busyChanged.emit()
         return True
 
     def _call_action(self, work):
@@ -237,8 +243,9 @@ class ReviewsViewModel(QObject):
         try:
             self._action_worker(*args)
         finally:
-            del self._busy[key]
-            self.busyChanged.emit()
+            if key not in self._merged:
+                self._busy.pop(key, None)
+                self.busyChanged.emit()
 
     def _action_worker(self, action, repository, pr_number, method, args):
         store = None
@@ -281,6 +288,9 @@ class ReviewsViewModel(QObject):
     def _finish_action(self, action, repository, pr_number, result, error):
         self._action_thread = None
         self._error = error
+        if action == "merge" and not error:
+            # The card stays disabled until a refresh takes it off the list.
+            self._merged.add(f"{repository}#{pr_number}")
         self.changed.emit()
         text = result if isinstance(result, str) else "1" if result else ""
         self.actionCompleted.emit(action, repository, pr_number, text)
