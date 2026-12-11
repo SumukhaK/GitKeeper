@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -221,31 +222,62 @@ def parse_events(
     return RunResult(text, "other", error_text, usage)
 
 
+_live: set[subprocess.Popen[str]] = set()
+_live_lock = threading.Lock()
+_closing = threading.Event()
+
+
+def _kill_tree(process: subprocess.Popen[str]) -> None:
+    subprocess.run(
+        ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+        capture_output=True,
+        shell=False,
+        creationflags=_NO_WINDOW,
+    )
+
+
+def stop_all() -> None:
+    """Kill every running CLI process and refuse new ones: the app is closing."""
+    with _live_lock:
+        _closing.set()
+        running = tuple(_live)
+    for process in running:
+        _kill_tree(process)
+
+
+def _stop_if_closing() -> None:
+    # An OSError, so a cut-off run is reported as an error and never as the model's result.
+    if _closing.is_set():
+        raise InterruptedError("GitKeeper is closing.")
+
+
 def run_process(
     argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
 ) -> subprocess.CompletedProcess[str]:
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
-    process = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        shell=False,
-        creationflags=_NO_WINDOW,
-        env=env,
-    )
+    with _live_lock:
+        _stop_if_closing()
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            shell=False,
+            creationflags=_NO_WINDOW,
+            env=env,
+        )
+        _live.add(process)
     try:
         stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            capture_output=True,
-            shell=False,
-            creationflags=_NO_WINDOW,
-        )
+        _kill_tree(process)
         raise
+    finally:
+        with _live_lock:
+            _live.discard(process)
+    _stop_if_closing()
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 

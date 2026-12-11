@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from gitkeeper.relay import process
 from gitkeeper.relay.config import data_dir
+
+# GitHub owner names have no underscore, so the first "__" ends the owner.
+_PR_WORKTREE = re.compile(r"(?P<owner>[^_]+)__(?P<name>.+)__pr(?P<number>\d+)")
 
 GitCommand = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
@@ -104,6 +108,11 @@ class Workspace:
 
     def push(self, worktree: Path, branch: str) -> None:
         self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+
+    def pull_requests(self) -> list[tuple[str, int]]:
+        """Every (repository, number) that has a worktree on disk."""
+        found = (_PR_WORKTREE.fullmatch(path.name) for path in sorted(self.root.iterdir()))
+        return [(f"{m['owner']}/{m['name']}", int(m["number"])) for m in found if m]
 
     def remove(self, repository: str, number: int) -> None:
         """Remove the PR's worktree and prune; safe to call more than once."""

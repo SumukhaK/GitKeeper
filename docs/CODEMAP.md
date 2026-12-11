@@ -23,7 +23,7 @@
 - `src/gitkeeper/relay/http.py`: `def ssl_context`, `def https_open`, `def https_open_no_redirect`
 - `src/gitkeeper/relay/ladder.py`: `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: `class Catalog`, `def list_models`
-- `src/gitkeeper/relay/opencode.py`: `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def run_process`, `def run_opencode`, `def installed_version_error`
+- `src/gitkeeper/relay/opencode.py`: `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def stop_all`, `def run_process`, `def run_opencode`, `def installed_version_error`
 - `src/gitkeeper/relay/packet.py`: `class PacketPr`, `class PacketIssue`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: `def run`
