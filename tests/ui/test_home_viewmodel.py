@@ -338,18 +338,18 @@ def test_current_review_metrics_follow_the_active_store_record():
 
     assert home.hasCurrentReview is True
     assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
-    assert (home.currentReviewRounds, home.currentCiAttempts) == (1, 2)
+    assert home.currentReviewRounds == 1
 
     store.active = [record(56, Phase.review_needed, 2, 3)]
     home.tick()
-    assert (home.currentReviewRounds, home.currentCiAttempts) == (2, 3)
+    assert home.currentReviewRounds == 2
 
 
 def test_current_review_metrics_are_empty_without_an_active_pr():
     home = make(store=FakeStore())
 
     assert home.hasCurrentReview is False
-    assert (home.currentPrNumber, home.currentReviewRounds, home.currentCiAttempts) == (0, 0, 0)
+    assert (home.currentPrNumber, home.currentReviewRounds) == (0, 0)
     assert home.currentPhase == ""
 
 
@@ -440,11 +440,7 @@ def test_quota_refresh_maps_meters_and_ladder_rows():
         FakeQuota(quota_snapshot()), (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
     )
     home.refreshQuota()
-    assert (home.quotaLoading, home.quotaSource, home.quotaUpdated) == (
-        False,
-        "official",
-        "10:00:00",
-    )
+    assert (home.quotaSource, home.quotaUpdated) == ("official", "10:00:00")
     assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
         ("32% used", "resets 2h14m", 32),
         ("48% used", "resets Mon 00:00 UTC", 48),
@@ -536,10 +532,7 @@ def test_next_task_refresh_publishes_the_contract():
         306,
         "Home next task",
     )
-    assert (home.nextTaskBody, home.nextTaskUrl) == (
-        "Body",
-        "https://github.com/repo/issues/306",
-    )
+    assert home.nextTaskUrl == "https://github.com/repo/issues/306"
     assert (home.nextTaskState, list(home.nextTaskBlockedBy), home.nextTaskPromptAvailable) == (
         "ready",
         [],

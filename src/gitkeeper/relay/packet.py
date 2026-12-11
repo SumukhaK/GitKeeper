@@ -53,7 +53,6 @@ def _fence_for(text: str) -> str:
 def build_review_packet(
     *,
     review_prompt: str,
-    repository: str,
     pr: PacketPr,
     issue: PacketIssue | None,
     checks: tuple[tuple[str, str], ...],
