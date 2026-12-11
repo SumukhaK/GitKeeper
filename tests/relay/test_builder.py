@@ -184,6 +184,7 @@ REPLY = "Done.\n\n## What changed\nAdds it.\n\n## Verification\n`pytest -q`: 3 p
         ("## Verification", "## Verification\nThe worker sent no proof"),
         (REPLY + "x" * 70_000, "3 passedx"),
     ],
+    ids=["sections", "no-sections", "empty-verification", "over-github-limit"],
 )
 def test_the_pr_body_carries_the_workers_own_proof(store, reply, expected):
     github = FakeGitHub()
