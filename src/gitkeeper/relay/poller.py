@@ -9,6 +9,7 @@ from gitkeeper.queue.checks import CheckConclusion, CheckState, PullRequestSnaps
 from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.cadence import FAST, next_delay
+from gitkeeper.relay.ci_log import infra_signature
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
@@ -92,17 +93,28 @@ def _failed_text(state: CheckState, github, repository: str) -> str:
     return "\n".join(texts)
 
 
+def _failed_jobs(state: CheckState) -> tuple[int, ...]:
+    return tuple(
+        int(result.check_run_id)
+        for result in state.results
+        if result.conclusion is CheckConclusion.failure
+    )
+
+
 def _missing(state: CheckState) -> tuple[str, ...]:
     seen = {item.check_id for item in state.results}
     return tuple(name for name in state.required_check_ids if name not in seen)
 
 
-def _check_outcome(state: CheckState, missing_expired: bool = False, failure_text: str = "") -> str:
+def _check_outcome(
+    state: CheckState, missing_expired: bool = False, failure_text: str = "", log: str = ""
+) -> str:
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
         if _SHA256.fullmatch(state.head_sha) and _CHECKOUT_TEXT.search(failure_text):
             return "sha256"
-        return "infra" if _INFRA_TEXT.search(failure_text) else "failed"
+        infra = _INFRA_TEXT.search(failure_text) or infra_signature(log)
+        return "infra" if infra else "failed"
     if _INFRA.intersection(results):
         return "infra"
     if _missing(state):
@@ -131,6 +143,7 @@ class RelayPoller:
         self._delay = FAST
         self._hurried = False
         self._first_seen: dict[tuple[str, int, str], float] = {}
+        self._job_logs: dict[tuple[str, int], str] = {}
 
     def set_owner(self, owner: str) -> None:
         """Follow a GitHub account switch without rebuilding the poller."""
@@ -141,6 +154,13 @@ class RelayPoller:
     def hurry(self) -> None:
         """Poll fast again after the next poll: the owner or a bot just acted."""
         self._hurried = True
+
+    def _job_log(self, repository: str, job_ids: tuple[int, ...]) -> str:
+        """Failed job logs, each downloaded once: a re-run gets a new job id."""
+        for job_id in job_ids:
+            if (repository, job_id) not in self._job_logs:
+                self._job_logs[(repository, job_id)] = self._github.get_job_log(repository, job_id)
+        return "\n".join(self._job_logs[(repository, job_id)] for job_id in job_ids)
 
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
@@ -160,6 +180,7 @@ class RelayPoller:
                         state,
                         now - first_seen >= 600,
                         _failed_text(state, self._github, repo),
+                        self._job_log(repo, _failed_jobs(state)),
                     )
                     missing = _missing(state) if outcome == "missing" else ()
                 facts = PrFacts(

@@ -8,6 +8,7 @@ class CiFailure:
     check_name: str
     annotations: tuple[str, ...]
     summary: str
+    log_excerpt: str = ""
 
     def __post_init__(self) -> None:
         if not self.check_name.strip():
@@ -49,7 +50,10 @@ def _failure_section(failure: CiFailure) -> str:
         annotation_lines = annotation_lines[:20]
     annotations = "\n".join(f"- {line}" for line in annotation_lines)
     summary = failure.summary[:4_000]
-    return f"### {failure.check_name}\n{annotations}\n\nSummary:\n{summary}"
+    section = f"### {failure.check_name}\n{annotations}\n\nSummary:\n{summary}"
+    if failure.log_excerpt.strip():
+        section += f"\n\nFrom the job log:\n```\n{failure.log_excerpt.strip()}\n```"
+    return section
 
 
 def ci_fix_prompt(

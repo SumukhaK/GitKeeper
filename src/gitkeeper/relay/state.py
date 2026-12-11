@@ -103,6 +103,8 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
         return _from_checks(current, facts)
     if record.phase is Phase.ci_pending or _blocked_reason(facts) is not None:
         return _from_checks(record, facts)
+    if record.phase is Phase.blocked and record.blocked_reason == _BLOCKING_CHECKS["infra"]:
+        return _from_checks(record, facts)
     if record.phase is Phase.ci_failed and facts.checks == "passed":
         return replace(record, phase=Phase.review_needed, blocked_reason=None)
     return record
