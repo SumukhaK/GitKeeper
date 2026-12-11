@@ -53,6 +53,7 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     actionCompleted = Signal(str, str, int, str)
     _items_loaded = Signal(object)
@@ -93,6 +94,8 @@ class ReviewsViewModel(QObject):
         self._refresh_thread = None
         self._actions_async = actions_async
         self._action_thread = None
+        self._busy = {}
+        self._merged = set()
         self._items_loaded.connect(self._apply_items)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
@@ -104,6 +107,9 @@ class ReviewsViewModel(QObject):
         lambda self: any("review_packet" in i["allowed_actions"] for i in self._items),
         notify=changed,
     )
+    # Pull requests with an action in flight: "owner/repo#number" -> action. Its own signal,
+    # because changed rebuilds the cards and would clear a half-typed verdict.
+    busyActions = Property("QVariantMap", lambda self: dict(self._busy), notify=busyChanged)
     error_message = Property(str, lambda self: self._error, notify=changed)
     autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
 
@@ -220,6 +226,11 @@ class ReviewsViewModel(QObject):
         self._paused = data["paused"]
         self._resting = data["resting"]
         self.changed.emit()
+        listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
+        for key in self._merged - listed:
+            self._busy.pop(key, None)
+            self._merged.discard(key)
+            self.busyChanged.emit()
         return True
 
     def _call_action(self, work):
@@ -227,6 +238,14 @@ class ReviewsViewModel(QObject):
             return work(), ""
         except (QueueError, VerdictError, ValueError, KeyError, sqlite3.Error) as error:
             return None, _error_text(error)
+
+    def _busy_worker(self, key, *args):
+        try:
+            self._action_worker(*args)
+        finally:
+            if key not in self._merged:
+                self._busy.pop(key, None)
+                self.busyChanged.emit()
 
     def _action_worker(self, action, repository, pr_number, method, args):
         store = None
@@ -252,9 +271,14 @@ class ReviewsViewModel(QObject):
             result, error = self._call_action(lambda: getattr(self._actions, method)(*args))
             self._finish_action(action, repository, pr_number, result, error)
             return default if error else result
+        key = f"{repository}#{pr_number}"
+        if key in self._busy:
+            return default
+        self._busy[key] = action
+        self.busyChanged.emit()
         self._action_thread = threading.Thread(
-            target=self._action_worker,
-            args=(action, repository, pr_number, method, args),
+            target=self._busy_worker,
+            args=(key, action, repository, pr_number, method, args),
             name=f"gitkeeper-review-{action}",
             daemon=True,
         )
@@ -264,6 +288,9 @@ class ReviewsViewModel(QObject):
     def _finish_action(self, action, repository, pr_number, result, error):
         self._action_thread = None
         self._error = error
+        if action == "merge" and not error:
+            # The card stays disabled until a refresh takes it off the list.
+            self._merged.add(f"{repository}#{pr_number}")
         self.changed.emit()
         text = result if isinstance(result, str) else "1" if result else ""
         self.actionCompleted.emit(action, repository, pr_number, text)

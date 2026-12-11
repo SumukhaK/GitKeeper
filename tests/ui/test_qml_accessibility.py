@@ -1,9 +1,12 @@
 import os
+import threading
 import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+
+from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import (
@@ -22,6 +25,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
@@ -967,6 +971,77 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
         REPO, 56, expected_head_sha=HEAD
     )
     assert dialog.property("visible") is False
+
+
+def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    release, calls = threading.Event(), []
+
+    class FakeStore:
+        def __init__(self, path):
+            pass
+
+        def close(self):
+            pass
+
+    class FakeActions:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def merge(self, repository, pr_number):
+            calls.append(pr_number)
+            release.wait(5)
+            raise MergeRefused()
+
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    monkeypatch.setattr(reviews_module, "RelayStore", FakeStore)
+    monkeypatch.setattr(reviews_module, "RelayActions", FakeActions)
+    reviews._actions_async = True
+    merge = find_control(window, "reviewMerge56Button")
+    try:
+        reviews.merge(REPO, 56)
+        QTest.qWait(50)
+        assert merge.property("enabled") is False
+        assert merge.property("text") == "Merging…"
+        assert find_control(window, "reviewsItem56").property("opacity") < 1
+        assert reviews.merge(REPO, 56) is False
+    finally:
+        release.set()
+    deadline = time.monotonic() + 2
+    while reviews.busyActions and time.monotonic() < deadline:
+        QTest.qWait(10)
+    QTest.qWait(50)
+
+    assert calls == [56]
+    merge = find_control(window, "reviewMerge56Button")
+    assert merge.property("enabled") is True
+    assert merge.property("text") == "Merge"
+    assert find_control(window, "reviewsItem56").property("opacity") == 1
+    assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
+
+
+def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    relay = reviews._store
+    monkeypatch.setattr(reviews_module, "RelayStore", lambda path: Mock())
+    monkeypatch.setattr(reviews_module, "RelayActions", lambda *a, **k: Mock(merge=lambda *a: True))
+    reviews._actions_async = True
+    reviews.merge(REPO, 56)
+    reviews._action_thread and reviews._action_thread.join(2)
+    QTest.qWait(100)
+
+    merge = find_control(window, "reviewMerge56Button")
+    assert merge.property("enabled") is False
+    assert merge.property("text") == "Merging…"
+    assert reviews.merge(REPO, 56) is False
+
+    relay.list_active.return_value = []
+    reviews.refresh()
+    assert reviews.items == []
+    assert reviews.busyActions == {}
 
 
 def test_merge_dialog_reads_as_a_ninja_scroll():

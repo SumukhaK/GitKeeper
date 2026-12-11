@@ -20,7 +20,7 @@ TEMPLATES = {
         "changes": (
             "Fix PR <PR_NUMBER> on <BRANCH>: <WORKER PROMPT from the reviewer's verdict block>"
         ),
-        "task": "Task <ISSUE_NUMBER>: <ISSUE_TITLE>\n<ISSUE_BODY>",
+        "task": "Task <ISSUE_NUMBER>: <ISSUE_TITLE> on <BASE_BRANCH>\n<ISSUE_BODY>",
     }
 }
 APPROVE = "VERDICT: APPROVE"
@@ -183,6 +183,7 @@ def make(
     relay.get_commit_diff.return_value = "+ fox spirit"
     relay.get_check_state.return_value = relay.checks
     relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
+    relay.integration_branch.return_value = "develop"
     relay.get_check_annotations.side_effect = lambda repo, run_id: ("AssertionError: expected fox",)
     relay.get_job_log.return_value = "FoxTest > feeds FAILED\n"
     relay.fail = lambda name, error: setattr(getattr(relay, name), "side_effect", error)
@@ -300,7 +301,7 @@ def test_every_pr_slot_refuses_missing_pr_or_illegal_phase(method, missing):
         ("ci_fix_prompt", C, CHANGES, "CI-fix attempt 2 of 3", C),
         ("merge", M, CHANGES, True, Phase.done),
         ("reset", B, CHANGES, True, Phase.ci_pending),
-        ("next_task_prompt", R, CHANGES, "Task 60: R15 Config\nTask body", R),
+        ("next_task_prompt", R, CHANGES, "Task 60: R15 Config on develop\nTask body", R),
     ],
 )
 def test_every_slot_success_path(method, phase, text, expected, next_phase):

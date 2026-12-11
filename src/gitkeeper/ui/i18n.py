@@ -158,6 +158,7 @@ _ENGLISH = {
     "reviews.action.ciPrompt": "Copy CI-fix prompt",
     "reviews.action.workerPrompt": "Copy worker prompt",
     "reviews.action.merge": "Merge",
+    "reviews.action.merging": "Merging…",
     "reviews.action.reset": "Reset",
     "reviews.mergeTitle": "Confirm merge",
     "reviews.mergeBody": (
@@ -395,6 +396,7 @@ _SPANISH = {
     "reviews.action.ciPrompt": "Copiar instrucción de arreglo de CI",
     "reviews.action.workerPrompt": "Copiar instrucción del trabajador",
     "reviews.action.merge": "Fusionar",
+    "reviews.action.merging": "Fusionando…",
     "reviews.action.reset": "Restablecer",
     "reviews.mergeTitle": "Confirmar fusión",
     "reviews.mergeBody": (
@@ -639,6 +641,7 @@ _FRENCH = {
     "reviews.action.ciPrompt": "Copier la consigne de correction CI",
     "reviews.action.workerPrompt": "Copier la consigne de l'agent",
     "reviews.action.merge": "Fusionner",
+    "reviews.action.merging": "Fusion en cours…",
     "reviews.action.reset": "Réinitialiser",
     "reviews.mergeTitle": "Confirmer la fusion",
     "reviews.mergeBody": (
@@ -876,6 +879,7 @@ _GERMAN = {
     "reviews.action.ciPrompt": "CI-Fix-Prompt kopieren",
     "reviews.action.workerPrompt": "Worker-Prompt kopieren",
     "reviews.action.merge": "Mergen",
+    "reviews.action.merging": "Wird gemergt…",
     "reviews.action.reset": "Zurücksetzen",
     "reviews.mergeTitle": "Merge bestätigen",
     "reviews.mergeBody": (
@@ -1106,6 +1110,7 @@ _CHINESE = {
     "reviews.action.ciPrompt": "复制 CI 修复提示",
     "reviews.action.workerPrompt": "复制工作提示",
     "reviews.action.merge": "合并",
+    "reviews.action.merging": "正在合并…",
     "reviews.action.reset": "重置",
     "reviews.mergeTitle": "确认合并",
     "reviews.mergeBody": (

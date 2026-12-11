@@ -178,7 +178,9 @@ class RelayActions:
         issue = self.github.next_task_issue(repository)
         if issue is None:
             raise ValueError("no next task")
-        return render_task_prompt(self._template(repository, "task"), issue)
+        return render_task_prompt(
+            self._template(repository, "task"), issue, self.github.integration_branch(repository)
+        )
 
     def rerun_infra(self, repository: str, pr_number: int) -> int:
         """Re-run the failed, cancelled or timed-out jobs of the stored head; return how many."""
