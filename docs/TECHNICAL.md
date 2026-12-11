@@ -80,7 +80,7 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | *(none)* / `ci_pending` | checks `failed` | `ci_failed` | `ci_attempts += 1` |
 | `ci_pending` | checks `passed` | `review_needed` | |
 | `ci_pending` | checks `failed` and `ci_attempts == 3` | `blocked` | reason `ci_attempts_exhausted` |
-| *(any but done)* | checks `infra` (cancelled, timed out, startup failure, or a failure whose annotations show a network or rate-limit error) | `blocked` | reason `ci_infrastructure` — never a code failure |
+| *(any but done)* | checks `infra` (cancelled, timed out, startup failure, or a failure whose annotations show a network or rate-limit error) | `blocked` | reason `ci_infrastructure` — never a code failure. With autopilot on and not paused, GitKeeper re-runs those jobs once per head (`infra_rerun_due`); a second infrastructure failure on the same head stays blocked for the owner |
 | *(any but done)* | checks `missing` (a required check still has no run 10 min after this process first saw the head) | `blocked` | reason `checks_missing: <names>` — usually a typo, a renamed job or CI that does not run |
 | `review_needed`, `awaiting_verdict` | owner copies packet | `awaiting_verdict` | |
 | `awaiting_verdict` | verdict APPROVE | `ready_to_merge` | `reviewed_sha = head_sha`; verdict posted as PR comment |

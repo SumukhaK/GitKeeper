@@ -13,7 +13,7 @@ from gitkeeper.relay.autopilot_fix import fix_once
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.opencode import RunResult, run_opencode
-from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.state import Phase, PrRecord, infra_rerun_due
 from gitkeeper.relay.workspace import WorkspaceError
 
 # Errors that become a status line instead of ending the autopilot thread.
@@ -63,6 +63,9 @@ class Autopilot:
             if ladder.is_paused(self.store):
                 return "autopilot paused"
             records = sorted(self.store.list_active(), key=lambda r: r.number)
+            rerun = self._rerun_infra(records)
+            if rerun:
+                return rerun
             notice = self._clear_stale_focus(records)
             blocked = self._blocked_kinds()
             chosen = self._next_action(records, blocked)
@@ -74,6 +77,19 @@ class Autopilot:
         kind, record = chosen
         self._progress(f"#{record.number}: {kind} in progress")
         return f"{notice}{self._run(record, kind, now)}"
+
+    def _rerun_infra(self, records: list[PrRecord]) -> str:
+        """Re-run CI once per head for an infrastructure block; needs no model."""
+        for record in records:
+            key = f"infra_rerun:{record.repository}#{record.number}"
+            if not infra_rerun_due(record, rerun_sha=self.store.get_setting(key, "")):
+                continue
+            # Record first, so a failing re-run call is not repeated every poll.
+            self.store.set_setting(key, record.head_sha)
+            count = self.actions.rerun_infra(record.repository, record.number)
+            jobs = "job" if count == 1 else "jobs"
+            return f"#{record.number}: re-ran {count} failed CI {jobs} (infrastructure)"
+        return ""
 
     def _blocked_kinds(self) -> set[str]:
         ladders = {
