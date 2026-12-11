@@ -203,7 +203,7 @@ Item {
                             id: phaseChip
                             objectName: "reviewsPhase" + item.pr_number
                             anchors.centerIn: parent
-                            text: t["phase." + item.phase]
+                            text: card.busyAction === "merge" ? t["reviews.action.merging"] : t["phase." + item.phase]
                             textFormat: Text.PlainText; Accessible.name: text
                             color: root.phaseColor(item)
                             font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
