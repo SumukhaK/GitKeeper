@@ -1,8 +1,9 @@
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 
-from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
+from gitkeeper.queue.errors import MergeRefused, PullRequestNotFound, StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.state import Phase, PrRecord
 
@@ -200,3 +201,30 @@ def test_verdict_for_the_reviewed_head_is_recorded():
     relay, actions = opted_in(Phase.awaiting_verdict)
     actions.submit_verdict(REPO, 56, "VERDICT: APPROVE", HEAD)
     assert relay.record.reviewed_sha == HEAD
+
+
+def ready_to_merge():
+    relay, actions = make(Phase.ready_to_merge)
+    relay.record = replace(relay.record, reviewed_sha=HEAD)
+    relay.get.return_value = relay.record
+    return relay, actions
+
+
+def test_a_merge_takes_the_pull_request_off_the_list_at_once():
+    relay, actions = ready_to_merge()
+
+    assert actions.merge(REPO, 56) is True
+
+    relay.merge_pull_request.assert_called_once_with(REPO, 56, expected_head_sha=HEAD)
+    assert relay.record.phase is Phase.done
+
+
+def test_a_refused_merge_leaves_the_pull_request_ready():
+    relay, actions = ready_to_merge()
+    relay.merge_pull_request.side_effect = MergeRefused()
+
+    with pytest.raises(MergeRefused):
+        actions.merge(REPO, 56)
+
+    assert relay.record.phase is Phase.ready_to_merge
+    relay.put.assert_not_called()
