@@ -84,11 +84,17 @@ class Autopilot:
             key = f"infra_rerun:{record.repository}#{record.number}"
             if not infra_rerun_due(record, rerun_sha=self.store.get_setting(key, "")):
                 continue
-            # Record first, so a failing re-run call is not repeated every poll.
+            runs = self.actions.infra_rerun_runs(record.repository, record.number)
+            if runs is None:
+                continue  # CI still running: wait, without using the head's one try.
+            # Record before the call, so a refused re-run is not repeated every poll.
             self.store.set_setting(key, record.head_sha)
-            count = self.actions.rerun_infra(record.repository, record.number)
-            jobs = "job" if count == 1 else "jobs"
-            return f"#{record.number}: re-ran {count} failed CI {jobs} (infrastructure)"
+            self.actions.rerun_runs(record.repository, runs)
+            plural = "run" if len(runs) == 1 else "runs"
+            return (
+                f"#{record.number}: re-ran the failed jobs of {len(runs)} CI {plural} "
+                "(infrastructure)"
+            )
         return ""
 
     def _blocked_kinds(self) -> set[str]:

@@ -85,14 +85,6 @@ def _ignored_authors(pulls: Mapping[str, Sequence[PullRequestSnapshot]], owner: 
     return ignored
 
 
-def _failed_text(state: CheckState, github, repository: str) -> str:
-    texts = []
-    for result in state.results:
-        if result.conclusion is CheckConclusion.failure:
-            texts.extend(github.get_check_annotations(repository, int(result.check_run_id)))
-    return "\n".join(texts)
-
-
 def _failed_jobs(state: CheckState) -> tuple[int, ...]:
     return tuple(
         int(result.check_run_id)
@@ -106,15 +98,25 @@ def _missing(state: CheckState) -> tuple[str, ...]:
     return tuple(name for name in state.required_check_ids if name not in seen)
 
 
+def _is_infra(job: tuple[str, str]) -> bool:
+    """A job's (annotations, log): network words count in annotations, signatures in the log."""
+    annotations, log = job
+    return bool(_INFRA_TEXT.search(annotations) or infra_signature(log))
+
+
 def _check_outcome(
-    state: CheckState, missing_expired: bool = False, failure_text: str = "", log: str = ""
+    state: CheckState,
+    missing_expired: bool = False,
+    failures: Mapping[int, tuple[str, str]] | None = None,
 ) -> str:
+    """failures: each failed job's (annotations, log tail), by job id."""
     results = [item.conclusion for item in state.results]
     if CheckConclusion.failure in results:
-        if _SHA256.fullmatch(state.head_sha) and _CHECKOUT_TEXT.search(failure_text):
+        jobs = list((failures or {}).values())
+        if _SHA256.fullmatch(state.head_sha) and any(_CHECKOUT_TEXT.search(a) for a, _ in jobs):
             return "sha256"
-        infra = _INFRA_TEXT.search(failure_text) or infra_signature(log)
-        return "infra" if infra else "failed"
+        # Infrastructure only when every failed job shows it: one real failure is code.
+        return "infra" if jobs and all(_is_infra(job) for job in jobs) else "failed"
     if _INFRA.intersection(results):
         return "infra"
     if _missing(state):
@@ -155,12 +157,15 @@ class RelayPoller:
         """Poll fast again after the next poll: the owner or a bot just acted."""
         self._hurried = True
 
-    def _job_log(self, repository: str, job_ids: tuple[int, ...]) -> str:
-        """Failed job logs, each downloaded once: a re-run gets a new job id."""
-        for job_id in job_ids:
+    def _failure_texts(self, repository: str, state: CheckState) -> dict[int, tuple[str, str]]:
+        """Each failed job's annotations and log; a log is downloaded once per job id."""
+        texts = {}
+        for job_id in _failed_jobs(state):
             if (repository, job_id) not in self._job_logs:
                 self._job_logs[(repository, job_id)] = self._github.get_job_log(repository, job_id)
-        return "\n".join(self._job_logs[(repository, job_id)] for job_id in job_ids)
+            notes = self._github.get_check_annotations(repository, job_id)
+            texts[job_id] = ("\n".join(notes), self._job_logs[(repository, job_id)])
+        return texts
 
     def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
         updates: list[PrRecord] = []
@@ -177,10 +182,7 @@ class RelayPoller:
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
                     outcome = _check_outcome(
-                        state,
-                        now - first_seen >= 600,
-                        _failed_text(state, self._github, repo),
-                        self._job_log(repo, _failed_jobs(state)),
+                        state, now - first_seen >= 600, self._failure_texts(repo, state)
                     )
                     missing = _missing(state) if outcome == "missing" else ()
                 facts = PrFacts(
