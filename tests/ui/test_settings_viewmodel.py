@@ -776,7 +776,6 @@ def test_home_keeps_github_signed_in_when_opencode_is_missing():
     home = HomeViewModel(connection_check=lambda: status)
     home.checkAuth()
     assert (home.authStatus, home.githubAccount) == ("signed_in", "Octo-Dev")
-    assert home.opencodeError == "OpenCode is not installed."
 
 
 def test_sign_out_pauses_refreshes_and_reports_failures():

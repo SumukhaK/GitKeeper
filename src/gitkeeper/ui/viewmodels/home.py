@@ -20,7 +20,7 @@ from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 
 _MAX_ENTRIES = 200
-_AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
 _METER_KEYS = {
     "rolling": "quota.plan5h",
     "weekly": "quota.planWeek",
@@ -164,7 +164,7 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._current_pr, self._queue = "", 0
         self._current_pr_number, self._current_review_rounds = 0, 0
-        self._current_ci_attempts, self._current_phase = 0, ""
+        self._current_phase = ""
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
@@ -212,7 +212,6 @@ class HomeViewModel(QObject):
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
     currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
-    currentCiAttempts = Property(int, lambda self: self._current_ci_attempts, notify=changed)
     currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
     maxReviewRounds = Property(int, lambda self: state.MAX_REVIEW_ROUNDS, notify=changed)
     hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
@@ -222,15 +221,11 @@ class HomeViewModel(QObject):
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
-    opencodeError = Property(
-        str, lambda self: self._status_map.get("opencode_error", ""), notify=changed
-    )
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
-    authCommands = Property(str, lambda self: _AUTH_COMMANDS, notify=changed)
+    authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
     mascotPose = Property(
         str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
     )
-    quotaLoading = Property(bool, lambda self: self._quota_loading, notify=changed)
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
     quotaStale = Property(
@@ -246,7 +241,6 @@ class HomeViewModel(QObject):
     nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
     nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
     nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
-    nextTaskBody = Property(str, lambda self: self._task("body", ""), notify=changed)
     nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
     nextTaskState = Property(
         str,
@@ -576,11 +570,10 @@ class HomeViewModel(QObject):
     def _apply_current_record(self, record) -> None:
         if record is None:
             self._current_pr_number, self._current_review_rounds = 0, 0
-            self._current_ci_attempts, self._current_phase = 0, ""
+            self._current_phase = ""
             return
         self._current_pr_number = record.number
         self._current_review_rounds = record.review_rounds
-        self._current_ci_attempts = record.ci_attempts
         self._current_phase = record.phase.value
 
     @Slot()
@@ -752,7 +745,7 @@ class HomeViewModel(QObject):
     def openTerminal(self) -> None:
         opener = self._open_terminal or default_open_terminal
         try:
-            notice = opener(_AUTH_COMMANDS)
+            notice = opener(AUTH_COMMANDS)
         except OSError as error:
             notice = f"Could not open a terminal: {error}"
         self.append("INFO", notice)

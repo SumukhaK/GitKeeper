@@ -328,7 +328,6 @@ Item {
                             }
                         }
                         Text {
-                            id: promptLabel
                             objectName: "reviewWorkerPrompt" + item.pr_number + "Text"
                             visible: promptOpen
                             height: promptOpen ? implicitHeight : 0

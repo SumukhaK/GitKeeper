@@ -24,9 +24,7 @@ from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.relay.usage import tracks_go
-from gitkeeper.ui.viewmodels.home import default_open_terminal
-
-_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+from gitkeeper.ui.viewmodels.home import AUTH_COMMANDS, default_open_terminal
 
 _NOTICE_KEYS = {
     "no_review": "settings.noReviewModels",
@@ -504,7 +502,7 @@ class SettingsViewModel(QObject):
     @Slot()
     def signIn(self) -> None:
         try:
-            self._sign_in_notice = (self._open_terminal or default_open_terminal)(_COMMANDS)
+            self._sign_in_notice = (self._open_terminal or default_open_terminal)(AUTH_COMMANDS)
         except OSError as error:
             self._sign_in_notice = f"Could not open a terminal: {error}"
         self.changed.emit()
