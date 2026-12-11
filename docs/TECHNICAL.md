@@ -451,6 +451,11 @@ the owner confirms in the dialog, the run claims one task per repository, create
 `prompts/task.md`, runs one worker pass, requires a commit, pushes the branch and opens one PR with `Closes #N` and a
 **Verification** section, then stops.
 
+`task.md` is written for a worker that creates its own branch and PR. `builder_addendum` in
+`relay/prompts.py` replaces those steps: the branch is checked out, GitKeeper pushes and opens the
+PR, and the worker ends its reply with **What changed** and **Verification**, which become the PR
+body. A reply without proof says so in the PR.
+
 It never merges, never pushes the default branch, and never edits docs/status or guardrails.
 Paused/off refuses; a worker error or no commit opens no PR and reports the
 reason. The claim exists only while a build runs; evidence (branch, model, PR, reason) lives in

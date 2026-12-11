@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from gitkeeper.relay.builder import build_once, builder_branch, claim
+from gitkeeper.relay.builder import build_once, claim
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
@@ -17,6 +17,7 @@ from gitkeeper.relay.workspace import WorkspaceError
 REPO = "SumukhaK/GitKeeper"
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
 FLASH = "opencode-go/deepseek-v4.1-flash"
+BRANCH = "feature/308-owner-triggered-start-builder-orchestration"
 TITLE = "Owner-triggered Start builder orchestration"
 
 
@@ -68,7 +69,7 @@ def task():
         url="https://github.com/SumukhaK/GitKeeper/issues/308",
         state="ready",
         blocked_by=(),
-        branch="feature/owner-triggered-start-builder-orchestration",
+        branch=BRANCH,
         prompt="TASK PROMPT",
         prompt_available=True,
     )
@@ -108,13 +109,11 @@ def test_build_claims_opens_one_pr_and_releases(store):
     status = run(store, workspace, github)
 
     assert status == "opened https://github.com/SumukhaK/GitKeeper/pull/400"
-    branch = builder_branch(task())
-    assert branch.startswith("feature/308-owner-triggered-start")
-    assert workspace.prepared == [(REPO, branch, "develop")]
-    assert workspace.pushed == [("worktree", branch)]
+    assert workspace.prepared == [(REPO, BRANCH, "develop")]
+    assert workspace.pushed == [("worktree", BRANCH)]
     assert claim(store, REPO) is None
     repo, title, body, head, base = github.pulls[0]
-    assert (repo, title, head, base) == (REPO, f"#308 {TITLE}", branch, "develop")
+    assert (repo, title, head, base) == (REPO, f"#308 {TITLE}", BRANCH, "develop")
     assert "Closes #308" in body and "## Verification" in body
 
 
@@ -162,15 +161,40 @@ def test_paused_refuses_without_claiming(store):
     assert claim(store, REPO) is None
 
 
-def test_prompt_carries_the_task_and_the_branch(store):
+def test_the_worker_gets_one_set_of_git_rules(store):
     runner = FakeRunner(RunResult("Implemented.", "none", ""))
 
     run(store, runner=runner)
 
     message = runner.calls[0][-1]
-    assert "TASK PROMPT" in message
-    assert "owner-triggered builder" in message
-    assert builder_branch(task()) in message
+    assert message.startswith("TASK PROMPT")
+    assert f"`{BRANCH}` is already checked out" in message and "`develop`" in message
+    assert "Do not push, merge or open a pull request" in message
+    assert "git push" not in message
+
+
+REPLY = "Done.\n\n## What changed\nAdds it.\n\n## Verification\n`pytest -q`: 3 passed"
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        (REPLY, REPLY.removeprefix("Done.\n\n")),
+        ("All good.", "## Verification\nThe worker sent no proof"),
+        ("## Verification", "## Verification\nThe worker sent no proof"),
+        (REPLY + "x" * 70_000, "3 passedx"),
+    ],
+)
+def test_the_pr_body_carries_the_workers_own_proof(store, reply, expected):
+    github = FakeGitHub()
+
+    run(store, github=github, runner=FakeRunner(RunResult(reply, "none", "")))
+
+    body = github.pulls[0][2]
+    assert body.startswith("## Linked issue\nCloses #308\n")
+    assert expected in body
+    assert f"{FLASH} at head" in body
+    assert len(body) < 65_536
 
 
 def test_branches_from_and_targets_the_integration_branch(store):
