@@ -15,15 +15,6 @@ ui = ["PySide6", "pytest-qt"]
 
 [tool.ruff]
 line-length = 100
-include = [
-    "src/gitkeeper/relay/**/*.py",
-    "tests/relay/**/*.py",
-    "src/gitkeeper/ui/**/*.py",
-    "tests/ui/**/*.py",
-]
-extend-exclude = [
-    "src/gitkeeper/queue",
-]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "C90", "ERA", "TID", "BLE"]

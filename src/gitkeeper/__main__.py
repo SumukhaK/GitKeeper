@@ -22,14 +22,14 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, reset_claim
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, poll_error_line
-from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.state import Phase
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import find_next_task
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
-from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
@@ -130,7 +130,7 @@ class Composition:
         def run() -> None:
             try:
                 loop()
-            except Exception as error:  # A windowed app has no console: say why work stopped.
+            except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
                 self.reviews.autopilot_status_posted.emit(
                     f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
                 )
@@ -154,9 +154,7 @@ class Composition:
                 if line:
                     self.reviews.autopilot_status_posted.emit(line)
                 owner = self._owner or self._config.owner
-                line, self._last_ignored = ignored_line(
-                    result.ignored, owner, self._last_ignored
-                )
+                line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
                 if line:
                     self.reviews.autopilot_status_posted.emit(line)
                 if self.runtime.is_set():
@@ -199,6 +197,72 @@ class Composition:
         self.store.close()
 
 
+def _next_task_finder(config: Config, github: Any, templates: Any) -> Callable[[], Any]:
+    def next_task():
+        for repository in config.repositories:
+            task = find_next_task(repository, github, templates)
+            if task is not None:
+                return task
+        return None
+
+    return next_task
+
+
+def _builder_starter(
+    config: Config,
+    github: Any,
+    store: RelayStore,
+    runtime: threading.Event,
+    wake: threading.Event,
+) -> Callable[..., str]:
+    def start_builder(task, progress):
+        worker_store = RelayStore(store.path)  # sqlite connections stay on their own thread
+        try:
+            return build_once(
+                task,
+                worker_store,
+                Workspace(),
+                github,
+                config=config,
+                now=datetime.now(timezone.utc),
+                progress=progress,
+                paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
+            )
+        finally:
+            worker_store.close()
+            wake.set()
+
+    return start_builder
+
+
+def _autopilot_factory(
+    config: Config,
+    github: Any,
+    templates: Any,
+    runtime: threading.Event,
+    progress: Callable[[str], None],
+) -> Callable[[RelayStore], Autopilot]:
+    def build(worker_store: RelayStore) -> Autopilot:
+        actions = RelayActions(
+            github,
+            worker_store,
+            templates,
+            config.required_checks,
+            review_status=config.review_status,
+        )
+        return Autopilot(
+            actions,
+            worker_store,
+            Workspace(),
+            github,
+            config,
+            runtime=runtime,
+            progress=progress,
+        )
+
+    return build
+
+
 def compose(
     config: Config,
     *,
@@ -214,11 +278,8 @@ def compose(
     github = github or GitHubRestClient("https://api.github.com", gh_token_provider())
     templates = load_templates(github, config.repositories)
     owns_store = store is None
-    if store is None:
-        store = RelayStore(database or store_path())
-    if database is None:
-        database = getattr(store, "path", None) or store_path()
-    database = Path(database)
+    store = store or RelayStore(database or store_path())
+    database = Path(database or store.path)
     for repository in config.repositories:
         reset_claim(store, repository)
     translator = Translator(store=store)
@@ -260,30 +321,6 @@ def compose(
     def stop_runtime() -> None:
         runtime.clear()
 
-    def next_task():
-        for repository in config.repositories:
-            task = find_next_task(repository, github, templates)
-            if task is not None:
-                return task
-        return None
-
-    def start_builder(task, progress):
-        worker_store = RelayStore(store.path)
-        try:
-            return build_once(
-                task,
-                worker_store,
-                Workspace(),
-                github,
-                config=config,
-                now=datetime.now(timezone.utc),
-                progress=progress,
-                paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
-            )
-        finally:
-            worker_store.close()
-            wake.set()
-
     home = HomeViewModel(
         store,
         start_runtime=start_runtime,
@@ -295,8 +332,8 @@ def compose(
             ladder.review_models(config, store),
             ladder.worker_models(config, store),
         ),
-        next_task=next_task,
-        start_builder=start_builder,
+        next_task=_next_task_finder(config, github, templates),
+        start_builder=_builder_starter(config, github, store, runtime, wake),
         connections_async=True,
         translator=translator,
     )
@@ -319,25 +356,9 @@ def compose(
             store.close()
         raise
 
-    def default_autopilot(worker_store: RelayStore) -> Autopilot:
-        actions = RelayActions(
-            github,
-            worker_store,
-            templates,
-            config.required_checks,
-            review_status=config.review_status,
-        )
-        return Autopilot(
-            actions,
-            worker_store,
-            Workspace(),
-            github,
-            config,
-            runtime=runtime,
-            progress=reviews.autopilot_status_posted.emit,
-        )
-
-    factory = autopilot_factory or default_autopilot
+    factory = autopilot_factory or _autopilot_factory(
+        config, github, templates, runtime, reviews.autopilot_status_posted.emit
+    )
     composition = Composition(
         github,
         store,

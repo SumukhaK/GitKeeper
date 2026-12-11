@@ -12,9 +12,10 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+import tomllib
 
 _PATTERNS: dict[str, re.Pattern[str]] = {
     ".py": re.compile(r"^(?:async\s+)?(class|def)\s+([A-Za-z]\w*)", re.MULTILINE),
