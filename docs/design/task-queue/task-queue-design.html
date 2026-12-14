@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitKeeper task queue design</title>
+<meta name="claude:search" content="A design proposal for a desktop app's cross-repository task queue: a working mock-up where tasks from several repositories can be dragged, moved by keyboard, interleaved or grouped by repository. It also sets out a dark, ink-and-paper visual refresh with colour, type and spacing tokens, component anatomy, empty and error states, accessibility rules and the logic that picks the next task. Like a product spec with an interactive prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;
+--canvas:#0E0E0D;--s1:#161615;--s2:#1E1E1C;--s3:#262624;
+--hair:#2A2927;--line:#6A665E;
+--ink:#ECE7DC;--ink2:#A9A398;--ink3:#8A857B;
+--shu:#E4633F;--matcha:#9DBB86;--kincha:#D2AE5B;--beni:#EC7B70;
+--ai:#8DA6DB;--fuji:#B3A5DC;--asagi:#78BFC0;--sakura:#E0A7B0;
+--sans:"Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;
+--mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace;
+--seal:"Noto Serif JP","Yu Mincho",serif}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:var(--ink);text-decoration-color:var(--ink3);text-underline-offset:3px}
+a:hover{text-decoration-color:var(--ink)}
+code,.mono{font-family:var(--mono);font-size:.875em}
+code{overflow-wrap:anywhere;color:var(--ink2)}
+h1,h2,h3{font-weight:600;line-height:1.1;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:14px}
+h3{font-size:18px;margin-bottom:8px}
+p{margin:0 0 14px;max-width:68ch}
+.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:18px;color:var(--ink2);max-width:62ch}
+.small{font-size:13px;color:var(--ink3)}
+.nav{display:flex;gap:22px;overflow-x:auto;padding:14px max(5vw,16px);border-bottom:1px solid var(--hair);position:sticky;top:0;background:color-mix(in srgb,var(--canvas) 92%,transparent);backdrop-filter:blur(8px);z-index:20;font-size:14px}
+.nav a{flex:none;color:var(--ink2);text-decoration:none;padding:6px 0}
+.nav a:hover,.nav a:focus-visible{color:var(--ink)}
+.seal{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:5px;background:var(--shu);color:#170905;font:600 19px/1 var(--seal);flex:none}
+.top{display:flex;gap:16px;align-items:center;margin-bottom:18px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+
+/* ---------- app window mock ---------- */
+.win{background:var(--canvas);border:1px solid var(--hair);border-radius:14px;overflow:hidden;box-shadow:0 30px 80px -30px #000,0 0 0 1px #000}
+.chrome{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px;border-bottom:1px solid var(--hair);font-size:12px;color:var(--ink3)}
+.chrome i{width:10px;height:10px;border-radius:50%;background:var(--s3);display:block}
+.chrome span{margin-left:8px}
+.qhead{display:flex;align-items:center;gap:16px;padding:20px 24px 4px;flex-wrap:wrap}
+.qhead .t{flex:1}
+.qhead h3{font-size:20px;margin:0}
+.qhead .sub{font-size:13px;color:var(--ink2)}
+.btn{font:500 13px/1 var(--sans);height:32px;padding:0 14px;border-radius:8px;border:1px solid transparent;background:none;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn.pri{background:var(--ink);color:var(--canvas)}
+.btn.pri:hover{background:#fff}
+.btn.sec{border-color:var(--line)}
+.btn.sec:hover,.btn.ghost:hover{background:var(--s2)}
+.btn.ghost{color:var(--ink2)}
+.btn.icon{width:32px;padding:0;justify-content:center}
+.btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6}
+.tools{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:12px 24px 16px;border-bottom:1px solid var(--hair)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+.seg button{font:500 13px/1 var(--sans);height:26px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--ink2);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--ink)}
+.chip{font:500 12px/1 var(--sans);height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--hair);background:var(--s1);color:var(--ink2);cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.dot{width:8px;height:8px;border-radius:2px;display:inline-block}
+.search{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--canvas);color:var(--ink);padding:0 10px;font:14px var(--sans);width:180px}
+.grow{flex:1}
+.menuw{position:relative}
+.menu{position:absolute;right:0;top:38px;background:var(--s2);border:1px solid var(--hair);border-radius:10px;padding:6px;min-width:240px;z-index:10;box-shadow:0 16px 40px -12px #000}
+.menu[hidden]{display:none}
+.menu button{display:block;width:100%;text-align:left;font:14px/1.3 var(--sans);color:var(--ink);background:none;border:0;border-radius:6px;padding:8px 10px;cursor:pointer}
+.menu button small{display:block;color:var(--ink3);font-size:12px}
+.menu button:hover,.menu button:focus-visible{background:var(--s3)}
+.list{padding:8px 12px 12px;min-height:300px}
+.ghd{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;margin-top:16px;border-radius:8px;font-size:14px;font-weight:600}
+.ghd:first-child{margin-top:4px}
+.ghd .n{font-weight:400;color:var(--ink3);font-size:13px}
+.row{display:grid;grid-template-columns:20px 26px 24px minmax(0,1fr) auto 32px;align-items:center;gap:12px;min-height:60px;padding:8px 12px;border-radius:8px;position:relative;background:var(--canvas);transition:background .12s}
+.row:hover{background:var(--s1)}
+.row:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.row.next{background:var(--s1)}
+.row.next::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--shu)}
+.row.drag{opacity:.35}
+.row.over-top{box-shadow:inset 0 2px 0 var(--ink)}
+.row.over-bot{box-shadow:inset 0 -2px 0 var(--ink)}
+.row.blocked .tt{color:var(--ink2)}
+.handle{cursor:grab;color:var(--ink3);display:grid;place-items:center;height:32px}
+.handle svg{width:14px;height:14px;fill:currentColor}
+.pos{font:12px var(--mono);color:var(--ink3);text-align:right}
+.hk{width:24px;height:24px;border-radius:5px;display:grid;place-items:center;font:600 10px/1 var(--sans);color:#111}
+.tt{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:12px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{font:500 12px/1 var(--sans);padding:5px 8px;border-radius:6px;white-space:nowrap}
+.tag.next{color:var(--shu);background:#E4633F1f}
+.tag.blk{color:var(--kincha);background:#D2AE5B1a}
+.tag.new{color:var(--ai);background:#8DA6DB1a}
+.more{color:var(--ink3)}
+.parked{margin:20px 12px 0;border-top:1px solid var(--hair);padding-top:12px}
+.parked summary{cursor:pointer;font-size:13px;color:var(--ink2);padding:8px 12px;list-style:none}
+.parked summary::-webkit-details-marker{display:none}
+.parked .row{grid-template-columns:24px minmax(0,1fr) auto;opacity:.75}
+.keys{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 24px;border-top:1px solid var(--hair);font-size:12px;color:var(--ink3)}
+kbd{font:11px var(--mono);border:1px solid var(--hair);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--ink2);background:var(--s1)}
+.toast{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:var(--ink);color:var(--canvas);font-size:13px;border-radius:10px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 30px -8px #000}
+.toast[hidden]{display:none}
+.toast button{font:600 13px var(--sans);background:none;border:0;color:var(--canvas);text-decoration:underline;cursor:pointer;padding:4px 6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.qpos{position:relative}
+
+/* ---------- home card mock ---------- */
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:28px;align-items:start}
+.ba figure{margin:0}
+.ba figcaption{font-size:13px;color:var(--ink3);margin-top:10px}
+.ba img{width:100%;border-radius:10px;border:1px solid var(--hair);display:block}
+.home{padding:24px}
+.statusl{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.statusl b{font-size:20px;font-weight:600}
+.pill{font-size:12px;color:var(--ink2);border:1px solid var(--hair);border-radius:999px;padding:4px 10px}
+.card{background:var(--s1);border-radius:12px;padding:20px}
+.card .r1{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink2)}
+.card .r1 .grow{flex:1}
+.card h4{font-size:18px;font-weight:600;margin:12px 0 4px;line-height:1.3}
+.card .br{font:12px var(--mono);color:var(--ink3)}
+.card .then{display:flex;flex-wrap:wrap;gap:6px 14px;margin:16px 0 20px;padding-top:14px;border-top:1px solid var(--hair);font-size:12px;color:var(--ink3)}
+.card .then b{font-weight:500;color:var(--ink2)}
+.card .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.count{font:500 11px/1 var(--mono);background:var(--s3);color:var(--ink);border-radius:4px;padding:3px 5px}
+.ann{outline:1px dashed var(--shu);outline-offset:4px;border-radius:8px}
+
+/* ---------- spec blocks ---------- */
+.alt{background:var(--s1)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px 40px}
+.steps{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:2px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--hair);counter-increment:s}
+.steps li::before{content:counter(s);font:600 15px/1 var(--sans);width:32px;height:32px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2)}
+.steps b{display:block;margin-bottom:2px}
+.steps span{color:var(--ink2);font-size:15px}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:16px}
+.sw div{border-radius:10px;border:1px solid var(--hair);overflow:hidden;font-size:12px}
+.sw i{display:block;height:56px}
+.sw p{margin:0;padding:8px 10px;color:var(--ink2);line-height:1.45}
+.sw p b{color:var(--ink);font-weight:500;display:block}
+.scale{display:grid;gap:10px;margin-top:16px}
+.scale div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:baseline;border-top:1px solid var(--hair);padding-top:10px}
+.scale code{font-size:12px}
+.space{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.space div{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--ink2)}
+.space i{height:14px;background:var(--shu);opacity:.8;border-radius:2px;display:block}
+.space code{width:70px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--hair);vertical-align:top}
+th{font-weight:500;color:var(--ink3);font-size:13px}
+.scroll{overflow-x:auto}
+.anat{position:relative;margin-top:8px}
+.anat .row{background:var(--s1)}
+.dims{display:grid;grid-template-columns:20px 26px 24px minmax(0,1fr) auto 32px;gap:12px;padding:0 12px;font:11px var(--mono);color:var(--shu);margin-top:6px}
+.dims span{border-top:1px solid var(--shu);padding-top:4px;text-align:center}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin-top:20px}
+.st{background:var(--canvas);border:1px solid var(--hair);border-radius:12px;padding:20px;min-height:220px;display:flex;flex-direction:column;gap:10px}
+.st h3{font-size:15px;margin:0}
+.st p{font-size:14px;color:var(--ink2);margin:0}
+.sk{height:44px;border-radius:8px;background:linear-gradient(90deg,var(--s1),var(--s2),var(--s1));background-size:200% 100%;animation:sh 1.6s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.ban{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink);background:#EC7B701a;border-radius:8px;padding:8px 10px}
+.ban b{color:var(--beni);font-weight:500}
+.crit{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.crit li{padding:14px 0;border-top:1px solid var(--hair);display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.crit b{font-weight:600}
+.crit span{color:var(--ink2);font-size:15px}
+.issues{display:grid;gap:0;margin-top:16px}
+.issues div{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:16px;padding:12px 0;border-top:1px solid var(--hair);align-items:baseline}
+.issues .id{font:13px var(--mono);color:var(--ink3)}
+.issues .dep{font-size:12px;color:var(--ink3);text-align:right}
+@media(max-width:640px){
+ .row{grid-template-columns:16px 22px 24px minmax(0,1fr) 32px;gap:8px}
+ .row .tagc{display:none}
+ .search{width:100%}
+ .tools .grow{display:none}
+ .issues div{grid-template-columns:52px minmax(0,1fr)}
+ .issues .dep{grid-column:2;text-align:left}
+ .dims{display:none}
+}
+</style>
+</head>
+<body>
+<nav class="nav scroll" aria-label="Sections">
+<a href="#prototype">Prototype</a><a href="#button">The button</a><a href="#picker">How it picks</a><a href="#layout">Layout</a><a href="#tokens">Tokens</a><a href="#states">States</a><a href="#a11y">Keyboard &amp; access</a><a href="#refresh">Visual refresh</a><a href="#build">Build plan</a>
+</nav>
+
+<section class="band" id="prototype">
+<div class="wrap">
+<div class="top"><span class="seal" aria-hidden="true">順</span><span class="small">GitKeeper design proposal · cross-repository queue · December 2026</span></div>
+<h1>One queue for every repository, in your order</h1>
+<p class="lede" style="margin:16px 0 32px">A new <b>Queue</b> page, opened from the next-task card, lists every open <code>task</code> issue across all added repositories. Drag or use the keyboard to set the order, interleave repositories freely or group them, and GitKeeper always builds the first task in that order that isn't blocked. Try it below.</p>
+
+<div class="win qpos" id="app">
+ <div class="chrome"><i></i><i></i><i></i><span>GitKeeper</span></div>
+ <div class="qhead">
+  <button class="btn ghost" type="button" aria-label="Back to Home"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>Home</button>
+  <div class="t"><h3 id="qtitle">Queue</h3><div class="sub" id="qsub"></div></div>
+  <span class="small" id="saved" aria-hidden="true">Saved</span>
+  <button class="btn icon sec" type="button" aria-label="Refresh tasks"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/></svg></button>
+ </div>
+ <div class="tools" role="toolbar" aria-label="Queue options">
+  <div class="seg" role="group" aria-label="Layout">
+   <button type="button" id="mMixed" aria-pressed="true">Mixed</button>
+   <button type="button" id="mGroup" aria-pressed="false">By repository</button>
+  </div>
+  <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Show repositories"></div>
+  <span class="grow"></span>
+  <input class="search" id="q" type="search" placeholder="Filter tasks" aria-label="Filter tasks">
+  <div class="menuw">
+   <button class="btn sec" type="button" id="arrBtn" aria-haspopup="menu" aria-expanded="false">Arrange <svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
+   <div class="menu" id="arrMenu" role="menu" hidden>
+    <button role="menuitem" data-a="oldest">Oldest first<small>Every task by the date it was opened</small></button>
+    <button role="menuitem" data-a="rr">Take turns<small>One from each repository, then repeat</small></button>
+    <button role="menuitem" data-a="repo">Repository by repository<small>Keeps each repository's own order</small></button>
+    <button role="menuitem" data-a="ready">Ready tasks first<small>Moves blocked tasks to the end</small></button>
+   </div>
+  </div>
+ </div>
+ <div class="list" id="list" aria-describedby="khint"></div>
+ <div class="keys" id="khint"><span><kbd>↑</kbd> <kbd>↓</kbd> select</span><span><kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Alt</kbd>+<kbd>Home</kbd>/<kbd>End</kbd> to top or bottom</span><span><kbd>Enter</kbd> open issue</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</span></div>
+ <div class="toast" id="toast" hidden role="status"><span id="toastT"></span><button type="button" id="undo">Undo</button></div>
+ <div class="sr" aria-live="polite" id="live"></div>
+</div>
+<p class="small" style="margin-top:12px">Sample tasks. Rows move by drag, by keyboard, or from each row's ⋯ menu.</p>
+</div>
+</section>
+
+<section class="band alt" id="button">
+<div class="wrap">
+<h2>The way in: a Queue button on the next-task card</h2>
+<p>The card keeps its job, which is to start the one task that's next, and gains a quiet path to the whole queue. The button sits top right where "Open issue" is today; "Open issue" becomes a text link beside the actions. Below the title, a "Then" line previews the next two tasks, and clicking it opens the queue too.</p>
+<div class="ba" style="margin-top:28px">
+ <figure><img alt="The current GitKeeper Home tab: status line, Start, Stop and Auth buttons, a next-task card with orange Start builder button, empty activity area and a usage panel" src="data:image/webp;base64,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"><figcaption>Today, rendered from develop (Linux fonts). One repository's task, no way to see what follows.</figcaption></figure>
+ <figure>
+  <div class="win"><div class="home">
+   <div class="statusl"><b>Watching 3 repositories</b><span class="pill">no reviews waiting</span></div>
+   <div class="card">
+    <div class="r1"><span>Next up</span><span class="hk" style="background:var(--asagi)">SD</span><span class="mono">setu-desktop #58</span><span class="grow"></span>
+     <button class="btn sec ann" type="button">Queue <span class="count">8</span></button></div>
+    <h4>Show a pairing QR code on the Devices page</h4>
+    <div class="br">feature/58-show-a-pairing-qr-code</div>
+    <div class="then"><span><b>Then</b></span><span>setu-mobile #306 · Connected desktops</span><span>gitkeeper #521 · Queue page</span></div>
+    <div class="acts"><button class="btn pri" type="button">Start builder</button><button class="btn sec" type="button">Copy worker prompt</button><span class="grow"></span><a href="#button" class="small">Open issue ↗</a></div>
+   </div>
+  </div></div>
+  <figcaption>Proposed. Dashed outline marks the new button; the count is ready plus blocked tasks.</figcaption>
+ </figure>
+</div>
+<div class="cols" style="margin-top:36px">
+ <div><h3>Card rules</h3><p class="small" style="font-size:15px;color:var(--ink2)">Padding 20. Eyebrow 12/500 secondary, sentence case. Title 18/600, two lines max. Branch 12 mono tertiary. One primary button only: Start builder (washi fill). Queue is secondary (outlined) with a count badge. Shortcut <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> from anywhere in the window.</p></div>
+ <div><h3>When the queue changes</h3><p class="small" style="font-size:15px;color:var(--ink2)">Leaving the Queue page refreshes the card at once (no 60-second wait). If the top task is blocked, the card shows the first ready task and a line "Skipped 1 blocked task: setu-desktop #63".</p></div>
+ <div><h3>Why a page, not a pop-up</h3><p class="small" style="font-size:15px;color:var(--ink2)">Arranging 10 to 40 rows needs height and steady focus. A full page inside the window (with Back and <kbd>Esc</kbd>) gives both; a modal would squeeze the list and trap scrolling.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="picker">
+<div class="wrap">
+<h2>How the queue decides what GitKeeper builds next</h2>
+<p>The queue is a local ordering on this computer. It never edits labels or issues on GitHub. GitHub stays the source of which tasks exist; the queue only says in what order.</p>
+<ol class="steps">
+ <li><div><b>Collect candidates from every repository</b><span>For each repository in Settings: open issues labeled <code>task</code>, minus pull requests, minus issues named by an open PR, minus issues shipped into <code>develop</code> (today's rules in <code>next_task_issue</code>, but returning all of them, not the first).</span></div></li>
+ <li><div><b>Leave parked work out</b><span>An issue labeled <code>queued</code> is parked, even if it also has <code>task</code>. Parked issues show in a collapsed "Parked" section, read-only, so you can see them, but GitKeeper never picks them. To unpark, change the label on GitHub.</span></div></li>
+ <li><div><b>Apply your saved order</b><span>The saved sequence and layout (Mixed or By repository, plus the repository order) give the effective order. A task GitKeeper hasn't seen before goes to the end, oldest first, marked New until you open the queue. A task that closed or shipped drops out; its saved position is forgotten.</span></div></li>
+ <li><div><b>Skip blocked tasks, don't stop at them</b><span>Next is the first task in the effective order with no open <code>blocked_by</code> issues. Blocked tasks keep their place and show "Blocked by #61". If every task is blocked, the card shows the first one with "Waiting on #61". Today a blocked task in the first repository hides every other repository's work; this fixes that.</span></div></li>
+ <li><div><b>One picker for every path</b><span>Home's card, Start builder, the Telegram <code>/next</code> and <code>/go</code> commands, and any future autopilot call the same function, so they can't disagree. Start builder re-checks that the task is still the top ready one before it runs.</span></div></li>
+</ol>
+<div class="cols" style="margin-top:36px">
+ <div><h3>Mixed vs By repository</h3><p style="font-size:15px;color:var(--ink2)">One saved sequence holds every task. Mixed shows it as is (a1, c1, c2, b2, b3, a2…). By repository shows each repository's tasks in their relative order from that sequence, with the repositories in a saved group order (a1, a3, a2, then b2, b3, b4, then c3, c2, c1). Moving inside a group swaps positions among that repository's own slots, so switching back to Mixed keeps the interleaving you built.</p></div>
+ <div><h3>What is stored</h3><p style="font-size:15px;color:var(--ink2)">A new SQLite table <code>task_queue(repository, number, rank, first_seen)</code> in the existing store, plus settings <code>queue.mode</code> and <code>queue.group_order</code>. Ranks are integers, rewritten in one transaction on each change. Filters and search are view-only and never change the order or the pick.</p></div>
+ <div><h3>Fewer GitHub calls</h3><p style="font-size:15px;color:var(--ink2)">Today the picker asks for <code>blocked_by</code> once per pick. The queue needs it for every task, so read the issue's <code>issue_dependencies_summary</code> from the list response first and call the <code>blocked_by</code> endpoint only for tasks that report open blockers. The worker checks the field exists in the live API before relying on it.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="layout">
+<div class="wrap">
+<h2>Layout, alignment and spacing</h2>
+<p>Everything sits on a 4-pixel grid. Whitespace, not borders, separates groups: one hairline under the toolbar, none between rows. Content is left-aligned on a single edge 24 from the window side; numbers are right-aligned so 9 and 10 line up.</p>
+<h3 style="margin-top:28px">Queue row anatomy</h3>
+<div class="anat" aria-hidden="true">
+ <div class="row next"><span class="handle"><svg viewBox="0 0 14 14"><circle cx="5" cy="3" r="1.2"/><circle cx="9" cy="3" r="1.2"/><circle cx="5" cy="7" r="1.2"/><circle cx="9" cy="7" r="1.2"/><circle cx="5" cy="11" r="1.2"/><circle cx="9" cy="11" r="1.2"/></svg></span><span class="pos">1</span><span class="hk" style="background:var(--asagi)">SD</span><div><div class="tt">Show a pairing QR code on the Devices page</div><div class="meta">setu-desktop · #58 · opened 3 days ago</div></div><span class="tagc"><span class="tag next">Next</span></span><button class="btn icon ghost more" tabindex="-1">⋯</button></div>
+ <div class="dims"><span>handle 20</span><span>pos 26</span><span>seal 24</span><span>title 14/500 · meta 12</span><span>status</span><span>menu 32</span></div>
+</div>
+<div class="scroll" style="margin-top:28px">
+<table>
+<thead><tr><th>Element</th><th>Size</th><th>Spacing</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Window page margin</td><td>—</td><td>24 left/right, 20 top</td><td>Queue list max width 960, centred when the window is wider</td></tr>
+<tr><td>Header</td><td>Title 20/600, subtitle 13</td><td>Back button, then 16 gap</td><td>Subtitle: "8 tasks in 3 repositories · next setu-desktop #58"</td></tr>
+<tr><td>Toolbar</td><td>Controls 32 high</td><td>12 gap, 16 below, hairline</td><td>Layout switch, repository chips, filter, Arrange. Wraps under 760 wide</td></tr>
+<tr><td>Row</td><td>Min height 60 (two lines)</td><td>8×12 padding, 12 column gap, 0 between rows</td><td>Columns 20 · 26 · 24 · fill · auto · 32. Radius 8 on hover and focus</td></tr>
+<tr><td>Compact row</td><td>44</td><td>One line, meta hidden</td><td>Settings option for long queues</td></tr>
+<tr><td>Group header</td><td>44, 14/600</td><td>24 above (ma), 4 below</td><td>Seal, name, count, collapse chevron, group handle</td></tr>
+<tr><td>Next marker</td><td>2 × (row − 24)</td><td>Inset 12 top and bottom</td><td>Shu rule plus "Next" tag; the only shu on the page</td></tr>
+<tr><td>Drop indicator</td><td>2 line, washi</td><td>Between rows</td><td>Dragged row stays at 35% opacity in place</td></tr>
+<tr><td>Hit targets</td><td>32 minimum</td><td>—</td><td>Above WCAG 2.5.8's 24; rows are 60</td></tr>
+</tbody></table>
+</div>
+</div>
+</section>
+
+<section class="band" id="tokens">
+<div class="wrap">
+<h2>Tokens: sumi ink, washi paper, one seal of vermilion</h2>
+<p>Warm near-black instead of blue-black, off-white text the colour of paper, and a single accent taken from the hanko seal. Contrast figures are against the card surface <code>s1</code>; every text colour passes WCAG AA, most pass AAA.</p>
+<div class="sw" id="sw"></div>
+<div class="cols" style="margin-top:40px">
+ <div><h3>Type scale</h3>
+  <div class="scale">
+   <div><code>display 28/36</code><span style="font-size:28px;font-weight:600">Queue</span></div>
+   <div><code>title 20/28</code><span style="font-size:20px;font-weight:600">Watching 3 repositories</span></div>
+   <div><code>heading 16/22</code><span style="font-size:16px;font-weight:600">setu-desktop</span></div>
+   <div><code>body 14/20</code><span style="font-size:14px">Show a pairing QR code</span></div>
+   <div><code>caption 12/16</code><span style="font-size:12px;color:var(--ink2)">opened 3 days ago</span></div>
+   <div><code>mono 12/16</code><span class="mono" style="font-size:12px;color:var(--ink3)">feature/58-pairing-qr</span></div>
+  </div>
+  <p class="small" style="margin-top:14px">Segoe UI Variable on Windows 11, Segoe UI on 10. Cascadia Mono, then Consolas, only for branches, issue numbers and code. Weights 400, 500, 600. Sentence case everywhere; no tracked capitals, nothing under 12.</p>
+ </div>
+ <div><h3>Spacing scale (4-pixel base)</h3>
+  <div class="space" id="space"></div>
+  <h3 style="margin-top:24px">Radius, elevation, motion</h3>
+  <p class="small" style="font-size:14px;color:var(--ink2)">Radius 6 for chips and tags, 8 for buttons and rows, 12 for cards, 14 for the window and dialogs. Elevation by surface step (canvas → s1 → s2 → s3), shadows only on menus and toasts. Motion 120 ms ease-out for hover, 180 ms for a row settling after a move; none under the reduced-motion setting GitKeeper already has.</p>
+ </div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="states">
+<div class="wrap">
+<h2>Empty, loading and error states</h2>
+<p>Each repository loads on its own, so one failing repository never blanks the page.</p>
+<div class="states">
+ <div class="st"><h3>Loading</h3><div class="sk"></div><div class="sk"></div><div class="sk" style="width:70%"></div><p class="small">Three skeleton rows at real row height; the shimmer stops under reduced motion. The saved order shows from cache first, then updates.</p></div>
+ <div class="st"><h3>Nothing to queue</h3><p>No open tasks in your 3 repositories.</p><p class="small">Label an issue <code>task</code> on GitHub and it appears here at the end of the queue.</p><div><button class="btn sec" type="button">Refresh</button></div></div>
+ <div class="st"><h3>One repository failed</h3><div class="ban"><b>setu-mobile</b> couldn't load. GitHub said 502.<span class="grow"></span><button class="btn ghost" type="button">Retry</button></div><p class="small">Its tasks keep their last known places, dimmed and marked "Not refreshed", and are skipped by the picker until they load.</p></div>
+ <div class="st"><h3>Everything is blocked</h3><p>All 4 tasks are waiting on other issues.</p><p class="small">The card says "Waiting on #61" for the first task. Start builder stays disabled with that reason read out to screen readers.</p></div>
+ <div class="st"><h3>Offline or signed out</h3><p>Showing the queue from 10:42.</p><p class="small">Reordering still works and saves locally; Start builder is disabled until GitHub is reachable.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="a11y">
+<div class="wrap">
+<h2>Keyboard and accessibility</h2>
+<p>Dragging is never the only way (WCAG 2.5.7). Every move a mouse can make, the keyboard and the row menu can make too, and each move is announced.</p>
+<div class="scroll"><table>
+<thead><tr><th>Keys</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td><td>Open the queue from anywhere; <kbd>Esc</kbd> or <kbd>Alt</kbd>+<kbd>←</kbd> goes back</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd> · <kbd>Home</kbd> <kbd>End</kbd></td><td>Move focus between rows (one tab stop for the list, roving focus inside)</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Move the focused task up or down one place (within its group in By repository)</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>Home</kbd> <kbd>End</kbd></td><td>Move to the top or bottom</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> on a group header</td><td>Move the whole repository group</td></tr>
+<tr><td><kbd>Space</kbd></td><td>Pick up, then <kbd>↑</kbd> <kbd>↓</kbd>, then <kbd>Space</kbd> to drop or <kbd>Esc</kbd> to cancel (screen-reader-friendly drag)</td></tr>
+<tr><td><kbd>Enter</kbd> · <kbd>Shift</kbd>+<kbd>F10</kbd></td><td>Open the issue on GitHub · open the row menu</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Undo the last change (20 steps) · focus the filter</td></tr>
+</tbody></table></div>
+<div class="cols" style="margin-top:32px">
+ <div><h3>Screen readers</h3><p style="font-size:15px;color:var(--ink2)">Each row's accessible name reads "2 of 8, setu-mobile issue 306, Connected desktops, ready". After a move, a polite live region says "Moved to 1 of 8". Status is always in words, never colour alone.</p></div>
+ <div><h3>Contrast and size</h3><p style="font-size:15px;color:var(--ink2)">Text at least 4.5:1 (secondary 7.2:1, tertiary 4.9:1 on cards). Control outlines 3.2:1. Focus ring 2 washi with 2 offset, visible on every surface. Minimum text 12; targets 32.</p></div>
+ <div><h3>Repository identity</h3><p style="font-size:15px;color:var(--ink2)">Each repository gets a two-letter seal and a hue chosen in Settings (indigo, wisteria, asagi teal, sakura, then repeat). The letters carry the meaning; hue is a second cue for people who see it.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="refresh">
+<div class="wrap">
+<h2>Visual refresh: from busy to calm</h2>
+<p>Grok's desktop and web apps feel expensive because they do very little: a near-black canvas, one typeface, white primary buttons, generous empty space, almost no borders. GitKeeper has the right base (dark, compact) but spends its attention in too many places. Read against the current Home:</p>
+<div class="cols" style="margin-top:20px">
+<ul class="crit">
+ <li><b>Tiny, letter-spaced mono labels</b><span>"NEXT UP · SUMUKHAK/SETU-DESKTOP" is 9 px Consolas in tracked capitals, at 2.9:1 contrast. It reads as a terminal, and fails AA.</span></li>
+ <li><b>Orange everywhere</b><span>The fox, Start, Start builder, chips and the review badge all use the same saturated orange, so nothing is the main action. Two orange buttons on one screen compete.</span></li>
+ <li><b>Borders on every box</b><span>Card, usage panel, chips and buttons each have a hairline on a near-identical surface; the eye sees grey rectangles, not structure.</span></li>
+ <li><b>Uneven spacing</b><span>Padding of 12 inside cards, 6 between lines, 8 between buttons, 24 elsewhere, none from one scale. The card feels cramped beside a half-empty page.</span></li>
+</ul>
+<ul class="crit">
+ <li><b>Holes in the layout</b><span>"No activity yet" floats in a large empty left half while the usage panel is mostly blank; the eye has nowhere to land.</span></li>
+ <li><b>Three button styles that look alike</b><span>Start, Stop and Auth sit in a row at equal weight; Auth is a plain label that looks disabled.</span></li>
+ <li><b>Ornament that clashes</b><span>The handscroll dialogs (Georgia, blue paper gradient, canvas fibres, rollers) are a different app from the flat UI around them. Japanese feeling should come from restraint, not props.</span></li>
+ <li><b>Brand type in the header</b><span>"G I T K E E P E R" in spaced capitals and the large white toggle thumb pull focus from the content.</span></li>
+</ul>
+</div>
+<h3 style="margin-top:36px">Six rules for the refresh</h3>
+<ol class="steps">
+ <li><div><b>Ma before lines</b><span>Group by space from the 4-pixel scale. Keep one hairline per page region at most; cards lose their outlines and sit on <code>s1</code>.</span></div></li>
+ <li><div><b>One accent, used once per screen</b><span>Primary buttons become washi on sumi (like Grok's white buttons). Shu marks only "Next" and the seal. Success, warning and error get calm matcha, kincha and beni.</span></div></li>
+ <li><div><b>Six type sizes, sentence case</b><span>Drop tracked mono eyebrows. Mono only for data. Titles get real size (18 to 28) so the hierarchy is obvious at a glance.</span></div></li>
+ <li><div><b>Craft in the details, not props</b><span>Retire the paper gradients, fibres and rollers. Dialogs become a plain s2 sheet with one small hanko seal (建 for build, 合 for merge) as the only ornament.</span></div></li>
+ <li><div><b>The fox is a mark, not a mascot</b><span>Keep the fox at 20 px in the title bar and the tray; the walking Kitsune becomes an opt-in idle animation, off by default.</span></div></li>
+ <li><div><b>Fill the first screen with work</b><span>Home becomes status line, next-task card, then a two-column row of activity and usage of equal height, both with designed empty states.</span></div></li>
+</ol>
+</div>
+</section>
+
+<section class="band" id="build">
+<div class="wrap">
+<h2>Build plan</h2>
+<p>Nine issues, all labeled <code>queued</code> so the next-task picker leaves them alone until you relabel them <code>task</code>. Blocking links are set on GitHub; each issue carries the full spec a worker needs.</p>
+<div class="issues" id="issues"></div>
+</div>
+</section>
+
+<script>
+{
+const R={GK:{n:"gitkeeper",c:"var(--ai)"},SD:{n:"setu-desktop",c:"var(--asagi)"},SM:{n:"setu-mobile",c:"var(--sakura)"}};
+const T=[
+{id:"GK521",r:"GK",num:521,t:"Queue page: list tasks from every repository",age:14,new:false},
+{id:"SD58",r:"SD",num:58,t:"Show a pairing QR code on the Devices page",age:3},
+{id:"SM306",r:"SM",num:306,t:"AT-07 · Connected desktops",age:9},
+{id:"SD63",r:"SD",num:63,t:"Diagnostics: export a support bundle",age:2,blk:61},
+{id:"SM311",r:"SM",num:311,t:"Host tab: explain corporate enrollment",age:6},
+{id:"GK498",r:"GK",num:498,t:"Telegram: /next uses the same picker",age:20},
+{id:"SD61",r:"SD",num:61,t:"Audit log: filter by device",age:5},
+{id:"SM315",r:"SM",num:315,t:"Battery-aware session timeout",age:1,blk:311,new:true}];
+const by=Object.fromEntries(T.map(x=>[x.id,x]));
+let S={mode:"mixed",seq:["SD63","SD58","SM306","GK521","SM311","SD61","GK498","SM315"],groups:["SD","SM","GK"],hide:[],q:""};
+const hist=[];let focusId=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const open=n=>S.seq.some(id=>by[id].num===n);
+const blocked=x=>x.blk&&open(x.blk);
+const eff=()=>S.mode==="mixed"?S.seq.slice():S.groups.flatMap(g=>S.seq.filter(id=>by[id].r===g));
+const nextId=()=>eff().find(id=>!blocked(by[id]));
+const ago=d=>d===1?"yesterday":d+" days ago";
+const grip='<svg viewBox="0 0 14 14"><circle cx="5" cy="3" r="1.2"/><circle cx="9" cy="3" r="1.2"/><circle cx="5" cy="7" r="1.2"/><circle cx="9" cy="7" r="1.2"/><circle cx="5" cy="11" r="1.2"/><circle cx="9" cy="11" r="1.2"/></svg>';
+function row(id,i,n,nx){const x=by[id],b=blocked(x);
+ const tag=id===nx?'<span class="tag next">Next</span>':b?'<span class="tag blk">Blocked by #'+x.blk+'</span>':x.new?'<span class="tag new">New</span>':'';
+ const st=id===nx?"next":b?"blocked, by issue "+x.blk:"ready";
+ return '<div class="row'+(id===nx?' next':'')+(b?' blocked':'')+'" draggable="true" tabindex="'+(id===focusId?0:-1)+'" data-id="'+id+'" role="option" aria-label="'+(i+1)+' of '+n+', '+esc(R[x.r].n)+' issue '+x.num+', '+esc(x.t)+', '+st+'">'+
+ '<span class="handle" aria-hidden="true">'+grip+'</span><span class="pos">'+(i+1)+'</span><span class="hk" style="background:'+R[x.r].c+'" aria-hidden="true">'+x.r+'</span>'+
+ '<div><div class="tt">'+esc(x.t)+'</div><div class="meta">'+esc(R[x.r].n)+' · #'+x.num+' · opened '+ago(x.age)+'</div></div><span class="tagc">'+tag+'</span>'+
+ '<div class="menuw"><button class="btn icon ghost more" type="button" tabindex="-1" aria-label="Move '+esc(x.t)+'" data-m="'+id+'">⋯</button></div></div>';}
+function render(){
+ const e=eff(),n=e.length,nx=nextId();if(!focusId||!e.includes(focusId))focusId=e[0];
+ const vis=id=>!S.hide.includes(by[id].r)&&by[id].t.toLowerCase().includes(S.q.toLowerCase());
+ let h="";
+ if(S.mode==="mixed"){h=e.map((id,i)=>vis(id)?row(id,i,n,nx):"").join("");}
+ else{let k=0;h=S.groups.map(g=>{const ids=S.seq.filter(id=>by[id].r===g);const start=k;k+=ids.length;if(S.hide.includes(g))return"";
+  return '<div class="ghd" draggable="true" data-g="'+g+'" tabindex="-1" aria-label="'+R[g].n+' group, '+ids.length+' tasks"><span class="handle" aria-hidden="true">'+grip+'</span><span class="hk" style="background:'+R[g].c+'">'+g+'</span>'+R[g].n+'<span class="n">'+ids.length+' tasks</span></div>'+ids.map((id,j)=>vis(id)?row(id,start+j,n,nx):"").join("");}).join("");}
+ h+='<details class="parked"><summary>Parked · 2 issues labeled queued. GitKeeper won\'t pick these.</summary>'+
+  [["GK","BYO11: README: choose your models",415],["SM","Dark theme for the Prepare tab",290]].map(p=>'<div class="row"><span class="hk" style="background:'+R[p[0]].c+'">'+p[0]+'</span><div><div class="tt">'+p[1]+'</div><div class="meta">'+R[p[0]].n+' · #'+p[2]+' · queued</div></div><a class="small" href="#prototype">Open ↗</a></div>').join("")+'</details>';
+ const L=$("#list");L.innerHTML=h;L.setAttribute("role","listbox");L.setAttribute("aria-label","Task queue");
+ const x=by[nx];$("#qsub").textContent=n+" tasks in 3 repositories · next "+(x?R[x.r].n+" #"+x.num:"none ready");
+ $("#chips").innerHTML=Object.keys(R).map(r=>'<button type="button" class="chip" data-r="'+r+'" aria-pressed="'+!S.hide.includes(r)+'"><span class="dot" style="background:'+R[r].c+'"></span>'+R[r].n+'</button>').join("");
+ $("#mMixed").setAttribute("aria-pressed",S.mode==="mixed");$("#mGroup").setAttribute("aria-pressed",S.mode!=="mixed");
+}
+const snap=()=>JSON.stringify(S);
+function commit(msg,prev){hist.push(prev);if(hist.length>20)hist.shift();render();say(msg);toast(msg);}
+function say(m){$("#live").textContent=m;}
+let tt;function toast(m){$("#toastT").textContent=m;$("#toast").hidden=false;clearTimeout(tt);tt=setTimeout(()=>$("#toast").hidden=true,4000);}
+function undo(){const p=hist.pop();if(!p)return;S=JSON.parse(p);render();say("Undone");$("#toast").hidden=true;}
+function moveTo(id,target){ // target index in effective order
+ const prev=snap(),e=eff(),from=e.indexOf(id);target=Math.max(0,Math.min(e.length-1,target));if(from===target)return;
+ if(S.mode==="mixed"){S.seq.splice(from,1);S.seq.splice(target,0,id);}
+ else{const r=by[id].r,mine=S.seq.filter(x=>by[x].r===r),slots=S.seq.map((x,i)=>by[x].r===r?i:-1).filter(i=>i>=0);
+  const gStart=e.findIndex(x=>by[x].r===r);let t=Math.max(0,Math.min(mine.length-1,target-gStart));
+  mine.splice(mine.indexOf(id),1);mine.splice(t,0,id);slots.forEach((s,i)=>S.seq[s]=mine[i]);}
+ focusId=id;const ni=eff().indexOf(id);commit("Moved "+R[by[id].r].n+" #"+by[id].num+" to "+(ni+1)+" of "+e.length,prev);
+ document.querySelector('[data-id="'+id+'"]')?.focus();}
+function moveGroup(g,d){const prev=snap(),i=S.groups.indexOf(g),j=i+d;if(j<0||j>=S.groups.length)return;S.groups.splice(i,1);S.groups.splice(j,0,g);commit("Moved "+R[g].n+" group to "+(j+1)+" of "+S.groups.length,prev);document.querySelector('[data-g="'+g+'"]')?.focus();}
+function arrange(a){const prev=snap();
+ if(a==="oldest")S.seq.sort((x,y)=>by[y].age-by[x].age);
+ if(a==="ready")S.seq=eff().filter(id=>!blocked(by[id])).concat(eff().filter(id=>blocked(by[id])));
+ if(a==="repo"){S.seq=S.groups.flatMap(g=>S.seq.filter(id=>by[id].r===g));}
+ if(a==="rr"){const q=S.groups.map(g=>S.seq.filter(id=>by[id].r===g));S.seq=[];while(q.some(l=>l.length))q.forEach(l=>l.length&&S.seq.push(l.shift()));S.mode="mixed";}
+ commit({oldest:"Arranged oldest first",ready:"Moved blocked tasks to the end",repo:"Arranged repository by repository",rr:"Arranged taking turns"}[a],prev);}
+$("#mMixed").onclick=()=>{if(S.mode==="mixed")return;const p=snap();S.mode="mixed";commit("Showing mixed order",p);};
+$("#mGroup").onclick=()=>{if(S.mode!=="mixed")return;const p=snap();S.mode="grouped";commit("Grouped by repository",p);};
+$("#chips").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;const r=b.dataset.r;S.hide=S.hide.includes(r)?S.hide.filter(x=>x!==r):S.hide.concat(r);render();};
+$("#q").oninput=e=>{S.q=e.target.value;render();};
+$("#undo").onclick=undo;
+const am=$("#arrMenu"),ab=$("#arrBtn");
+ab.onclick=()=>{am.hidden=!am.hidden;ab.setAttribute("aria-expanded",!am.hidden);if(!am.hidden)am.querySelector("button").focus();};
+am.onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;am.hidden=true;ab.setAttribute("aria-expanded","false");arrange(b.dataset.a);};
+let pop=null;
+function closePop(){pop?.remove();pop=null;}
+document.addEventListener("click",e=>{if(!e.target.closest(".menuw")){am.hidden=true;ab.setAttribute("aria-expanded","false");closePop();}});
+const L=$("#list");
+L.addEventListener("click",e=>{const m=e.target.closest("[data-m]");if(m){e.stopPropagation();closePop();const id=m.dataset.m,i=eff().indexOf(id);
+ pop=document.createElement("div");pop.className="menu";pop.setAttribute("role","menu");
+ pop.innerHTML=[["Move to top",0],["Move up",i-1],["Move down",i+1],["Move to bottom",99]].map(o=>'<button role="menuitem" data-to="'+o[1]+'">'+o[0]+'</button>').join("")+'<button role="menuitem" data-to="x">Open on GitHub ↗</button><button role="menuitem" data-to="x">Copy worker prompt</button>';
+ pop.onclick=ev=>{const b=ev.target.closest("[data-to]");if(!b)return;ev.stopPropagation();closePop();if(b.dataset.to!=="x")moveTo(id,+b.dataset.to);};
+ m.parentNode.appendChild(pop);pop.querySelector("button").focus();return;}
+ const r=e.target.closest(".row[data-id]");if(r){focusId=r.dataset.id;}});
+L.addEventListener("keydown",e=>{
+ const g=e.target.closest(".ghd");if(g&&e.altKey&&(e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();moveGroup(g.dataset.g,e.key==="ArrowUp"?-1:1);return;}
+ const r=e.target.closest(".row[data-id]");if(!r)return;const id=r.dataset.id,en=eff(),i=en.indexOf(id);
+ if(e.altKey){const t={ArrowUp:i-1,ArrowDown:i+1,Home:0,End:en.length-1}[e.key];if(t!==undefined){e.preventDefault();moveTo(id,t);}return;}
+ const rows=[...L.querySelectorAll(".row[data-id]")],k=rows.indexOf(r);
+ const to={ArrowUp:k-1,ArrowDown:k+1,Home:0,End:rows.length-1}[e.key];
+ if(to!==undefined&&rows[to]){e.preventDefault();r.tabIndex=-1;rows[to].tabIndex=0;focusId=rows[to].dataset.id;rows[to].focus();}});
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="z"&&e.target.closest("#app")){e.preventDefault();undo();}
+ if(e.key==="Escape"){closePop();am.hidden=true;}});
+let dragId=null,dragG=null;
+L.addEventListener("dragstart",e=>{const g=e.target.closest(".ghd");if(g){dragG=g.dataset.g;e.dataTransfer.effectAllowed="move";return;}
+ const r=e.target.closest(".row[data-id]");if(!r)return;dragId=r.dataset.id;r.classList.add("drag");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",dragId);});
+const clear=()=>L.querySelectorAll(".over-top,.over-bot").forEach(x=>x.classList.remove("over-top","over-bot"));
+L.addEventListener("dragover",e=>{
+ if(dragG){const g=e.target.closest(".ghd");if(g){e.preventDefault();clear();g.classList.add("row","over-top");}return;}
+ const r=e.target.closest(".row[data-id]");if(!r||!dragId)return;if(S.mode!=="mixed"&&by[r.dataset.id].r!==by[dragId].r)return;
+ e.preventDefault();clear();const b=r.getBoundingClientRect();r.classList.add(e.clientY<b.top+b.height/2?"over-top":"over-bot");});
+L.addEventListener("drop",e=>{e.preventDefault();
+ if(dragG){const g=e.target.closest(".ghd");if(g&&g.dataset.g!==dragG){const p=snap();S.groups.splice(S.groups.indexOf(dragG),1);S.groups.splice(S.groups.indexOf(g.dataset.g),0,dragG);commit("Moved "+R[dragG].n+" group",p);}dragG=null;return;}
+ const r=e.target.closest(".row[data-id]");if(!r||!dragId)return;const after=r.classList.contains("over-bot");clear();
+ const en=eff(),from=en.indexOf(dragId);let t=en.indexOf(r.dataset.id)+(after?1:0);if(t>from)t--;moveTo(dragId,t);});
+L.addEventListener("dragend",()=>{clear();dragId=null;dragG=null;L.querySelectorAll(".drag").forEach(x=>x.classList.remove("drag"));});
+render();
+
+const SW=[["canvas","#0E0E0D","Window ground"],["s1","#161615","Cards, hover"],["s2","#1E1E1C","Menus, dialogs"],["s3","#262624","Pressed, selected"],
+["ink","#ECE7DC","Primary text · 14.7:1"],["ink2","#A9A398","Secondary · 7.2:1"],["ink3","#8A857B","Tertiary · 4.9:1"],["line","#6A665E","Control outline · 3.2:1"],
+["shu","#E4633F","Next, seal · 5.3:1"],["matcha","#9DBB86","Ready, success · 8.5:1"],["kincha","#D2AE5B","Blocked, warning · 8.6:1"],["beni","#EC7B70","Error · 6.6:1"],
+["ai","#8DA6DB","Info, repo hue · 7.4:1"],["fuji","#B3A5DC","Repo hue · 8.0:1"],["asagi","#78BFC0","Repo hue · 8.6:1"],["sakura","#E0A7B0","Repo hue · 8.9:1"]];
+$("#sw").innerHTML=SW.map(s=>'<div><i style="background:'+s[1]+'"></i><p><b>'+s[0]+' <span class="mono" style="color:var(--ink3)">'+s[1]+'</span></b>'+s[2]+'</p></div>').join("");
+$("#space").innerHTML=[[4,"icon to label"],[8,"between buttons, chip gap"],[12,"row column gap, toolbar gap"],[16,"between related blocks"],[20,"card padding"],[24,"page margin, between groups"],[32,"between sections in a page"],[48,"between major regions"]].map(s=>'<div><code>space-'+s[0]+'</code><i style="width:'+s[0]*3+'px"></i>'+s[1]+'</div>').join("");
+const IS=[{"k": "QU0", "n": 527, "t": "Design: cross-repository task queue and calm visual refresh", "d": "The spec for everything below"}, {"k": "QU1", "n": 528, "t": "Picker: rank ready tasks across every repository, skip blocked ones", "d": "\u2014"}, {"k": "QU2", "n": 529, "t": "Saved queue order: store table and ordering rules", "d": "After QU1"}, {"k": "QU3", "n": 530, "t": "Sumi theme tokens: colour, type, spacing, radius", "d": "\u2014"}, {"k": "QU4", "n": 531, "t": "Queue page: list, layouts, filters and states", "d": "After QU2, QU3"}, {"k": "QU5", "n": 532, "t": "Queue page: drag, keyboard moves, Arrange and undo", "d": "After QU4"}, {"k": "QU6", "n": 533, "t": "Next-task card: Queue button and Then preview", "d": "After QU4"}, {"k": "QU7", "n": 534, "t": "Home refresh: hierarchy, spacing and one accent", "d": "After QU3, QU6"}, {"k": "QU8", "n": 535, "t": "Dialogs: plain sheet with a seal instead of handscrolls", "d": "After QU3"}];
+$("#issues").innerHTML=IS.map(i=>'<div><span class="id">'+(i.n?'<a href="https://github.com/SumukhaK/GitKeeper/issues/'+i.n+'">#'+i.n+'</a>':i.k)+'</span><span>'+esc(i.t)+'</span><span class="dep">'+esc(i.d)+'</span></div>').join("");
+}
+</script>
+</body>
+</html>
