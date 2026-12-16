@@ -6,6 +6,7 @@ import pytest
 from gitkeeper.queue.errors import MergeRefused, PullRequestNotFound, StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.verdict import VerdictError
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -37,6 +38,7 @@ def make(
 
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
+    relay.get_pr_comments.return_value = ()
     templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
     checks = {REPO: required}
     actions = RelayActions(relay, relay, templates, checks, review_status=review_status)
@@ -281,3 +283,60 @@ def test_rerun_runs_posts_once_per_run():
     actions.rerun_runs(REPO, (900, 901))
 
     assert [c.args for c in relay.rerun_failed_jobs.call_args_list] == [(REPO, 900), (REPO, 901)]
+
+
+def test_review_packet_includes_earlier_review_comments():
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.get_commit_diff.return_value = "+ fox"
+    first = "*" * 40
+    second = "#" * 40
+    relay.get_pr_comments.return_value = (
+        f"GitKeeper autopilot review · m1 · {first}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Fix the first ask.",
+        f"GitKeeper autopilot review · m2 · {second}\n\n"
+        "VERDICT: APPROVE",
+    )
+
+    packet = actions.review_packet(REPO, 56)
+
+    earlier = packet.split("## Earlier reviews", 1)[1].split("## Diff", 1)[0]
+    assert first in earlier and second in earlier
+    assert "1. Fix the first ask." in earlier
+    assert earlier.index(first) < earlier.index(second)
+
+
+def test_changes_requested_prompt_carries_open_earlier_asks():
+    relay, actions = make(Phase.awaiting_verdict)
+    actions.templates[REPO]["changes"] = (
+        "Fix PR #<PR_NUMBER> on <BRANCH>.\n<WORKER PROMPT from the reviewer's verdict block>"
+    )
+    first = "*" * 40
+    second = "#" * 40
+    relay.get_pr_comments.return_value = (
+        f"GitKeeper autopilot review · m1 · {first}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Already done ask.",
+        f"GitKeeper autopilot review · m2 · {second}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Still open earlier ask.",
+    )
+    text = (
+        "ASKS:\n1. done\n2. open — still missing\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Latest ask."
+    )
+
+    prompt = actions.submit_verdict(REPO, 56, text)
+
+    assert "1. Latest ask." in prompt
+    assert "1. Still open earlier ask." in prompt
+    assert "1. Already done ask." not in prompt
+
+
+def test_approval_is_refused_before_posting_while_an_earlier_ask_is_open():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    text = "ASKS:\n1. open — not done\n\nVERDICT: APPROVE"
+
+    with pytest.raises(VerdictError, match="an earlier ask is still open"):
+        actions.submit_verdict(REPO, 56, text)
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict

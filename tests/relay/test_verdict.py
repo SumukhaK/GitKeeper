@@ -185,3 +185,44 @@ def test_errors_never_echo_review_text(text: str) -> None:
     with pytest.raises(VerdictError) as caught:
         parse_verdict(text)
     assert "private-review" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ASKS:\n1. done\n2. open\n\nVERDICT: APPROVE",
+        "ASKS:\n1. done\n2. open — still missing a test\n\nVERDICT: APPROVE",
+        "VERDICT: APPROVE\n\nASKS:\n1. done\n2. open",
+    ],
+)
+def test_approval_is_refused_while_an_earlier_ask_is_open(text: str) -> None:
+    with pytest.raises(VerdictError, match="^an earlier ask is still open$"):
+        parse_verdict(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ASKS:\n1. done\n2. done\n3. waived — superseded by the new design\n\n"
+        "VERDICT: APPROVE",
+        "VERDICT: APPROVE\n\nASKS:\n1. done\n2. waived — owner rejected it",
+        "ASKS:\n- 1: done\n- 2: waived — no longer applies\n\nVERDICT: APPROVE",
+    ],
+)
+def test_approval_accepts_done_and_waived_earlier_asks(text: str) -> None:
+    assert parse_verdict(text) == Verdict(approved=True, worker_prompt=None)
+
+
+def test_changes_requested_returns_the_numbers_of_open_earlier_asks() -> None:
+    text = (
+        "ASKS:\n1. done\n2. open — still missing\n3. waived — out of scope\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
+    )
+    assert parse_verdict(text) == Verdict(
+        approved=False, worker_prompt="Fix the parser.", open_asks=(2,)
+    )
+
+
+def test_no_asks_list_still_parses_changes_requested_as_today() -> None:
+    text = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+    assert parse_verdict(text) == Verdict(approved=False, worker_prompt="Fix it.")

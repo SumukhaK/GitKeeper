@@ -158,3 +158,21 @@ def test_get_prompt_templates_returns_empty_for_missing_metadata():
     client = _client(_http_error(404))
 
     assert client.get_prompt_templates(REPOSITORY) == {}
+
+
+def test_get_pr_comments_reads_issue_comments_in_order():
+    client = _client(
+        _Response([{"body": "first review"}, {"body": "second review"}]),
+    )
+
+    assert client.get_pr_comments(REPOSITORY, 37) == ("first review", "second review")
+
+
+def test_get_pr_comments_rejects_a_non_list_response():
+    client = _client(_Response({"body": "not a list"}))
+
+    try:
+        client.get_pr_comments(REPOSITORY, 37)
+    except GitHubResponseError:
+        return
+    raise AssertionError("expected GitHubResponseError")
