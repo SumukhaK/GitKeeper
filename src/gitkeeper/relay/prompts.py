@@ -33,13 +33,27 @@ def changes_prompt(
     pr_number: int,
     branch: str,
     worker_prompt: str,
+    open_asks: tuple[str, ...] = (),
 ) -> str:
     _require("template", template)
     _require("pr_number", pr_number)
     _require("branch", branch)
     _require("worker_prompt", worker_prompt)
+    if any(not isinstance(ask, str) or not ask.strip() for ask in open_asks):
+        raise ValueError("open_asks must contain non-empty strings")
     result = template.replace("<PR_NUMBER>", str(pr_number)).replace("<BRANCH>", branch)
-    return result.replace("<WORKER PROMPT from the reviewer's verdict block>", worker_prompt)
+    asks_text = ""
+    if open_asks:
+        asks_text = "Earlier asks that are still open:\n" + "\n\n".join(
+            ask.strip() for ask in open_asks
+        )
+    placeholder = "<WORKER PROMPT from the reviewer's verdict block>"
+    if placeholder in template:
+        replacement = worker_prompt + (f"\n\n{asks_text}" if asks_text else "")
+        return result.replace(placeholder, replacement)
+    if asks_text:
+        return result + f"\n\n{asks_text}"
+    return result
 
 
 def _failure_section(failure: CiFailure) -> str:

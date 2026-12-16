@@ -20,10 +20,38 @@ class PacketIssue:
     body: str
 
 
+@dataclass(frozen=True)
+class EarlierReview:
+    verdict: str
+    head_sha: str
+    worker_prompt: str | None
+
+
 def _issue_section(issue: PacketIssue | None) -> str:
     if issue is None:
         return "## Issue\n_No linked issue — check the PR body._"
     return f"## Issue #{issue.number}: {issue.title}\n{issue.body}"
+
+
+def _earlier_reviews_section(earlier_reviews: tuple[EarlierReview, ...]) -> str:
+    if not earlier_reviews:
+        return "## Earlier reviews\n_No earlier reviews._"
+    lines = ["## Earlier reviews"]
+    ask_number = 0
+    for index, review in enumerate(earlier_reviews, start=1):
+        head = review.head_sha or "unknown"
+        if review.worker_prompt:
+            ask_number += 1
+            lines.append(
+                f"### Earlier review {index} · Ask {ask_number} · "
+                f"VERDICT: {review.verdict} · head {head}"
+            )
+            lines.append("WORKER PROMPT:")
+            lines.append(review.worker_prompt)
+        else:
+            lines.append(f"### Earlier review {index} · VERDICT: {review.verdict} · head {head}")
+            lines.append("WORKER PROMPT: (none)")
+    return "\n".join(lines)
 
 
 def _truncate_diff(diff: str, max_chars: int, url: str) -> tuple[str, str | None]:
@@ -57,6 +85,7 @@ def build_review_packet(
     issue: PacketIssue | None,
     checks: tuple[tuple[str, str], ...],
     diff: str,
+    earlier_reviews: tuple[EarlierReview, ...] = (),
     max_diff_chars: int = 60_000,
 ) -> str:
     """Insert or append the review packet without fetching or altering source data."""
@@ -65,12 +94,13 @@ def build_review_packet(
     checks_text = "## CI results\n" + "\n".join(
         f"- {name}: {conclusion}" for name, conclusion in checks
     )
+    earlier_text = _earlier_reviews_section(earlier_reviews)
     shown_diff, truncation_notice = _truncate_diff(diff, max_diff_chars, pr.url)
     fence = _fence_for(shown_diff)
     diff_text = f"## Diff\n{fence}diff\n{shown_diff}\n{fence}"
     if truncation_notice is not None:
         diff_text += f"\n{truncation_notice}"
-    packet = "\n\n".join((issue_text, pr_text, checks_text, diff_text))
+    packet = "\n\n".join((issue_text, pr_text, checks_text, earlier_text, diff_text))
 
     placeholder = "<REVIEW PACKET>"
     if placeholder in review_prompt:

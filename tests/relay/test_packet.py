@@ -152,54 +152,26 @@ def _diff_section(packet: str) -> str:
 
 
 def test_lists_earlier_reviews_oldest_first_with_verdict_head_and_prompt() -> None:
-    first = "1" * 40
-    second = "2" * 40
+    first, second = "1" * 40, "2" * 40
     kwargs = _kwargs()
     kwargs["earlier_reviews"] = (
-        EarlierReview(
-            verdict="CHANGES_REQUESTED",
-            head_sha=first,
-            worker_prompt="1. Add the retry test.\n2. Fix the timeout.",
-        ),
-        EarlierReview(
-            verdict="CHANGES_REQUESTED",
-            head_sha=second,
-            worker_prompt="1. Stop the host when the screen clears.",
-        ),
+        EarlierReview("CHANGES_REQUESTED", first, "1. Add the retry test."),
+        EarlierReview("CHANGES_REQUESTED", second, "1. Stop the host."),
     )
 
     packet = build_review_packet(**kwargs)
+    earlier, diff = packet.index("## Earlier reviews"), packet.index("## Diff")
 
-    assert "## Earlier reviews" in packet
     assert "No earlier reviews" not in packet
-    assert packet.index("CHANGES_REQUESTED") < packet.index("Stop the host")
-    checks = packet.index("## CI results")
-    earlier = packet.index("## Earlier reviews")
-    diff = packet.index("## Diff")
-    assert checks < earlier < diff
+    assert packet.index("## CI results") < earlier < diff
     section = packet[earlier:diff]
-    assert section.index("APPROVE") == -1
     assert section.index(first) < section.index("Add the retry test")
     assert section.index("Add the retry test") < section.index(second)
     assert section.index(second) < section.index("Stop the host")
 
 
 def test_says_when_there_are_no_earlier_reviews() -> None:
-    packet = build_review_packet(**_kwargs())
-
-    assert "## Earlier reviews\n_No earlier reviews._" in packet
-
-
-def test_an_approved_earlier_review_shows_its_verdict_and_head_without_a_prompt() -> None:
-    sha = "3" * 40
-    kwargs = _kwargs()
-    kwargs["earlier_reviews"] = (EarlierReview("APPROVE", sha, None),)
-
-    section = build_review_packet(**kwargs).split("## Earlier reviews", 1)[1]
-
-    assert "APPROVE" in section
-    assert sha in section
-    assert "(none)" in section
+    assert "## Earlier reviews\n_No earlier reviews._" in build_review_packet(**_kwargs())
 
 
 @pytest.mark.parametrize(

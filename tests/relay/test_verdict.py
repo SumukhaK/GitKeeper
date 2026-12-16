@@ -203,8 +203,7 @@ def test_approval_is_refused_while_an_earlier_ask_is_open(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "ASKS:\n1. done\n2. done\n3. waived — superseded by the new design\n\n"
-        "VERDICT: APPROVE",
+        "ASKS:\n1. done\n2. done\n3. waived — superseded by the new design\n\nVERDICT: APPROVE",
         "VERDICT: APPROVE\n\nASKS:\n1. done\n2. waived — owner rejected it",
         "ASKS:\n- 1: done\n- 2: waived — no longer applies\n\nVERDICT: APPROVE",
     ],

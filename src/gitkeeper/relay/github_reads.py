@@ -58,6 +58,19 @@ class GitHubReads:
             raise GitHubResponseError()
         return _common(payload)
 
+    def get_pr_comments(self, repository: str, number: int) -> tuple[str, ...]:
+        """The PR's issue comments, oldest first, as GitHub returns them."""
+        number = _number(number)
+        items = self._collection(
+            f"{self._repository_url(repository)}/issues/{number}/comments?per_page=100"
+        )
+        comments: list[str] = []
+        for item in items:
+            if not isinstance(item, Mapping):
+                raise GitHubResponseError()
+            comments.append(_text(item.get("body"), nullable=True))
+        return tuple(comments)
+
     def get_commit_diff(self, repository: str, base_sha: str, head_sha: str) -> str:
         """The diff a pull request shows, pinned to head_sha so a later push can't change it."""
         if any(_SHA_PATTERN.fullmatch(sha) is None for sha in (base_sha, head_sha)):

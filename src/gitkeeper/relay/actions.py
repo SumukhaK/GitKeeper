@@ -8,7 +8,12 @@ from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt
-from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
+from gitkeeper.relay.packet import (
+    EarlierReview,
+    PacketIssue,
+    PacketPr,
+    build_review_packet,
+)
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
 from gitkeeper.relay.review_status import (
     CONTEXT,
@@ -18,7 +23,7 @@ from gitkeeper.relay.review_status import (
     pending_status,
     verdict_status,
 )
-from gitkeeper.relay.verdict import parse_verdict
+from gitkeeper.relay.verdict import parse_earlier_review, parse_verdict
 
 _RERUNNABLE = frozenset(
     {
@@ -72,6 +77,33 @@ class RelayActions:
             raise StaleHead()
         return record, pr
 
+    def _earlier_reviews(self, repository: str, pr_number: int) -> tuple[EarlierReview, ...]:
+        reader = getattr(self.github, "get_pr_comments", None)
+        if not callable(reader):
+            return ()
+        comments = reader(repository, pr_number)
+        if not isinstance(comments, (tuple, list)):
+            return ()
+        reviews = (
+            parse_earlier_review(comment) if isinstance(comment, str) else None
+            for comment in comments
+        )
+        return tuple(review for review in reviews if review is not None)
+
+    @staticmethod
+    def _open_asks(
+        earlier_reviews: tuple[EarlierReview, ...], open_ask_ids: tuple[int, ...]
+    ) -> tuple[str, ...]:
+        asks = [review for review in earlier_reviews if review.worker_prompt]
+        texts: list[str] = []
+        for ask_id in open_ask_ids:
+            if not 1 <= ask_id <= len(asks):
+                continue
+            review = asks[ask_id - 1]
+            head = review.head_sha or "unknown"
+            texts.append(f"Ask {ask_id} (reviewed head {head}):\n{review.worker_prompt}")
+        return tuple(texts)
+
     def review_packet(self, repository: str, pr_number: int) -> str:
         return self.pinned_review_packet(repository, pr_number)[0]
 
@@ -85,12 +117,14 @@ class RelayActions:
             checks = self.github.get_check_state(repository, pr_number, head_sha, required)
             results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
+        earlier_reviews = self._earlier_reviews(repository, pr_number)
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
             pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
             diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
+            earlier_reviews=earlier_reviews,
         )
         self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
@@ -113,11 +147,13 @@ class RelayActions:
         updated = state.verdict_recorded(record, verdict.approved)
         prompt = ""
         if not verdict.approved:
+            earlier_reviews = self._earlier_reviews(repository, pr_number)
             prompt = changes_prompt(
                 self._template(repository, "changes"),
                 pr_number=pr_number,
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
+                open_asks=self._open_asks(earlier_reviews, verdict.open_asks),
             )
         comment = f"{byline}\n\n{text}" if byline else text
         comment_url = self.github.post_pr_comment(repository, pr_number, comment)

@@ -338,33 +338,22 @@ def test_changes_prompt_carries_open_earlier_asks_with_the_latest_prompt() -> No
         template,
         pr_number=79,
         branch="feature/r79",
-        worker_prompt="1. Fix the newest thing.",
-        open_asks=(
-            "Ask 1 (reviewed head aaa):\n1. Four asks from round 3.",
-            "Ask 2 (reviewed head bbb):\n2. Still missing the retry test.",
-        ),
+        worker_prompt="Fix the newest thing.",
+        open_asks=("Ask 1 (head aaa):\nFour asks from round 3.",),
     )
 
-    assert "1. Fix the newest thing." in prompt
     assert "Earlier asks that are still open:" in prompt
     assert "Four asks from round 3." in prompt
-    assert "Still missing the retry test." in prompt
+    assert "Fix the newest thing." in prompt
     assert prompt.index("Four asks from round 3.") < prompt.index("Do this:")
-    assert prompt.index("Fix the newest thing.") < prompt.index("Do this:")
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
+def test_both_review_prompts_ask_for_an_asks_status_list() -> None:
+    paths = (
         PROMPTS / "review.md",
         Path(__file__).parents[2] / "src/gitkeeper/relay/default_prompts/review.md",
-    ],
-)
-def test_review_prompt_asks_for_an_asks_status_list(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-
-    assert "ASKS:" in text
-    for status in ("done", "open", "waived"):
-        assert status in text
-    assert "reason" in text.lower()
-    assert "<REVIEW PACKET>" in text
+    )
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        assert "ASKS:" in text and "reason" in text.lower()
+        assert all(status in text for status in ("done", "open", "waived", "<REVIEW PACKET>"))

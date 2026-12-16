@@ -21,6 +21,21 @@ You are the reviewer for this repository. Review the PR below against:
 
 Be specific: file, line, what is wrong, what to do instead. No praise padding.
 
+If the packet lists **Earlier reviews**, end your review body with an `ASKS:` list
+just before the verdict block. Give every earlier ask one line, numbered as under
+**Earlier reviews**, with a status of `done`, `open` or `waived` (plus a one-line
+reason when it is `waived`):
+
+```
+ASKS:
+1. done
+2. open — the retry test is still missing
+3. waived — the owner rejected it in round 3
+```
+
+An approval is refused while any earlier ask is `open`. When there are no earlier
+reviews, omit the `ASKS:` list.
+
 End your reply with **exactly one** of these blocks — nothing after it:
 
 ```

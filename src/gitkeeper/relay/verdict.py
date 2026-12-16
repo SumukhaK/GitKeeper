@@ -1,12 +1,23 @@
 """Parse the strict verdict block at the end of a reviewer reply."""
 
+import re
 from dataclasses import dataclass
+
+from gitkeeper.relay.packet import EarlierReview
+
+_SHA = re.compile(r"\b(?:[0-9a-f]{40}|[0-9a-f]{64})\b")
+_ASKS_HEADER = "ASKS:"
+_ASK_STATUS = re.compile(r"^(done|open|waived)\b", re.IGNORECASE)
+_ASK_PREFIX = re.compile(
+    r"^(?:[-*+]\s+)?(?:ask\s+)?(?:(\d+)(?:\s*[.):\-–—]\s*|\s+))?", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
 class Verdict:
     approved: bool
     worker_prompt: str | None
+    open_asks: tuple[int, ...] = ()
 
 
 class VerdictError(Exception):
@@ -22,6 +33,7 @@ _FORMATTED_VERDICT = (
     "The verdict line must start with VERDICT: exactly, "
     "without formatting such as **bold**, quotes or headings."
 )
+_OPEN_ASK = "an earlier ask is still open"
 _FORMATTING = "*_#>` "
 
 
@@ -29,10 +41,68 @@ def _is_fence(line: str) -> bool:
     return line.strip().startswith("```")
 
 
-def _approval_is_final(lines: list[str], verdict_index: int, in_fence: bool) -> None:
+def _parse_ask_line(line: str, fallback_number: int) -> tuple[int, str]:
+    text = line.strip()
+    match = _ASK_PREFIX.match(text)
+    number = int(match.group(1)) if match and match.group(1) else fallback_number
+    text = text[match.end() :].strip().lstrip(":.-–—) ").strip() if match else text
+    status_match = _ASK_STATUS.match(text)
+    if not status_match:
+        raise VerdictError("ASKS status is unknown.")
+    return number, status_match.group(1).lower()
+
+
+def _find_asks_header(lines: list[str]) -> int | None:
+    for index in range(len(lines) - 1, -1, -1):
+        if lines[index].strip().startswith(_ASKS_HEADER):
+            return index
+    return None
+
+
+def _parse_asks_body(
+    lines: list[str], start: int, entries: list[tuple[int, str]], ignored: set[int]
+) -> None:
+    for index in range(start, len(lines)):
+        stripped = lines[index].strip()
+        if not stripped:
+            if entries:
+                break
+            ignored.add(index)
+            continue
+        if _is_fence(stripped):
+            ignored.add(index)
+            continue
+        if stripped.startswith(("VERDICT:", "WORKER PROMPT:")):
+            break
+        if not entries and stripped.lower() in ("none", "(none)"):
+            ignored.add(index)
+            continue
+        entries.append(_parse_ask_line(stripped, len(entries) + 1))
+        ignored.add(index)
+
+
+def _asks_block(lines: list[str]) -> tuple[tuple[int, ...], set[int]]:
+    header_index = _find_asks_header(lines)
+    if header_index is None:
+        return (), set()
+    ignored = {header_index}
+    entries: list[tuple[int, str]] = []
+    header_rest = lines[header_index].strip()[len(_ASKS_HEADER) :].strip()
+    if header_rest:
+        entries.append(_parse_ask_line(header_rest, 1))
+    _parse_asks_body(lines, header_index + 1, entries, ignored)
+    open_asks = tuple(number for number, status in entries if status == "open")
+    return open_asks, ignored
+
+
+def _approval_is_final(
+    lines: list[str], verdict_index: int, in_fence: bool, ignored: set[int]
+) -> None:
     fence_closed = not in_fence
-    for line in lines[verdict_index + 1 :]:
-        stripped = line.strip()
+    for index in range(verdict_index + 1, len(lines)):
+        if index in ignored:
+            continue
+        stripped = lines[index].strip()
         if not stripped:
             continue
         if not fence_closed and stripped == "```":
@@ -41,7 +111,7 @@ def _approval_is_final(lines: list[str], verdict_index: int, in_fence: bool) -> 
         raise VerdictError("Approval must be the final text.")
 
 
-def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool) -> str:
+def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool, ignored: set[int]) -> str:
     header_index = verdict_index + 1
     while header_index < len(lines) and not lines[header_index].strip():
         header_index += 1
@@ -49,7 +119,10 @@ def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool) -> str:
         raise VerdictError("Changes requested requires a worker prompt.")
 
     prompt_lines: list[str] = []
-    for line in lines[header_index + 1 :]:
+    for index in range(header_index + 1, len(lines)):
+        if index in ignored:
+            continue
+        line = lines[index]
         if in_fence and line.strip() == "```":
             break
         prompt_lines.append(line)
@@ -60,9 +133,9 @@ def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool) -> str:
     return prompt
 
 
-def parse_verdict(text: str) -> Verdict:
-    """Return the last verdict, rejecting ambiguous or malformed replies."""
+def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
     lines = text.splitlines()
+    open_asks, asks_lines = _asks_block(lines)
     verdicts: list[tuple[int, str, bool]] = []
     in_fence = False
 
@@ -87,8 +160,31 @@ def parse_verdict(text: str) -> Verdict:
 
     verdict_index, value, verdict_in_fence = verdicts[-1]
     if value == "APPROVE":
-        _approval_is_final(lines, verdict_index, verdict_in_fence)
+        if enforce_asks and open_asks:
+            raise VerdictError(_OPEN_ASK)
+        _approval_is_final(lines, verdict_index, verdict_in_fence, asks_lines)
         return Verdict(approved=True, worker_prompt=None)
     return Verdict(
-        approved=False, worker_prompt=_worker_prompt(lines, verdict_index, verdict_in_fence)
+        approved=False,
+        worker_prompt=_worker_prompt(lines, verdict_index, verdict_in_fence, asks_lines),
+        open_asks=open_asks,
+    )
+
+
+def parse_verdict(text: str) -> Verdict:
+    """Return the last verdict, rejecting ambiguous or malformed replies."""
+    return _parse_verdict(text, enforce_asks=True)
+
+
+def parse_earlier_review(text: str) -> EarlierReview | None:
+    """Read a PR comment as an earlier review, ignoring non-verdict comments."""
+    try:
+        verdict = _parse_verdict(text, enforce_asks=False)
+    except VerdictError:
+        return None
+    sha = _SHA.search(text)
+    return EarlierReview(
+        verdict="APPROVE" if verdict.approved else "CHANGES_REQUESTED",
+        head_sha=sha.group(0) if sha else "",
+        worker_prompt=verdict.worker_prompt,
     )
