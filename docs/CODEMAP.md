@@ -24,7 +24,7 @@
 - `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def stop_all`, `def run_process`, `def run_opencode`, `def installed_version_error`
-- `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `def build_review_packet`
+- `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `class EarlierReview`, `def earlier_asks`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: The GitHub poll loop: read pull requests and checks, advance each record, set the next delay. `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: Subprocess launches: no console window, and text read as UTF-8. `def run`
 - `src/gitkeeper/relay/prompts.py`: Build ready-to-copy worker prompts from already-fetched repository data. `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
@@ -35,7 +35,7 @@
 - `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota and per-model usage, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class ModelUsage`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`, `def ladder_rows`
-- `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Verdict`, `class VerdictError`, `def parse_verdict`
+- `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Verdict`, `class VerdictError`, `def parse_verdict`, `def parse_earlier_review`
 - `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: The worker-only GitHub token: workers push and open PRs, but cannot merge. `def worker_environment`
 - `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class Workspace`

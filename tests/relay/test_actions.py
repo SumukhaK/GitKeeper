@@ -1,11 +1,18 @@
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-from gitkeeper.queue.errors import MergeRefused, PullRequestNotFound, StaleHead
+from gitkeeper.queue.errors import (
+    GitHubResponseError,
+    MergeRefused,
+    PullRequestNotFound,
+    StaleHead,
+)
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.verdict import VerdictError
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -37,6 +44,7 @@ def make(
 
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
+    relay.get_pr_comments.return_value = ()
     templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
     checks = {REPO: required}
     actions = RelayActions(relay, relay, templates, checks, review_status=review_status)
@@ -281,3 +289,74 @@ def test_rerun_runs_posts_once_per_run():
     actions.rerun_runs(REPO, (900, 901))
 
     assert [c.args for c in relay.rerun_failed_jobs.call_args_list] == [(REPO, 900), (REPO, 901)]
+
+
+def earlier_reviews(*prompts: str) -> tuple[str, ...]:
+    return tuple(
+        f"GitKeeper autopilot review · m{index} · {index:040x}\n\n"
+        f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n{prompt}"
+        for index, prompt in enumerate(prompts, 1)
+    )
+
+
+def test_review_packet_lists_earlier_reviews_oldest_first_or_says_there_are_none():
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.get_commit_diff.return_value = "+ fox"
+    assert "## Earlier reviews\n_No earlier reviews._" in actions.review_packet(REPO, 56)
+    relay.get_pr_comments.return_value = earlier_reviews("Fix the first ask.", "Stop the host.")
+    packet = actions.review_packet(REPO, 56).split("## Earlier reviews", 1)[1]
+    assert packet.index("Fix the first ask") < packet.index("Stop the host")
+
+
+def test_changes_prompt_carries_only_the_open_earlier_asks_by_ask_label():
+    relay, actions = make(Phase.awaiting_verdict)
+    actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
+    first, third = earlier_reviews("first", "third")
+    approval = f"GitKeeper autopilot review · m2 · {'b' * 40}\n\nVERDICT: APPROVE"
+    relay.get_pr_comments.return_value = (first, approval, third)
+
+    prompt = actions.submit_verdict(
+        REPO,
+        56,
+        "ASKS:\n1. done\n2. open — still missing\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nlatest",
+    )
+
+    assert "latest" in prompt and "third" in prompt and "first" not in prompt
+
+
+def test_a_failing_comment_read_is_not_accepted_as_an_approval():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    relay.get_pr_comments.side_effect = GitHubResponseError()
+
+    with pytest.raises(GitHubResponseError):
+        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+@pytest.mark.parametrize(
+    ("comments", "text"),
+    [
+        (earlier_reviews(*["Ask"] * 4), "ASKS:\n1. done\n\nVERDICT: APPROVE"),
+        (earlier_reviews("Ask"), "ASKS:\n1. done\n2. done\n\nVERDICT: APPROVE"),
+    ],
+)
+def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(comments, text):
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    relay.get_pr_comments.return_value = comments
+
+    with pytest.raises(VerdictError, match="ASKS list is missing an earlier ask"):
+        actions.submit_verdict(REPO, 56, text)
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_both_review_prompts_ask_for_an_asks_status_list():
+    root = Path(__file__).parents[2]
+    for name in ("prompts/review.md", "src/gitkeeper/relay/default_prompts/review.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "ASKS:" in text and all(status in text for status in ("done", "open", "waived"))
