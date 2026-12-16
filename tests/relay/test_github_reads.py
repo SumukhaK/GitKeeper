@@ -16,9 +16,9 @@ SHA = "a" * 40
 
 
 class _Response:
-    def __init__(self, body):
+    def __init__(self, body, headers=None):
         self.body = json.dumps(body).encode("utf-8")
-        self.headers = {}
+        self.headers = headers or {}
 
     def read(self):
         return self.body
@@ -166,6 +166,17 @@ def test_get_pr_comments_reads_issue_comments_in_order():
     )
 
     assert client.get_pr_comments(REPOSITORY, 37) == ("first review", "second review")
+
+
+def test_get_pr_comments_follows_pagination_and_keeps_oldest_first_order():
+    first_page = f"{API}/repos/{REPOSITORY}/issues/37/comments?per_page=100"
+    second_page = f"{first_page}&page=2"
+    client = _client(
+        _Response([{"body": "first page"}], {"Link": f'<{second_page}>; rel="next"'}),
+        _Response([{"body": "second page"}]),
+    )
+
+    assert client.get_pr_comments(REPOSITORY, 37) == ("first page", "second page")
 
 
 def test_get_pr_comments_rejects_a_non_list_response():

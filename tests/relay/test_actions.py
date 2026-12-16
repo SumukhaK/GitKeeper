@@ -3,7 +3,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from gitkeeper.queue.errors import MergeRefused, PullRequestNotFound, StaleHead
+from gitkeeper.queue.errors import (
+    GitHubResponseError,
+    MergeRefused,
+    PullRequestNotFound,
+    StaleHead,
+)
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.verdict import VerdictError
@@ -327,3 +332,93 @@ def test_approval_is_refused_before_posting_while_an_earlier_ask_is_open():
         actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
     relay.post_pr_comment.assert_not_called()
     assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_open_asks_follow_the_ask_labels_of_the_interleaved_reviews():
+    relay, actions = make(Phase.awaiting_verdict)
+    actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
+    first, second, third = "a" * 40, "b" * 40, "c" * 40
+    relay.get_pr_comments.return_value = (
+        f"GitKeeper autopilot review · m1 · {first}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nfirst",
+        f"GitKeeper autopilot review · m2 · {second}\n\nVERDICT: APPROVE",
+        f"GitKeeper autopilot review · m3 · {third}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nthird",
+    )
+
+    prompt = actions.submit_verdict(
+        REPO,
+        56,
+        "ASKS:\n1. done\n2. open — still missing\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nlatest",
+    )
+
+    assert "third" in prompt
+    assert "first" not in prompt
+
+
+def test_a_failing_comment_read_is_not_accepted_as_an_approval():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    relay.get_pr_comments.side_effect = GitHubResponseError()
+
+    with pytest.raises(GitHubResponseError):
+        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def four_earlier_asks(relay):
+    relay.get_pr_comments.return_value = tuple(
+        f"GitKeeper autopilot review · m{number} · {number:040x}\n\n"
+        "VERDICT: CHANGES_REQUESTED\n"
+        f"WORKER PROMPT:\nAsk {number}."
+        for number in range(1, 5)
+    )
+
+
+def test_incomplete_asks_list_is_refused_before_posting():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    four_earlier_asks(relay)
+
+    with pytest.raises(VerdictError, match="ASKS list is missing an earlier ask"):
+        actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n\nVERDICT: APPROVE")
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_out_of_range_ask_number_is_refused_before_posting():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    relay.get_pr_comments.return_value = (
+        f"GitKeeper autopilot review · m1 · {'a' * 40}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nAsk 1.",
+    )
+
+    with pytest.raises(VerdictError, match="ASKS list is missing an earlier ask"):
+        actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n2. done\n\nVERDICT: APPROVE")
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_a_complete_done_and_waived_asks_list_is_accepted():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    four_earlier_asks(relay)
+
+    actions.submit_verdict(
+        REPO,
+        56,
+        "ASKS:\n1. done\n2. done\n3. done\n4. waived — superseded\n\nVERDICT: APPROVE",
+    )
+
+    assert relay.record.phase is Phase.ready_to_merge
+    relay.post_pr_comment.assert_called_once()
+
+
+def test_no_earlier_asks_and_no_asks_list_still_approves():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+
+    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+
+    assert relay.record.phase is Phase.ready_to_merge

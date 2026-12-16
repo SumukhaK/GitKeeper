@@ -13,6 +13,7 @@ from gitkeeper.relay.packet import (
     PacketIssue,
     PacketPr,
     build_review_packet,
+    earlier_asks,
 )
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
 from gitkeeper.relay.review_status import (
@@ -23,7 +24,7 @@ from gitkeeper.relay.review_status import (
     pending_status,
     verdict_status,
 )
-from gitkeeper.relay.verdict import parse_earlier_review, parse_verdict
+from gitkeeper.relay.verdict import VerdictError, parse_earlier_review, parse_verdict
 
 _RERUNNABLE = frozenset(
     {
@@ -78,28 +79,19 @@ class RelayActions:
         return record, pr
 
     def _earlier_reviews(self, repository: str, pr_number: int) -> tuple[EarlierReview, ...]:
-        reader = getattr(self.github, "get_pr_comments", None)
-        if not callable(reader):
-            return ()
-        comments = reader(repository, pr_number)
-        if not isinstance(comments, (tuple, list)):
-            return ()
-        reviews = (
-            parse_earlier_review(comment) if isinstance(comment, str) else None
-            for comment in comments
-        )
+        comments = self.github.get_pr_comments(repository, pr_number)
+        reviews = (parse_earlier_review(comment) for comment in comments)
         return tuple(review for review in reviews if review is not None)
 
     @staticmethod
     def _open_asks(
-        earlier_reviews: tuple[EarlierReview, ...], open_ask_ids: tuple[int, ...]
+        asks: Mapping[int, EarlierReview], open_ask_ids: tuple[int, ...]
     ) -> tuple[str, ...]:
-        asks = [review for review in earlier_reviews if review.worker_prompt]
         texts: list[str] = []
         for ask_id in open_ask_ids:
-            if not 1 <= ask_id <= len(asks):
-                continue
-            review = asks[ask_id - 1]
+            review = asks.get(ask_id)
+            if review is None:
+                raise VerdictError("ASKS list names an earlier ask that does not exist")
             head = review.head_sha or "unknown"
             texts.append(f"Ask {ask_id} (reviewed head {head}):\n{review.worker_prompt}")
         return tuple(texts)
@@ -144,16 +136,19 @@ class RelayActions:
         if reviewed_sha is not None and reviewed_sha != record.head_sha:
             raise StaleHead()
         verdict = parse_verdict(text)
+        asks = earlier_asks(self._earlier_reviews(repository, pr_number))
+        listed = [number for number, _status in verdict.asks]
+        if sorted(listed) != list(range(1, len(asks) + 1)):
+            raise VerdictError("ASKS list is missing an earlier ask")
         updated = state.verdict_recorded(record, verdict.approved)
         prompt = ""
         if not verdict.approved:
-            earlier_reviews = self._earlier_reviews(repository, pr_number)
             prompt = changes_prompt(
                 self._template(repository, "changes"),
                 pr_number=pr_number,
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
-                open_asks=self._open_asks(earlier_reviews, verdict.open_asks),
+                open_asks=self._open_asks(asks, verdict.open_asks),
             )
         comment = f"{byline}\n\n{text}" if byline else text
         comment_url = self.github.post_pr_comment(repository, pr_number, comment)

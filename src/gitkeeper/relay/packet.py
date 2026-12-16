@@ -33,24 +33,39 @@ def _issue_section(issue: PacketIssue | None) -> str:
     return f"## Issue #{issue.number}: {issue.title}\n{issue.body}"
 
 
+def _numbered_reviews(
+    earlier_reviews: tuple[EarlierReview, ...],
+) -> tuple[tuple[EarlierReview, int | None], ...]:
+    """Each earlier review with its stable Ask label, or None when it is not an ask."""
+    numbered: list[tuple[EarlierReview, int | None]] = []
+    ask_number = 0
+    for review in earlier_reviews:
+        if review.worker_prompt:
+            ask_number += 1
+            numbered.append((review, ask_number))
+        else:
+            numbered.append((review, None))
+    return tuple(numbered)
+
+
+def earlier_asks(earlier_reviews: tuple[EarlierReview, ...]) -> dict[int, EarlierReview]:
+    """The earlier reviews that carry a worker prompt, keyed by the packet's Ask label."""
+    return {ask: review for review, ask in _numbered_reviews(earlier_reviews) if ask is not None}
+
+
 def _earlier_reviews_section(earlier_reviews: tuple[EarlierReview, ...]) -> str:
     if not earlier_reviews:
         return "## Earlier reviews\n_No earlier reviews._"
     lines = ["## Earlier reviews"]
-    ask_number = 0
-    for index, review in enumerate(earlier_reviews, start=1):
+    for review, ask in _numbered_reviews(earlier_reviews):
         head = review.head_sha or "unknown"
-        if review.worker_prompt:
-            ask_number += 1
-            lines.append(
-                f"### Earlier review {index} · Ask {ask_number} · "
-                f"VERDICT: {review.verdict} · head {head}"
-            )
+        if ask is None:
+            lines.append(f"### Earlier review · VERDICT: {review.verdict} · head {head}")
+            lines.append("WORKER PROMPT: (none)")
+        else:
+            lines.append(f"### Ask {ask} · VERDICT: {review.verdict} · head {head}")
             lines.append("WORKER PROMPT:")
             lines.append(review.worker_prompt)
-        else:
-            lines.append(f"### Earlier review {index} · VERDICT: {review.verdict} · head {head}")
-            lines.append("WORKER PROMPT: (none)")
     return "\n".join(lines)
 
 

@@ -5,7 +5,10 @@ from dataclasses import dataclass
 
 from gitkeeper.relay.packet import EarlierReview
 
-_SHA = re.compile(r"\b(?:[0-9a-f]{40}|[0-9a-f]{64})\b")
+_BYLINE_SHA = re.compile(
+    r"^GitKeeper autopilot review · \S+ · ([0-9a-f]{40}|[0-9a-f]{64})\s*$",
+    re.MULTILINE,
+)
 _ASKS_HEADER = "ASKS:"
 _ASK_STATUS = re.compile(r"^(done|open|waived)\b", re.IGNORECASE)
 _ASK_PREFIX = re.compile(
@@ -17,7 +20,11 @@ _ASK_PREFIX = re.compile(
 class Verdict:
     approved: bool
     worker_prompt: str | None
-    open_asks: tuple[int, ...] = ()
+    asks: tuple[tuple[int, str], ...] = ()
+
+    @property
+    def open_asks(self) -> tuple[int, ...]:
+        return tuple(number for number, status in self.asks if status == "open")
 
 
 class VerdictError(Exception):
@@ -81,7 +88,7 @@ def _parse_asks_body(
         ignored.add(index)
 
 
-def _asks_block(lines: list[str]) -> tuple[tuple[int, ...], set[int]]:
+def _asks_block(lines: list[str]) -> tuple[tuple[tuple[int, str], ...], set[int]]:
     header_index = _find_asks_header(lines)
     if header_index is None:
         return (), set()
@@ -91,8 +98,7 @@ def _asks_block(lines: list[str]) -> tuple[tuple[int, ...], set[int]]:
     if header_rest:
         entries.append(_parse_ask_line(header_rest, 1))
     _parse_asks_body(lines, header_index + 1, entries, ignored)
-    open_asks = tuple(number for number, status in entries if status == "open")
-    return open_asks, ignored
+    return tuple(entries), ignored
 
 
 def _approval_is_final(
@@ -135,7 +141,8 @@ def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool, ignored
 
 def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
     lines = text.splitlines()
-    open_asks, asks_lines = _asks_block(lines)
+    asks, asks_lines = _asks_block(lines)
+    open_asks = tuple(number for number, status in asks if status == "open")
     verdicts: list[tuple[int, str, bool]] = []
     in_fence = False
 
@@ -163,11 +170,11 @@ def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
         if enforce_asks and open_asks:
             raise VerdictError(_OPEN_ASK)
         _approval_is_final(lines, verdict_index, verdict_in_fence, asks_lines)
-        return Verdict(approved=True, worker_prompt=None)
+        return Verdict(approved=True, worker_prompt=None, asks=asks)
     return Verdict(
         approved=False,
         worker_prompt=_worker_prompt(lines, verdict_index, verdict_in_fence, asks_lines),
-        open_asks=open_asks,
+        asks=asks,
     )
 
 
@@ -182,9 +189,9 @@ def parse_earlier_review(text: str) -> EarlierReview | None:
         verdict = _parse_verdict(text, enforce_asks=False)
     except VerdictError:
         return None
-    sha = _SHA.search(text)
+    match = _BYLINE_SHA.search(text)
     return EarlierReview(
         verdict="APPROVE" if verdict.approved else "CHANGES_REQUESTED",
-        head_sha=sha.group(0) if sha else "",
+        head_sha=match.group(1) if match else "",
         worker_prompt=verdict.worker_prompt,
     )

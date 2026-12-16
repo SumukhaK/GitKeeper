@@ -61,6 +61,9 @@ class FakeGitHub:
         self.diffs.append((base_sha, head_sha))
         return "diff --git a/x b/x\n+x\n"
 
+    def get_pr_comments(self, repository, number):
+        return ()
+
     def post_pr_comment(self, repository, number, body):
         self.comments.append(body)
         return "url"
