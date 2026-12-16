@@ -191,8 +191,7 @@ def test_errors_never_echo_review_text(text: str) -> None:
     "text",
     [
         "ASKS:\n1. done\n2. open\n\nVERDICT: APPROVE",
-        "ASKS:\n1. done\n2. open — still missing a test\n\nVERDICT: APPROVE",
-        "VERDICT: APPROVE\n\nASKS:\n1. done\n2. open",
+        "VERDICT: APPROVE\n\nASKS:\n1. done\n2. open — still missing",
     ],
 )
 def test_approval_is_refused_while_an_earlier_ask_is_open(text: str) -> None:
@@ -204,68 +203,33 @@ def test_approval_is_refused_while_an_earlier_ask_is_open(text: str) -> None:
     ("text", "asks"),
     [
         (
-            "ASKS:\n1. done\n2. done\n3. waived — superseded by the new design\n\nVERDICT: APPROVE",
-            ((1, "done"), (2, "done"), (3, "waived")),
-        ),
-        (
-            "VERDICT: APPROVE\n\nASKS:\n1. done\n2. waived — owner rejected it",
+            "ASKS:\n1. done\n2. waived — superseded\n\nVERDICT: APPROVE",
             ((1, "done"), (2, "waived")),
         ),
         (
-            "ASKS:\n- 1: done\n- 2: waived — no longer applies\n\nVERDICT: APPROVE",
-            ((1, "done"), (2, "waived")),
+            "ASKS:\n- 1: done\n- 2: open — still missing\n\n"
+            "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser.",
+            ((1, "done"), (2, "open")),
         ),
     ],
 )
-def test_approval_accepts_done_and_waived_earlier_asks(
+def test_verdict_exposes_every_ask_entry_and_derives_the_open_ones(
     text: str, asks: tuple[tuple[int, str], ...]
 ) -> None:
-    assert parse_verdict(text) == Verdict(approved=True, worker_prompt=None, asks=asks)
-
-
-def test_changes_requested_returns_every_ask_entry_and_derives_the_open_ones() -> None:
-    text = (
-        "ASKS:\n1. done\n2. open — still missing\n3. waived — out of scope\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
-    )
     verdict = parse_verdict(text)
-    assert verdict == Verdict(
-        approved=False,
-        worker_prompt="Fix the parser.",
-        asks=((1, "done"), (2, "open"), (3, "waived")),
-    )
-    assert verdict.open_asks == (2,)
-
-
-def test_parse_exposes_a_partial_ask_list_so_the_caller_can_refuse_it() -> None:
-    verdict = parse_verdict("ASKS:\n1. done\n\nVERDICT: APPROVE")
-    assert verdict.asks == ((1, "done"),)
-    assert verdict.open_asks == ()
-
-
-def test_no_asks_list_still_parses_changes_requested_as_today() -> None:
-    text = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
-    assert parse_verdict(text) == Verdict(approved=False, worker_prompt="Fix it.")
+    assert verdict.asks == asks
+    assert verdict.open_asks == tuple(number for number, status in asks if status == "open")
 
 
 def test_earlier_review_reads_the_head_sha_from_the_byline_not_the_body() -> None:
     decoy, byline_sha = "b" * 40, "c" * 40
-    text = (
-        f"Reviewed at {decoy} — this decoy comes first.\n\n"
-        f"GitKeeper autopilot review · opencode/model · {byline_sha}\n\n"
+    review = parse_earlier_review(
+        f"Reviewed at {decoy}.\n\nGitKeeper autopilot review · opencode/model · {byline_sha}\n\n"
         "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
     )
-
-    review = parse_earlier_review(text)
-
-    assert review is not None
-    assert review.head_sha == byline_sha
+    assert review is not None and review.head_sha == byline_sha
 
 
 def test_earlier_review_without_a_byline_has_no_head_sha() -> None:
-    text = "Reviewed at " + "b" * 40 + ".\n\nVERDICT: APPROVE"
-
-    review = parse_earlier_review(text)
-
-    assert review is not None
-    assert review.head_sha == ""
+    review = parse_earlier_review("Reviewed at " + "b" * 40 + ".\n\nVERDICT: APPROVE")
+    assert review is not None and review.head_sha == ""

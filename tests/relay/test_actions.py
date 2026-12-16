@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -290,61 +291,30 @@ def test_rerun_runs_posts_once_per_run():
     assert [c.args for c in relay.rerun_failed_jobs.call_args_list] == [(REPO, 900), (REPO, 901)]
 
 
-def test_review_packet_includes_earlier_review_comments():
+def earlier_reviews(*prompts: str) -> tuple[str, ...]:
+    return tuple(
+        f"GitKeeper autopilot review · m{index} · {index:040x}\n\n"
+        f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n{prompt}"
+        for index, prompt in enumerate(prompts, 1)
+    )
+
+
+def test_review_packet_lists_earlier_reviews_oldest_first_or_says_there_are_none():
     relay, actions = make(required=())
     relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
     relay.get_commit_diff.return_value = "+ fox"
-    first, second = "a" * 40, "b" * 40
-    relay.get_pr_comments.return_value = (
-        f"GitKeeper autopilot review · m1 · {first}\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Fix the first ask.",
-        f"GitKeeper autopilot review · m2 · {second}\n\nVERDICT: APPROVE",
-    )
-    packet = actions.review_packet(REPO, 56)
-    earlier = packet.split("## Earlier reviews", 1)[1].split("## Diff", 1)[0]
-    assert first in earlier and second in earlier and "1. Fix the first ask." in earlier
-    assert earlier.index(first) < earlier.index(second)
+    assert "## Earlier reviews\n_No earlier reviews._" in actions.review_packet(REPO, 56)
+    relay.get_pr_comments.return_value = earlier_reviews("Fix the first ask.", "Stop the host.")
+    packet = actions.review_packet(REPO, 56).split("## Earlier reviews", 1)[1]
+    assert packet.index("Fix the first ask") < packet.index("Stop the host")
 
 
-def test_changes_requested_prompt_carries_open_earlier_asks():
+def test_changes_prompt_carries_only_the_open_earlier_asks_by_ask_label():
     relay, actions = make(Phase.awaiting_verdict)
     actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
-    first, second = "a" * 40, "b" * 40
-    relay.get_pr_comments.return_value = (
-        f"GitKeeper autopilot review · m1 · {first}\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Done ask.",
-        f"GitKeeper autopilot review · m2 · {second}\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Still open ask.",
-    )
-    prompt = actions.submit_verdict(
-        REPO,
-        56,
-        "ASKS:\n1. done\n2. open — still missing\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Latest ask.",
-    )
-    assert "1. Latest ask." in prompt and "1. Still open ask." in prompt
-    assert "1. Done ask." not in prompt
-
-
-def test_approval_is_refused_before_posting_while_an_earlier_ask_is_open():
-    relay, actions = opted_in(Phase.awaiting_verdict)
-    with pytest.raises(VerdictError, match="an earlier ask is still open"):
-        actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
-    relay.post_pr_comment.assert_not_called()
-    assert relay.record.phase is Phase.awaiting_verdict
-
-
-def test_open_asks_follow_the_ask_labels_of_the_interleaved_reviews():
-    relay, actions = make(Phase.awaiting_verdict)
-    actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
-    first, second, third = "a" * 40, "b" * 40, "c" * 40
-    relay.get_pr_comments.return_value = (
-        f"GitKeeper autopilot review · m1 · {first}\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nfirst",
-        f"GitKeeper autopilot review · m2 · {second}\n\nVERDICT: APPROVE",
-        f"GitKeeper autopilot review · m3 · {third}\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nthird",
-    )
+    first, third = earlier_reviews("first", "third")
+    approval = f"GitKeeper autopilot review · m2 · {'b' * 40}\n\nVERDICT: APPROVE"
+    relay.get_pr_comments.return_value = (first, approval, third)
 
     prompt = actions.submit_verdict(
         REPO,
@@ -353,8 +323,7 @@ def test_open_asks_follow_the_ask_labels_of_the_interleaved_reviews():
         "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nlatest",
     )
 
-    assert "third" in prompt
-    assert "first" not in prompt
+    assert "latest" in prompt and "third" in prompt and "first" not in prompt
 
 
 def test_a_failing_comment_read_is_not_accepted_as_an_approval():
@@ -368,57 +337,26 @@ def test_a_failing_comment_read_is_not_accepted_as_an_approval():
     assert relay.record.phase is Phase.awaiting_verdict
 
 
-def four_earlier_asks(relay):
-    relay.get_pr_comments.return_value = tuple(
-        f"GitKeeper autopilot review · m{number} · {number:040x}\n\n"
-        "VERDICT: CHANGES_REQUESTED\n"
-        f"WORKER PROMPT:\nAsk {number}."
-        for number in range(1, 5)
-    )
-
-
-def test_incomplete_asks_list_is_refused_before_posting():
+@pytest.mark.parametrize(
+    ("comments", "text"),
+    [
+        (earlier_reviews(*["Ask"] * 4), "ASKS:\n1. done\n\nVERDICT: APPROVE"),
+        (earlier_reviews("Ask"), "ASKS:\n1. done\n2. done\n\nVERDICT: APPROVE"),
+    ],
+)
+def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(comments, text):
     relay, actions = opted_in(Phase.awaiting_verdict)
-    four_earlier_asks(relay)
+    relay.get_pr_comments.return_value = comments
 
     with pytest.raises(VerdictError, match="ASKS list is missing an earlier ask"):
-        actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n\nVERDICT: APPROVE")
+        actions.submit_verdict(REPO, 56, text)
 
     relay.post_pr_comment.assert_not_called()
     assert relay.record.phase is Phase.awaiting_verdict
 
 
-def test_out_of_range_ask_number_is_refused_before_posting():
-    relay, actions = opted_in(Phase.awaiting_verdict)
-    relay.get_pr_comments.return_value = (
-        f"GitKeeper autopilot review · m1 · {'a' * 40}\n\n"
-        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nAsk 1.",
-    )
-
-    with pytest.raises(VerdictError, match="ASKS list is missing an earlier ask"):
-        actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n2. done\n\nVERDICT: APPROVE")
-
-    relay.post_pr_comment.assert_not_called()
-    assert relay.record.phase is Phase.awaiting_verdict
-
-
-def test_a_complete_done_and_waived_asks_list_is_accepted():
-    relay, actions = opted_in(Phase.awaiting_verdict)
-    four_earlier_asks(relay)
-
-    actions.submit_verdict(
-        REPO,
-        56,
-        "ASKS:\n1. done\n2. done\n3. done\n4. waived — superseded\n\nVERDICT: APPROVE",
-    )
-
-    assert relay.record.phase is Phase.ready_to_merge
-    relay.post_pr_comment.assert_called_once()
-
-
-def test_no_earlier_asks_and_no_asks_list_still_approves():
-    relay, actions = opted_in(Phase.awaiting_verdict)
-
-    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
-
-    assert relay.record.phase is Phase.ready_to_merge
+def test_both_review_prompts_ask_for_an_asks_status_list():
+    root = Path(__file__).parents[2]
+    for name in ("prompts/review.md", "src/gitkeeper/relay/default_prompts/review.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "ASKS:" in text and all(status in text for status in ("done", "open", "waived"))

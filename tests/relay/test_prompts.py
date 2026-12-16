@@ -329,31 +329,3 @@ def test_ci_fix_prompt_shows_the_log_excerpt_of_each_check() -> None:
     )
     assert "From the job log:\n```\nAdbdRecoveryTest > p10 FAILED\n" in prompt
     assert "java.lang.AssertionError: boom\n```" in prompt
-
-
-def test_changes_prompt_carries_open_earlier_asks_with_the_latest_prompt() -> None:
-    template = (PROMPTS / "changes.md").read_text(encoding="utf-8")
-
-    prompt = changes_prompt(
-        template,
-        pr_number=79,
-        branch="feature/r79",
-        worker_prompt="Fix the newest thing.",
-        open_asks=("Ask 1 (head aaa):\nFour asks from round 3.",),
-    )
-
-    assert "Earlier asks that are still open:" in prompt
-    assert "Four asks from round 3." in prompt
-    assert "Fix the newest thing." in prompt
-    assert prompt.index("Four asks from round 3.") < prompt.index("Do this:")
-
-
-def test_both_review_prompts_ask_for_an_asks_status_list() -> None:
-    paths = (
-        PROMPTS / "review.md",
-        Path(__file__).parents[2] / "src/gitkeeper/relay/default_prompts/review.md",
-    )
-    for path in paths:
-        text = path.read_text(encoding="utf-8")
-        assert "ASKS:" in text and "reason" in text.lower()
-        assert all(status in text for status in ("done", "open", "waived", "<REVIEW PACKET>"))

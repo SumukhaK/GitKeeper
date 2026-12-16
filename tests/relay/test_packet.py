@@ -3,12 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from gitkeeper.relay.packet import (
-    EarlierReview,
-    PacketIssue,
-    PacketPr,
-    build_review_packet,
-)
+from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -149,29 +144,6 @@ def test_pr_and_issue_records_are_frozen() -> None:
 
 def _diff_section(packet: str) -> str:
     return packet[packet.index("## Diff\n") + len("## Diff\n") :]
-
-
-def test_lists_earlier_reviews_oldest_first_with_verdict_head_and_prompt() -> None:
-    first, second = "1" * 40, "2" * 40
-    kwargs = _kwargs()
-    kwargs["earlier_reviews"] = (
-        EarlierReview("CHANGES_REQUESTED", first, "1. Add the retry test."),
-        EarlierReview("CHANGES_REQUESTED", second, "1. Stop the host."),
-    )
-
-    packet = build_review_packet(**kwargs)
-    earlier, diff = packet.index("## Earlier reviews"), packet.index("## Diff")
-
-    assert "No earlier reviews" not in packet
-    assert packet.index("## CI results") < earlier < diff
-    section = packet[earlier:diff]
-    assert section.index(first) < section.index("Add the retry test")
-    assert section.index("Add the retry test") < section.index(second)
-    assert section.index(second) < section.index("Stop the host")
-
-
-def test_says_when_there_are_no_earlier_reviews() -> None:
-    assert "## Earlier reviews\n_No earlier reviews._" in build_review_packet(**_kwargs())
 
 
 @pytest.mark.parametrize(

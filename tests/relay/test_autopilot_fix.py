@@ -56,9 +56,6 @@ class FakeGitHub:
     def get_job_log(self, repository, job_id):
         return "2026-12-11T05:54:21.6053732Z HostTest > screenCleared FAILED\n"
 
-    def get_pr_comments(self, repository, number):
-        return ()
-
     def post_pr_comment(self, repository, number, body):
         self.comments.append(body)
         return "url"

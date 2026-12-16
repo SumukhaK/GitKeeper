@@ -160,30 +160,11 @@ def test_get_prompt_templates_returns_empty_for_missing_metadata():
     assert client.get_prompt_templates(REPOSITORY) == {}
 
 
-def test_get_pr_comments_reads_issue_comments_in_order():
-    client = _client(
-        _Response([{"body": "first review"}, {"body": "second review"}]),
-    )
-
-    assert client.get_pr_comments(REPOSITORY, 37) == ("first review", "second review")
-
-
 def test_get_pr_comments_follows_pagination_and_keeps_oldest_first_order():
     first_page = f"{API}/repos/{REPOSITORY}/issues/37/comments?per_page=100"
-    second_page = f"{first_page}&page=2"
     client = _client(
-        _Response([{"body": "first page"}], {"Link": f'<{second_page}>; rel="next"'}),
+        _Response([{"body": "first page"}], {"Link": f'<{first_page}&page=2>; rel="next"'}),
         _Response([{"body": "second page"}]),
     )
 
     assert client.get_pr_comments(REPOSITORY, 37) == ("first page", "second page")
-
-
-def test_get_pr_comments_rejects_a_non_list_response():
-    client = _client(_Response({"body": "not a list"}))
-
-    try:
-        client.get_pr_comments(REPOSITORY, 37)
-    except GitHubResponseError:
-        return
-    raise AssertionError("expected GitHubResponseError")

@@ -51,9 +51,7 @@ def changes_prompt(
     if placeholder in template:
         replacement = worker_prompt + (f"\n\n{asks_text}" if asks_text else "")
         return result.replace(placeholder, replacement)
-    if asks_text:
-        return result + f"\n\n{asks_text}"
-    return result
+    return result + (f"\n\n{asks_text}" if asks_text else "")
 
 
 def _failure_section(failure: CiFailure) -> str:
