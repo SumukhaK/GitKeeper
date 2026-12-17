@@ -46,6 +46,7 @@ def facts(
     is_open: bool = True,
     is_merged: bool = False,
     is_draft: bool = False,
+    review_rounds: int = 0,
 ) -> PrFacts:
     return PrFacts(
         repository="SumukhaK/GitKeeper",
@@ -55,6 +56,7 @@ def facts(
         is_merged=is_merged,
         is_draft=is_draft,
         checks=checks,
+        review_rounds=review_rounds,
     )
 
 
@@ -84,6 +86,37 @@ def test_first_seen_pr_without_failure(checks: str, phase: Phase, attempts: int)
     result = advance(None, facts(checks))
     assert (result.phase, result.ci_attempts) == (phase, attempts)
     assert (result.repository, result.number) == ("SumukhaK/GitKeeper", 56)
+
+
+@pytest.mark.parametrize(("rounds", "expected"), [(0, 0), (1, 1), (2, 2)])
+def test_first_seen_pr_seeds_review_rounds_from_github_history(rounds, expected) -> None:
+    result = advance(None, facts("passed", review_rounds=rounds))
+    assert result.phase is Phase.review_needed
+    assert result.review_rounds == expected
+
+
+def test_first_seen_pr_with_three_previous_rejections_is_blocked() -> None:
+    result = advance(None, facts("passed", review_rounds=3))
+    assert result.phase is Phase.blocked
+    assert result.review_rounds == 3
+    assert result.blocked_reason == "review_rounds_exhausted"
+
+
+def test_first_seen_pr_with_three_previous_rejections_blocks_despite_ci_failure() -> None:
+    result = advance(None, facts("failed", review_rounds=3))
+    assert result.phase is Phase.blocked
+    assert result.review_rounds == 3
+    assert result.ci_attempts == 0
+    assert result.blocked_reason == "review_rounds_exhausted"
+
+
+def test_a_review_rounds_block_survives_a_new_head_until_reset() -> None:
+    current = record(Phase.blocked, review_rounds=3, blocked_reason="review_rounds_exhausted")
+    result = advance(current, facts("passed", head_sha="new"))
+    assert result.phase is Phase.blocked
+    assert result.head_sha == "new"
+    assert result.review_rounds == 3
+    assert result.blocked_reason == "review_rounds_exhausted"
 
 
 def test_first_seen_ci_failure_counts_first_attempt() -> None:

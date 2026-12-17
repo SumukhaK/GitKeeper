@@ -1,12 +1,13 @@
 """Parse the strict verdict block at the end of a reviewer reply."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from gitkeeper.relay.packet import EarlierReview
 
-_BYLINE_SHA = re.compile(
-    r"^GitKeeper autopilot review · \S+ · ([0-9a-f]{40}|[0-9a-f]{64})\s*$",
+_GITKEEPER_BYLINE = re.compile(
+    r"^GitKeeper (?:autopilot )?review · [^\n]+ · ([0-9a-f]{40}|[0-9a-f]{64})\s*$",
     re.MULTILINE,
 )
 _ASKS_HEADER = "ASKS:"
@@ -189,9 +190,21 @@ def parse_earlier_review(text: str) -> EarlierReview | None:
         verdict = _parse_verdict(text, enforce_asks=False)
     except VerdictError:
         return None
-    match = _BYLINE_SHA.search(text)
+    match = _GITKEEPER_BYLINE.search(text)
     return EarlierReview(
         verdict="APPROVE" if verdict.approved else "CHANGES_REQUESTED",
         head_sha=match.group(1) if match else "",
         worker_prompt=verdict.worker_prompt,
     )
+
+
+def count_changes_requested(comments: Iterable[str]) -> int:
+    """GitKeeper review comments that requested changes, for rebuilding review rounds."""
+    count = 0
+    for comment in comments:
+        if _GITKEEPER_BYLINE.search(comment) is None:
+            continue
+        review = parse_earlier_review(comment)
+        if review is not None and review.verdict == "CHANGES_REQUESTED":
+            count += 1
+    return count

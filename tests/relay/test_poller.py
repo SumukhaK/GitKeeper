@@ -9,7 +9,7 @@ from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubResponseError, GitHubUnavailable
 from gitkeeper.relay.poller import PollResult, RelayPoller, ignored_line, poll_error_line
-from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.state import Phase, PrRecord, owner_reset
 
 REPO = "SumukhaK/Setu-mobile"
 OTHER_REPO = "SumukhaK/Setu-web"
@@ -158,6 +158,67 @@ def record(number=42, phase=Phase.ci_pending, **changes):
     return replace(item, **changes)
 
 
+def changes_requested(byline: str) -> str:
+    return f"{byline}\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+
+
+def test_first_seen_pr_counts_earlier_changes_requested_verdicts():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = (
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}"),
+        changes_requested(f"GitKeeper review · recorded by the owner · {SHA}"),
+        f"GitKeeper autopilot review · opencode/model · {SHA}\n\nVERDICT: APPROVE",
+    )
+    store = FakeStore()
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds) == (Phase.review_needed, 2)
+
+
+def test_first_seen_pr_with_three_rejections_blocks_and_reset_restarts_it():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = tuple(
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
+    )
+    store = FakeStore()
+    instance = poller(github, store)[0]
+
+    instance.poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds, current.blocked_reason) == (
+        Phase.blocked,
+        3,
+        "review_rounds_exhausted",
+    )
+    assert github.comment_calls == [(REPO, 42)]
+
+    store.put(owner_reset(current))
+    instance.poll_once()
+
+    restarted = store.get(REPO, 42)
+    assert (restarted.phase, restarted.review_rounds) == (Phase.review_needed, 0)
+    assert github.comment_calls == [(REPO, 42)]
+
+
+def test_a_stored_pr_is_not_recounted():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = tuple(
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
+    )
+    store = FakeStore(record(phase=Phase.review_needed, review_rounds=1))
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).review_rounds == 1
+    assert github.comment_calls == []
+
+
 def checks(*conclusions, required=("ci/test",), head_sha=SHA):
     names = required if len(conclusions) == len(required) else (required[0],) * len(conclusions)
     results = tuple(
@@ -177,6 +238,8 @@ class FakeGitHub:
         self.annotations = {}
         self.logs = {}
         self.log_calls = []
+        self.comments = {}
+        self.comment_calls = []
 
     def get_job_log(self, repository, job_id):
         if type(job_id) is not int:
@@ -198,6 +261,10 @@ class FakeGitHub:
         if type(check_run_id) is not int:  # the real client accepts only int ids
             raise GitHubResponseError()
         return self.annotations.get(check_run_id, ())
+
+    def get_pr_comments(self, repository, number):
+        self.comment_calls.append((repository, number))
+        return self.comments.get((repository, number), ())
 
     def get_pr_details(self, repository, number):
         self.detail_calls.append((repository, number))

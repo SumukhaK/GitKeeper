@@ -142,6 +142,29 @@ def test_changes_requested_posts_failure_with_the_reason():
     assert posted(relay) == [(HEAD, "failure", "Changes requested: Add the test.", COMMENT_URL)]
 
 
+def test_a_manual_verdict_is_posted_with_an_owner_byline():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
+    byline = f"GitKeeper review · recorded by the owner · {HEAD}"
+    relay.post_pr_comment.assert_called_once_with(
+        REPO,
+        56,
+        f"{byline}\n\nMeets the issue.\n\nVERDICT: APPROVE",
+    )
+    assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
+
+
+def test_a_manual_changes_requested_verdict_can_be_counted_later():
+    from gitkeeper.relay.verdict import count_changes_requested
+
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(
+        REPO, 56, "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
+    )
+    body = relay.post_pr_comment.call_args.args[2]
+    assert count_changes_requested((body,)) == 1
+
+
 def test_the_summary_skips_the_byline():
     relay, actions = opted_in(Phase.awaiting_verdict)
     actions.submit_verdict(REPO, 56, "Fine.\n\nVERDICT: APPROVE", byline="GitKeeper autopilot")
