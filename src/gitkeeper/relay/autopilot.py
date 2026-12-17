@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from gitkeeper.queue.errors import QueueError
@@ -24,6 +24,12 @@ _ORDER = (
     (Phase.changes_requested, "fix"),
     (Phase.ci_failed, "fix"),
 )
+_REMOVE_RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2))
+
+
+def _one_line(error: Exception) -> str:
+    lines = str(error).strip().splitlines()
+    return lines[-1] if lines else ""
 
 
 class Autopilot:
@@ -53,7 +59,7 @@ class Autopilot:
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
-        self._removed: set[tuple[str, int]] = set()
+        self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
 
     def step(self, now: datetime) -> str:
         if self.runtime is not None:
@@ -65,10 +71,10 @@ class Autopilot:
             if ladder.is_paused(self.store):
                 return "autopilot paused"
             records = sorted(self.store.list_active(), key=lambda r: r.number)
-            self._remove_finished(records)
+            removal = self._remove_finished(records, now)
             rerun = self._rerun_infra(records)
             if rerun:
-                return rerun
+                return f"{removal}{rerun}"
             notice = self._clear_stale_focus(records)
             blocked = self._blocked_kinds()
             chosen = self._next_action(records, blocked)
@@ -76,23 +82,45 @@ class Autopilot:
         except _HANDLED as error:
             return f"autopilot error: {error}"
         if chosen is None:
-            return f"{notice}{ladder.PICK_MODELS if waiting else 'idle: nothing to do'}"
+            return f"{removal}{notice}{ladder.PICK_MODELS if waiting else 'idle: nothing to do'}"
         kind, record = chosen
         self._progress(f"#{record.number}: {kind} in progress")
-        return f"{notice}{self._run(record, kind, now)}"
+        return f"{removal}{notice}{self._run(record, kind, now)}"
 
-    def _remove_finished(self, records: list[PrRecord]) -> None:
-        """Delete the worktrees of PRs that are merged or closed; one try each per start."""
+    def _remove_finished(self, records: list[PrRecord], now: datetime) -> str:
+        """Delete the worktrees of merged or closed PRs, retrying locked ones with backoff."""
         active = {(record.repository, record.number) for record in records}
-        for repository, number in self.workspace.pull_requests():
+        present = {(repository, number) for repository, number in self.workspace.pull_requests()}
+        for key in list(self._removals):
+            if key not in present or key in active:
+                self._removals.pop(key)
+        notice = ""
+        for repository, number in sorted(present):
             key = (repository, number)
-            if key in active or key in self._removed:
+            if key in active:
                 continue
-            self._removed.add(key)
+            state = self._removals.get(key)
+            if state is not None:
+                failures, retry_at = state
+                if retry_at is None or now < retry_at:
+                    continue
+            else:
+                failures = 0
             try:
                 self.workspace.remove(repository, number)
             except WorkspaceError as error:
-                self._progress(f"#{number}: could not remove the old worktree: {error}")
+                failures += 1
+                if failures > len(_REMOVE_RETRY_DELAYS):
+                    self._removals[key] = (failures, None)
+                    line = _one_line(error)
+                    self._progress(f"#{number}: could not remove the old worktree: {line}")
+                    notice += f"#{number}: could not remove the old worktree: {line}. "
+                else:
+                    retry_at = now + _REMOVE_RETRY_DELAYS[failures - 1]
+                    self._removals[key] = (failures, retry_at)
+            else:
+                self._removals.pop(key, None)
+        return notice
 
     def _rerun_infra(self, records: list[PrRecord]) -> str:
         """Re-run CI once per head for an infrastructure block; needs no model."""
