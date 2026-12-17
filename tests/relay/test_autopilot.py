@@ -1,7 +1,7 @@
 import sqlite3
 import threading
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -317,16 +317,23 @@ def test_paused_or_stopped_autopilot_does_not_rerun(store):
 
 
 class FakeWorkspace:
-    def __init__(self, *pull_requests, error=None):
+    def __init__(self, *pull_requests, error=None, errors=None):
         self.pulls, self.error, self.removed = list(pull_requests), error, []
+        self.errors = None if errors is None else list(errors)
 
     def pull_requests(self):
         return self.pulls
 
     def remove(self, repository, number):
         self.removed.append((repository, number))
-        if self.error:
+        if self.errors is not None:
+            error = self.errors.pop(0) if self.errors else None
+            if error is not None:
+                raise error
+        elif self.error:
             raise self.error
+        if (repository, number) in self.pulls:
+            self.pulls.remove((repository, number))
 
 
 def test_the_worktree_of_a_finished_pr_is_removed(store):
@@ -339,14 +346,37 @@ def test_the_worktree_of_a_finished_pr_is_removed(store):
     assert autopilot.workspace.removed == [(REPO, 2)]
 
 
-def test_a_worktree_that_cannot_be_removed_is_reported_once_and_work_goes_on(store):
+def test_a_failed_worktree_removal_is_retried_later_in_the_session(store):
     put(store, 1, Phase.review_needed)
+    autopilot, calls = pilot(store)
+    autopilot.workspace = FakeWorkspace((REPO, 2), errors=[WorkspaceError("file in use"), None])
+
+    assert autopilot.step(NOW) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2)]
+    assert autopilot.step(NOW + timedelta(seconds=10)) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2)]
+    assert autopilot.step(NOW + timedelta(seconds=30)) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2), (REPO, 2)]
+    assert autopilot.step(NOW + timedelta(minutes=5)) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2), (REPO, 2)]
+    assert len(calls) == 4
+
+
+def test_a_worktree_that_stays_locked_is_reported_once_in_the_status_after_retries(store):
+    put(store, 1, Phase.ci_pending)
     lines = []
-    autopilot, calls = pilot(store, progress=lines.append)
-    autopilot.workspace = FakeWorkspace((REPO, 2), error=WorkspaceError("file in use"))
+    autopilot, _ = pilot(store, progress=lines.append)
+    error = WorkspaceError("git failed with exit 255: remove\nInvalid argument")
+    autopilot.workspace = FakeWorkspace((REPO, 2), error=error)
 
-    autopilot.step(NOW)
-    autopilot.step(NOW)
+    assert autopilot.step(NOW) == "idle: nothing to do"
+    assert autopilot.step(NOW + timedelta(seconds=30)) == "idle: nothing to do"
+    status = autopilot.step(NOW + timedelta(seconds=30, minutes=2))
 
-    assert len(calls) == 2
-    assert lines.count("#2: could not remove the old worktree: file in use") == 1
+    assert len(autopilot.workspace.removed) == 3
+    assert status == (
+        "#2: could not remove the old worktree: Invalid argument. idle: nothing to do"
+    )
+    assert lines == ["#2: could not remove the old worktree: Invalid argument"]
+    assert autopilot.step(NOW + timedelta(minutes=10)) == "idle: nothing to do"
+    assert len(autopilot.workspace.removed) == 3
