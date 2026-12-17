@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import shutil
@@ -307,6 +308,8 @@ def run_process(
         stdout = process.communicate(timeout=timeout)[0]
     except subprocess.TimeoutExpired:
         _kill_tree(process)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=5)
         raise
     finally:
         with _live_lock:
