@@ -124,7 +124,7 @@ def test_progress_reports_the_started_action(store):
     [
         (config(enabled=False), False, Phase.review_needed, "autopilot off"),
         (config(), True, Phase.review_needed, "autopilot paused"),
-        (config(), False, Phase.ci_pending, "idle: nothing to do"),
+        (config(), False, Phase.done, "idle: nothing to do"),
     ],
 )
 def test_off_paused_or_idle_does_nothing(store, cfg, paused, phase, status):
@@ -132,6 +132,20 @@ def test_off_paused_or_idle_does_nothing(store, cfg, paused, phase, status):
     set_paused(store, paused)
     autopilot, calls = pilot(store, cfg)
     assert autopilot.step(NOW) == status
+    assert calls == []
+
+
+def test_ci_pending_reports_waiting_for_ci_instead_of_idle(store):
+    put(store, 71, Phase.ci_pending)
+    autopilot, calls = pilot(store)
+    assert autopilot.step(NOW) == "waiting for CI on #71"
+    assert calls == []
+
+
+def test_awaiting_verdict_reports_waiting_for_a_pasted_verdict_instead_of_idle(store):
+    put(store, 37, Phase.awaiting_verdict)
+    autopilot, calls = pilot(store)
+    assert autopilot.step(NOW) == "#37 waits for a pasted verdict"
     assert calls == []
 
 
@@ -369,14 +383,14 @@ def test_a_worktree_that_stays_locked_is_reported_once_in_the_status_after_retri
     error = WorkspaceError("git failed with exit 255: remove\nInvalid argument")
     autopilot.workspace = FakeWorkspace((REPO, 2), error=error)
 
-    assert autopilot.step(NOW) == "idle: nothing to do"
-    assert autopilot.step(NOW + timedelta(seconds=30)) == "idle: nothing to do"
+    assert autopilot.step(NOW) == "waiting for CI on #1"
+    assert autopilot.step(NOW + timedelta(seconds=30)) == "waiting for CI on #1"
     status = autopilot.step(NOW + timedelta(seconds=30, minutes=2))
 
     assert len(autopilot.workspace.removed) == 3
     assert status == (
-        "#2: could not remove the old worktree: Invalid argument. idle: nothing to do"
+        "#2: could not remove the old worktree: Invalid argument. waiting for CI on #1"
     )
     assert lines == ["#2: could not remove the old worktree: Invalid argument"]
-    assert autopilot.step(NOW + timedelta(minutes=10)) == "idle: nothing to do"
+    assert autopilot.step(NOW + timedelta(minutes=10)) == "waiting for CI on #1"
     assert len(autopilot.workspace.removed) == 3
