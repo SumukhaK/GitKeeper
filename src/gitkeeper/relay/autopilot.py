@@ -82,7 +82,8 @@ class Autopilot:
         except _HANDLED as error:
             return f"autopilot error: {error}"
         if chosen is None:
-            return f"{removal}{notice}{ladder.PICK_MODELS if waiting else 'idle: nothing to do'}"
+            status = ladder.PICK_MODELS if waiting else self._waiting_status(records)
+            return f"{removal}{notice}{status}"
         kind, record = chosen
         self._progress(f"#{record.number}: {kind} in progress")
         return f"{removal}{notice}{self._run(record, kind, now)}"
@@ -169,6 +170,14 @@ class Autopilot:
                 if record.phase is phase and kind not in blocked:
                     return kind, record
         return None
+
+    def _waiting_status(self, records: list[PrRecord]) -> str:
+        for record in records:
+            if record.phase is Phase.ci_pending:
+                return f"waiting for CI on #{record.number}"
+            if record.phase is Phase.awaiting_verdict:
+                return f"#{record.number} waits for a pasted verdict"
+        return "idle: nothing to do"
 
     def _clear_stale_focus(self, records: list[PrRecord]) -> str:
         focus = self.store.focus_pr()
