@@ -150,7 +150,8 @@ class RelayActions:
                 worker_prompt=verdict.worker_prompt,
                 open_asks=self._open_asks(asks, verdict.open_asks),
             )
-        comment = f"{byline}\n\n{text}" if byline else text
+        byline = byline or f"GitKeeper review · recorded by the owner · {record.head_sha}"
+        comment = f"{byline}\n\n{text}"
         comment_url = self.github.post_pr_comment(repository, pr_number, comment)
         status = verdict_status(verdict.approved, text, verdict.worker_prompt, comment_url)
         self._post_status(record, status)

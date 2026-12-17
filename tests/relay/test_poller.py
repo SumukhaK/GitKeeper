@@ -182,8 +182,7 @@ def test_first_seen_pr_with_three_rejections_blocks_and_reset_restarts_it():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]
     github.comments[(REPO, 42)] = tuple(
-        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}")
-        for _ in range(3)
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
     )
     store = FakeStore()
     instance = poller(github, store)[0]
@@ -210,8 +209,7 @@ def test_a_stored_pr_is_not_recounted():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot()]
     github.comments[(REPO, 42)] = tuple(
-        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}")
-        for _ in range(3)
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
     )
     store = FakeStore(record(phase=Phase.review_needed, review_rounds=1))
 

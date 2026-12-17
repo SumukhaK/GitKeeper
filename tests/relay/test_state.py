@@ -111,9 +111,7 @@ def test_first_seen_pr_with_three_previous_rejections_blocks_despite_ci_failure(
 
 
 def test_a_review_rounds_block_survives_a_new_head_until_reset() -> None:
-    current = record(
-        Phase.blocked, review_rounds=3, blocked_reason="review_rounds_exhausted"
-    )
+    current = record(Phase.blocked, review_rounds=3, blocked_reason="review_rounds_exhausted")
     result = advance(current, facts("passed", head_sha="new"))
     assert result.phase is Phase.blocked
     assert result.head_sha == "new"

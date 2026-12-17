@@ -145,10 +145,11 @@ def test_changes_requested_posts_failure_with_the_reason():
 def test_a_manual_verdict_is_posted_with_an_owner_byline():
     relay, actions = opted_in(Phase.awaiting_verdict)
     actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
+    byline = f"GitKeeper review · recorded by the owner · {HEAD}"
     relay.post_pr_comment.assert_called_once_with(
         REPO,
         56,
-        f"GitKeeper review · recorded by the owner · {HEAD}\n\nMeets the issue.\n\nVERDICT: APPROVE",
+        f"{byline}\n\nMeets the issue.\n\nVERDICT: APPROVE",
     )
     assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
 

@@ -44,6 +44,7 @@ class PrFacts:
     number: int = 0
     title: str = ""
     missing_checks: tuple[str, ...] = ()
+    review_rounds: int = 0
 
 
 def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
@@ -52,7 +53,7 @@ def _new_record(facts: PrFacts, phase: Phase) -> PrRecord:
         number=facts.number,
         head_sha=facts.head_sha,
         phase=phase,
-        review_rounds=0,
+        review_rounds=facts.review_rounds,
         ci_attempts=0,
         reviewed_sha=None,
         blocked_reason=None,
@@ -87,6 +88,20 @@ def _from_checks(record: PrRecord, facts: PrFacts) -> PrRecord:
     return replace(record, phase=phase, blocked_reason=None)
 
 
+def _first_seen(facts: PrFacts) -> PrRecord:
+    record = _new_record(facts, Phase.ci_pending)
+    if record.review_rounds >= MAX_REVIEW_ROUNDS:
+        return replace(record, phase=Phase.blocked, blocked_reason="review_rounds_exhausted")
+    return _from_checks(record, facts)
+
+
+def _new_head(record: PrRecord, facts: PrFacts) -> PrRecord:
+    current = replace(record, head_sha=facts.head_sha, reviewed_sha=None)
+    if record.phase is Phase.blocked and record.blocked_reason == "review_rounds_exhausted":
+        return current
+    return _from_checks(current, facts)
+
+
 def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
     if record is not None and facts.title and facts.title != record.title:
         record = replace(record, title=facts.title)
@@ -95,12 +110,11 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
             return _new_record(facts, Phase.done)
         return replace(record, phase=Phase.done)
     if record is None:
-        return _from_checks(_new_record(facts, Phase.ci_pending), facts)
+        return _first_seen(facts)
     if record.phase is Phase.done:
         return record
     if facts.head_sha != record.head_sha:
-        current = replace(record, head_sha=facts.head_sha, reviewed_sha=None)
-        return _from_checks(current, facts)
+        return _new_head(record, facts)
     if record.phase is Phase.ci_pending or _blocked_reason(facts) is not None:
         return _from_checks(record, facts)
     if record.phase is Phase.blocked and record.blocked_reason == _BLOCKING_CHECKS["infra"]:

@@ -59,6 +59,7 @@ def github_client():
     client.get_pr_details.return_value = Mock(
         title="Setu-mobile pilot", is_open=True, is_merged=False
     )
+    client.get_pr_comments.return_value = ()
     client.next_task_issue.return_value = None
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"

@@ -14,6 +14,7 @@ from gitkeeper.relay.cadence import FAST, next_delay
 from gitkeeper.relay.ci_log import infra_signature
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.verdict import count_changes_requested
 
 _INFRA = {CheckConclusion.cancelled, CheckConclusion.timed_out, CheckConclusion.startup_failure}
 _INFRA_TEXT = re.compile(
@@ -185,6 +186,11 @@ class RelayPoller:
                         state, now - first_seen >= 600, self._failure_texts(repo, state)
                     )
                     missing = _missing(state) if outcome == "missing" else ()
+                current = self._store.get(repo, pr.pr_number)
+                rounds = 0
+                if current is None:
+                    comments = self._github.get_pr_comments(repo, pr.pr_number)
+                    rounds = count_changes_requested(comments)
                 facts = PrFacts(
                     pr.head_sha,
                     True,
@@ -195,8 +201,9 @@ class RelayPoller:
                     pr.pr_number,
                     pr.title,
                     missing,
+                    rounds,
                 )
-                updates.append(advance(self._store.get(repo, pr.pr_number), facts))
+                updates.append(advance(current, facts))
         return updates
 
     def poll_once(self) -> PollResult:
