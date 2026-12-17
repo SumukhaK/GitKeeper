@@ -3,7 +3,13 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from gitkeeper.relay.verdict import Verdict, VerdictError, parse_earlier_review, parse_verdict
+from gitkeeper.relay.verdict import (
+    Verdict,
+    VerdictError,
+    count_changes_requested,
+    parse_earlier_review,
+    parse_verdict,
+)
 
 NO_VERDICT = (
     "No verdict found. End the reply with VERDICT: APPROVE, or with "
@@ -233,3 +239,24 @@ def test_earlier_review_reads_the_head_sha_from_the_byline_not_the_body() -> Non
 def test_earlier_review_without_a_byline_has_no_head_sha() -> None:
     review = parse_earlier_review("Reviewed at " + "b" * 40 + ".\n\nVERDICT: APPROVE")
     assert review is not None and review.head_sha == ""
+
+
+def test_manual_review_byline_gives_head_sha() -> None:
+    sha = "d" * 40
+    review = parse_earlier_review(
+        f"GitKeeper review · recorded by the owner · {sha}\n\nVERDICT: APPROVE"
+    )
+    assert review is not None and review.head_sha == sha and review.verdict == "APPROVE"
+
+
+def test_count_changes_requested_counts_autopilot_and_manual_verdicts() -> None:
+    sha = "a" * 40
+    changes = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+    comments = (
+        f"GitKeeper autopilot review · opencode/model · {sha}\n\n{changes}",
+        f"GitKeeper review · recorded by the owner · {sha}\n\n{changes}",
+        f"GitKeeper autopilot review · opencode/model · {sha}\n\nVERDICT: APPROVE",
+        f"{changes}",
+        "Just a normal comment.",
+    )
+    assert count_changes_requested(comments) == 2

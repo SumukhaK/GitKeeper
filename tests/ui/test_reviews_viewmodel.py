@@ -312,7 +312,10 @@ def test_every_slot_success_path(method, phase, text, expected, next_phase):
     assert expected in result if isinstance(expected, str) else result is expected
     assert relay.record.phase is next_phase
     if method == "submit_verdict":
-        assert relay.post_pr_comment.call_args_list == [mock_call(REPO, 56, text)]
+        byline = f"GitKeeper review · recorded by the owner · {HEAD}"
+        assert relay.post_pr_comment.call_args_list == [
+            mock_call(REPO, 56, f"{byline}\n\n{text}")
+        ]
         if text == APPROVE:
             assert relay.record.reviewed_sha == HEAD
         else:
