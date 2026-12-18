@@ -151,6 +151,28 @@ def test_start_checks_auth_then_resumes_and_stop_pauses():
     assert runtime == ["start", "stop"]
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Autopilot stopped: RuntimeError: boom. Restart GitKeeper.",
+        "Watching GitHub stopped: RuntimeError: boom. Restart GitKeeper.",
+    ],
+)
+def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
+    home = make()
+    home.start()
+    assert home.state == "working"
+
+    home.autopilotStatus(line)
+
+    assert home.state == "stopped"
+    assert home.status == "Autopilot stopped"
+    assert home.stage == "RuntimeError: boom. Restart GitKeeper."
+
+    home.start()
+    assert home.state == "working"
+
+
 def test_resume_clears_the_pause_and_starts_the_runtime():
     store, runtime = FakeStore(), []
     home = make(
