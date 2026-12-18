@@ -92,20 +92,158 @@ def review_once(
             raise
 
 
-def _prepare(folder: Path, packet_text: str) -> Callable[[str], list[str]]:
+def _prepare(folder: Path, packet_text: str) -> Callable[..., list[str]]:
     """Write the packet and the read-only agent; return how to run a model on them."""
     packet = folder / "packet.md"
     packet.write_text(packet_text, encoding="utf-8")
     (folder / "opencode.json").write_text(
         json.dumps(review_agent_config(), indent=2), encoding="utf-8"
     )
-    return lambda model: build_argv(
-        model,
-        autopilot_review_addendum(),
-        directory=str(folder),
-        files=(str(packet),),
-        agent=AGENT,
+
+    def argv_for(model: str, message: str | None = None) -> list[str]:
+        return build_argv(
+            model,
+            autopilot_review_addendum() if message is None else message,
+            directory=str(folder),
+            files=(str(packet),),
+            agent=AGENT,
+        )
+
+    return argv_for
+
+
+def _asks_follow_up(expected: tuple[int, ...]) -> str:
+    asks = ", ".join(f"Ask {number}" for number in expected)
+    return (
+        f"You left out the ASKS list. Reply with only the ASKS list for {asks}: "
+        "one line per ask, `N. done`, `N. open` or `N. waived`, and nothing else."
     )
+
+
+def _missing_asks(expected: tuple[int, ...], asks: tuple[tuple[int, str], ...]) -> tuple[int, ...]:
+    listed = {number for number, _status in asks}
+    return tuple(number for number in expected if number not in listed)
+
+
+def _asks_missing_reason(missing: tuple[int, ...]) -> str:
+    asks = ", ".join(f"Ask {number}" for number in missing)
+    return f"reviewer didn't list {asks}"
+
+
+def _follow_up_asks(
+    actions,
+    store,
+    repository: str,
+    number: int,
+    head_sha: str,
+    model: str,
+    expected: tuple[int, ...],
+    missing: tuple[int, ...],
+    result: RunResult,
+    argv_for: Callable[..., list[str]],
+    runner: Callable[..., RunResult],
+    autopilot: AutopilotConfig,
+    now: datetime,
+    give_back: Callable[[str], bool],
+) -> tuple[str | None, bool]:
+    follow_up = runner(
+        argv_for(model, _asks_follow_up(expected)),
+        timeout_s=autopilot.review_timeout_s,
+        limit_patterns=autopilot.limit_patterns,
+    )
+    store.record_run_usage(
+        now, repository, number, "review", model, follow_up.usage, follow_up.error_kind
+    )
+    if follow_up.error_kind == "limit":
+        ladder.on_result(store, model, follow_up, now, autopilot.retry_after_minutes)
+        return None, True
+    store.set_last_model(repository, number, model)
+    if follow_up.error_kind != "none":
+        if give_back(f"{_short(model)} failed"):
+            return f"blocked: review_failing ({follow_up.raw_error})", False
+        return f"review failed on {_short(model)}: {follow_up.raw_error}", False
+    combined = f"{result.text}\n\n{follow_up.text}"
+    try:
+        combined_verdict = parse_verdict(combined)
+    except VerdictError:
+        reason = _asks_missing_reason(missing)
+        actions.block(repository, number, reason)
+        return f"blocked: {reason}", False
+    still_missing = _missing_asks(expected, combined_verdict.asks)
+    if still_missing:
+        reason = _asks_missing_reason(still_missing)
+        actions.block(repository, number, reason)
+        return f"blocked: {reason}", False
+    try:
+        byline = f"GitKeeper autopilot review · {model} · {head_sha}"
+        actions.submit_verdict(repository, number, combined, byline=byline, reviewed_sha=head_sha)
+    except VerdictError:
+        return None, False
+    outcome = "approved" if combined_verdict.approved else "changes requested"
+    return f"{outcome} by {_short(model)}", False
+
+
+def _run_attempt(
+    actions,
+    store,
+    repository: str,
+    number: int,
+    head_sha: str,
+    model: str,
+    expected: tuple[int, ...],
+    argv_for: Callable[..., list[str]],
+    runner: Callable[..., RunResult],
+    autopilot: AutopilotConfig,
+    now: datetime,
+    give_back: Callable[[str], bool],
+) -> tuple[str | None, bool]:
+    result = runner(
+        argv_for(model),
+        timeout_s=autopilot.review_timeout_s,
+        limit_patterns=autopilot.limit_patterns,
+    )
+    store.record_run_usage(
+        now, repository, number, "review", model, result.usage, result.error_kind
+    )
+    if result.error_kind == "limit":
+        ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
+        return None, True
+    store.set_last_model(repository, number, model)
+    if result.error_kind != "none":
+        if give_back(f"{_short(model)} failed"):
+            return f"blocked: review_failing ({result.raw_error})", False
+        return f"review failed on {_short(model)}: {result.raw_error}", False
+    try:
+        verdict = parse_verdict(result.text)
+    except VerdictError:
+        return None, False
+    missing = _missing_asks(expected, verdict.asks)
+    if expected and not verdict.asks:
+        return _follow_up_asks(
+            actions,
+            store,
+            repository,
+            number,
+            head_sha,
+            model,
+            expected,
+            missing,
+            result,
+            argv_for,
+            runner,
+            autopilot,
+            now,
+            give_back,
+        )
+    try:
+        byline = f"GitKeeper autopilot review · {model} · {head_sha}"
+        actions.submit_verdict(
+            repository, number, result.text, byline=byline, reviewed_sha=head_sha
+        )
+    except VerdictError:
+        return None, False
+    outcome = "approved" if verdict.approved else "changes requested"
+    return f"{outcome} by {_short(model)}", False
 
 
 def _run_ladder(
@@ -115,7 +253,7 @@ def _run_ladder(
     number: int,
     head_sha: str,
     models,
-    argv_for: Callable[[str], list[str]],
+    argv_for: Callable[..., list[str]],
     runner: Callable[..., RunResult],
     autopilot: AutopilotConfig,
     now: datetime,
@@ -124,6 +262,7 @@ def _run_ladder(
 ) -> str:
     remaining = tuple(models)
     unreadable = False
+    expected = actions.expected_asks(repository, number)
     while True:
         model = ladder.next_model(remaining, store.resting_models(now), now)
         if model is None:
@@ -131,33 +270,25 @@ def _run_ladder(
         remaining = tuple(candidate for candidate in remaining if candidate != model)
         notify(f"#{number}: reviewing with {_short(model)}")
         for _attempt in range(2):
-            result = runner(
-                argv_for(model),
-                timeout_s=autopilot.review_timeout_s,
-                limit_patterns=autopilot.limit_patterns,
+            status, limited = _run_attempt(
+                actions,
+                store,
+                repository,
+                number,
+                head_sha,
+                model,
+                expected,
+                argv_for,
+                runner,
+                autopilot,
+                now,
+                give_back,
             )
-            store.record_run_usage(
-                now, repository, number, "review", model, result.usage, result.error_kind
-            )
-            if result.error_kind == "limit":
-                ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
+            if limited:
                 break
-            store.set_last_model(repository, number, model)
-            if result.error_kind != "none":
-                if give_back(f"{_short(model)} failed"):
-                    return f"blocked: review_failing ({result.raw_error})"
-                return f"review failed on {_short(model)}: {result.raw_error}"
-            try:
-                verdict = parse_verdict(result.text)
-                byline = f"GitKeeper autopilot review · {model} · {head_sha}"
-                actions.submit_verdict(
-                    repository, number, result.text, byline=byline, reviewed_sha=head_sha
-                )
-            except VerdictError:
-                unreadable = True
-                continue
-            outcome = "approved" if verdict.approved else "changes requested"
-            return f"{outcome} by {_short(model)}"
+            if status is not None:
+                return status
+            unreadable = True
     if unreadable:
         actions.block(repository, number, "review_unreadable")
         return "blocked: review_unreadable"

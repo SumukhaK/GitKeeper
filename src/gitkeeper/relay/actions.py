@@ -128,6 +128,11 @@ class RelayActions:
         self.store.put(state.packet_copied(record))
         return packet, head_sha
 
+    def expected_asks(self, repository: str, pr_number: int) -> tuple[int, ...]:
+        """The Ask labels the packet gives the earlier reviews that need an ASKS line."""
+        asked = earlier_asks(self._earlier_reviews(repository, pr_number))
+        return tuple(range(1, len(asked) + 1))
+
     def submit_verdict(
         self,
         repository: str,

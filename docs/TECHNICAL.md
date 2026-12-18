@@ -362,7 +362,9 @@ Settings name such a ladder and the other skipped entries.
    one open.*
 3. Parse the verdict (§6) and the earlier-ask labels. Unreadable or a mismatched
    `ASKS:` list → one retry on the same model, then the next model, then
-   `block(review_unreadable)`.
+   `block(review_unreadable)`. A valid verdict with no `ASKS:` list when one is
+   expected → one targeted follow-up asking only for that list; if it is still
+   missing, `block` names the ask the reviewer left out.
 4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
    then apply it with the normal owner actions (packet copied → verdict recorded).
 
