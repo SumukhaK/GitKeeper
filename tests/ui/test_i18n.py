@@ -217,6 +217,14 @@ def test_settings_repository_errors_follow_the_chosen_language():
     assert settings.repositoryError == "Introduce owner/repo."
 
 
+def test_re_review_action_is_translated_in_every_language():
+    translator = Translator()
+    assert translator.strings["reviews.action.reReview"] == "Re-review"
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        assert translator.strings["reviews.action.reReview"] != "Re-review"
+
+
 def test_review_cards_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)

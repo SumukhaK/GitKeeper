@@ -817,6 +817,23 @@ def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
     assert "no longer open" in find_control(window, "reviewsFocusNotice").property("text")
 
 
+def test_awaiting_verdict_card_offers_re_review_and_returns_to_the_queue():
+    application, _, window, reviews = open_reviews(Phase.awaiting_verdict)
+    button = find_control(window, "reviewReReview56Button")
+    assert button is not None and button.property("visible") is True
+    assert button.property("text") == "Re-review"
+    assert button.property("accessibleLabel") == "Re-review for PR #56"
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+    assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
+
+    click(window, "reviewReReview56Button")
+
+    assert find_control(window, "reviewsPhase56").property("text") == "review needed"
+    assert find_control(window, "reviewReReview56Button").property("visible") is False
+    assert reviews.items[0]["phase"] == "review_needed"
+    application.processEvents()
+
+
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     application, _, window, _ = open_reviews()
     click(window, "reviewPacket56Button")

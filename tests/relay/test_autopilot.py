@@ -142,11 +142,36 @@ def test_ci_pending_reports_waiting_for_ci_instead_of_idle(store):
     assert calls == []
 
 
-def test_awaiting_verdict_reports_waiting_for_a_pasted_verdict_instead_of_idle(store):
+def test_awaiting_verdict_with_no_review_in_progress_runs_a_review(store):
     put(store, 37, Phase.awaiting_verdict)
     autopilot, calls = pilot(store)
-    assert autopilot.step(NOW) == "#37 waits for a pasted verdict"
-    assert calls == []
+    assert autopilot.step(NOW) == "#37: done"
+    assert calls == [("review", 37)]
+
+
+@pytest.mark.parametrize("phase", [Phase.review_needed, Phase.awaiting_verdict])
+def test_a_review_in_progress_is_not_started_again(store, phase):
+    put(store, 37, phase)
+    calls, nested = [], []
+
+    def reentrant_review(*args, **kwargs):
+        calls.append(args[3])
+        if len(calls) == 1:
+            nested.append(autopilot.step(NOW))
+        return "done"
+
+    autopilot = Autopilot(
+        FakeActions(),
+        store,
+        workspace=SimpleNamespace(pull_requests=lambda: []),
+        github=FakeGitHub(),
+        config=config(),
+        review=reentrant_review,
+        fix=recorder("fix", []),
+    )
+    assert autopilot.step(NOW) == "#37: done"
+    assert nested != ["#37: done"]
+    assert calls == [37]
 
 
 def test_priority_review_then_changes_then_ci_one_action_per_step(store):
