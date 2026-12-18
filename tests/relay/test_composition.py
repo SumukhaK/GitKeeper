@@ -394,6 +394,72 @@ def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):
     assert max(most) == 1, "two autopilot steps ran at once"
 
 
+def test_a_start_after_a_loop_died_restarts_it_and_runs_the_next_step(relay, monkeypatch):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    calls, polls = [], []
+    died, revived = threading.Event(), threading.Event()
+    relay_died, relay_revived = threading.Event(), threading.Event()
+
+    class CrashOnce:
+        def step(self, now):
+            calls.append(threading.current_thread().name)
+            if len(calls) == 1:
+                died.set()
+                raise RuntimeError("boom")
+            revived.set()
+            return "idle: nothing to do"
+
+    class CrashOncePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            polls.append(threading.current_thread().name)
+            if len(polls) == 1:
+                return SimpleNamespace(delay=0, changed=(), error=None, ignored={})
+            if len(polls) == 2:
+                relay_died.set()
+                raise RuntimeError("relay boom")
+            relay_revived.set()
+            return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: CrashOnce(),
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", CrashOncePoller)
+        app.start()
+        assert relay_died.wait(2)
+        assert died.wait(2)
+        app._thread.join(5)
+        app._stepper.join(5)
+        assert not app._thread.is_alive()
+        assert not app._stepper.is_alive()
+
+        app.home._connection_check = lambda: {}
+        app.home._connections_async = False
+        app.home.start()
+
+        assert relay_revived.wait(2), "a new relay loop did not step after Start"
+        assert revived.wait(2), "a new autopilot loop did not step after Start"
+        assert set(polls) == {"gitkeeper-relay"}
+        assert set(calls) == {"gitkeeper-autopilot"}
+        assert app._thread.is_alive()
+    assert app.home.state == "working"
+
+
 def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monkeypatch):
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
