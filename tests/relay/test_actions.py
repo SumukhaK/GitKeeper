@@ -398,9 +398,7 @@ def test_a_numbered_worker_prompt_is_one_ask_and_an_asks_line_answering_it_is_ac
         ),
     ],
 )
-def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(
-    comments, text, message
-):
+def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(comments, text, message):
     relay, actions = opted_in(Phase.awaiting_verdict)
     relay.get_pr_comments.return_value = comments
 

@@ -122,7 +122,13 @@ def _run_ladder(
     notify: Callable[[str], None],
     give_back: Callable[[str], bool],
 ) -> str:
-    while (model := ladder.next_model(models, store.resting_models(now), now)) is not None:
+    remaining = tuple(models)
+    unreadable = False
+    while True:
+        model = ladder.next_model(remaining, store.resting_models(now), now)
+        if model is None:
+            break
+        remaining = tuple(candidate for candidate in remaining if candidate != model)
         notify(f"#{number}: reviewing with {_short(model)}")
         for _attempt in range(2):
             result = runner(
@@ -143,17 +149,18 @@ def _run_ladder(
                 return f"review failed on {_short(model)}: {result.raw_error}"
             try:
                 verdict = parse_verdict(result.text)
+                byline = f"GitKeeper autopilot review · {model} · {head_sha}"
+                actions.submit_verdict(
+                    repository, number, result.text, byline=byline, reviewed_sha=head_sha
+                )
             except VerdictError:
+                unreadable = True
                 continue
-            byline = f"GitKeeper autopilot review · {model} · {head_sha}"
-            actions.submit_verdict(
-                repository, number, result.text, byline=byline, reviewed_sha=head_sha
-            )
             outcome = "approved" if verdict.approved else "changes requested"
             return f"{outcome} by {_short(model)}"
-        else:
-            actions.block(repository, number, "review_unreadable")
-            return "blocked: review_unreadable"
+    if unreadable:
+        actions.block(repository, number, "review_unreadable")
+        return "blocked: review_unreadable"
     actions.review_failed(repository, number, "all review models are resting")
     return _waiting(store, models, now)
 

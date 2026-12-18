@@ -249,9 +249,7 @@ def test_a_mismatched_asks_reply_is_retried_then_the_next_model_approves(env):
     assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET]
     assert status == "approved by claude-sonnet-5-5"
     assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
-    assert env.github.comments == [
-        f"GitKeeper autopilot review · {SONNET} · {HEAD}\n\n{GOOD_ASKS}"
-    ]
+    assert env.github.comments == [f"GitKeeper autopilot review · {SONNET} · {HEAD}\n\n{GOOD_ASKS}"]
 
 
 def test_mismatched_asks_replies_are_never_posted_and_block_review_unreadable(env):
