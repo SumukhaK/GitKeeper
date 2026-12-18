@@ -130,8 +130,7 @@ class RelayActions:
 
     def expected_asks(self, repository: str, pr_number: int) -> tuple[int, ...]:
         """The Ask labels the packet gives the earlier reviews that need an ASKS line."""
-        asked = earlier_asks(self._earlier_reviews(repository, pr_number))
-        return tuple(range(1, len(asked) + 1))
+        return tuple(earlier_asks(self._earlier_reviews(repository, pr_number)))
 
     def submit_verdict(
         self,

@@ -324,6 +324,30 @@ def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_mis
     assert env.github.comments == []
 
 
+@pytest.mark.parametrize(
+    ("follow_up", "reason"),
+    [
+        ("ASKS:\n1. done\n2. done", "asks_extra: Ask 2"),
+        ("ASKS:\n2. done", "asks_missing: Ask 1"),
+        ("ASKS:\n1. maybe", "asks_invalid: ASKS status is unknown."),
+        ("ASKS:\n1. open", "asks_invalid: an earlier ask is still open"),
+    ],
+)
+def test_a_follow_up_without_exactly_the_expected_asks_blocks_without_reviewing_again(
+    env, follow_up, reason
+):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok(follow_up))
+
+    status = run(env, runner)
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, reason)
+    assert status == f"blocked: {reason}"
+    assert env.github.comments == []
+    assert len(runner.calls) == 2
+
+
 def test_unreadable_then_readable_records_second_reply(env):
     status = run(env, FakeRunner(ok("No verdict."), ok(APPROVE)))
     assert status == "approved by claude-opus-5-5"

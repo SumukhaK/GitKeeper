@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ from gitkeeper.relay.verdict import VerdictError, parse_asks, parse_verdict
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
+_ASK_STATUSES = frozenset({"done", "open", "waived"})
 _DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
 _ALLOW = ("read", "glob", "grep")
 
@@ -112,12 +114,52 @@ def _prepare(folder: Path, packet_text: str) -> Callable[..., list[str]]:
     return argv_for
 
 
+@dataclass(frozen=True)
+class _CallOutcome:
+    result: RunResult | None = None
+    status: str | None = None
+    limited: bool = False
+
+
+def _run_review_call(
+    store,
+    repository: str,
+    number: int,
+    model: str,
+    argv: list[str],
+    runner: Callable[..., RunResult],
+    autopilot: AutopilotConfig,
+    now: datetime,
+    give_back: Callable[[str], bool],
+) -> _CallOutcome:
+    result = runner(
+        argv,
+        timeout_s=autopilot.review_timeout_s,
+        limit_patterns=autopilot.limit_patterns,
+    )
+    store.record_run_usage(
+        now, repository, number, "review", model, result.usage, result.error_kind
+    )
+    if result.error_kind == "limit":
+        ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
+        return _CallOutcome(limited=True)
+    store.set_last_model(repository, number, model)
+    if result.error_kind != "none":
+        if give_back(f"{_short(model)} failed"):
+            return _CallOutcome(status=f"blocked: review_failing ({result.raw_error})")
+        return _CallOutcome(status=f"review failed on {_short(model)}: {result.raw_error}")
+    return _CallOutcome(result=result)
+
+
+def _ask_labels(numbers: tuple[int, ...]) -> str:
+    return ", ".join(f"Ask {number}" for number in numbers)
+
+
 def _asks_follow_up(expected: tuple[int, ...], reply: str) -> str:
-    asks = ", ".join(f"Ask {number}" for number in expected)
     return (
-        f"You left out the ASKS list. Reply with only the ASKS list for {asks}: "
-        "one line per ask, `N. done`, `N. open` or `N. waived`, and nothing else. "
-        f"Answer for the review you wrote:\n\n{reply}"
+        f"You left out the ASKS list. Reply with only the ASKS list for "
+        f"{_ask_labels(expected)}: one line per ask, `N. done`, `N. open` or `N. waived`, "
+        f"and nothing else. Answer for the review you wrote:\n\n{reply}"
     )
 
 
@@ -127,16 +169,6 @@ def _with_asks(reply: str, asks: tuple[tuple[int, str], ...]) -> str:
     verdict = max(i for i, line in enumerate(lines) if line.strip().startswith("VERDICT:"))
     block = ["ASKS:", *(f"{number}. {status}" for number, status in asks), ""]
     return "\n".join([*lines[:verdict], *block, *lines[verdict:]])
-
-
-def _missing_asks(expected: tuple[int, ...], asks: tuple[tuple[int, str], ...]) -> tuple[int, ...]:
-    listed = {number for number, _status in asks}
-    return tuple(number for number in expected if number not in listed)
-
-
-def _asks_missing_reason(missing: tuple[int, ...]) -> str:
-    asks = ", ".join(f"Ask {number}" for number in missing)
-    return f"asks_missing: {asks}"
 
 
 def _follow_up_asks(
@@ -154,38 +186,57 @@ def _follow_up_asks(
     now: datetime,
     give_back: Callable[[str], bool],
 ) -> tuple[str | None, bool]:
-    follow_up = runner(
+    outcome = _run_review_call(
+        store,
+        repository,
+        number,
+        model,
         argv_for(model, _asks_follow_up(expected, result.text)),
-        timeout_s=autopilot.review_timeout_s,
-        limit_patterns=autopilot.limit_patterns,
+        runner,
+        autopilot,
+        now,
+        give_back,
     )
-    store.record_run_usage(
-        now, repository, number, "review", model, follow_up.usage, follow_up.error_kind
-    )
-    if follow_up.error_kind == "limit":
-        ladder.on_result(store, model, follow_up, now, autopilot.retry_after_minutes)
+    if outcome.limited:
         return None, True
-    store.set_last_model(repository, number, model)
-    if follow_up.error_kind != "none":
-        if give_back(f"{_short(model)} failed"):
-            return f"blocked: review_failing ({follow_up.raw_error})", False
-        return f"review failed on {_short(model)}: {follow_up.raw_error}", False
+    if outcome.status is not None:
+        return outcome.status, False
+    assert outcome.result is not None
+    follow_up = outcome.result
     try:
         asks = parse_asks(follow_up.text)
-    except VerdictError:
-        asks = ()
-    still_missing = _missing_asks(expected, asks)
-    if still_missing:
-        reason = _asks_missing_reason(still_missing)
-        actions.block(repository, number, reason)
-        return f"blocked: {reason}", False
+    except VerdictError as error:
+        actions.block(repository, number, f"asks_invalid: {error}")
+        return f"blocked: asks_invalid: {error}", False
+    invalid_statuses = tuple(status for _number, status in asks if status not in _ASK_STATUSES)
+    if invalid_statuses:
+        detail = ", ".join(invalid_statuses)
+        actions.block(repository, number, f"asks_invalid: invalid status {detail}")
+        return f"blocked: asks_invalid: invalid status {detail}", False
+    listed = [number for number, _status in asks]
+    duplicates = tuple(sorted({number for number in listed if listed.count(number) > 1}))
+    if duplicates:
+        detail = _ask_labels(duplicates)
+        actions.block(repository, number, f"asks_invalid: duplicate {detail}")
+        return f"blocked: asks_invalid: duplicate {detail}", False
+    missing = tuple(number for number in expected if number not in listed)
+    if missing:
+        detail = _ask_labels(missing)
+        actions.block(repository, number, f"asks_missing: {detail}")
+        return f"blocked: asks_missing: {detail}", False
+    extra = tuple(sorted(number for number in listed if number not in expected))
+    if extra:
+        detail = _ask_labels(extra)
+        actions.block(repository, number, f"asks_extra: {detail}")
+        return f"blocked: asks_extra: {detail}", False
     combined = _with_asks(result.text, asks)
     try:
         combined_verdict = parse_verdict(combined)
         byline = f"GitKeeper autopilot review · {model} · {head_sha}"
         actions.submit_verdict(repository, number, combined, byline=byline, reviewed_sha=head_sha)
-    except VerdictError:
-        return None, False
+    except VerdictError as error:
+        actions.block(repository, number, f"asks_invalid: {error}")
+        return f"blocked: asks_invalid: {error}", False
     outcome = "approved" if combined_verdict.approved else "changes requested"
     return f"{outcome} by {_short(model)}", False
 
@@ -204,22 +255,23 @@ def _run_attempt(
     now: datetime,
     give_back: Callable[[str], bool],
 ) -> tuple[str | None, bool]:
-    result = runner(
+    outcome = _run_review_call(
+        store,
+        repository,
+        number,
+        model,
         argv_for(model),
-        timeout_s=autopilot.review_timeout_s,
-        limit_patterns=autopilot.limit_patterns,
+        runner,
+        autopilot,
+        now,
+        give_back,
     )
-    store.record_run_usage(
-        now, repository, number, "review", model, result.usage, result.error_kind
-    )
-    if result.error_kind == "limit":
-        ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
+    if outcome.limited:
         return None, True
-    store.set_last_model(repository, number, model)
-    if result.error_kind != "none":
-        if give_back(f"{_short(model)} failed"):
-            return f"blocked: review_failing ({result.raw_error})", False
-        return f"review failed on {_short(model)}: {result.raw_error}", False
+    if outcome.status is not None:
+        return outcome.status, False
+    assert outcome.result is not None
+    result = outcome.result
     try:
         verdict = parse_verdict(result.text)
     except VerdictError:

@@ -1,3 +1,4 @@
+import ast
 import os
 import re
 from dataclasses import replace
@@ -357,15 +358,62 @@ def test_activating_the_picker_switches_and_saves_the_language():
     engine.deleteLater()
 
 
-def test_every_blocked_reason_the_relay_sets_is_explained():
+def _reason_code(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value.split(":", 1)[0].strip()
+    if isinstance(node, ast.JoinedStr) and node.values:
+        first = node.values[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value.split(":", 1)[0].strip()
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _reason_code(node.left)
+    return None
+
+
+def _code_or_none(node):
+    code = _reason_code(node) if node is not None else None
+    return {code} if code else set()
+
+
+def _call_reason_codes(node):
+    codes = set()
+    if not isinstance(node, ast.Call):
+        return codes
+    if isinstance(node.func, ast.Attribute) and node.func.attr == "block" and len(node.args) >= 3:
+        codes |= _code_or_none(node.args[2])
+    for keyword in node.keywords:
+        if keyword.arg == "blocked_reason":
+            codes |= _code_or_none(keyword.value)
+    return codes
+
+
+def _function_reason_codes(tree):
+    codes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "_blocked_reason":
+            for child in ast.walk(node):
+                if isinstance(child, ast.Return):
+                    codes |= _code_or_none(child.value)
+    return codes
+
+
+def _relay_blocked_reason_codes():
     relay = Path(__file__).parents[2] / "src" / "gitkeeper" / "relay"
-    code = "\n".join(path.read_text(encoding="utf-8") for path in relay.glob("*.py"))
-    reasons = set(re.findall(r'blocked_reason="(\w+)"|\.block\(\w+, \w+, "(\w+)"\)', code))
-    reasons = {first or second for first, second in reasons} | set(_BLOCKING_CHECKS.values())
+    codes = set()
+    for path in relay.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        codes |= _function_reason_codes(tree)
+        for node in ast.walk(tree):
+            codes |= _call_reason_codes(node)
+    return codes
+
+
+def test_every_blocked_reason_the_relay_sets_is_explained():
+    reasons = _relay_blocked_reason_codes() | set(_BLOCKING_CHECKS.values())
 
     explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
 
-    assert reasons | {"checks_missing", "asks_missing"} == explained
+    assert reasons == explained
 
 
 def test_a_blocked_card_says_why_and_what_to_do():
@@ -387,4 +435,28 @@ def test_a_blocked_card_says_why_and_what_to_do():
 
     assert "lint, test" in find_control(window, "reviewsBlockedReason56").property("text")
     assert "no se ejecutaron" in find_control(window, "reviewsBlockedReason56").property("text")
+    engine.deleteLater()
+
+
+def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
+    translator = Translator()
+    application, engine, window, reviews = open_reviews(phase=Phase.blocked, translator=translator)
+    store = reviews._store
+    store.list_active.return_value = [
+        replace(record, blocked_reason="asks_missing: Ask 1") for record in store.list_active()
+    ]
+    reviews.refresh()
+    application.processEvents()
+    reason = find_control(window, "reviewsBlockedReason56")
+    assert reason.property("visible")
+    assert reason.property("text") == (
+        Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
+    )
+
+    translator.select_language(1)
+    application.processEvents()
+
+    text = find_control(window, "reviewsBlockedReason56").property("text")
+    assert "Ask 1" in text
+    assert "no dijo" in text
     engine.deleteLater()
