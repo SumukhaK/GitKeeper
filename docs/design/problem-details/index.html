@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitKeeper problem details</title>
+<meta name="claude:search" content="Design spec for a GitKeeper feature that keeps the one-line error status but adds a Details sheet, a Diagnostics page, a local log file and model-run archive. Dark app mock-ups of Home, Reviews and Settings, an options comparison, a blast-radius table and the task slices. Also called error details, logs view, problems panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0A0A0B;--s1:#111113;--s2:#17171A;--in:#0C0C0F;--hv:#1B1B20;--hl:#1F1F23;--bl:#26262C;--ink:#EDEDED;--mu:#8A8A90;--dim:#6E6E75;--ac:#FF6B2C;--ok:#3FB950;--bad:#F85149;--warn:#D29922;--mono:"JetBrains Mono",Consolas,monospace}
+:root[data-theme=light]{color-scheme:light;--bg:#F6F5F3;--s1:#FFFFFF;--s2:#F0EFEC;--in:#F3F2EF;--hv:#ECEBE7;--hl:#E2E0DB;--bl:#D3D1CB;--ink:#17171A;--mu:#5C5C63;--dim:#6E6E75;--bad:#C9312A;--ok:#1E8A33;--warn:#9A6B00}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#F6F5F3;--s1:#FFFFFF;--s2:#F0EFEC;--in:#F3F2EF;--hv:#ECEBE7;--hl:#E2E0DB;--bl:#D3D1CB;--ink:#17171A;--mu:#5C5C63;--dim:#6E6E75;--bad:#C9312A;--ok:#1E8A33;--warn:#9A6B00}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 14px;font-weight:700;letter-spacing:-.02em}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;margin:0 0 8px;font-weight:650}
+h3{font-size:18px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;color:var(--mu);max-width:62ch}
+.lede b{color:var(--ink)}
+code,.m{font-family:var(--mono);font-size:.86em}
+code{overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--hl);background:var(--s1);white-space:nowrap}
+nav a{color:var(--mu);text-decoration:none;padding:8px 12px;border-radius:8px;font-size:14px;flex:none}
+nav a:hover,nav a:focus-visible{background:var(--hv);color:var(--ink);outline:none}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,3vw,44px);align-items:center}
+@media(max-width:900px){.hero{grid-template-columns:1fr}}
+.pill{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--mu);margin-top:6px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--ac);display:inline-block}
+
+/* app mock */
+.app{background:var(--bg);border:1px solid var(--hl);border-radius:14px;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.35);font-size:13px;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--hl)}
+.fox{width:16px;height:16px;background:var(--ac);clip-path:polygon(0 0,50% 35%,100% 0,100% 45%,50% 100%,0 45%)}
+.brand{font-family:var(--mono);letter-spacing:.18em;font-size:12px}
+.repo{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.sp{flex:1}
+.tabs{display:flex;gap:22px;padding:0 16px;border-bottom:1px solid var(--hl)}
+.tabs span{padding:9px 2px;color:var(--mu);font-size:12.5px}
+.tabs .on{color:var(--ink);box-shadow:inset 0 -2px var(--ac)}
+.body{padding:14px 16px;display:grid;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bl);background:var(--s2);color:var(--ink);border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;font-family:inherit}
+.btn.p{background:var(--ac);border-color:var(--ac);color:#100A07}
+.btn.g{background:none;border-color:transparent;color:var(--mu)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.status{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--bad) 9%,var(--s1));border:1px solid color-mix(in srgb,var(--bad) 32%,transparent);font-size:12.5px}
+.status .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
+.status .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;flex:none}
+.card{background:var(--s1);border:1px solid var(--hl);border-radius:10px;padding:10px 12px}
+.log{font-family:var(--mono);font-size:11.5px;line-height:1.7;color:var(--mu)}
+.log .e{color:var(--bad)}.log .w{color:var(--warn)}.log .o{color:var(--ok)}
+.log .lnk{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.foot{display:flex;justify-content:space-between;gap:10px;padding:8px 16px;border-top:1px solid var(--hl);font-family:var(--mono);font-size:11px;color:var(--dim)}
+.foot b{color:var(--bad);font-weight:500}
+.sheet{position:absolute;top:0;right:0;bottom:0;width:min(62%,430px);background:var(--s2);border-left:1px solid var(--bl);padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:-20px 0 40px rgba(0,0,0,.35);overflow:hidden}
+@media(max-width:600px){.sheet{position:relative;width:auto;border-left:0;border-top:1px solid var(--bl);box-shadow:none}}
+.sev{font-size:11px;font-weight:600;color:var(--bad);display:flex;gap:6px;align-items:center}
+.sheet h4{margin:0;font-size:16px;line-height:1.3}
+.meta{font-size:11.5px;color:var(--mu)}
+.lbl{font-size:11.5px;color:var(--mu);font-weight:600;margin-bottom:3px}
+.seg{display:flex;gap:2px;background:var(--in);border:1px solid var(--hl);border-radius:8px;padding:2px;width:max-content;max-width:100%}
+.seg span{padding:4px 10px;border-radius:6px;font-size:11.5px;color:var(--mu)}
+.seg .on{background:var(--s2);color:var(--ink)}
+pre.code{margin:0;background:var(--in);border:1px solid var(--hl);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:11px;line-height:1.6;color:var(--mu);overflow:auto;max-height:120px;white-space:pre}
+.sheet .acts{margin-top:auto;display:flex;gap:6px;flex-wrap:wrap}
+
+/* sections */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+.alt{background:var(--s1);border-block:1px solid var(--hl)}
+.opt{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) 92px;gap:14px;padding:14px 0;border-top:1px solid var(--hl);align-items:start}
+@media(max-width:700px){.opt{grid-template-columns:1fr}}
+.opt b{font-weight:600}
+.v{font-size:13px;font-weight:600;border-radius:6px;padding:3px 8px;width:max-content;height:max-content}
+.v.y{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.v.n{background:var(--hv);color:var(--mu)}
+.v.pt{background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--hl);vertical-align:top}
+th{font-size:13px;color:var(--mu);font-weight:600}
+td code{font-size:12.5px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+@media(max-width:800px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.step{background:var(--s1);border:1px solid var(--hl);border-radius:10px;padding:12px;font-size:14px}
+.step .n{font-family:var(--mono);color:var(--ac);font-size:12px}
+.before .step{opacity:.75}
+.before .step .n{color:var(--mu)}
+.slice{display:grid;grid-template-columns:64px minmax(0,1fr) 130px;gap:12px;padding:12px 0;border-top:1px solid var(--hl);font-size:15px}
+.slice .k{font-family:var(--mono);color:var(--ac);font-weight:500}
+.slice .d{color:var(--mu);font-size:13.5px}
+.slice .dep{font-size:13px;color:var(--mu)}
+@media(max-width:600px){.slice{grid-template-columns:56px minmax(0,1fr)}.slice .dep{grid-column:2}}
+.note{font-size:13px;color:var(--dim)}
+.kpis{display:flex;gap:28px;flex-wrap:wrap;margin:18px 0 6px}
+.kpis div{font-size:13px;color:var(--mu)}
+.kpis b{display:block;font-size:30px;color:var(--ink);font-weight:650;line-height:1.1}
+a{color:var(--ac)}
+</style>
+</head>
+<body>
+<nav class="scroll" aria-label="Sections">
+<a href="#what">What changes</a><a href="#options">Options</a><a href="#screens">Screens</a><a href="#blast">Blast radius</a><a href="#flows">Workflows</a><a href="#storage">Storage and privacy</a><a href="#slices">Slices</a>
+</nav>
+
+<section class="band" id="what"><div class="wrap hero">
+<div>
+<h1>Keep the one line. Put the why one click behind it.</h1>
+<p class="lede">Today a failure is a single status line, and the full error, the model's reply and the OpenCode log are thrown away. This design records each failure as a <b>Problem</b>, keeps a <b>local log file</b> and a <b>14-day archive of model runs</b>, and opens a <b>Details sheet</b> from the status line wherever it shows.</p>
+<div class="kpis">
+<div><b>1</b>click from status line to cause</div>
+<div><b>0</b>new tabs</div>
+<div><b>9</b>worker-sized slices</div>
+</div>
+<p class="pill"><i></i>Parent issue <a class="m" href="https://github.com/SumukhaK/GitKeeper/issues/556">#556</a>. Crash itself: <a class="m" href="https://github.com/SumukhaK/GitKeeper/issues/554">#554</a>.</p>
+</div>
+
+<div class="app" aria-label="Mock-up: Home with the Details sheet open">
+<div class="bar"><span class="fox"></span><span class="brand">GITKEEPER</span><span class="repo">SumukhaK/GitKeeper</span><span class="sp"></span><span class="btn g">Close</span></div>
+<div class="tabs"><span class="on">Home</span><span>Reviews 1</span><span>Settings</span></div>
+<div class="body">
+<div class="row"><span class="btn p">Start</span><span class="btn">Stop</span><span class="btn g">Auth</span></div>
+<div class="status"><span class="dot"></span><span class="t">Autopilot stopped: a review reply skipped an earlier ask.</span><a href="#screens">Details</a></div>
+<div class="card log">
+<div>13:58:41 INFO #553: reviewing with big-pickle</div>
+<div class="e">13:59:02 ERROR Autopilot stopped: a review reply skipped… <span class="lnk">Details</span></div>
+<div>13:59:02 INFO Model run saved · big-pickle · 41 s</div>
+<div style="margin-top:6px"><span class="lnk">View all diagnostics</span></div>
+</div>
+</div>
+<div class="foot"><span>autopilot stopped</span><span>1 review · <b>1 problem</b></span></div>
+<div class="sheet" role="dialog" aria-label="Problem details">
+<div class="sev"><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--bad)"></span>Stopped autopilot</div>
+<h4>A review reply skipped an earlier ask</h4>
+<div class="meta">Today 13:59 · PR #553 · big-pickle · round 2 · seen 1 time</div>
+<div><div class="lbl">What happened</div><div style="font-size:12.5px">The reviewer's ASKS list didn't number every ask from earlier rounds, so GitKeeper refused the verdict. Nothing was posted to the PR.</div></div>
+<div><div class="lbl">What you can do</div><div style="font-size:12.5px">Press Start to resume. If it keeps happening with this model, move it down the review ladder.</div></div>
+<div class="seg" role="tablist"><span class="on">Error</span><span>Model output</span><span>Log</span></div>
+<pre class="code">VerdictError: ASKS list is missing an earlier ask
+  File "relay/actions.py", line 141, in submit_verdict
+    raise VerdictError("ASKS list is missing…")
+  File "relay/autopilot_review.py", line 152, …</pre>
+<div class="acts"><span class="btn p">Start autopilot</span><span class="btn">Copy report</span><span class="btn g">Open PR</span><span class="btn g">Mark resolved</span></div>
+</div>
+</div>
+</div></section>
+
+<section class="band alt" id="options"><div class="wrap">
+<h2>Five ways to show more, and which one wins</h2>
+<p class="lede">The winner combines a structured Problem record with a log file underneath; the other ideas become parts of it rather than separate features.</p>
+<div id="optList"></div>
+</div></section>
+
+<section class="band" id="screens"><div class="wrap">
+<h2>Where it lives: inside the three pages you already use</h2>
+<p class="lede">No new tab. Every error line gets a <b>Details</b> link, the footer counts open problems, and one non-tab page (like the planned Queue page) holds the full history.</p>
+
+<div class="grid2" style="margin-top:22px">
+<div>
+<h3>Diagnostics page</h3>
+<p class="note">Opened from "View all diagnostics", the footer count, Settings, or Ctrl+Shift+L. Back or Esc returns.</p>
+<div class="app">
+<div class="bar"><span class="btn g">‹ Back</span><b style="font-size:14px">Diagnostics</b><span class="sp"></span><span class="btn">Open log folder</span></div>
+<div class="body">
+<div class="seg"><span class="on">Problems 1</span><span>Model runs</span><span>Log</span></div>
+<div class="row" style="gap:6px"><span class="btn">Open</span><span class="btn g">Resolved</span><span class="btn g">All repositories</span></div>
+<div id="probRows"></div>
+</div>
+</div>
+</div>
+
+<div>
+<h3>Model runs and the live log</h3>
+<p class="note">Every review, fix and build run: model, outcome, time, tokens. A row opens its saved reply, event stream and OpenCode log.</p>
+<div class="app">
+<div class="bar"><span class="btn g">‹ Back</span><b style="font-size:14px">Diagnostics</b><span class="sp"></span></div>
+<div class="body">
+<div class="seg"><span>Problems 1</span><span class="on">Model runs</span><span>Log</span></div>
+<div id="runRows"></div>
+<div class="card log" style="max-height:none">
+<div style="color:var(--ink);margin-bottom:4px">big-pickle · review · #553 · reply unreadable</div>
+<div>ASKS:</div><div>1. Rename the status key (round 1) ✓</div><div class="e">— round 1 ask 2 not listed —</div><div>VERDICT: CHANGES_REQUESTED</div>
+</div>
+</div>
+</div>
+</div>
+
+<div>
+<h3>Reviews: "Why?" on a stuck PR</h3>
+<p class="note">A blocked or failed card shows its reason in words and a Why? link to that PR's latest problem.</p>
+<div class="app">
+<div class="tabs"><span>Home</span><span class="on">Reviews 1</span><span>Settings</span></div>
+<div class="body">
+<div class="m" style="font-size:12px;color:var(--ink)">Autopilot: on · stopped · <span style="text-decoration:underline">Details</span></div>
+<div class="card" style="border-left:2px solid var(--bad)">
+<div class="row"><span class="m" style="font-size:10.5px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);padding:1px 6px;border-radius:4px">BLOCKED</span><span class="repo">SumukhaK/GitKeeper · PR #553</span></div>
+<div style="font-weight:600;margin:6px 0 2px">Unstick "awaiting verdict"</div>
+<div style="color:var(--mu);font-size:12px">Review replies were unreadable 3 times on this commit. <span style="color:var(--ink);text-decoration:underline">Why?</span></div>
+<div class="row" style="margin-top:8px"><span class="btn">Re-review</span><span class="btn g">Copy review packet</span></div>
+</div>
+</div>
+</div>
+</div>
+
+<div>
+<h3>Settings: Diagnostics section</h3>
+<p class="note">Where the files are, how long they stay, and a way to send them.</p>
+<div class="app">
+<div class="tabs"><span>Home</span><span>Reviews</span><span class="on">Settings</span></div>
+<div class="body" style="gap:12px">
+<div><b>Diagnostics</b><div style="color:var(--mu);font-size:12px">Kept on this computer only. Tokens and keys are removed before anything is written.</div></div>
+<div class="m" style="font-size:11.5px;color:var(--mu)">%LOCALAPPDATA%\GitKeeper\logs</div>
+<div class="row"><span class="btn">Open folder</span><span class="btn">Export diagnostics (.zip)</span><span class="btn g" style="color:var(--bad)">Clear</span></div>
+<div class="row" style="justify-content:space-between"><span>Keep model replies and OpenCode logs</span><span style="width:34px;height:18px;border-radius:9px;background:var(--ac);display:inline-block"></span></div>
+<div class="row" style="justify-content:space-between"><span>Keep for</span><span class="btn">14 days ⌄</span></div>
+<div class="note" style="font-size:11.5px">Using 38 MB of 200 MB.</div>
+</div>
+</div>
+</div>
+</div>
+
+<h3 style="margin-top:34px">Design rules</h3>
+<div class="grid3" id="rules"></div>
+</div></section>
+
+<section class="band alt" id="blast"><div class="wrap">
+<h2>Blast radius: 14 source files, 2 storage changes, 4 places in the UI</h2>
+<p class="lede">Every place that produces or swallows an error today, and what it must do instead.</p>
+<div class="scroll"><table class="stack" id="blastTable"><thead><tr><th>Area</th><th>Today</th><th>Change</th><th>Slice</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" id="flows"><div class="wrap">
+<h2>Workflows, before and after</h2>
+<div class="grid2">
+<div><h3>When autopilot stops: today</h3><div class="flow before" id="fBefore"></div></div>
+<div><h3>When autopilot stops: after</h3><div class="flow" id="fAfter"></div></div>
+</div>
+<div class="grid3" style="margin-top:26px" id="moreFlows"></div>
+</div></section>
+
+<section class="band alt" id="storage"><div class="wrap">
+<h2>Storage: SQLite keeps facts, files keep text</h2>
+<div class="grid2">
+<div>
+<p><b>Log file.</b> <code>%LOCALAPPDATA%\GitKeeper\logs\gitkeeper.log</code>, rotated at 2 MB, 5 files. One line per status line, activity entry, poll error and model run; full traceback for crashes. Thread and app exception hooks write here too, so no crash is silent.</p>
+<p><b>Problems table</b> (schema v5): <code>problems(id, first_at, last_at, count, source, severity, code, repository, number, summary, detail, run_id, resolved_at)</code>. An unresolved problem with the same code and PR counts up instead of adding a row. Resolved rows are deleted after 30 days. <code>run_usage</code> gains <code>run_id</code>.</p>
+<p><b>Run archive.</b> <code>…\GitKeeper\runs\&lt;run_id&gt;\</code> with <code>meta.json</code>, <code>reply.md</code>, <code>events.jsonl</code>, <code>opencode.log</code>. 14 days or 200 MB, whichever comes first; can be turned off.</p>
+</div>
+<div>
+<p><b>Privacy rule change.</b> TECHNICAL.md says the store holds metadata only and reviewer text is not stored. That stays true for SQLite. Model replies go to the run archive files instead, local and time-limited. ADR 0005 records this decision.</p>
+<p><b>Redaction</b> runs before every write: GitHub tokens (<code>gh?_…</code>, <code>github_pat_…</code>), <code>sk-…</code> keys, <code>Bearer …</code> headers and the saved Go key are replaced with <code>[redacted]</code>. A test writes each pattern and reads the file back.</p>
+<p><b>Nothing leaves the computer</b> unless the owner presses Copy report or Export. Copy report is Markdown sized for a GitHub issue: summary, code, versions, traceback, the last 40 log lines; no model reply unless ticked.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="slices"><div class="wrap">
+<h2>Nine slices, each one worker PR</h2>
+<p class="lede">Each fits the 400-line, 12-file limit. ED1 to ED3 can start in parallel. All are labeled <code>queued</code>; relabel to <code>task</code> when you want GitKeeper to offer one.</p>
+<div id="sliceList"></div>
+<p class="note" style="margin-top:16px">Mock-up content is sample data.</p>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const opts=[
+["Log file only, with an Open folder button","Cheapest. But raw text, not linked to the line you saw, and useless for a model reply that was never saved.","Part","pt"],
+["Expandable status line","Click the line to grow it into the full error. Fixes the crash case only; no history, no model output, gone after restart.","No","n"],
+["Problem record + Details sheet (chosen)","Each failure becomes a stored Problem with a plain explanation, a next step, the traceback, the model run and the log around it. Opens from any status line.","Yes","y"],
+["New Logs tab","A fourth tab with a live tail. Good for power users, but adds a permanent tab for something you visit when things break.","Part","pt"],
+["Per-PR timeline on each review card","Shows a PR's history inline. Useful for 'why is this PR stuck', not for app-wide failures like a crashed poller.","Part","pt"]];
+document.getElementById('optList').innerHTML=opts.map(o=>`<div class="opt"><b>${esc(o[0])}</b><span>${esc(o[1])}</span><span class="v ${o[3]}">${o[2]==='Part'?'Folded in':o[2]==='Yes'?'Chosen':'Dropped'}</span></div>`).join('')+'<p class="note" style="margin-top:12px">Folded in: the log file sits under the sheet, the log tail becomes a tab of the Diagnostics page, and the PR timeline becomes the Reviews "Why?" link filtered to one PR.</p>';
+
+const probs=[["bad","A review reply skipped an earlier ask","#553 · big-pickle · 13:59","Stopped autopilot"],["warn","deepseek-v4.1-flash-free hit its limit","resting until 15:10 · seen 4 times","Warning"],["warn","GitHub didn't answer","poller · 12:40 · retried","Warning"]];
+document.getElementById('probRows').innerHTML=probs.map(p=>`<div class="card" style="display:grid;grid-template-columns:8px 1fr;gap:10px;align-items:start"><span style="width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--${p[0]})"></span><div><div style="font-weight:600">${esc(p[1])}</div><div class="meta">${esc(p[3])} · ${esc(p[2])}</div></div></div>`).join('');
+
+const runs=[["13:58","review","#553","big-pickle","unreadable","bad"],["13:40","fix","#553","deepseek-flash","pushed","ok"],["13:21","review","#553","big-pickle","changes requested","mu"]];
+document.getElementById('runRows').innerHTML='<div class="scroll"><table style="font-size:12px"><thead><tr><th>Time</th><th>Kind</th><th>PR</th><th>Model</th><th>Outcome</th></tr></thead><tbody>'+runs.map(r=>`<tr><td class="m">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="m">${r[3]}</td><td style="color:var(--${r[5]})">${r[4]}</td></tr>`).join('')+'</tbody></table></div>';
+
+const rules=[["One line stays one line","Status text keeps its current place and length. Only a Details link and a red dot are added; the text is a plain-words summary, not an exception name."],["Explain, then prove","Order inside the sheet: what happened, what you can do, then Error / Model output / Log. People read top-down and stop when they have enough."],["Every problem has a next step","The catalog maps each failure code to a sentence and at most one action button: Start, Sign in, Open model settings, Re-review, Open PR."],["Counts, not floods","A repeat of an open problem bumps its count and time. The footer shows one number; nothing pops up or steals focus."],["Words, not colour","Severity is a word (Stopped autopilot, Warning, Info) beside the dot. Sheet and page work by keyboard; Esc closes; the sheet is announced as a dialog."],["Local and honest","The sheet says where the files are. Copy report never includes a model reply unless the owner ticks it."]];
+document.getElementById('rules').innerHTML=rules.map(r=>`<div class="step"><b>${esc(r[0])}</b><div style="color:var(--mu);font-size:14px;margin-top:4px">${esc(r[1])}</div></div>`).join('');
+
+const blast=[
+["Crash of a background loop","<code>__main__.py</code> <code>_background</code> emits one line, says Restart GitKeeper","Log traceback, record a Problem (code crash.thread), line says Details; advice is Start","ED1, ED5"],
+["Poll errors","<code>poll_error_line</code> emits the line once, drops detail","Record a Problem per error kind; repeats count up","ED5"],
+["Autopilot step errors","<code>autopilot.py</code> returns f\"… failed: {error}\"","Record a Problem with PR and code from the catalog","ED5"],
+["Review failures","<code>autopilot_review.py</code> discards unreadable replies; DB event says \"review failed\"","Every attempt saved as a run; Problem links the run_id","ED4, ED5"],
+["Worker and builder failures","<code>worker.py</code> stores last 800 chars in events; <code>builder.py</code> reason only","Run saved; Problem links the run","ED4, ED5"],
+["OpenCode output","<code>opencode.py</code> parses stdout/stderr then drops them","RunResult keeps raw stdout and stderr for the archive","ED4"],
+["Logging","No log file; one <code>logging</code> user (<code>go_key.py</code>)","<code>relay/diagnostics.py</code>: rotating file, redaction, exception hooks","ED1"],
+["SQLite","v4, metadata only","v5: <code>problems</code> table, <code>run_usage.run_id</code>","ED2"],
+["Explanations","Raw English strings, untranslated","<code>relay/explain.py</code> catalog, titles and next steps in all 5 languages","ED3"],
+["Home","Activity rows are plain text","ERROR/WARN rows and the status line get Details; View all diagnostics","ED6"],
+["Reviews","Status line and blocked_reason as codes","Status line Details; card shows reason in words + Why?","ED6, ED8"],
+["Footer bar","autopilot status + review count","Adds \"N problems\" that opens Diagnostics","ED6"],
+["Diagnostics page","None","New non-tab page: Problems, Model runs, Log","ED7"],
+["Settings","No diagnostics","New section: folder, keep replies, retention, export, clear","ED9"],
+["Docs","TECHNICAL §10 says reviewer text not stored","ADR 0005; §10 updated; README troubleshooting line","ED1, ED2, ED4"]];
+document.querySelector('#blastTable tbody').innerHTML=blast.map(b=>`<tr><td><b>${esc(b[0])}</b></td><td>${b[1]}</td><td>${b[2]}</td><td class="m">${esc(b[3])}</td></tr>`).join('');
+
+const before=[["1","See one red line"],["2","Guess from the exception name"],["3","Restart GitKeeper (often not needed)"],["4","Ask Claude to dig through code to find out why"]];
+const after=[["1","See the same line, with Details"],["2","Read what happened and the next step"],["3","Press the one action (Start, Re-review…)"],["4","If it's a bug, Copy report into a GitHub issue"]];
+const fl=a=>a.map(s=>`<div class="step"><div class="n">${s[0]}</div>${esc(s[1])}</div>`).join('');
+document.getElementById('fBefore').innerHTML=fl(before);
+document.getElementById('fAfter').innerHTML=fl(after);
+const more=[["Reviewing a stuck PR","Reviews card shows \"Review replies were unreadable 3 times\" with Why?, which opens the saved replies side by side so you can judge the model, not just the parser."],["Filing a bug","Copy report gives Markdown with version, code, traceback and log tail. Export diagnostics zips logs, problems and chosen runs for a collaborator."],["E2E runs and the Catch Report","Model runs give the per-PR record the Catch Report needs: which model, which round, what it said, without screenshots."]];
+document.getElementById('moreFlows').innerHTML=more.map(m=>`<div class="step"><b>${esc(m[0])}</b><div style="color:var(--mu);margin-top:4px">${esc(m[1])}</div></div>`).join('');
+
+const slices=[
+["ED1","Diagnostics log file","Rotating gitkeeper.log, redaction, thread and app exception hooks, every status line logged; ADR 0005.","—"],
+["ED2","Problems store","Schema v5: problems table with dedupe and 30-day pruning; run_usage.run_id.","—"],
+["ED3","Explanation catalog","relay/explain.py: failure code to title, next step and action; strings in 5 languages.","—"],
+["ED4","Model run archive","Keep raw OpenCode output; save each run folder with redaction and retention; link run_id.","ED1, ED2"],
+["ED5","Record problems where things fail","Crash, poll, autopilot, review, worker and builder failures become Problems; status lines carry the id.","ED2, ED3, ED4"],
+["ED6","Details sheet","Sheet with explanation, next step, Error / Model output / Log; opened from Home, Reviews and the footer count.","ED5"],
+["ED7","Diagnostics page","Problems, Model runs and Log tabs; filters; Ctrl+Shift+L; View all from Home.","ED6"],
+["ED8","Reviews: reason in words and Why?","Blocked and failed cards say why in words and open that PR's latest problem.","ED6"],
+["ED9","Settings: Diagnostics section","Folder, keep replies toggle, retention, size, Export (.zip), Clear.","ED1, ED4"]];
+document.getElementById('sliceList').innerHTML=slices.map(s=>`<div class="slice"><span class="k">${s[0]}</span><div><b>${esc(s[1])}</b> <span class="m" style="color:var(--mu)" data-k="${s[0]}"></span><div class="d">${esc(s[2])}</div></div><span class="dep">${s[3]==='—'?'No dependencies':'After '+esc(s[3])}</span></div>`).join('');
+const nums={ED1:'#557',ED2:'#558',ED3:'#559',ED4:'#560',ED5:'#561',ED6:'#562',ED7:'#563',ED8:'#564',ED9:'#565'};
+document.querySelectorAll('[data-k]').forEach(e=>{if(nums[e.dataset.k])e.textContent=nums[e.dataset.k]});
+}
+</script>
+</body>
+</html>
