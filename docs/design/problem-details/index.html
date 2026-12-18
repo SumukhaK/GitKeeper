@@ -302,7 +302,7 @@ const blast=[
 ["Diagnostics page","None","New non-tab page: Problems, Model runs, Log","ED7"],
 ["Settings","No diagnostics","New section: folder, keep replies, retention, export, clear","ED9"],
 ["Docs","TECHNICAL §10 says reviewer text not stored","ADR 0005; §10 updated; README troubleshooting line","ED1, ED2, ED4"]];
-document.querySelector('#blastTable tbody').innerHTML=blast.map(b=>`<tr><td><b>${b[0]}</b></td><td>${b[1]}</td><td>${b[2]}</td><td class="m">${b[3]}</td></tr>`).join('');
+document.querySelector('#blastTable tbody').innerHTML=blast.map(b=>`<tr><td><b>${esc(b[0])}</b></td><td>${b[1]}</td><td>${b[2]}</td><td class="m">${esc(b[3])}</td></tr>`).join('');
 
 const before=[["1","See one red line"],["2","Guess from the exception name"],["3","Restart GitKeeper (often not needed)"],["4","Ask Claude to dig through code to find out why"]];
 const after=[["1","See the same line, with Details"],["2","Read what happened and the next step"],["3","Press the one action (Start, Re-review…)"],["4","If it's a bug, Copy report into a GitHub issue"]];
@@ -322,7 +322,6 @@ const slices=[
 ["ED7","Diagnostics page","Problems, Model runs and Log tabs; filters; Ctrl+Shift+L; View all from Home.","ED6"],
 ["ED8","Reviews: reason in words and Why?","Blocked and failed cards say why in words and open that PR's latest problem.","ED6"],
 ["ED9","Settings: Diagnostics section","Folder, keep replies toggle, retention, size, Export (.zip), Clear.","ED1, ED4"]];
-window.sliceNums=window.sliceNums||{};
 document.getElementById('sliceList').innerHTML=slices.map(s=>`<div class="slice"><span class="k">${s[0]}</span><div><b>${esc(s[1])}</b> <span class="m" style="color:var(--mu)" data-k="${s[0]}"></span><div class="d">${esc(s[2])}</div></div><span class="dep">${s[3]==='—'?'No dependencies':'After '+esc(s[3])}</span></div>`).join('');
 const nums={ED1:'#557',ED2:'#558',ED3:'#559',ED4:'#560',ED5:'#561',ED6:'#562',ED7:'#563',ED8:'#564',ED9:'#565'};
 document.querySelectorAll('[data-k]').forEach(e=>{if(nums[e.dataset.k])e.textContent=nums[e.dataset.k]});
