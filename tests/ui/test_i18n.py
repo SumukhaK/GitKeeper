@@ -18,7 +18,9 @@ from gitkeeper.relay.config import (
 )
 from gitkeeper.relay.state import _BLOCKING_CHECKS, Phase
 from gitkeeper.relay.update_check import UpdateStatus
+from gitkeeper.ui import i18n
 from gitkeeper.ui.i18n import LANGUAGES, Translator
+from gitkeeper.ui.viewmodels import reviews
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.relay.test_update_check import Git as FakeGit
 from tests.relay.test_update_check import checker as make_checker
@@ -223,6 +225,27 @@ def test_re_review_action_is_translated_in_every_language():
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
         assert translator.strings["reviews.action.reReview"] != "Re-review"
+
+
+def test_every_review_action_has_translations_and_a_qml_handler():
+    qml = (
+        Path(__file__).parents[2] / "src" / "gitkeeper" / "ui" / "qml" / "ReviewsPage.qml"
+    ).read_text(encoding="utf-8")
+    rows = {
+        action: (token, key)
+        for token, key, action in re.findall(
+            r'\[\s*"(\w+)",\s*t\["(reviews\.action\.[\w.]+)"\],\s*'
+            r'root\.allows\(item,\s*"(\w+)"\)\s*\]',
+            qml,
+        )
+    }
+    actions = {action for keys in reviews._ACTIONS.values() for action in keys}
+    for action in actions:
+        assert action in rows, action
+        token, key = rows[action]
+        assert f'modelData[0] === "{token}"' in qml, action
+        for code, _ in i18n.LANGUAGES:
+            assert i18n._CATALOGUES[code].get(key, "").strip(), (code, key)
 
 
 def test_review_cards_follow_the_chosen_language():

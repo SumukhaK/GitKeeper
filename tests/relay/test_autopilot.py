@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.ladder import save_catalog, set_paused
@@ -14,6 +16,8 @@ from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
+from tests.relay.test_autopilot_review import APPROVE, OPUS, FakeRunner, ok
+from tests.relay.test_autopilot_review import FakeGitHub as ReviewGitHub
 
 REPO = "SumukhaK/Setu-mobile"
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
@@ -147,6 +151,121 @@ def test_awaiting_verdict_with_no_review_in_progress_runs_a_review(store):
     autopilot, calls = pilot(store)
     assert autopilot.step(NOW) == "#37: done"
     assert calls == [("review", 37)]
+
+
+def test_awaiting_verdict_runs_the_production_review_callable(store, tmp_path):
+    put(store, 37, Phase.awaiting_verdict)
+    github = ReviewGitHub()
+    actions = RelayActions(
+        github,
+        store,
+        {
+            REPO: {
+                "review": "Review this.",
+                "changes": "Fix: <WORKER PROMPT from the reviewer's verdict block>",
+            }
+        },
+        {REPO: ("Android CI",)},
+    )
+    runner = FakeRunner(ok(APPROVE))
+    autopilot = Autopilot(
+        actions,
+        store,
+        workspace=SimpleNamespace(pull_requests=lambda: []),
+        github=github,
+        config=config(review_models=(OPUS,)),
+        runner=runner,
+        review=review_once,
+        fix=recorder("fix", []),
+        review_root=tmp_path / "review",
+    )
+
+    assert autopilot.step(NOW) == "#37: approved by claude-opus-5-5"
+    assert len(runner.calls) == 1
+    assert store.get(REPO, 37).phase is Phase.ready_to_merge
+
+
+class ThreadLocalStore:
+    """One SQLite connection per thread, like the application's worker threads."""
+
+    def __init__(self, path):
+        self.path = path
+        self._main = RelayStore(path)
+        self._local = threading.local()
+        self._stores = [self._main]
+        self._lock = threading.Lock()
+
+    def __getattr__(self, name):
+        store = getattr(self._local, "store", None)
+        if store is None:
+            if threading.current_thread() is threading.main_thread():
+                store = self._main
+            else:
+                store = RelayStore(self.path)
+                with self._lock:
+                    self._stores.append(store)
+            self._local.store = store
+        return getattr(store, name)
+
+    def close_current_thread(self):
+        store = getattr(self._local, "store", None)
+        if store is not None and store is not self._main:
+            store.close()
+            self._local.store = None
+            with self._lock:
+                self._stores.remove(store)
+
+    def close(self):
+        for store in self._stores:
+            store.close()
+
+
+def test_a_review_in_progress_in_another_thread_is_not_started_again(tmp_path):
+    store = ThreadLocalStore(tmp_path / "data" / "relay.sqlite3")
+    try:
+        store.put(PrRecord(REPO, 37, SHA, Phase.awaiting_verdict, 0, 0, None, None))
+        started, release = threading.Event(), threading.Event()
+        calls = []
+
+        def blocking_review(actions, _store, repository, number, **kwargs):
+            calls.append((repository, number))
+            if len(calls) == 1:
+                started.set()
+                assert release.wait(5)
+            return "done"
+
+        autopilot = Autopilot(
+            FakeActions(),
+            store,
+            workspace=SimpleNamespace(pull_requests=lambda: []),
+            github=FakeGitHub(),
+            config=config(),
+            review=blocking_review,
+            fix=recorder("fix", []),
+        )
+        results = []
+
+        def run_worker():
+            try:
+                results.append(autopilot.step(NOW))
+            finally:
+                store.close_current_thread()
+
+        worker = threading.Thread(target=run_worker)
+        worker.start()
+        try:
+            assert started.wait(5)
+            second = autopilot.step(NOW)
+        finally:
+            release.set()
+            worker.join(5)
+
+        assert not worker.is_alive()
+        assert calls == [(REPO, 37)]
+        assert results == ["#37: done"]
+        assert second != "#37: done"
+    finally:
+        store.close()
 
 
 @pytest.mark.parametrize("phase", [Phase.review_needed, Phase.awaiting_verdict])
