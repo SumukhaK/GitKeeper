@@ -36,10 +36,7 @@ EARLIER_ASK = (
 )
 GOOD_ASKS = "ASKS:\n1. done\n\nVERDICT: APPROVE"
 BAD_ASKS = "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
-NO_ASKS = (
-    "The parser fix is in place and the regression test passes.\n\n"
-    "VERDICT: APPROVE"
-)
+NO_ASKS = "The parser fix is in place and the regression test passes.\n\nVERDICT: APPROVE"
 FOLLOW_UP_ASKS = "ASKS:\n1. done"
 
 
