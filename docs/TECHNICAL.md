@@ -188,6 +188,15 @@ place and keeps its data; any other version is refused.
 
 It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
+**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Schema
+v5 will add `problems(id, first_at, last_at, count, source, severity, code, repository,
+number, summary, detail, run_id, resolved_at)` and `run_usage.run_id`. Beside the database:
+`logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
+`events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
+replies are kept only in the run archive, locally, and every file is redacted before it is
+written. This paragraph becomes the description of the shipped behaviour when ED2 and ED4
+merge.
+
 ## 11. Polling
 
 - One loop on a daemon thread; waits use `threading.Event.wait`, never `sleep`.
@@ -496,3 +505,7 @@ the event log.
     Every provider OpenCode is signed in to is accepted, not only `opencode-go/`. GitKeeper
     records its own runs' tokens and cost for any provider; the Go meters and key show only
     for Go users. Other agent CLIs (Phase B) come through an engine seam later.
+14. **Problem details stay local** (proposed 2026-12-18, [ADR 0005](adr/0005-local-diagnostics.md)).
+    Every failure becomes a stored Problem with a plain explanation and a next step, opened
+    from a Details link beside the one-line status. Logs and model replies are kept on the
+    owner's computer only, redacted and time-limited; SQLite keeps metadata only.

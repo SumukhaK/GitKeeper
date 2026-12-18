@@ -162,9 +162,33 @@ provider through OpenCode; Phase B (BYO5–BYO11) adds other engines.
 runs a review on one, is told plainly when no ladder model is available, and sees GitKeeper's
 usage on Home; the Go meters and the Go key show only for Go users.
 
+## Phase 10: Problem details and logs (planned 18 Dec 2026)
+
+Keep the one-line status; put the explanation, the full error, the logs and the model's
+output one click behind it. Design: [ADR 0005](adr/0005-local-diagnostics.md),
+[`design/problem-details/`](design/problem-details/index.html) and #556. All slices are
+labeled `queued` until the owner relabels them `task`.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| ED1 Diagnostics log file, redaction and crash tracebacks | [#557](https://github.com/SumukhaK/GitKeeper/issues/557) | — | relay |
+| ED2 Problems store: schema v5 | [#558](https://github.com/SumukhaK/GitKeeper/issues/558) | — | relay |
+| ED3 Explanation catalog | [#559](https://github.com/SumukhaK/GitKeeper/issues/559) | — | relay |
+| ED4 Model run archive | [#560](https://github.com/SumukhaK/GitKeeper/issues/560) | ED1, ED2 | relay |
+| ED5 Record a Problem wherever GitKeeper fails | [#561](https://github.com/SumukhaK/GitKeeper/issues/561) | ED2, ED3, ED4 | relay |
+| ED6 Details sheet from the status line | [#562](https://github.com/SumukhaK/GitKeeper/issues/562) | ED5 | ui |
+| ED7 Diagnostics page | [#563](https://github.com/SumukhaK/GitKeeper/issues/563) | ED6 | ui |
+| ED8 Reviews: say why a PR is stuck | [#564](https://github.com/SumukhaK/GitKeeper/issues/564) | ED6 | ui |
+| ED9 Settings: Diagnostics section and export | [#565](https://github.com/SumukhaK/GitKeeper/issues/565) | ED1, ED4 | ui |
+
+**Done when** every error line in the app has a Details link that explains the failure,
+offers the next step and shows the traceback, the model's reply and the log around it, and
+nothing of it leaves the computer unless the owner exports it.
+
 ## Order at a glance
 
 - **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
+- **Problem details lane:** ED1, ED2, ED3 in parallel -> ED4 -> ED5 -> ED6 -> ED7/ED8; ED9 after ED4.
 - **Provider lane:** BYO1 -> BYO2 -> BYO3; BYO4 -> BYO4b; then BYO5 -> BYO6 -> BYO7/8/9 -> BYO10 -> BYO11.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
 - **Historical autopilot path:** A1 -> A4 -> A7 -> A9 -> A10 (A2, A3, A5, A6 alongside). All merged.
