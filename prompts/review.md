@@ -22,9 +22,10 @@ You are the reviewer for this repository. Review the PR below against:
 Be specific: file, line, what is wrong, what to do instead. No praise padding.
 
 If the packet lists **Earlier reviews**, end your review body with an `ASKS:` list
-just before the verdict block. Give every earlier ask one line, number each line
-with the `Ask N` label shown in the packet, with a status of `done`, `open` or
-`waived` (plus a one-line reason when it is `waived`):
+just before the verdict block. Each `Ask N` in the packet is one ask covering that
+earlier review's whole worker prompt — even when the prompt itself has a numbered
+list — so give it exactly one `ASKS:` line numbered with its `Ask N` label, with a
+status of `done`, `open` or `waived` (plus a one-line reason when it is `waived`):
 
 ```
 ASKS:
@@ -33,8 +34,9 @@ ASKS:
 3. waived — the owner rejected it in round 3
 ```
 
-An approval is refused while any earlier ask is `open`. When there are no earlier
-reviews, omit the `ASKS:` list.
+The list must name every `Ask N` in the packet exactly once, with no missing or
+extra numbers. An approval is refused while any earlier ask is `open`. When there
+are no earlier reviews, omit the `ASKS:` list.
 
 End your reply with **exactly one** of these blocks — nothing after it:
 

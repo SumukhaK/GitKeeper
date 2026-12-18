@@ -36,6 +36,12 @@ _RERUNNABLE = frozenset(
 )
 
 
+def _asks_error(expected: list[int], listed: list[int]) -> str:
+    expected_text = ", ".join(f"Ask {number}" for number in expected) or "no asks"
+    given_text = ", ".join(str(number) for number in sorted(listed)) or "none"
+    return f"ASKS list does not match the earlier asks: expected {expected_text}, got {given_text}"
+
+
 class RelayActions:
     def __init__(
         self, github, store, templates, required_checks, *, review_status: Collection[str] = ()
@@ -136,10 +142,11 @@ class RelayActions:
         if reviewed_sha is not None and reviewed_sha != record.head_sha:
             raise StaleHead()
         verdict = parse_verdict(text)
-        asks = earlier_asks(self._earlier_reviews(repository, pr_number))
+        asked = earlier_asks(self._earlier_reviews(repository, pr_number))
+        expected = list(range(1, len(asked) + 1))
         listed = [number for number, _status in verdict.asks]
-        if sorted(listed) != list(range(1, len(asks) + 1)):
-            raise VerdictError("ASKS list is missing an earlier ask")
+        if sorted(listed) != expected:
+            raise VerdictError(_asks_error(expected, listed))
         updated = state.verdict_recorded(record, verdict.approved)
         prompt = ""
         if not verdict.approved:
@@ -148,7 +155,7 @@ class RelayActions:
                 pr_number=pr_number,
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
-                open_asks=self._open_asks(asks, verdict.open_asks),
+                open_asks=self._open_asks(asked, verdict.open_asks),
             )
         byline = byline or f"GitKeeper review · recorded by the owner · {record.head_sha}"
         comment = f"{byline}\n\n{text}"
