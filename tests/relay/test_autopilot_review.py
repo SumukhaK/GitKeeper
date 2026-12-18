@@ -36,6 +36,11 @@ EARLIER_ASK = (
 )
 GOOD_ASKS = "ASKS:\n1. done\n\nVERDICT: APPROVE"
 BAD_ASKS = "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
+NO_ASKS = (
+    "The parser fix is in place and the regression test passes.\n\n"
+    "VERDICT: APPROVE"
+)
+FOLLOW_UP_ASKS = "ASKS:\n1. done"
 
 
 class FakeGitHub:
@@ -262,6 +267,39 @@ def test_mismatched_asks_replies_are_never_posted_and_block_review_unreadable(en
     record = env.store.get(REPO, 18)
     assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_unreadable")
     assert status == "blocked: review_unreadable"
+    assert env.github.comments == []
+
+
+def test_a_reply_without_asks_gets_one_targeted_follow_up(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok(FOLLOW_UP_ASKS))
+
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS]
+    follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert "left out the ASKS list" in follow_up
+    assert "Ask 1" in follow_up
+    assert "Review it." not in follow_up
+    assert status == "approved by claude-opus-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
+    assert env.github.comments == [
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n{NO_ASKS}\n\n{FOLLOW_UP_ASKS}"
+    ]
+
+
+def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_missing(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok("Still no list."))
+
+    status = run(env, runner)
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (
+        Phase.blocked,
+        "reviewer didn't list Ask 1",
+    )
+    assert status == "blocked: reviewer didn't list Ask 1"
     assert env.github.comments == []
 
 
