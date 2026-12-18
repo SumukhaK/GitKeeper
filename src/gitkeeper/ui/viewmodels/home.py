@@ -808,10 +808,13 @@ class HomeViewModel(QObject):
             if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
             else "INFO"
         )
-        self._stage = status
+        stopped = lowered.startswith("autopilot stopped:") or " stopped: " in lowered
+        self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
         self._current_pr = f"#{found.group(1)}" if found else self._current_pr
-        if self._state in ("idle", "stopped") and not lowered.startswith(("idle", "autopilot")):
+        if stopped:
+            self._state, self._status = "stopped", "Autopilot stopped"
+        elif self._state in ("idle", "stopped") and not lowered.startswith(("idle", "autopilot")):
             self._state, self._status = "working", "Working"
         self.append(level, status)
         self.tick()

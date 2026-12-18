@@ -119,12 +119,14 @@ class Composition:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     def start(self) -> None:
-        if self._stop.is_set() or self._thread is not None:
+        if self._stop.is_set():
             return
-        self._thread = self._background("Watching GitHub", self._run, "gitkeeper-relay")
-        self._stepper = self._background("Autopilot", self._step_loop, "gitkeeper-autopilot")
-        self._thread.start()
-        self._stepper.start()
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = self._background("Watching GitHub", self._run, "gitkeeper-relay")
+            self._thread.start()
+        if self._stepper is None or not self._stepper.is_alive():
+            self._stepper = self._background("Autopilot", self._step_loop, "gitkeeper-autopilot")
+            self._stepper.start()
 
     def _background(self, what: str, loop: Callable[[], None], name: str) -> threading.Thread:
         def run() -> None:
@@ -314,9 +316,12 @@ def compose(
     if config.autopilot.enabled:
         runtime.set()
 
+    start_composition: Callable[[], None]
+
     def start_runtime() -> None:
         runtime.set()
         wake.set()
+        start_composition()
 
     def stop_runtime() -> None:
         runtime.clear()
@@ -374,6 +379,7 @@ def compose(
         wake=wake,
         translator=translator,
     )
+    start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
     return composition
 
