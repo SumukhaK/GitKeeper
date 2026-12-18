@@ -173,6 +173,31 @@ def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
     assert home.state == "working"
 
 
+def test_a_crashed_loop_stays_stopped_on_an_unrelated_status_line():
+    home = make()
+    home.start()
+    assert home.state == "working"
+
+    home.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    assert (home.state, home.status) == ("stopped", "Autopilot stopped")
+
+    home.autopilotStatus("Watching GitHub: connected")
+    assert (home.state, home.status) == ("stopped", "Autopilot stopped")
+
+    home.start()
+    assert home.state == "working"
+
+
+def test_a_status_line_that_mentions_stopped_is_not_a_crash():
+    home = make()
+    home.start()
+
+    home.autopilotStatus("#18: worker stopped: retrying")
+
+    assert (home.state, home.status) == ("working", "Working")
+    assert home.stage == "#18: worker stopped: retrying"
+
+
 def test_resume_clears_the_pause_and_starts_the_runtime():
     store, runtime = FakeStore(), []
     home = make(

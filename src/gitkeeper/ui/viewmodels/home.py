@@ -162,6 +162,7 @@ class HomeViewModel(QObject):
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
+        self._loop_stopped = False
         self._current_pr, self._queue = "", 0
         self._current_pr_number, self._current_review_rounds = 0, 0
         self._current_phase = ""
@@ -715,6 +716,7 @@ class HomeViewModel(QObject):
         if self._start_runtime is not None:
             self._start_runtime()
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
+        self._loop_stopped = False
         self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
         self._append_model_notices()
@@ -808,13 +810,18 @@ class HomeViewModel(QObject):
             if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
             else "INFO"
         )
-        stopped = lowered.startswith("autopilot stopped:") or " stopped: " in lowered
+        stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
         self._current_pr = f"#{found.group(1)}" if found else self._current_pr
         if stopped:
+            self._loop_stopped = True
             self._state, self._status = "stopped", "Autopilot stopped"
-        elif self._state in ("idle", "stopped") and not lowered.startswith(("idle", "autopilot")):
+        elif (
+            not self._loop_stopped
+            and self._state in ("idle", "stopped")
+            and not lowered.startswith(("idle", "autopilot"))
+        ):
             self._state, self._status = "working", "Working"
         self.append(level, status)
         self.tick()
