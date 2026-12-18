@@ -64,6 +64,11 @@ def _earlier_reviews_section(earlier_reviews: tuple[EarlierReview, ...]) -> str:
             lines.append("WORKER PROMPT: (none)")
         else:
             lines.append(f"### Ask {ask} · VERDICT: {review.verdict} · head {head}")
+            lines.append(
+                f"Ask {ask} covers this whole worker prompt (including any numbered items) "
+                f"and needs exactly one ASKS line: `{ask}. done`, `{ask}. open` or "
+                f"`{ask}. waived`."
+            )
             lines.append("WORKER PROMPT:")
             lines.append(review.worker_prompt)
     return "\n".join(lines)

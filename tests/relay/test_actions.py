@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
@@ -360,18 +361,48 @@ def test_a_failing_comment_read_is_not_accepted_as_an_approval():
     assert relay.record.phase is Phase.awaiting_verdict
 
 
+def test_a_numbered_worker_prompt_is_one_ask_and_an_asks_line_answering_it_is_accepted():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    numbered = "1. Fix the parser.\n2. Add the regression test.\n3. Run the suite."
+    relay.get_pr_comments.return_value = earlier_reviews(numbered)
+
+    packet = actions.review_packet(REPO, 56)
+
+    assert "### Ask 1 · VERDICT: CHANGES_REQUESTED" in packet
+    assert "Ask 1 covers this whole worker prompt (including any numbered items)" in packet
+    assert "needs exactly one ASKS line" in packet
+    assert numbered in packet
+
+    assert actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n\nVERDICT: APPROVE") == ""
+    assert relay.record.phase is Phase.ready_to_merge
+    relay.post_pr_comment.assert_called_once()
+
+
 @pytest.mark.parametrize(
-    ("comments", "text"),
+    ("comments", "text", "message"),
     [
-        (earlier_reviews(*["Ask"] * 4), "ASKS:\n1. done\n\nVERDICT: APPROVE"),
-        (earlier_reviews("Ask"), "ASKS:\n1. done\n2. done\n\nVERDICT: APPROVE"),
+        (
+            earlier_reviews(*["Ask"] * 4),
+            "ASKS:\n1. done\n\nVERDICT: APPROVE",
+            "expected Ask 1, Ask 2, Ask 3, Ask 4, got 1",
+        ),
+        (
+            earlier_reviews("1. Fix it.\n2. Test it.\n3. Lint it."),
+            "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE",
+            "expected Ask 1, got 1, 2, 3",
+        ),
+        (
+            (),
+            "ASKS:\n1. done\n\nVERDICT: APPROVE",
+            "expected no asks, got 1",
+        ),
     ],
 )
-def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(comments, text):
+def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(comments, text, message):
     relay, actions = opted_in(Phase.awaiting_verdict)
     relay.get_pr_comments.return_value = comments
 
-    with pytest.raises(VerdictError, match="ASKS list is missing an earlier ask"):
+    with pytest.raises(VerdictError, match=re.escape(message)):
         actions.submit_verdict(REPO, 56, text)
 
     relay.post_pr_comment.assert_not_called()
@@ -383,3 +414,5 @@ def test_both_review_prompts_ask_for_an_asks_status_list():
     for name in ("prompts/review.md", "src/gitkeeper/relay/default_prompts/review.md"):
         text = (root / name).read_text(encoding="utf-8")
         assert "ASKS:" in text and all(status in text for status in ("done", "open", "waived"))
+        assert "whole worker prompt" in text
+        assert "exactly one" in text

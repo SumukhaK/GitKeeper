@@ -353,7 +353,9 @@ Settings name such a ladder and the other skipped entries.
    repo's `prompts/review.md` plus an autopilot addendum: *you are also the owner; decide
    every "For the owner" item yourself, state each decision in the review, and never leave
    one open.*
-3. Parse the verdict (§6). Unreadable → one retry on the same model, then `block(review_unreadable)`.
+3. Parse the verdict (§6) and the earlier-ask labels. Unreadable or a mismatched
+   `ASKS:` list → one retry on the same model, then the next model, then
+   `block(review_unreadable)`.
 4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
    then apply it with the normal owner actions (packet copied → verdict recorded).
 
