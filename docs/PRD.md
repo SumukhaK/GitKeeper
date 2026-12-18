@@ -130,6 +130,25 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
+## Upcoming: Problem details and logs (planned 2026-12-18)
+
+When something fails, GitKeeper shows one line, such as "Autopilot stopped: …". That line
+stays, but I need a place to find out why without reading the code. Design:
+[ADR 0005](adr/0005-local-diagnostics.md), #556 and
+[`design/problem-details/`](design/problem-details/index.html). Tasks: ED1–ED9 in
+[`TRACKER.md`](TRACKER.md).
+
+- **Details behind every error line:** Home, Reviews and the footer link each failure to a
+  sheet that says what happened, what I can do (with one button for it), and shows the full
+  error, the model's reply and the log from around that time.
+- **History:** a Diagnostics page lists problems (open and resolved), every model run with
+  its saved reply, and the log. A stuck PR card says why in words, with a Why? link.
+- **Kept on my computer only:** a log file, a list of problems and a 14-day archive of model
+  replies. Tokens and keys are removed before anything is written. Settings shows the folder,
+  how long things are kept, Export (.zip) and Clear.
+- **Easy bug reports:** Copy report gives a ready-to-paste GitHub issue without the model's
+  reply unless I add it.
+
 ## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B upcoming)
 
 GitKeeper works with the model accounts people already have, not only the OpenCode Go plan.
