@@ -214,9 +214,6 @@ _ENGLISH = {
         "The reviewer didn't say whether these earlier asks are done: {asks}. Press Reset to "
         "review again."
     ),
-    "blocked.asks_extra": (
-        "The follow-up listed asks that were not expected: {asks}. Press Reset to review again."
-    ),
     "blocked.asks_invalid": (
         "The follow-up's ASKS list was invalid: {asks}. Press Reset to review again."
     ),
@@ -496,10 +493,6 @@ _SPANISH = {
     "blocked.asks_missing": (
         "El revisor no dijo si estas peticiones anteriores están hechas: {asks}. Pulsa "
         "Restablecer para revisar de nuevo."
-    ),
-    "blocked.asks_extra": (
-        "El seguimiento incluyó peticiones no esperadas: {asks}. Pulsa Restablecer para "
-        "revisar de nuevo."
     ),
     "blocked.asks_invalid": (
         "La lista ASKS del seguimiento no era válida: {asks}. Pulsa Restablecer para revisar "
@@ -790,10 +783,6 @@ _FRENCH = {
         "Le relecteur n'a pas dit si ces demandes précédentes sont faites : {asks}. Cliquez "
         "sur Réinitialiser pour recommencer."
     ),
-    "blocked.asks_extra": (
-        "Le suivi a listé des demandes inattendues : {asks}. Cliquez sur Réinitialiser pour "
-        "recommencer."
-    ),
     "blocked.asks_invalid": (
         "La liste ASKS du suivi était invalide : {asks}. Cliquez sur Réinitialiser pour "
         "recommencer."
@@ -1077,10 +1066,6 @@ _GERMAN = {
         "Das Review sagt nicht, ob diese früheren Bitten erledigt sind: {asks}. Klicke auf "
         "Zurücksetzen, um es zu wiederholen."
     ),
-    "blocked.asks_extra": (
-        "Die Nachfrage nannte unerwartete Bitten: {asks}. Klicke auf Zurücksetzen, um es zu "
-        "wiederholen."
-    ),
     "blocked.asks_invalid": (
         "Die ASKS-Liste der Nachfrage war ungültig: {asks}. Klicke auf Zurücksetzen, um es zu "
         "wiederholen."
@@ -1335,7 +1320,6 @@ _CHINESE = {
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
-    "blocked.asks_extra": "后续回复列出了未预期的要求：{asks}。点击“重置”重新审查。",
     "blocked.asks_invalid": "后续回复的 ASKS 列表无效：{asks}。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",

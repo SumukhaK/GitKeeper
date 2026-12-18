@@ -327,7 +327,7 @@ def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_mis
 @pytest.mark.parametrize(
     ("follow_up", "reason"),
     [
-        ("ASKS:\n1. done\n2. done", "asks_extra: Ask 2"),
+        ("ASKS:\n1. done\n2. done", "asks_invalid: expected Ask 1, got Ask 1, Ask 2"),
         ("ASKS:\n2. done", "asks_missing: Ask 1"),
         ("ASKS:\n1. maybe", "asks_invalid: ASKS status is unknown."),
         ("ASKS:\n1. open", "asks_invalid: an earlier ask is still open"),

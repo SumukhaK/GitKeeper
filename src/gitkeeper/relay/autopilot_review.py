@@ -17,7 +17,6 @@ from gitkeeper.relay.verdict import VerdictError, parse_asks, parse_verdict
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
-_ASK_STATUSES = frozenset({"done", "open", "waived"})
 _DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
 _ALLOW = ("read", "glob", "grep")
 
@@ -155,6 +154,11 @@ def _ask_labels(numbers: tuple[int, ...]) -> str:
     return ", ".join(f"Ask {number}" for number in numbers)
 
 
+def _block(actions, repository: str, number: int, reason: str) -> str:
+    actions.block(repository, number, reason)
+    return f"blocked: {reason}"
+
+
 def _asks_follow_up(expected: tuple[int, ...], reply: str) -> str:
     return (
         f"You left out the ASKS list. Reply with only the ASKS list for "
@@ -201,42 +205,24 @@ def _follow_up_asks(
         return None, True
     if outcome.status is not None:
         return outcome.status, False
-    assert outcome.result is not None
-    follow_up = outcome.result
     try:
-        asks = parse_asks(follow_up.text)
+        asks = parse_asks(outcome.result.text)
     except VerdictError as error:
-        actions.block(repository, number, f"asks_invalid: {error}")
-        return f"blocked: asks_invalid: {error}", False
-    invalid_statuses = tuple(status for _number, status in asks if status not in _ASK_STATUSES)
-    if invalid_statuses:
-        detail = ", ".join(invalid_statuses)
-        actions.block(repository, number, f"asks_invalid: invalid status {detail}")
-        return f"blocked: asks_invalid: invalid status {detail}", False
-    listed = [number for number, _status in asks]
-    duplicates = tuple(sorted({number for number in listed if listed.count(number) > 1}))
-    if duplicates:
-        detail = _ask_labels(duplicates)
-        actions.block(repository, number, f"asks_invalid: duplicate {detail}")
-        return f"blocked: asks_invalid: duplicate {detail}", False
+        return _block(actions, repository, number, f"asks_invalid: {error}"), False
+    listed = sorted(number for number, _status in asks)
     missing = tuple(number for number in expected if number not in listed)
     if missing:
-        detail = _ask_labels(missing)
-        actions.block(repository, number, f"asks_missing: {detail}")
-        return f"blocked: asks_missing: {detail}", False
-    extra = tuple(sorted(number for number in listed if number not in expected))
-    if extra:
-        detail = _ask_labels(extra)
-        actions.block(repository, number, f"asks_extra: {detail}")
-        return f"blocked: asks_extra: {detail}", False
+        return _block(actions, repository, number, f"asks_missing: {_ask_labels(missing)}"), False
+    if listed != list(expected):
+        reason = f"asks_invalid: expected {_ask_labels(expected)}, got {_ask_labels(tuple(listed))}"
+        return _block(actions, repository, number, reason), False
     combined = _with_asks(result.text, asks)
     try:
         combined_verdict = parse_verdict(combined)
         byline = f"GitKeeper autopilot review · {model} · {head_sha}"
         actions.submit_verdict(repository, number, combined, byline=byline, reviewed_sha=head_sha)
     except VerdictError as error:
-        actions.block(repository, number, f"asks_invalid: {error}")
-        return f"blocked: asks_invalid: {error}", False
+        return _block(actions, repository, number, f"asks_invalid: {error}"), False
     outcome = "approved" if combined_verdict.approved else "changes requested"
     return f"{outcome} by {_short(model)}", False
 
@@ -270,7 +256,6 @@ def _run_attempt(
         return None, True
     if outcome.status is not None:
         return outcome.status, False
-    assert outcome.result is not None
     result = outcome.result
     try:
         verdict = parse_verdict(result.text)
