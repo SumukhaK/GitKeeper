@@ -278,11 +278,38 @@ def test_a_reply_without_asks_gets_one_targeted_follow_up(env):
     assert "left out the ASKS list" in follow_up
     assert "Ask 1" in follow_up
     assert "Review it." not in follow_up
+    assert NO_ASKS in follow_up
     assert status == "approved by claude-opus-5-5"
     assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
     assert env.github.comments == [
-        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n{NO_ASKS}\n\n{FOLLOW_UP_ASKS}"
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
+        "The parser fix is in place and the regression test passes.\n\n"
+        "ASKS:\n1. done\n\nVERDICT: APPROVE"
     ]
+
+
+def test_text_around_the_follow_up_asks_list_is_dropped(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok(f"Here is the list:\n\n{FOLLOW_UP_ASKS}\n\nThanks."))
+
+    status = run(env, runner)
+
+    assert status == "approved by claude-opus-5-5"
+    assert "Here is the list" not in env.github.comments[0]
+    assert "Thanks." not in env.github.comments[0]
+
+
+def test_a_follow_up_never_leaks_into_the_worker_prompt(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    changes = "Still broken.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
+    runner = FakeRunner(ok(changes), ok("Here is the list:\n\nASKS:\n1. open"))
+
+    status = run(env, runner)
+
+    assert status == "changes requested by claude-opus-5-5"
+    prompt = env.store.get_prompt(REPO, 18)
+    assert "Here is the list" not in prompt
+    assert "Fix the parser." in prompt
 
 
 def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_missing(env):
@@ -292,11 +319,8 @@ def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_mis
     status = run(env, runner)
 
     record = env.store.get(REPO, 18)
-    assert (record.phase, record.blocked_reason) == (
-        Phase.blocked,
-        "reviewer didn't list Ask 1",
-    )
-    assert status == "blocked: reviewer didn't list Ask 1"
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "asks_missing: Ask 1")
+    assert status == "blocked: asks_missing: Ask 1"
     assert env.github.comments == []
 
 
