@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
+from gitkeeper.relay.packet import EarlierReview, PacketIssue, PacketPr, build_review_packet
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -144,6 +144,20 @@ def test_pr_and_issue_records_are_frozen() -> None:
 
 def _diff_section(packet: str) -> str:
     return packet[packet.index("## Diff\n") + len("## Diff\n") :]
+
+
+def test_one_ask_covers_a_whole_numbered_worker_prompt() -> None:
+    prompt = "1. Fix the parser.\n2. Add the regression test.\n3. Run the suite."
+    kwargs = _kwargs()
+    kwargs["earlier_reviews"] = (EarlierReview("CHANGES_REQUESTED", "a" * 40, prompt),)
+
+    packet = build_review_packet(**kwargs)
+
+    assert f"### Ask 1 · VERDICT: CHANGES_REQUESTED · head {'a' * 40}" in packet
+    assert "Ask 1 covers this whole worker prompt (including any numbered items)" in packet
+    assert "needs exactly one ASKS line" in packet
+    assert f"WORKER PROMPT:\n{prompt}" in packet
+    assert "### Ask 2" not in packet
 
 
 @pytest.mark.parametrize(

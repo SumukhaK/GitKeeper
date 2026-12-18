@@ -29,6 +29,13 @@ CHANGES = (
     "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\n"
     "WORKER PROMPT:\nStop the host when the screen is cleared."
 )
+EARLIER_ASK = (
+    f"GitKeeper autopilot review · {OPUS} · {'d' * 40}\n\n"
+    "VERDICT: CHANGES_REQUESTED\n"
+    "WORKER PROMPT:\n1. Fix the parser.\n2. Add the regression test.\n3. Run the suite."
+)
+GOOD_ASKS = "ASKS:\n1. done\n\nVERDICT: APPROVE"
+BAD_ASKS = "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
 
 
 class FakeGitHub:
@@ -222,13 +229,40 @@ def test_both_models_limited_waits(env):
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
-def test_unreadable_verdict_retries_same_model_then_blocks(env):
-    runner = FakeRunner(ok("No verdict here."), ok("Still none."))
+def test_unreadable_verdict_retries_same_model_then_next_model_then_blocks(env):
+    runner = FakeRunner(*(ok("No verdict here.") for _ in range(4)))
     status = run(env, runner)
-    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS]
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET, SONNET]
     record = env.store.get(REPO, 18)
     assert record.phase is Phase.blocked
     assert record.blocked_reason == "review_unreadable"
+    assert status == "blocked: review_unreadable"
+    assert env.github.comments == []
+
+
+def test_a_mismatched_asks_reply_is_retried_then_the_next_model_approves(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(BAD_ASKS), ok(BAD_ASKS), ok(GOOD_ASKS))
+
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET]
+    assert status == "approved by claude-sonnet-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
+    assert env.github.comments == [
+        f"GitKeeper autopilot review · {SONNET} · {HEAD}\n\n{GOOD_ASKS}"
+    ]
+
+
+def test_mismatched_asks_replies_are_never_posted_and_block_review_unreadable(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(*(ok(BAD_ASKS) for _ in range(4)))
+
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET, SONNET]
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_unreadable")
     assert status == "blocked: review_unreadable"
     assert env.github.comments == []
 
