@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -21,6 +22,7 @@ from gitkeeper.relay.workspace import WorkspaceError
 _HANDLED = (QueueError, sqlite3.Error, OSError, ValueError, CredentialStoreUnavailable)
 _ORDER = (
     (Phase.review_needed, "review"),
+    (Phase.awaiting_verdict, "review"),
     (Phase.changes_requested, "fix"),
     (Phase.ci_failed, "fix"),
 )
@@ -60,6 +62,8 @@ class Autopilot:
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
         self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
+        self._reviews_in_progress: set[tuple[str, int]] = set()
+        self._review_lock = threading.Lock()
 
     def step(self, now: datetime) -> str:
         if self.runtime is not None:
@@ -67,6 +71,7 @@ class Autopilot:
                 return "autopilot stopped"
         elif not self.config.autopilot.enabled:
             return "autopilot off"
+        reserved: tuple[str, int] | None = None
         try:
             if ladder.is_paused(self.store):
                 return "autopilot paused"
@@ -77,16 +82,22 @@ class Autopilot:
                 return f"{removal}{rerun}"
             notice = self._clear_stale_focus(records)
             blocked = self._blocked_kinds()
-            chosen = self._next_action(records, blocked)
+            chosen, reserved = self._reserve_review(records, blocked)
             waiting = self._next_action(records, set()) is not None
         except _HANDLED as error:
+            if reserved is not None:
+                self._reviews_in_progress.discard(reserved)
             return f"autopilot error: {error}"
         if chosen is None:
             status = ladder.PICK_MODELS if waiting else self._waiting_status(records)
             return f"{removal}{notice}{status}"
         kind, record = chosen
-        self._progress(f"#{record.number}: {kind} in progress")
-        return f"{removal}{notice}{self._run(record, kind, now)}"
+        try:
+            self._progress(f"#{record.number}: {kind} in progress")
+            return f"{removal}{notice}{self._run(record, kind, now)}"
+        finally:
+            if reserved is not None:
+                self._reviews_in_progress.discard(reserved)
 
     def _remove_finished(self, records: list[PrRecord], now: datetime) -> str:
         """Delete the worktrees of merged or closed PRs, retrying locked ones with backoff."""
@@ -151,6 +162,18 @@ class Autopilot:
             kind for kind, models in ladders.items() if ladder.all_unavailable(models, self.store)
         }
 
+    def _reserve_review(
+        self, records: list[PrRecord], blocked: set[str]
+    ) -> tuple[tuple[str, PrRecord] | None, tuple[str, int] | None]:
+        with self._review_lock:
+            chosen = self._next_action(records, blocked)
+            if chosen is None or chosen[0] != "review":
+                return chosen, None
+            record = chosen[1]
+            key = (record.repository, record.number)
+            self._reviews_in_progress.add(key)
+            return chosen, key
+
     def _next_action(
         self, records: list[PrRecord], blocked: set[str]
     ) -> tuple[str, PrRecord] | None:
@@ -168,6 +191,9 @@ class Autopilot:
         for phase, kind in _ORDER:
             for record in records:
                 if record.phase is phase and kind not in blocked:
+                    key = (record.repository, record.number)
+                    if kind == "review" and key in self._reviews_in_progress:
+                        continue
                     return kind, record
         return None
 

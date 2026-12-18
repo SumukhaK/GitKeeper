@@ -72,6 +72,9 @@ Item {
     function copyCiPrompt(item) {
         reviewsViewModel.ci_fix_prompt(item.repository, item.pr_number)
     }
+    function reReview(item) {
+        reviewsViewModel.re_review(item.repository, item.pr_number)
+    }
     function failed(item) {
         return item.phase === "changes_requested" || item.phase === "ci_failed" || item.phase === "blocked"
     }
@@ -357,6 +360,8 @@ Item {
                                 root.allows(item, "review_packet")],
                             ["reviewVerdictRecord", t["reviews.action.verdict"],
                                 root.allows(item, "submit_verdict")],
+                            ["reviewReReview", t["reviews.action.reReview"],
+                                root.allows(item, "re_review")],
                             ["reviewCiPrompt", t["reviews.action.ciPrompt"],
                                 root.allows(item, "ci_fix_prompt")],
                             ["reviewWorkerPrompt", t["reviews.action.workerPrompt"], prompt !== ""],
@@ -367,15 +372,17 @@ Item {
                         delegate: GkButton {
                             objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]
                             readonly property bool merging: modelData[0] === "reviewMerge" && card.busyAction === "merge"
+                            property string accessibleLabel: text + " for PR #" + item.pr_number
                             text: merging ? t["reviews.action.merging"] : modelData[1]
                             opacity: enabled || merging ? 1 : 0.45
                             enabled: modelData[0] !== "reviewVerdictRecord" || verdictInput.text.trim() !== ""
                             tone: root.actionTone(modelData[0], item)
                             compact: true
-                            Accessible.name: text + " for PR #" + item.pr_number
+                            Accessible.name: accessibleLabel
                             onClicked: {
                                 if (modelData[0] === "reviewPacket") root.copyPacket(item)
                                 else if (modelData[0] === "reviewVerdictRecord") root.recordVerdict(item, verdictInput.text)
+                                else if (modelData[0] === "reviewReReview") root.reReview(item)
                                 else if (modelData[0] === "reviewCiPrompt") root.copyCiPrompt(item)
                                 else if (modelData[0] === "reviewWorkerPrompt") root.copyText(item, prompt)
                                 else if (modelData[0] === "reviewMerge") { root.mergeItem = item; mergeDialog.open() }
