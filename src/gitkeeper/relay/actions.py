@@ -211,6 +211,10 @@ class RelayActions:
         self.store.put(state.owner_reset(self._record(repository, pr_number)))
         return True
 
+    def re_review(self, repository: str, pr_number: int) -> bool:
+        self.store.put(state.unreviewed(self._record(repository, pr_number)))
+        return True
+
     def infra_rerun_runs(self, repository: str, pr_number: int) -> tuple[int, ...] | None:
         """The Actions runs whose failed jobs to re-run on the stored head, each once.
 

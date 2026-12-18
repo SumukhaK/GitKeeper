@@ -164,6 +164,7 @@ _ENGLISH = {
     "reviews.action.merge": "Merge",
     "reviews.action.merging": "Merging…",
     "reviews.action.reset": "Reset",
+    "reviews.action.reReview": "Re-review",
     "reviews.mergeTitle": "Confirm merge",
     "reviews.mergeBody": (
         "PR #{pr} reviewed head SHA: {sha}. Merge revalidates that SHA before GitHub accepts it."
@@ -433,6 +434,7 @@ _SPANISH = {
     "reviews.action.merge": "Fusionar",
     "reviews.action.merging": "Fusionando…",
     "reviews.action.reset": "Restablecer",
+    "reviews.action.reReview": "Volver a revisar",
     "reviews.mergeTitle": "Confirmar fusión",
     "reviews.mergeBody": (
         "PR n.º {pr}: SHA revisado {sha}. La fusión revalida ese SHA antes de que GitHub la acepte."
@@ -712,6 +714,7 @@ _FRENCH = {
     "reviews.action.merge": "Fusionner",
     "reviews.action.merging": "Fusion en cours…",
     "reviews.action.reset": "Réinitialiser",
+    "reviews.action.reReview": "Relancer la revue",
     "reviews.mergeTitle": "Confirmer la fusion",
     "reviews.mergeBody": (
         "PR n° {pr} : SHA relu {sha}. La fusion revérifie ce SHA avant que GitHub l'accepte."
@@ -985,6 +988,7 @@ _GERMAN = {
     "reviews.action.merge": "Mergen",
     "reviews.action.merging": "Wird gemergt…",
     "reviews.action.reset": "Zurücksetzen",
+    "reviews.action.reReview": "Erneut prüfen",
     "reviews.mergeTitle": "Merge bestätigen",
     "reviews.mergeBody": (
         "PR #{pr}, geprüfter Head-SHA: {sha}. Der Merge prüft diesen SHA erneut, bevor GitHub"
@@ -1249,6 +1253,7 @@ _CHINESE = {
     "reviews.action.merge": "合并",
     "reviews.action.merging": "正在合并…",
     "reviews.action.reset": "重置",
+    "reviews.action.reReview": "重新审查",
     "reviews.mergeTitle": "确认合并",
     "reviews.mergeBody": (
         "PR #{pr} 已审查的 head SHA：{sha}。合并前会再次校验该 SHA，GitHub 才会接受。"

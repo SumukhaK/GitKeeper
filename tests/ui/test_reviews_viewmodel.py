@@ -33,11 +33,11 @@ B = Phase.blocked
 ACTIONS = {
     Phase.ci_failed: ["ci_fix_prompt"],
     R: ["review_packet"],
-    A: ["review_packet", "submit_verdict"],
+    A: ["review_packet", "submit_verdict", "re_review"],
     M: ["merge"],
     B: ["reset"],
 }
-PR_SLOTS = ("review_packet", "submit_verdict", "ci_fix_prompt", "merge", "reset")
+PR_SLOTS = ("review_packet", "submit_verdict", "re_review", "ci_fix_prompt", "merge", "reset")
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
 NEW_HEAD = "b" * 40
@@ -298,6 +298,7 @@ def test_every_pr_slot_refuses_missing_pr_or_illegal_phase(method, missing):
         ("review_packet", R, CHANGES, "+ fox spirit", A),
         ("submit_verdict", A, APPROVE, "", M),
         ("submit_verdict", A, CHANGES, "Fix PR 56 on feature/fox: Fix the fox.", B),
+        ("re_review", A, CHANGES, True, R),
         ("ci_fix_prompt", C, CHANGES, "CI-fix attempt 2 of 3", C),
         ("merge", M, CHANGES, True, Phase.done),
         ("reset", B, CHANGES, True, Phase.ci_pending),

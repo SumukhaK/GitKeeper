@@ -76,6 +76,7 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | *(any but done)* | checks `infra` (cancelled, timed out, startup failure, or a failure whose annotations show a network or rate-limit error) | `blocked` | reason `ci_infrastructure` — never a code failure. With autopilot on and not paused, GitKeeper re-runs those jobs once per head (`infra_rerun_due`); a second infrastructure failure on the same head stays blocked for the owner |
 | *(any but done)* | checks `missing` (a required check still has no run 10 min after this process first saw the head) | `blocked` | reason `checks_missing: <names>` — usually a typo, a renamed job or CI that does not run |
 | `review_needed`, `awaiting_verdict` | owner copies packet | `awaiting_verdict` | |
+| `awaiting_verdict` | owner presses Re-review | `review_needed` | `state.unreviewed`; review-round count kept |
 | `awaiting_verdict` | verdict APPROVE | `ready_to_merge` | `reviewed_sha = head_sha`; verdict posted as PR comment |
 | `awaiting_verdict` | verdict CHANGES_REQUESTED | `changes_requested` | `review_rounds += 1`; worker prompt stored; comment posted |
 | `awaiting_verdict` | 3rd CHANGES_REQUESTED | `blocked` | reason `review_rounds_exhausted` |
@@ -292,8 +293,14 @@ after it. Priority, oldest PR first:
 | Phase | Action |
 | --- | --- |
 | `review_needed` | review run (below) |
+| `awaiting_verdict` | review run (below), unless a review run for that PR is already in progress |
 | `changes_requested` | fix run with the stored worker prompt |
 | `ci_failed` | fix run with the CI-fix prompt (§7) |
+
+A PR left in `awaiting_verdict` with no review run in progress (after a quit, crash or a
+copied packet) is picked up again, so it cannot stay stuck there. The owner can also press
+**Re-review** on its card, which moves it back to `review_needed` through `state.unreviewed`
+without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
 

@@ -184,6 +184,20 @@ def test_a_review_without_a_verdict_posts_error():
     ]
 
 
+def test_re_review_sends_an_awaiting_pr_back_to_the_review_queue():
+    relay, actions = make(Phase.awaiting_verdict)
+    assert actions.re_review(REPO, 56) is True
+    assert relay.record.phase is Phase.review_needed
+    assert relay.record.review_rounds == 1
+
+
+def test_re_review_refuses_a_pr_not_awaiting_a_verdict():
+    relay, actions = make(Phase.review_needed)
+    with pytest.raises(ValueError):
+        actions.re_review(REPO, 56)
+    assert relay.record.phase is Phase.review_needed
+
+
 def test_blocking_a_started_review_posts_error():
     relay, actions = opted_in(Phase.awaiting_verdict)
     actions.block(REPO, 56, "review_unreadable")

@@ -16,7 +16,7 @@ from gitkeeper.relay.verdict import VerdictError
 _ACTIONS = {
     state.Phase.ci_failed: ["ci_fix_prompt"],
     state.Phase.review_needed: ["review_packet"],
-    state.Phase.awaiting_verdict: ["review_packet", "submit_verdict"],
+    state.Phase.awaiting_verdict: ["review_packet", "submit_verdict", "re_review"],
     state.Phase.ready_to_merge: ["merge"],
     state.Phase.blocked: ["reset"],
 }
@@ -340,4 +340,10 @@ class ReviewsViewModel(QObject):
     def reset(self, repository: str, pr_number: int) -> bool:
         return self._run_action(
             "reset", repository, pr_number, "reset", (repository, pr_number), False
+        )
+
+    @Slot(str, int, result=bool)
+    def re_review(self, repository: str, pr_number: int) -> bool:
+        return self._run_action(
+            "re_review", repository, pr_number, "re_review", (repository, pr_number), False
         )
