@@ -210,6 +210,9 @@ _ENGLISH = {
     "blocked.review_unreadable": (
         "The automatic review gave no clear verdict. Press Reset to review again."
     ),
+    "blocked.asks_missing": (
+        "The reviewer didn't say which earlier asks are done. Press Reset to review again."
+    ),
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
     "autopilot.stopped": "autopilot stopped",
@@ -482,6 +485,10 @@ _SPANISH = {
     ),
     "blocked.review_unreadable": (
         "La revisión automática no dio un veredicto claro. Pulsa Restablecer para revisar de nuevo."
+    ),
+    "blocked.asks_missing": (
+        "El revisor no dijo qué peticiones anteriores están hechas. Pulsa Restablecer para "
+        "revisar de nuevo."
     ),
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
@@ -764,6 +771,10 @@ _FRENCH = {
         "La revue automatique n'a pas donné de verdict clair. Cliquez sur Réinitialiser pour "
         "recommencer."
     ),
+    "blocked.asks_missing": (
+        "Le relecteur n'a pas dit quelles demandes précédentes sont faites. Cliquez sur "
+        "Réinitialiser pour recommencer."
+    ),
     "autopilot.off": "pilote automatique désactivé",
     "autopilot.paused": "pilote automatique en pause",
     "autopilot.stopped": "pilote automatique arrêté",
@@ -1039,6 +1050,10 @@ _GERMAN = {
         "Das automatische Review ergab kein klares Verdikt. Klicke auf Zurücksetzen, um es zu "
         "wiederholen."
     ),
+    "blocked.asks_missing": (
+        "Das Review sagt nicht, welche früheren Bitten erledigt sind. Klicke auf Zurücksetzen, "
+        "um es zu wiederholen."
+    ),
     "autopilot.off": "Autopilot aus",
     "autopilot.paused": "Autopilot pausiert",
     "autopilot.stopped": "Autopilot gestoppt",
@@ -1288,6 +1303,7 @@ _CHINESE = {
     "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
+    "blocked.asks_missing": "审查者没有说明之前的要求是否已完成。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
     "autopilot.stopped": "自动驾驶已停止",

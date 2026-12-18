@@ -365,7 +365,7 @@ def test_every_blocked_reason_the_relay_sets_is_explained():
 
     explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
 
-    assert reasons | {"checks_missing"} == explained
+    assert reasons | {"checks_missing", "asks_missing"} == explained
 
 
 def test_a_blocked_card_says_why_and_what_to_do():

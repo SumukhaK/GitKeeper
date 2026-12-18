@@ -12,7 +12,7 @@ from gitkeeper.relay import ladder
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
-from gitkeeper.relay.verdict import VerdictError, parse_verdict
+from gitkeeper.relay.verdict import VerdictError, parse_asks, parse_verdict
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
@@ -112,12 +112,21 @@ def _prepare(folder: Path, packet_text: str) -> Callable[..., list[str]]:
     return argv_for
 
 
-def _asks_follow_up(expected: tuple[int, ...]) -> str:
+def _asks_follow_up(expected: tuple[int, ...], reply: str) -> str:
     asks = ", ".join(f"Ask {number}" for number in expected)
     return (
         f"You left out the ASKS list. Reply with only the ASKS list for {asks}: "
-        "one line per ask, `N. done`, `N. open` or `N. waived`, and nothing else."
+        "one line per ask, `N. done`, `N. open` or `N. waived`, and nothing else. "
+        f"Answer for the review you wrote:\n\n{reply}"
     )
+
+
+def _with_asks(reply: str, asks: tuple[tuple[int, str], ...]) -> str:
+    """The reply with an ASKS block put just before its VERDICT line."""
+    lines = reply.splitlines()
+    verdict = max(i for i, line in enumerate(lines) if line.strip().startswith("VERDICT:"))
+    block = ["ASKS:", *(f"{number}. {status}" for number, status in asks), ""]
+    return "\n".join([*lines[:verdict], *block, *lines[verdict:]])
 
 
 def _missing_asks(expected: tuple[int, ...], asks: tuple[tuple[int, str], ...]) -> tuple[int, ...]:
@@ -127,7 +136,7 @@ def _missing_asks(expected: tuple[int, ...], asks: tuple[tuple[int, str], ...]) 
 
 def _asks_missing_reason(missing: tuple[int, ...]) -> str:
     asks = ", ".join(f"Ask {number}" for number in missing)
-    return f"reviewer didn't list {asks}"
+    return f"asks_missing: {asks}"
 
 
 def _follow_up_asks(
@@ -138,7 +147,6 @@ def _follow_up_asks(
     head_sha: str,
     model: str,
     expected: tuple[int, ...],
-    missing: tuple[int, ...],
     result: RunResult,
     argv_for: Callable[..., list[str]],
     runner: Callable[..., RunResult],
@@ -147,7 +155,7 @@ def _follow_up_asks(
     give_back: Callable[[str], bool],
 ) -> tuple[str | None, bool]:
     follow_up = runner(
-        argv_for(model, _asks_follow_up(expected)),
+        argv_for(model, _asks_follow_up(expected, result.text)),
         timeout_s=autopilot.review_timeout_s,
         limit_patterns=autopilot.limit_patterns,
     )
@@ -162,19 +170,18 @@ def _follow_up_asks(
         if give_back(f"{_short(model)} failed"):
             return f"blocked: review_failing ({follow_up.raw_error})", False
         return f"review failed on {_short(model)}: {follow_up.raw_error}", False
-    combined = f"{result.text}\n\n{follow_up.text}"
     try:
-        combined_verdict = parse_verdict(combined)
+        asks = parse_asks(follow_up.text)
     except VerdictError:
-        reason = _asks_missing_reason(missing)
-        actions.block(repository, number, reason)
-        return f"blocked: {reason}", False
-    still_missing = _missing_asks(expected, combined_verdict.asks)
+        asks = ()
+    still_missing = _missing_asks(expected, asks)
     if still_missing:
         reason = _asks_missing_reason(still_missing)
         actions.block(repository, number, reason)
         return f"blocked: {reason}", False
+    combined = _with_asks(result.text, asks)
     try:
+        combined_verdict = parse_verdict(combined)
         byline = f"GitKeeper autopilot review · {model} · {head_sha}"
         actions.submit_verdict(repository, number, combined, byline=byline, reviewed_sha=head_sha)
     except VerdictError:
@@ -217,7 +224,6 @@ def _run_attempt(
         verdict = parse_verdict(result.text)
     except VerdictError:
         return None, False
-    missing = _missing_asks(expected, verdict.asks)
     if expected and not verdict.asks:
         return _follow_up_asks(
             actions,
@@ -227,7 +233,6 @@ def _run_attempt(
             head_sha,
             model,
             expected,
-            missing,
             result,
             argv_for,
             runner,
