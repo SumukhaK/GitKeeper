@@ -434,6 +434,20 @@ def test_a_ladder_with_no_available_model_waits_for_settings(store):
     assert autopilot.step(NOW) == "#1: done"
 
 
+@pytest.mark.parametrize(
+    ("status", "woken"), [("pushed by flash", True), ("no push by flash", False)]
+)
+def test_a_pushed_fix_asks_for_a_poll_at_once(store, status, woken):
+    put(store, 18, Phase.changes_requested)
+    wake = threading.Event()
+    driver, _ = pilot(store, fix=lambda *args, **kwargs: status)
+    driver.wake = wake
+
+    driver.step(NOW)
+
+    assert wake.is_set() is woken
+
+
 class RerunActions(FakeActions):
     def __init__(self):
         super().__init__()

@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -158,6 +159,32 @@ def test_pushed_run_comments_the_new_head_and_leaves_the_record_alone(env):
     assert env.workspace.calls == [(REPO, 18, BRANCH, HEAD)]
     assert env.store.get(REPO, 18).phase is Phase.changes_requested
     assert events(env) == []
+
+
+def test_a_fix_waits_for_the_poll_after_its_own_push(env):
+    runner = FakeRunner(pushed(env), ok("Fixed the CI failure."))
+    run(env, runner)
+
+    status = run(env, runner)
+
+    assert status == "waiting for GitKeeper to read the new commit"
+    assert len(runner.calls) == 1
+    assert len(env.workspace.calls) == 1
+    assert len(env.github.comments) == 1
+    assert events(env) == []
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
+def test_a_fix_runs_again_once_the_new_commit_is_stored(env):
+    runner = FakeRunner(pushed(env), ok("Nothing left to fix."))
+    run(env, runner)
+    record = env.store.get(REPO, 18)
+    env.store.put(replace(record, head_sha=NEW_HEAD), worker_prompt="2. Fix the port.")
+
+    run(env, runner)
+
+    assert len(runner.calls) == 2
+    assert env.workspace.calls[1] == (REPO, 18, BRANCH, NEW_HEAD)
 
 
 def test_no_push_rotates_once_then_blocks_for_worker_no_progress(env):
