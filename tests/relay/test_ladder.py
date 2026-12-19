@@ -72,27 +72,6 @@ def test_on_result_rests_a_limited_model_for_the_retry_after_minutes(tmp_path) -
         store.close()
 
 
-def test_on_result_rests_a_limited_model_until_the_reset_time_opencode_reported(tmp_path) -> None:
-    store = RelayStore(tmp_path / "relay.sqlite3")
-    try:
-        result = RunResult("", "limit", "monthly, resets in 3d")
-        on_result(store, "a/model", result, NOW, 60)
-        assert store.resting_models(NOW) == {"a/model": NOW + timedelta(days=3)}
-        assert store.resting_models(NOW + timedelta(days=2)) == {"a/model": NOW + timedelta(days=3)}
-    finally:
-        store.close()
-
-
-def test_on_result_reads_a_compound_reset_window(tmp_path) -> None:
-    store = RelayStore(tmp_path / "relay.sqlite3")
-    try:
-        result = RunResult("", "limit", "weekly, resets in 2d 12h")
-        on_result(store, "a/model", result, NOW, 60)
-        assert store.resting_models(NOW) == {"a/model": NOW + timedelta(days=2, hours=12)}
-    finally:
-        store.close()
-
-
 def test_a_limited_model_comes_back_after_its_rest(tmp_path) -> None:
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:

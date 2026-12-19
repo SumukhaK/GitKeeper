@@ -246,7 +246,7 @@ def test_every_build_call_records_its_usage(store):
 def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(store):
     end = NOW + timedelta(minutes=8)
     current = [NOW]
-    message = "Free usage limit reached (monthly, resets in 3d)"
+    message = "Free usage limit reached (weekly, resets in 2d 12h)"
     github, workspace = FakeGitHub(), FakeWorkspace()
 
     def runner(argv, *, timeout_s, limit_patterns):
@@ -268,5 +268,5 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
     assert status == f"failed: {reason}"
     assert "no worker ran" not in status
     assert store.count_events(REPO, 308, "builder_failed", reason) == 1
-    assert store.resting_models(end) == {FLASH: end + timedelta(days=3)}
+    assert store.resting_models(end) == {FLASH: end + timedelta(days=2, hours=12)}
     assert workspace.pushed == [] and github.pulls == []
