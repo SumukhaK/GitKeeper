@@ -28,6 +28,7 @@ class PrDetails:
     linked_issue: int | None
     base_sha: str = ""
     base_ref: str = ""
+    merge_commit_sha: str = ""
 
 
 @dataclass(frozen=True)
@@ -309,6 +310,11 @@ def pr_details(item: object, number: int) -> PrDetails:
     draft, merged = item.get("draft"), item.get("merged")
     if type(draft) is not bool or type(merged) is not bool:
         raise GitHubResponseError()
+    merge_sha = item.get("merge_commit_sha")
+    if merge_sha is None:
+        merge_sha = ""
+    elif not isinstance(merge_sha, str) or _SHA_PATTERN.fullmatch(merge_sha) is None:
+        raise GitHubResponseError()
     match = _CLOSING_REFERENCE.search(issue.body)
     return PrDetails(
         issue.number,
@@ -325,6 +331,7 @@ def pr_details(item: object, number: int) -> PrDetails:
         int(match[1]) if match else None,
         base_sha,
         _text(base.get("ref")),
+        merge_sha,
     )
 
 
