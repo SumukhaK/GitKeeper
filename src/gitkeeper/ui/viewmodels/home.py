@@ -126,6 +126,7 @@ class HomeViewModel(QObject):
         self,
         store=None,
         auth_check=None,
+        autopilot_on=None,
         now=None,
         start_runtime=None,
         stop_runtime=None,
@@ -170,8 +171,6 @@ class HomeViewModel(QObject):
         self._current_phase = ""
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
-        self._autopilot_on = False
-        self._applying_autopilot = False
         self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
@@ -209,10 +208,11 @@ class HomeViewModel(QObject):
         self._start_checked.connect(self._finish_start)
         self._auth_checked.connect(self._finish_check_auth)
         self._retry_done.connect(self._finish_retry)
-        if self._store is not None:
-            with suppress(sqlite3.Error, QueueError):
-                if ladder.is_paused(self._store):
-                    self._state, self._status = "paused", "Autopilot off"
+        if autopilot_on is not None:
+            if autopilot_on:
+                self._state, self._status = "working", "Working"
+            else:
+                self._state, self._status = "paused", "Autopilot off"
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -616,27 +616,8 @@ class HomeViewModel(QObject):
                 return False
         if not enabled:
             self._progress_started, self._progress_label = None, ""
-        self._autopilot_on = enabled
-        self._applying_autopilot = True
-        try:
-            self.autopilot_changed.emit(enabled)
-        finally:
-            self._applying_autopilot = False
+        self.autopilot_changed.emit(enabled)
         return True
-
-    @Slot(bool)
-    def followAutopilot(self, enabled: bool) -> None:
-        """Apply the header switch's on/off choice to runtime and Home state."""
-        if self._applying_autopilot:
-            return
-        if enabled:
-            if self._autopilot_on and self._state == "working":
-                return
-            self.resume()
-        else:
-            if not self._autopilot_on and self._state in ("paused", "auth_needed"):
-                return
-            self.stop()
 
     def _check_connection(self) -> tuple[dict, str]:
         try:

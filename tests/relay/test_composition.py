@@ -418,6 +418,22 @@ def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypa
     ) as restarted:
         assert restarted.settings.autopilotEnabled is True
         assert restarted.runtime.is_set()
+        assert restarted.home.state == "working"
+        restarted.settings.setAutopilotEnabled(False)
+
+    reopened_off = RelayStore(path)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=reopened_off,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as restarted_off:
+        assert restarted_off.home.state == "paused"
+        assert restarted_off.settings.autopilotEnabled is False
 
 
 def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):

@@ -181,32 +181,10 @@ def test_stopping_clears_progress_so_a_paused_tick_keeps_the_off_message():
     assert home.stage == "#56 waits for review; autopilot is off"
 
 
-def test_header_switch_drives_home_and_the_runtime():
-    store, runtime = FakeStore(), []
-    home = make(
-        store=store,
-        start_runtime=lambda: runtime.append("start"),
-        stop_runtime=lambda: runtime.append("stop"),
-    )
-
-    home.followAutopilot(True)
-    assert (home.state, store.settings["autopilot_paused"]) == ("working", "false")
-    assert runtime == ["start"]
-
-    home.followAutopilot(False)
-    assert (home.state, home.status) == ("paused", "Autopilot off")
-    assert store.settings["autopilot_paused"] == "true"
-    assert runtime == ["start", "stop"]
-
-    home.followAutopilot(False)
-    assert runtime == ["start", "stop"]
-
-
 def test_a_persisted_off_state_starts_home_off_with_the_waiting_pr():
     store = FakeStore(active=[record(56, Phase.changes_requested)])
-    store.settings["autopilot_paused"] = "true"
 
-    home = make(store=store)
+    home = make(store=store, autopilot_on=False)
 
     assert (home.state, home.status) == ("paused", "Autopilot off")
     assert home.stage == "#56 waits for a fix; autopilot is off"
