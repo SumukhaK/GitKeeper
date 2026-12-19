@@ -696,10 +696,11 @@ def test_a_merge_clicked_during_a_poll_is_logged_once_and_stays_done(relay):
         armed = False
         app.poller.poll_once()
         messages = [entry["message"] for entry in app.home.activity]
+        first = store.get(REPO, 1)
 
     assert messages.count("Merged #1 into develop (ddddddd)") == 1
     assert "#1 was merged on GitHub" not in messages
-    assert store.get(REPO, 1).phase is Phase.done
+    assert first.phase is Phase.done
 
 
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
