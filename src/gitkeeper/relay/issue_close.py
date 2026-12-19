@@ -10,6 +10,9 @@ from gitkeeper.queue.errors import QueueError
 
 _log = logging.getLogger(__name__)
 
+_in_flight: set[tuple[str, int]] = set()
+_in_flight_lock = threading.Lock()
+
 
 def close_linked_issue(github, repository: str, pr_number: int) -> None:
     """Comment on and close the issue a merged PR references; log any failure."""
@@ -35,11 +38,18 @@ def close_linked_issue(github, repository: str, pr_number: int) -> None:
 
 
 def close_issues(github, merged: Iterable[tuple[str, int]]) -> None:
-    """Start one background worker per merge, so no GitHub write runs on the UI thread."""
-    for repository, number in merged:
-        threading.Thread(
-            target=close_linked_issue,
-            args=(github, repository, number),
-            name="gitkeeper-close-issue",
-            daemon=True,
-        ).start()
+    """Start one worker per in-flight merge key; no GitHub write runs on the UI thread."""
+    for key in merged:
+        with _in_flight_lock:
+            if key in _in_flight:
+                continue
+            _in_flight.add(key)
+
+        def run(key=key) -> None:
+            try:
+                close_linked_issue(github, *key)
+            finally:
+                with _in_flight_lock:
+                    _in_flight.remove(key)
+
+        threading.Thread(target=run, name="gitkeeper-close-issue", daemon=True).start()
