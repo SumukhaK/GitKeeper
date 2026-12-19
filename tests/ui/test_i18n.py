@@ -61,15 +61,15 @@ def test_home_quota_labels_are_in_every_catalogue():
     translator, english = Translator(), Translator().strings
     keys = {key for key in english if key.startswith("quota.")}
     keys |= {key for key in english if key.startswith("usage.")}
-    assert len(keys) == 29 and english["quota.header"] == "OpenCode Go plan · live"
-    assert english["quota.usageUnknown"] == "usage unknown"
+    assert len(keys) == 25 and english["quota.header"] == "OpenCode Go plan · live"
+    assert english["quota.limitUnknown"] == "limit unknown"
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
         prefixes = ("quota.", "usage.")
         assert {key for key in translator.strings if key.startswith(prefixes)} == keys, code
         assert all(translator.strings[key].strip() for key in keys), code
     translator.set_language("es")
-    assert translator.strings["quota.reviewer"] != "Reviewer"
+    assert translator.strings["quota.limitUnknown"] != "limit unknown"
 
 
 def test_sha256_note_explains_the_checkout_limit_in_every_language():

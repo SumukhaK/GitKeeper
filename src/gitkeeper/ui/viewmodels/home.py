@@ -32,7 +32,6 @@ _ERROR_KEYS = {
     "unreachable": "quota.error.unreachable",
     "malformed response": "quota.error.unreachable",
 }
-_GO_PREFIX = "opencode-go/"
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 
@@ -179,7 +178,6 @@ class HomeViewModel(QObject):
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
         self._quota = usage.UsageSnapshot()
-        self._quota_rows: list[dict] = []
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
@@ -240,8 +238,6 @@ class HomeViewModel(QObject):
         bool, lambda self: bool(self._quota_error and self._quota.meters), notify=changed
     )
     quotaMeters = Property("QVariantList", lambda self: self._meters(), notify=changed)
-    quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
-    quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
     quotaSource = Property(str, lambda self: self._source(), notify=changed)
     tracksGo = Property(bool, lambda self: self._tracks_go(), notify=changed)
     usagePeriod = Property(str, lambda self: self._usage_period, notify=changed)
@@ -320,34 +316,6 @@ class HomeViewModel(QObject):
         else:
             value = when.strftime("%d %b").lstrip("0")
         return t("quota.reset").replace("{time}", value)
-
-    def _rows(self, role: str) -> list[dict]:
-        t, rows = self._translator.text, []
-        for row in self._quota_rows:
-            if row["role"] != role:
-                continue
-            spent, limit = row["spent"], row["limit"]
-            if not row["known"] or limit in (None, 0):
-                value, bar = t("quota.limitUnknown"), 0.0
-            elif spent is None:
-                value, bar = t("quota.usageUnknown"), 0.0
-            else:
-                used = min(100, round(spent / limit * 100))
-                value = (
-                    t("quota.usedLeft")
-                    .replace("{used}", str(used))
-                    .replace("{left}", str(100 - used))
-                )
-                bar = float(used)
-            rows.append(
-                {
-                    "role": role,
-                    "model": row["model"].removeprefix(_GO_PREFIX),
-                    "value": value,
-                    "bar": bar,
-                }
-            )
-        return rows
 
     def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The review and worker ladders; a missing one is empty."""
@@ -436,7 +404,6 @@ class HomeViewModel(QObject):
             self._quota, self._quota_error = snapshot, ""
             self._quota_source = snapshot.source
             self._quota_updated = self._now().strftime("%H:%M:%S")
-            self._quota_rows = usage.ladder_rows(snapshot, *self._ladder_pair())
         self.changed.emit()
 
     @Slot()

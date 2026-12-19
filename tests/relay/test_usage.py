@@ -1,12 +1,8 @@
 from gitkeeper.relay.usage import (
-    MODELS_URL,
     SERVER_URL,
     USAGE_URL,
     HttpResponse,
-    ModelUsage,
     UsageProvider,
-    UsageSnapshot,
-    ladder_rows,
     tracks_go,
 )
 
@@ -16,12 +12,7 @@ OFFICIAL = (
     '"weekly": {"percent": 40, "status": "limited"}, '
     '"monthly": {"percent": 91, "status": "rate-limited", "resetsAt": "2027-01-01T00:00:00Z"}}}'
 )
-SERVER = (
-    '{"go": {"rolling": {"percent": 5}, "monthly": {"percent": 20, "limited": true}}, '
-    '"budgets": [{"per": "model", "limit": 100, "models": [{"modelID": "kimi-k3.1-pro", '
-    '"providerID": "opencode-go", "spent": 42.5}]}]}'
-)
-MODELS = '{"data": [{"id": "opencode-go/kimi-k3.1-pro", "go": {"monthly_usage": 200}}]}'
+SERVER = '{"go": {"rolling": {"percent": 5}, "monthly": {"percent": 20, "limited": true}}}'
 AUTH = {
     "Authorization": "Bearer secret",
     "Accept": "application/json",
@@ -39,34 +30,22 @@ def routed(routes):
     return http, calls
 
 
-def test_official_usage_rate_limited_and_static_limits():
-    http, _ = routed(
-        {USAGE_URL: HttpResponse(200, OFFICIAL), MODELS_URL: HttpResponse(200, MODELS)}
-    )
+def test_official_usage_reads_the_meters_in_one_request():
+    http, calls = routed({USAGE_URL: HttpResponse(200, OFFICIAL)})
     snapshot = UsageProvider(key=lambda: "secret", http=http).snapshot()
     assert (snapshot.error, snapshot.source) == ("", "official")
     assert (snapshot.meters[0].percent, [m.limited for m in snapshot.meters]) == (
         12.5,
         [False, True, True],
     )
-    kimi = snapshot.models[0]
-    assert (kimi.model, kimi.spent, kimi.limit, kimi.source) == (
-        "opencode-go/kimi-k3.1-pro",
-        None,
-        200,
-        "static",
-    )
+    assert calls == [(USAGE_URL, AUTH)]
 
 
-def test_server_budget_qualifies_provider_and_maps_ladder():
+def test_the_local_server_is_read_without_a_key():
     http, _ = routed({SERVER_URL: HttpResponse(200, SERVER)})
     snapshot = UsageProvider(key=lambda: "", http=http).snapshot()
-    rows = ladder_rows(snapshot, ["opencode-go/kimi-k3.1-pro"], ["opencode-go/glm-5.3"])
     assert (snapshot.error, snapshot.source) == ("", "server")
     assert [m.limited for m in snapshot.meters] == [False, True]
-    assert snapshot.models[0].model == "opencode-go/kimi-k3.1-pro"
-    assert (rows[0]["spent"], rows[0]["known"]) == (42.5, True)
-    assert (rows[1]["spent"], rows[1]["source"]) == (None, "unknown")
 
 
 def test_errors_and_fallbacks_are_explicit():
@@ -113,9 +92,3 @@ def test_tracks_go_needs_a_go_model_in_a_ladder_or_a_saved_key():
     assert tracks_go((("anthropic/claude",), ("ollama/qwen",)), False) is False
     assert tracks_go((("anthropic/claude",), ()), True) is True
     assert tracks_go(((), ()), False) is False
-
-
-def test_ladder_rows_list_only_go_models():
-    snapshot = UsageSnapshot(models=(ModelUsage("opencode-go/kimi", 1, 10, "server"),))
-    rows = ladder_rows(snapshot, ["anthropic/claude", "opencode-go/kimi"], ["ollama/qwen"])
-    assert [(row["role"], row["model"]) for row in rows] == [("review", "opencode-go/kimi")]

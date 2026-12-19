@@ -486,9 +486,9 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
 Home's **GitKeeper usage** card lists each model that ran, with its runs, rate-limited runs,
 tokens (cached tokens in a tooltip), estimated cost ("n/a" when unknown) and "resting until
 HH:MM", for **Today** or **Last 7 days**, from `store.usage_since`. It counts only runs
-GitKeeper started. The **OpenCode Go plan** card (5-hour, weekly and monthly meters and Go
-model rows, `relay/usage.py`) is shown, and opencode.ai is asked, only when `tracks_go` is
-true.
+GitKeeper started. The **OpenCode Go plan** box (5-hour, weekly and monthly meters,
+`relay/usage.py`) sits above those rows. It is shown, and opencode.ai is asked, only when
+`tracks_go` is true. Home never lists the models chosen in Settings.
 
 ## 16. Owner-triggered builder
 
