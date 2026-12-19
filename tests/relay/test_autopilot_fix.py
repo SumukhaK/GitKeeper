@@ -293,6 +293,7 @@ def test_a_limit_is_reported_even_after_an_earlier_no_push(env):
     assert status == f"fix failed: deepseek-v4-pro: {message}"
     assert env.store.get(REPO, 18).phase is Phase.changes_requested
     assert any(kind == "fix_failed" and message in detail for _, kind, detail in events(env))
+    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 1
 
 
 def test_worker_errors_rotate_models_and_retain_output(env):
@@ -308,7 +309,7 @@ def test_worker_errors_rotate_models_and_retain_output(env):
     details = [detail for _, kind, detail in events(env) if kind == "fix_output"]
     assert any("timeout" in detail for detail in details)
     assert any("bad model" in detail for detail in details)
-    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 1
+    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 0
 
 
 def test_changes_phase_sends_the_stored_worker_prompt(env):

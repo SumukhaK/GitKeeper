@@ -74,12 +74,12 @@ def fix_once(
     at = tick()
 
     if model is None:
-        detail = f"{pr.head_sha} {record.phase.value}"
-        blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
-        store.record_event(repository, number, "fix_no_push", detail, at=at)
         if failure:
             store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
             return f"fix failed: {failure}"
+        detail = f"{pr.head_sha} {record.phase.value}"
+        blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
+        store.record_event(repository, number, "fix_no_push", detail, at=at)
         if blocked:
             actions.block(repository, number, "worker_no_progress")
             return "blocked: worker_no_progress"

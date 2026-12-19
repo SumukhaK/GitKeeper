@@ -82,6 +82,29 @@ def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
     assert failure == f"glm-5.3: {message}"
 
 
+def test_a_limit_names_the_model_from_the_result_text_when_raw_error_is_empty(tmp_path):
+    message = "Free usage limit reached (monthly, resets in 3d)"
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+        model, output, failure = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL],
+            "do it",
+            tmp_path,
+            lambda argv, **kwargs: RunResult(message, "limit", ""),
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+        )
+    finally:
+        store.close()
+    assert (model, output) == (None, "")
+    assert failure == f"glm-5.3: {message}"
+
+
 def test_a_limit_hit_mid_run_rests_and_records_usage_from_the_end_time(tmp_path):
     end = NOW + timedelta(minutes=8)
     current = [NOW]
