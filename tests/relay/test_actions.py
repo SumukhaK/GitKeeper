@@ -1,3 +1,4 @@
+import logging
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -7,11 +8,14 @@ import pytest
 
 from gitkeeper.queue.errors import (
     GitHubResponseError,
+    GitHubUnavailable,
     MergeRefused,
     PullRequestNotFound,
     StaleHead,
 )
 from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.github_reads import IssueDetails, pr_details
+from gitkeeper.relay.issue_close import close_linked_issue
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.verdict import VerdictError
 
@@ -281,6 +285,73 @@ def test_a_refused_merge_leaves_the_pull_request_ready():
 
     assert relay.record.phase is Phase.ready_to_merge
     relay.put.assert_not_called()
+
+
+def pr_payload(*, body="Closes #548", base_ref="develop", is_merged=True):
+    return {
+        "number": 56,
+        "title": "Fix the fox",
+        "body": body,
+        "html_url": PR_URL,
+        "state": "closed" if is_merged else "open",
+        "merged": is_merged,
+        "draft": False,
+        "head": {"sha": HEAD, "ref": "feature/548", "repo": {"full_name": REPO}},
+        "base": {"sha": BASE, "ref": base_ref},
+        "user": {"login": "SumukhaK"},
+        "merge_commit_sha": "d" * 40,
+    }
+
+
+def issue_closing(relay, monkeypatch, *, base_ref="develop", body="Closes #548", failure=None):
+    relay.get_pr_details.side_effect = [
+        pr_details(pr_payload(body=body, base_ref=base_ref, is_merged=False), 56),
+        pr_details(pr_payload(body=body, base_ref=base_ref), 56),
+    ]
+    relay.integration_branch.return_value = "develop"
+    relay.default_branch.return_value = "main"
+    relay.get_issue.return_value = IssueDetails(548, "Task", "", True)
+    relay.close_issue.side_effect = failure
+    monkeypatch.setattr(
+        "gitkeeper.relay.actions.close_issues",
+        lambda github, merged: [
+            close_linked_issue(github, repo, number) for repo, number in merged
+        ],
+    )
+
+
+@pytest.mark.parametrize("body", ["Closes #548", "Fixes #548", "Resolves #548"])
+def test_a_merge_by_gitkeeper_closes_the_linked_issue(monkeypatch, body):
+    relay, actions = ready_to_merge()
+    issue_closing(relay, monkeypatch, body=body)
+
+    assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
+
+    relay.post_issue_comment.assert_called_once_with(
+        REPO, 548, f"Closed by PR #56: merged into develop as {'d' * 40}."
+    )
+    relay.close_issue.assert_called_once_with(REPO, 548)
+
+
+def test_a_merge_into_the_default_branch_closes_no_issue(monkeypatch):
+    relay, actions = ready_to_merge()
+    issue_closing(relay, monkeypatch, base_ref="main")
+
+    assert actions.merge(REPO, 56) == "Merged #56 into main (ddddddd)"
+
+    relay.post_issue_comment.assert_not_called()
+    relay.close_issue.assert_not_called()
+
+
+def test_a_failed_issue_close_does_not_undo_the_merge(monkeypatch, caplog):
+    relay, actions = ready_to_merge()
+    issue_closing(relay, monkeypatch, failure=GitHubUnavailable())
+
+    with caplog.at_level(logging.WARNING):
+        assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
+
+    assert relay.record.phase is Phase.done
+    assert f"Could not close the issue linked to {REPO}#56" in caplog.text
 
 
 def infra_checks(relay, runs):
