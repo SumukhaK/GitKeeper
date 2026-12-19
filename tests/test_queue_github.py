@@ -743,6 +743,7 @@ def test_get_pr_details_maps_fields_and_first_closing_reference():
         False,
         7,
         BASE_SHA,
+        "develop",
     )
     assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
 

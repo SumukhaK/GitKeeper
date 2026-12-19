@@ -27,6 +27,7 @@ class PrDetails:
     is_merged: bool
     linked_issue: int | None
     base_sha: str = ""
+    base_ref: str = ""
 
 
 @dataclass(frozen=True)
@@ -323,6 +324,7 @@ def pr_details(item: object, number: int) -> PrDetails:
         merged,
         int(match[1]) if match else None,
         base_sha,
+        _text(base.get("ref")),
     )
 
 

@@ -25,7 +25,7 @@
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def stop_all`, `def run_process`, `def run_opencode`, `def installed_version_error`
 - `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `class EarlierReview`, `def earlier_asks`, `def build_review_packet`
-- `src/gitkeeper/relay/poller.py`: The GitHub poll loop: read pull requests and checks, advance each record, set the next delay. `class PollResult`, `def poll_error_line`, `def ignored_line`, `class RelayPoller`
+- `src/gitkeeper/relay/poller.py`: The GitHub poll loop: read pull requests and checks, advance each record, set the next delay. `class PollResult`, `def poll_error_line`, `def ignored_line`, `def merged_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: Subprocess launches: no console window, and text read as UTF-8. `def run`
 - `src/gitkeeper/relay/prompts.py`: Build ready-to-copy worker prompts from already-fetched repository data. `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`

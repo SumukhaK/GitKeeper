@@ -35,7 +35,14 @@ def make(
     relay.list_active.return_value = [] if phase is Phase.done else [record]
     relay.stored_prompt = stored_prompt
     relay.get_prompt.return_value = stored_prompt
-    relay.pr = Mock(head_sha=head, head_ref="feature/fox", is_open=True, is_merged=False)
+    relay.pr = Mock(
+        head_sha=head,
+        head_ref="feature/fox",
+        base_ref="develop",
+        is_open=True,
+        is_merged=False,
+    )
+    relay.merge_pull_request.return_value = "d" * 40
 
     def put(rec, *, worker_prompt=None):
         relay.record = relay.get.return_value = rec
@@ -259,7 +266,7 @@ def ready_to_merge():
 def test_a_merge_takes_the_pull_request_off_the_list_at_once():
     relay, actions = ready_to_merge()
 
-    assert actions.merge(REPO, 56) is True
+    assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
 
     relay.merge_pull_request.assert_called_once_with(REPO, 56, expected_head_sha=HEAD)
     assert relay.record.phase is Phase.done
