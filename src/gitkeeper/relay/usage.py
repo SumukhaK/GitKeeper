@@ -1,4 +1,4 @@
-"""OpenCode Go plan quota and per-model usage, with a cache and injected I/O."""
+"""OpenCode Go plan quota, with a cache and injected I/O."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from typing import NamedTuple
 from gitkeeper.relay.http import https_open
 
 USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
-MODELS_URL = "https://opencode.ai/inference/go/v1/models"
 SERVER_URL = "http://127.0.0.1:4096/api/experimental/usage/limits"
 USER_AGENT = "GitKeeper"
 _METERS = ("rolling", "weekly", "monthly")
@@ -30,16 +29,8 @@ class Meter(NamedTuple):
     resets_at: str = ""
 
 
-class ModelUsage(NamedTuple):
-    model: str
-    spent: float | None = None
-    limit: float | None = None
-    source: str = "official"
-
-
 class UsageSnapshot(NamedTuple):
     meters: tuple[Meter, ...] = ()
-    models: tuple[ModelUsage, ...] = ()
     source: str = ""
     fetched_at: float = 0.0
     error: str = ""
@@ -75,33 +66,7 @@ def parse_server(text: str) -> UsageSnapshot:
     go = data.get("go") if isinstance(data, dict) else None
     if not isinstance(go, dict):
         raise ValueError("go is missing")
-    models: dict[str, ModelUsage] = {}
-    for budget in data.get("budgets") or ():
-        if not isinstance(budget, dict) or budget.get("per") != "model":
-            continue
-        limit = _number(budget.get("limit"))
-        for entry in budget.get("models") or ():
-            entry = entry if isinstance(entry, dict) else {}
-            model_id, provider = entry.get("modelID"), entry.get("providerID")
-            name = f"{provider}/{model_id}" if provider and model_id else model_id
-            if isinstance(name, str):
-                models[name] = ModelUsage(name, _number(entry.get("spent")), limit, "server")
-    return UsageSnapshot(meters=_meters(go), models=tuple(models.values()), source="server")
-
-
-def _parse_limits(text: str) -> dict[str, float]:
-    data = json.loads(text)
-    rows = data.get("data", data.get("models")) if isinstance(data, dict) else None
-    if not isinstance(rows, list):
-        raise ValueError("models are missing")
-    limits = {}
-    for row in rows:
-        row = row if isinstance(row, dict) else {}
-        go = row.get("go") if isinstance(row.get("go"), dict) else {}
-        name, limit = row.get("id") or row.get("name"), _number(go.get("monthly_usage"))
-        if isinstance(name, str) and limit is not None:
-            limits[name] = limit
-    return limits
+    return UsageSnapshot(meters=_meters(go), source="server")
 
 
 def _default_http(url: str, headers: Mapping[str, str]) -> HttpResponse:
@@ -143,60 +108,19 @@ class UsageProvider:
                 return UsageSnapshot(error="unauthorized")
             if response.status == 200:
                 try:
-                    return self._with_limits(parse_official(response.text), headers, key)
+                    return parse_official(response.text)
                 except ValueError:
                     error = "malformed response"
         response = self._http(SERVER_URL, {})
         if response.status == 200:
             try:
-                return self._with_limits(parse_server(response.text), headers, key)
+                return parse_server(response.text)
             except ValueError:
                 if key:
                     error = "malformed response"
         return UsageSnapshot(error=error)
 
-    def _with_limits(self, snapshot, headers, key) -> UsageSnapshot:
-        limits = {}
-        if key:
-            response = self._http(MODELS_URL, headers)
-            if response.status == 200:
-                try:
-                    limits = _parse_limits(response.text)
-                except ValueError:
-                    limits = {}
-        if not limits:
-            return snapshot
-        named = {model.model: model for model in snapshot.models}
-        models = []
-        for name, limit in limits.items():
-            existing = named.pop(name, None)
-            spent, source = (existing.spent, existing.source) if existing else (None, "static")
-            models.append(ModelUsage(name, spent, limit, source))
-        return snapshot._replace(models=tuple(models + list(named.values())))
-
 
 def tracks_go(ladders: Sequence[Sequence[str]], has_key: bool) -> bool:
     """Whether to read the Go plan at all: a Go model in a ladder, or a saved Go key."""
     return has_key or any(model.startswith(_GO_PREFIX) for models in ladders for model in models)
-
-
-def ladder_rows(snapshot, review: Sequence[str], worker: Sequence[str]) -> list[dict]:
-    """Map the ladders' Go models to per-model rows; unknown values stay explicit."""
-    found = {model.model.removeprefix(_GO_PREFIX): model for model in snapshot.models}
-    rows = []
-    for role, models in (("review", review), ("worker", worker)):
-        for model in models:
-            if not model.startswith(_GO_PREFIX):
-                continue
-            usage = found.get(model.removeprefix(_GO_PREFIX))
-            rows.append(
-                {
-                    "role": role,
-                    "model": model,
-                    "spent": usage.spent if usage else None,
-                    "limit": usage.limit if usage else None,
-                    "source": usage.source if usage else "unknown",
-                    "known": usage is not None,
-                }
-            )
-    return rows

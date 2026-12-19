@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QApplication
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import NextTask
-from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
+from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -595,10 +595,6 @@ QUOTA = UsageSnapshot(
         Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
         Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
     ),
-    models=(
-        ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
-        ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
-    ),
     source="official",
 )
 
@@ -619,7 +615,7 @@ def open_home_quota(
     return application, engine, window, settings, provider
 
 
-def test_home_quota_panel_names_meters_rows_and_refresh():
+def test_home_quota_panel_names_meters_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
     assert find_control(window, "quotaPanel").property("stacked") is False
@@ -635,14 +631,36 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         meter = find_control(window, f"quotaMeter{index}")
         assert percent in meter.property("accessibleLabel")
         assert reset in meter.property("accessibleLabel")
-    assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
-    assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
     assert find_control(window, "usageRow0") is None
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
     click(window, "quotaRefresh")
     assert provider.calls[before:] == [True]
+    engine.deleteLater()
+
+
+def test_the_go_plan_comes_first_and_shows_every_meter_without_scrolling():
+    models = ("kimi-k3.1-pro", "glm-5.3", "hy4", "step-5", "minimax-m3")
+    ladder = tuple(f"opencode-go/{model}" for model in models)
+    application, engine, window, *_ = open_home_quota(
+        ladders=(ladder, ladder), home_store=UsageStore()
+    )
+    window.resize(1280, 900)
+    application.processEvents()
+
+    def scene(name):
+        item = find_control(window, name)
+        return item.mapRectToScene(item.boundingRect())
+
+    body = scene("quotaBody")
+    for index in range(3):
+        meter = scene(f"quotaMeter{index}")
+        assert body.contains(meter.topLeft()) and body.contains(meter.bottomRight()), index
+    assert scene("quotaGoCard").bottom() <= scene("usageRow0").top()
+    card = find_control(window, "quotaGoCard")
+    texts = [str(item.property("text")) for item in card.findChildren(QObject)]
+    assert not [text for text in texts if any(model in text for model in models)]
     engine.deleteLater()
 
 

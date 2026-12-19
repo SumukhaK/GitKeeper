@@ -13,7 +13,7 @@ from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.tasks import NextTask
-from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
+from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
@@ -511,20 +511,14 @@ def quota_snapshot(**overrides):
             Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
             Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
         ),
-        models=(
-            ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
-            ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
-        ),
         source="official",
     )
     values.update(overrides)
     return UsageSnapshot(**values)
 
 
-def test_quota_refresh_maps_meters_and_ladder_rows():
-    home = quota_home(
-        FakeQuota(quota_snapshot()), (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
-    )
+def test_quota_refresh_maps_the_meters():
+    home = quota_home(FakeQuota(quota_snapshot()))
     home.refreshQuota()
     assert (home.quotaSource, home.quotaUpdated) == ("official", "10:00:00")
     assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
@@ -532,10 +526,6 @@ def test_quota_refresh_maps_meters_and_ladder_rows():
         ("48% used", "resets Mon 00:00 UTC", 48),
         ("61% used", "resets 1 Jan", 61),
     ]
-    assert [(r["model"], r["value"], r["bar"]) for r in home.quotaReviewRows] == [
-        ("kimi-k3.1-pro", "42% used · 58% left", 42)
-    ]
-    assert home.quotaWorkerRows[0]["value"] == "usage unknown"
 
 
 def test_quota_refresh_and_poll_use_the_provider_cache_contract():
@@ -554,19 +544,11 @@ def test_quota_errors_are_inline_and_keep_the_last_reading():
     assert home.quotaStale is True and home.quotaMeters[0]["percent"] == "32% used"
 
 
-def test_quota_unknown_usage_and_limit_are_explicit():
-    snapshot = UsageSnapshot(
-        meters=(Meter("rolling", None, False),),
-        models=(ModelUsage("opencode-go/kimi-k3.1-pro", None, 100, "static"),),
-        source="official",
-    )
-    home = quota_home(FakeQuota(snapshot), (("opencode-go/kimi-k3.1-pro", "opencode-go/rogue"), ()))
+def test_an_unknown_quota_percentage_is_explicit():
+    snapshot = UsageSnapshot(meters=(Meter("rolling", None, False),), source="official")
+    home = quota_home(FakeQuota(snapshot))
     home.refreshQuota()
     assert home.quotaMeters[0]["percent"] == "limit unknown"
-    assert [row["value"] for row in home.quotaReviewRows] == [
-        "usage unknown",
-        "limit unknown",
-    ]
 
 
 def test_elapsed_log_cap_and_auto_follow():
@@ -836,7 +818,7 @@ def test_only_models_that_ran_have_a_usage_row():
     assert [row["model"] for row in home.usageRows] == ["ollama/qwen", "anthropic/claude"]
 
 
-def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
+def test_mixed_ladders_show_the_go_plan_and_the_models_that_ran():
     provider = FakeQuota(quota_snapshot())
     ladders = (("opencode-go/kimi-k3.1-pro", "anthropic/claude"), ("ollama/qwen",))
     home = quota_home(provider, ladders, store=UsageStore())
@@ -844,8 +826,6 @@ def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
     home.refreshQuota()
 
     assert (home.tracksGo, provider.calls) == (True, [True])
-    assert [row["model"] for row in home.quotaReviewRows] == ["kimi-k3.1-pro"]
-    assert home.quotaWorkerRows == []
     assert [row["model"] for row in home.usageRows] == ["anthropic/claude", "ollama/qwen"]
 
 
