@@ -111,6 +111,14 @@ def test_a_pr_that_does_not_qualify_leaves_its_issue_alone(pr, issue, default_br
     assert github.closed == []
 
 
+def test_a_merge_without_a_merge_sha_is_logged_without_closing(caplog):
+    github = FakeGitHub(pr=pr_details({**payload(), "merge_commit_sha": None}, PR_NUMBER))
+    with caplog.at_level(logging.WARNING):
+        close_linked_issue(github, REPO, PR_NUMBER)
+    assert github.comments == [] and github.closed == []
+    assert f"Could not close the issue linked to {REPO}#{PR_NUMBER}" in caplog.text
+
+
 def test_a_failed_close_is_logged_without_raising(caplog):
     github = FakeGitHub(failure=GitHubUnavailable())
     with caplog.at_level(logging.WARNING):
