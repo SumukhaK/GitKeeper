@@ -64,7 +64,7 @@ def run_worker(
             at, repository, number, kind, candidate, result.usage, result.error_kind
         )
         if result.error_kind == "limit":
-            failure = f"{_short(candidate)}: {result.raw_error or result.text or 'limit'}"
+            failure = f"{_short(candidate)}: {result.raw_error or 'limit'}"
             ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
