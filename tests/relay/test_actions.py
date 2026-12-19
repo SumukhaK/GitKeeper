@@ -314,9 +314,7 @@ def issue_closing(relay, monkeypatch, *, base_ref="develop", body="Closes #548",
     relay.close_issue.side_effect = failure
     monkeypatch.setattr(
         "gitkeeper.relay.actions.close_issues",
-        lambda github, merged: [
-            close_linked_issue(github, repo, number) for repo, number in merged
-        ],
+        lambda github, merged: [close_linked_issue(github, *key) for key in merged],
     )
 
 
@@ -324,9 +322,7 @@ def issue_closing(relay, monkeypatch, *, base_ref="develop", body="Closes #548",
 def test_a_merge_by_gitkeeper_closes_the_linked_issue(monkeypatch, body):
     relay, actions = ready_to_merge()
     issue_closing(relay, monkeypatch, body=body)
-
     assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
-
     relay.post_issue_comment.assert_called_once_with(
         REPO, 548, f"Closed by PR #56: merged into develop as {'d' * 40}."
     )
@@ -336,9 +332,7 @@ def test_a_merge_by_gitkeeper_closes_the_linked_issue(monkeypatch, body):
 def test_a_merge_into_the_default_branch_closes_no_issue(monkeypatch):
     relay, actions = ready_to_merge()
     issue_closing(relay, monkeypatch, base_ref="main")
-
     assert actions.merge(REPO, 56) == "Merged #56 into main (ddddddd)"
-
     relay.post_issue_comment.assert_not_called()
     relay.close_issue.assert_not_called()
 
@@ -346,10 +340,8 @@ def test_a_merge_into_the_default_branch_closes_no_issue(monkeypatch):
 def test_a_failed_issue_close_does_not_undo_the_merge(monkeypatch, caplog):
     relay, actions = ready_to_merge()
     issue_closing(relay, monkeypatch, failure=GitHubUnavailable())
-
     with caplog.at_level(logging.WARNING):
         assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
-
     assert relay.record.phase is Phase.done
     assert f"Could not close the issue linked to {REPO}#56" in caplog.text
 

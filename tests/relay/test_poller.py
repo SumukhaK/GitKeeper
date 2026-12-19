@@ -578,9 +578,7 @@ def _close_calls(monkeypatch):
 def test_a_merge_seen_by_the_poller_closes_the_linked_issue_once(_close_calls):
     instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
     github.details[(REPO, 42)] = details(is_open=False, is_merged=True)
-
     result = instance.poll_once()
-
     assert result.merged == ((REPO, 42),)
     assert _close_calls == [((REPO, 42),)]
     assert instance.poll_once().merged == ()
@@ -590,9 +588,7 @@ def test_a_merge_seen_by_the_poller_closes_the_linked_issue_once(_close_calls):
 def test_a_pr_closed_without_merging_leaves_its_issue_alone(_close_calls):
     instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
     github.details[(REPO, 42)] = details(is_open=False)
-
     result = instance.poll_once()
-
     assert result.merged == ()
     assert store.get(REPO, 42).phase is Phase.done
     assert _close_calls == []

@@ -85,9 +85,7 @@ class FakeGitHub:
 @pytest.mark.parametrize("body", ["Closes #548", "Fixes #548", "Resolves #548"])
 def test_a_merge_into_develop_closes_the_linked_issue_naming_the_pr_and_commit(body):
     github = FakeGitHub(pr=pr_details(payload(body=body), PR_NUMBER))
-
     close_linked_issue(github, REPO, PR_NUMBER)
-
     assert github.detail_calls == [(REPO, PR_NUMBER)]
     assert github.comments == [(REPO, ISSUE_NUMBER, COMMENT)]
     assert github.closed == [(REPO, ISSUE_NUMBER)]
@@ -107,20 +105,16 @@ def test_a_merge_into_develop_closes_the_linked_issue_naming_the_pr_and_commit(b
 )
 def test_a_pr_that_does_not_qualify_leaves_its_issue_alone(pr, issue, default_branch, integration):
     github = FakeGitHub(pr=pr, issue=issue, default_branch=default_branch, integration=integration)
-
     close_linked_issue(github, REPO, PR_NUMBER)
-
     assert github.comments == []
     assert github.closed == []
 
 
 def test_a_failed_close_is_logged_without_raising(caplog):
     github = FakeGitHub(failure=GitHubUnavailable())
-
     with caplog.at_level(logging.WARNING):
         close_issues(github, ((REPO, PR_NUMBER),))
         assert github.finished.wait(2)
-
     assert github.comments == [(REPO, ISSUE_NUMBER, COMMENT)]
     assert github.closed == []
     assert f"Could not close the issue linked to {REPO}#{PR_NUMBER}" in caplog.text
@@ -129,27 +123,21 @@ def test_a_failed_close_is_logged_without_raising(caplog):
 def test_a_failed_details_read_is_logged(caplog):
     github = FakeGitHub()
     github.get_pr_details = Mock(side_effect=GitHubUnavailable())
-
     with caplog.at_level(logging.WARNING):
         close_linked_issue(github, REPO, PR_NUMBER)
-
     assert f"Could not close the issue linked to {REPO}#{PR_NUMBER}" in caplog.text
 
 
 def test_closing_linked_issues_runs_off_the_ui_thread():
     github = FakeGitHub()
-
     close_issues(github, ((REPO, PR_NUMBER),))
-
     assert github.finished.wait(2)
     assert github.threads == ["gitkeeper-close-issue"]
 
 
 def test_a_poll_without_merges_starts_no_worker():
     github = FakeGitHub()
-
     close_issues(github, ())
-
     assert github.detail_calls == []
 
 
@@ -158,7 +146,6 @@ def test_a_second_poll_for_the_same_merge_starts_no_new_worker():
     github.details_gate.clear()
     github.reads = threading.Barrier(2)
     merges = ((REPO, PR_NUMBER),)
-
     close_issues(github, merges)
     close_issues(github, merges)
     assert [t.name for t in threading.enumerate()].count("gitkeeper-close-issue") == 1
@@ -184,9 +171,7 @@ def test_a_failed_comment_is_logged_without_closing_the_issue(caplog):
     github = FakeGitHub()
     github.post_issue_comment = Mock(side_effect=GitHubUnavailable())
     github.close_issue = Mock()
-
     with caplog.at_level(logging.WARNING):
         close_linked_issue(github, REPO, PR_NUMBER)
-
     github.close_issue.assert_not_called()
     assert f"Could not close the issue linked to {REPO}#{PR_NUMBER}" in caplog.text

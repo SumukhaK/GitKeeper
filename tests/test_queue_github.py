@@ -1053,9 +1053,7 @@ def test_post_pr_comment_rejects_unexpected_response_shapes(payload):
 def test_post_issue_comment_sends_exact_request_and_returns_url():
     body = "Closed by PR #542"
     client, opener = _client(_Response({"html_url": COMMENT_URL}))
-
     assert client.post_issue_comment(REPOSITORY, 548, body) == COMMENT_URL
-
     assert len(opener.calls) == 1
     call = opener.calls[0]
     assert call["request"].get_method() == "POST"
@@ -1065,9 +1063,7 @@ def test_post_issue_comment_sends_exact_request_and_returns_url():
 
 def test_close_issue_sends_exact_request():
     client, opener = _client(_Response({"number": 548, "state": "closed"}))
-
     client.close_issue(REPOSITORY, 548)
-
     assert len(opener.calls) == 1
     call = opener.calls[0]
     assert call["request"].get_method() == "PATCH"
