@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -164,6 +165,39 @@ def test_a_git_failure_is_recorded_and_the_next_start_runs(store):
 def test_paused_refuses_without_claiming(store):
     assert run(store, paused=lambda: True) == "paused"
     assert claim(store, REPO) is None
+
+
+def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store):
+    paused = [False]
+    calls = []
+    github, workspace = FakeGitHub(), FakeWorkspace()
+    config = replace(
+        CONFIG,
+        autopilot=replace(CONFIG.autopilot, worker_models=(FLASH, "opencode-go/glm-5.3")),
+    )
+
+    def runner(argv, *, timeout_s, limit_patterns):
+        calls.append(argv)
+        paused[0] = True
+        return RunResult("", "limit", "429 rate limit")
+
+    status = build_once(
+        task(),
+        store,
+        workspace,
+        github,
+        config=config,
+        runner=runner,
+        now=NOW,
+        paused=lambda: paused[0],
+    )
+
+    assert status == "paused"
+    assert len(calls) == 1
+    assert store.count_events(REPO, 308, "builder_start", BRANCH) == 1
+    assert store.count_events(REPO, 308, "builder_failed", "paused") == 0
+    assert claim(store, REPO) is None
+    assert workspace.pushed == [] and github.pulls == []
 
 
 def test_the_worker_gets_one_set_of_git_rules(store):
