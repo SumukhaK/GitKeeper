@@ -286,6 +286,40 @@ def test_a_done_pr_on_the_open_list_stays_done_when_merged_or_closed(closed):
     assert result.merged == ()
 
 
+def test_a_merge_during_a_poll_keeps_the_pr_done_and_is_not_logged_twice():
+    first = record(1, phase=Phase.ready_to_merge, reviewed_sha=SHA)
+    store = FakeStore(first, record(2, phase=Phase.ci_pending))
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot(1), snapshot(2)]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.success)
+    read_checks = github.get_check_state
+
+    def get_check_state(repository, number, head_sha, required_check_ids):
+        result = read_checks(repository, number, head_sha, required_check_ids)
+        if number == 2:
+            # The owner presses Merge while #2's checks are being read.
+            store.put(replace(first, phase=Phase.done))
+        return result
+
+    github.get_check_state = get_check_state
+    instance = poller(github, store)[0]
+
+    result = instance.poll_once()
+
+    assert store.get(REPO, 1).phase is Phase.done
+    assert [item.number for item in result.changed] == [2]
+    assert result.merged == ()
+    assert store.get(REPO, 2).phase is Phase.review_needed
+
+    github.pulls[REPO] = [snapshot(2)]
+    github.details[(REPO, 1)] = details(is_open=False, is_merged=True)
+    later = instance.poll_once()
+
+    assert store.get(REPO, 1).phase is Phase.done
+    assert later.changed == ()
+    assert later.merged == ()
+
+
 def test_details_are_read_only_for_a_done_record_on_the_open_list():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot(1), snapshot(2)]

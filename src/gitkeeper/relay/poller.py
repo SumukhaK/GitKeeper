@@ -174,8 +174,11 @@ class RelayPoller:
             texts[job_id] = ("\n".join(notes), self._job_logs[(repository, job_id)])
         return texts
 
-    def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
+    def _open_updates(
+        self, pulls: dict[str, list[PullRequestSnapshot]]
+    ) -> tuple[list[PrRecord], set[tuple[str, int]]]:
         updates: list[PrRecord] = []
+        reopened: set[tuple[str, int]] = set()
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
             eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
@@ -190,6 +193,7 @@ class RelayPoller:
                     details = self._github.get_pr_details(repo, pr.pr_number)
                     if details.is_merged or not details.is_open:
                         continue
+                    reopened.add((repo, pr.pr_number))
                 outcome, missing = "passed", ()
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
@@ -214,7 +218,7 @@ class RelayPoller:
                     rounds,
                 )
                 updates.append(advance(current, facts))
-        return updates
+        return updates, reopened
 
     def _closed_updates(
         self,
@@ -243,10 +247,9 @@ class RelayPoller:
                 for repo in self._config.repositories
             }
             seen = {(repo, pr.pr_number) for repo, items in pulls.items() for pr in items}
-            updates = self._open_updates(pulls)
+            updates, reopened = self._open_updates(pulls)
             closed, merged = self._closed_updates(previous, seen)
             updates.extend(closed)
-            merged = tuple(merged)
         except QueueError as error:
             if isinstance(error, StorageUnavailable):
                 raise
@@ -256,24 +259,33 @@ class RelayPoller:
 
         changed: list[PrRecord] = []
         activity, self._hurried = self._hurried, False
+        latest = dict(previous)
         for item in updates:
+            key = (item.repository, item.number)
             old = self._store.get(item.repository, item.number)
             if old == item:
+                latest[key] = old
+                continue
+            # A merge or close can land while this pass is reading GitHub. Keep the stored
+            # done record unless this pass saw with get_pr_details that the PR was reopened.
+            if old is not None and old.phase is Phase.done and key not in reopened:
+                latest[key] = old
                 continue
             activity = True
             stale_prompt = old is None or old.phase is Phase.done or old.head_sha != item.head_sha
             self._store.put(item, worker_prompt="" if stale_prompt else None)
+            latest[key] = item
             if old is None or old.phase is not item.phase:
                 changed.append(item)
-        latest = {**previous, **{(item.repository, item.number): item for item in updates}}
         active = any(item.phase is not Phase.done for item in latest.values())
         self._delay = next_delay(self._delay, (item.phase for item in latest.values()), activity)
+        changed_keys = {(item.repository, item.number) for item in changed}
         result = PollResult(
             tuple(changed),
             active,
             self._delay,
             ignored=_ignored_authors(pulls, self._owner),
-            merged=tuple(merged),
+            merged=tuple(key for key in merged if key in changed_keys),
         )
         self._failures = 0
         if changed and self._on_change is not None:

@@ -644,6 +644,64 @@ def test_a_merge_by_gitkeeper_is_logged_in_the_activity_log(relay):
     assert "Merged #56 into develop (ddddddd)" in messages
 
 
+def test_a_merge_clicked_during_a_poll_is_logged_once_and_stays_done(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 1, SHA, Phase.ready_to_merge, 0, 0, SHA, None))
+    store.put(PrRecord(REPO, 2, SHA, Phase.ci_pending, 0, 0, None, None))
+    github = github_client()
+    now = datetime.now(timezone.utc)
+    pulls = {
+        number: PullRequestSnapshot(REPO, number, OWNER, REPO, SHA, True, False, now)
+        for number in (1, 2)
+    }
+    github.list_open_pull_requests.return_value = [pulls[1], pulls[2]]
+    github.get_pr_details.return_value = Mock(
+        title="Ready PR",
+        head_sha=SHA,
+        base_ref="develop",
+        is_open=True,
+        is_merged=False,
+        is_draft=False,
+    )
+    github.merge_pull_request.return_value = "d" * 40
+    armed = False
+
+    def check_state(repo, number, sha, required):
+        if armed and number == 2:
+            assert app.reviews.merge(REPO, 1) is True
+        return CheckState(
+            sha,
+            required,
+            tuple(
+                CheckResult(name, str(index), SHA, CheckConclusion.success)
+                for index, name in enumerate(required, 1)
+            ),
+        )
+
+    github.get_check_state.side_effect = check_state
+
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        armed = True
+        app.poller.poll_once()
+        github.list_open_pull_requests.return_value = [pulls[2]]
+        armed = False
+        app.poller.poll_once()
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert messages.count("Merged #1 into develop (ddddddd)") == 1
+    assert "#1 was merged on GitHub" not in messages
+    assert store.get(REPO, 1).phase is Phase.done
+
+
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))

@@ -216,7 +216,10 @@ merge.
   the open list is re-read once: merged or closed → `done`. A `done` record that is still on
   the open list is re-read once with `get_pr_details`: merged or closed keeps it `done`, and
   only an open, unmerged PR is treated as reopened. That extra request is made only for a
-  `done` record on the open list, not on every poll. A merge the poller sees logs
+  `done` record on the open list, not on every poll. The stored record is read again when
+  the pass writes its results: a stored `done` record is not overwritten unless this pass
+  confirmed with `get_pr_details` that the PR was reopened, so a merge that lands mid-poll
+  stays `done` and is not reported again. A merge the poller sees logs
   `#N was merged on GitHub` once; a merge by GitKeeper logs
   `Merged #N into <branch> (<short sha>)` once.
 - Offline: keep last state, show "offline", make no transitions.
