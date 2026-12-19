@@ -61,10 +61,15 @@ def test_mascot_pose_maps_every_state(state, stage, queue, pose):
     assert mascot_pose(state, stage, queue) == pose
 
 
+LADDERS = (("opencode-go/step-5",), ("opencode-go/hy4",))
+BACK_AT = datetime(2026, 12, 7, 22, 40).astimezone()
+
+
 class FakeStore:
-    def __init__(self, active=(), fail=False, focus=None):
+    def __init__(self, active=(), fail=False, focus=None, resting=None):
         self.settings, self.active, self.fail = {}, list(active), fail
         self.focus = focus
+        self.resting = resting or {}
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -81,7 +86,7 @@ class FakeStore:
         return []
 
     def resting_models(self, now):
-        return {}
+        return self.resting
 
     def focus_pr(self):
         return self.focus
@@ -90,6 +95,256 @@ class FakeStore:
 def make(auth="", store=None, times=None, **kwargs):
     times = times or [NOW]
     return HomeViewModel(store, auth_check=lambda: auth, now=lambda: times[0], **kwargs)
+
+
+def headline_home(
+    active=(),
+    *,
+    autopilot_on=True,
+    ladders=LADDERS,
+    resting=None,
+    catalog=None,
+    times=None,
+    **kwargs,
+):
+    store = FakeStore(active=active, resting=resting)
+    if catalog is not None:
+        store.settings["model_catalog"] = json.dumps(catalog)
+    return make(
+        store=store,
+        autopilot_on=autopilot_on,
+        ladders=lambda: ladders,
+        times=times,
+        utcnow=lambda: datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc),
+        **kwargs,
+    )
+
+
+def building_home(times=None):
+    home = headline_home(times=times)
+    home._next_task_value = next_task(591)
+    home._builder_line("#591: building with hy4")
+    return home
+
+
+def reviewing_home(times=None):
+    home = headline_home(times=times)
+    home.autopilotStatus("#604: reviewing with step-5")
+    return home
+
+
+def fixing_home(times=None):
+    home = headline_home(times=times)
+    home.autopilotStatus("#604: fixing with hy4")
+    return home
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        (headline_home, "Idle · nothing to do"),
+        (building_home, "Working · building #591 with hy4 · 0:00"),
+        (reviewing_home, "Working · reviewing #604 with step-5 · 0:00"),
+        (fixing_home, "Working · fixing #604 with hy4 · 0:00"),
+        (lambda: headline_home([record(604, Phase.ci_pending)]), "Waiting · CI on #604"),
+        (
+            lambda: headline_home(
+                [record(604, Phase.review_needed)],
+                resting={"opencode-go/step-5": BACK_AT},
+            ),
+            "Waiting · models back at 22:40",
+        ),
+        (
+            lambda: headline_home([record(604, Phase.ready_to_merge)]),
+            "Your turn · #604 is ready to merge",
+        ),
+        (lambda: headline_home([record(604, Phase.blocked)]), "Your turn · #604 is blocked"),
+        (
+            lambda: headline_home(
+                [record(604, Phase.review_needed)], catalog=["opencode-go/other"]
+            ),
+            "Your turn · pick models in Settings",
+        ),
+        (
+            lambda: headline_home([record(604, Phase.review_needed)], autopilot_on=False),
+            "Autopilot off · #604 waits for review",
+        ),
+        (
+            lambda: headline_home([record(604, Phase.changes_requested)], autopilot_on=False),
+            "Autopilot off · #604 waits for a fix",
+        ),
+        (
+            lambda: headline_home([record(604, Phase.ready_to_merge)], autopilot_on=False),
+            "Autopilot off · #604 is ready to merge",
+        ),
+        (
+            lambda: headline_home([record(604, Phase.blocked)], autopilot_on=False),
+            "Autopilot off · #604 is blocked",
+        ),
+        (lambda: headline_home(autopilot_on=False), "Autopilot off"),
+    ],
+)
+def test_headline_matches_every_situation(setup, expected):
+    assert setup().headline == expected
+
+
+@pytest.mark.parametrize(
+    ("phase", "expected"),
+    [
+        (Phase.ci_pending, "Waiting · CI on #604"),
+        (Phase.blocked, "Your turn · #604 is blocked"),
+        (Phase.ready_to_merge, "Your turn · #604 is ready to merge"),
+    ],
+)
+def test_headline_names_the_lowest_pr_in_a_situation(phase, expected):
+    assert headline_home([record(610, phase), record(604, phase)]).headline == expected
+
+
+def test_off_headline_names_the_lowest_waiting_pr():
+    home = headline_home(
+        [record(610, Phase.review_needed), record(604, Phase.review_needed)],
+        autopilot_on=False,
+    )
+    assert home.headline == "Autopilot off · #604 waits for review"
+
+
+def test_off_headline_prefers_the_owner_turn_over_a_waiting_pr():
+    home = headline_home(
+        [record(604, Phase.review_needed), record(610, Phase.blocked)],
+        autopilot_on=False,
+    )
+    assert home.headline == "Autopilot off · #610 is blocked"
+
+
+def test_waiting_for_ci_wins_over_resting_models():
+    home = headline_home(
+        [record(604, Phase.ci_pending), record(591, Phase.review_needed)],
+        resting={"opencode-go/step-5": BACK_AT},
+    )
+    assert home.headline == "Waiting · CI on #604"
+
+
+def test_headline_follows_the_winning_situation_in_order():
+    store = FakeStore(active=[record(604, Phase.ready_to_merge), record(591, Phase.ci_pending)])
+    home = make(
+        store=store,
+        autopilot_on=True,
+        ladders=lambda: LADDERS,
+        utcnow=lambda: datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc),
+    )
+    home._next_task_value = next_task(591)
+    home._builder_line("#591: building with hy4")
+    home.autopilotStatus("#604: reviewing with step-5")
+    assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
+
+    home.autopilotStatus("#604: approved by step-5")
+    assert home.headline == "Working · building #591 with hy4 · 0:00"
+
+    home._apply_builder("opened https://github.com/x/pull/1", "")
+    home.tick()
+    assert home.headline == "Your turn · #604 is ready to merge"
+
+    store.active = [record(591, Phase.ci_pending)]
+    home.tick()
+    assert home.headline == "Waiting · CI on #591"
+
+    store.active = [record(591, Phase.review_needed)]
+    store.resting = {"opencode-go/step-5": BACK_AT}
+    home.tick()
+    assert home.headline == "Waiting · models back at 22:40"
+
+    store.active, store.resting = [], {}
+    home.tick()
+    assert home.headline == "Idle · nothing to do"
+
+
+def test_merged_pr_changes_the_headline_at_the_next_tick():
+    store = FakeStore(active=[record(604, Phase.ready_to_merge)])
+    home = make(store=store, autopilot_on=True, ladders=lambda: LADDERS)
+    assert home.headline == "Your turn · #604 is ready to merge"
+
+    store.active = []
+    home.tick()
+
+    assert home.headline == "Idle · nothing to do"
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        (reviewing_home, "Working · reviewing #604 with step-5 · 1:05"),
+        (fixing_home, "Working · fixing #604 with hy4 · 1:05"),
+        (building_home, "Working · building #591 with hy4 · 1:05"),
+    ],
+)
+def test_running_timer_stays_for_reviews_fixes_and_builds(setup, expected):
+    times = [NOW]
+    home = setup(times)
+    times[0] = NOW + timedelta(seconds=65)
+
+    home.tick()
+
+    assert home.headline == expected
+
+
+@pytest.mark.parametrize(
+    ("active", "building"),
+    [
+        ([], True),
+        ([record(604, Phase.ready_to_merge)], False),
+        ([record(604, Phase.blocked)], False),
+    ],
+)
+def test_idle_status_is_not_logged_while_a_build_runs_or_a_pr_needs_the_owner(active, building):
+    home = headline_home(active)
+    if building:
+        home._builder_line("#591: building with hy4")
+    before = len(home.activity)
+
+    home.autopilotStatus("idle: nothing to do")
+
+    assert len(home.activity) == before
+    assert all(entry["message"] != "idle: nothing to do" for entry in home.activity)
+
+
+@pytest.mark.parametrize(
+    ("setup", "state", "pose"),
+    [
+        (building_home, "working", "gear"),
+        (reviewing_home, "working", "scroll"),
+        (fixing_home, "working", "wrench"),
+        (lambda: headline_home([record(604, Phase.blocked)]), "working", "droop"),
+        (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working", "sit"),
+        (lambda: headline_home(autopilot_on=False), "paused", "sleepy"),
+        (headline_home, "working", "sit"),
+    ],
+)
+def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
+    home = setup()
+    assert home.state == state
+    assert home.mascotPose == pose
+
+
+def test_error_sign_in_and_stopped_headlines_stay():
+    error = make(store=FakeStore(fail=True))
+    error.start()
+    assert (error.state, error.headline, error.mascotPose) == (
+        "error",
+        "Error · read only",
+        "droop",
+    )
+
+    auth = make("gh: not logged in")
+    auth.start()
+    assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
+
+    stopped = make()
+    stopped.start()
+    stopped.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    assert (stopped.state, stopped.headline) == (
+        "stopped",
+        "Autopilot stopped · RuntimeError: boom. Restart GitKeeper.",
+    )
 
 
 def test_refresh_connections_does_not_block_the_caller():
