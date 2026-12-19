@@ -101,6 +101,8 @@ def build_once(
         )
         at = tick()
         if model is None:
+            if failure == "paused":
+                return "paused"
             reason = failure or "no worker ran"
             store.record_event(repository, number, "builder_failed", reason[-800:], at=at)
             return f"failed: {reason}"
