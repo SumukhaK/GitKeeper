@@ -280,7 +280,7 @@ def test_a_reply_without_asks_gets_one_targeted_follow_up(env):
     follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
     assert "left out the ASKS list" in follow_up
     assert "Ask 1" in follow_up
-    assert "ASKS:\n1. done" in follow_up
+    assert "ASKS:\n1. <done, open or waived>" in follow_up
     assert "done" in follow_up and "open" in follow_up and "waived" in follow_up
     assert "earlier reviews' Ask labels in the packet" in follow_up
     assert "not the findings in your new review" in follow_up
@@ -373,7 +373,7 @@ def test_the_follow_up_lists_one_line_per_expected_ask(env):
     run(env, runner)
 
     follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
-    assert "ASKS:\n1. done\n2. done\n" in follow_up
+    assert "ASKS:\n1. <done, open or waived>\n2. <done, open or waived>\n" in follow_up
     assert "3. " not in follow_up
 
 

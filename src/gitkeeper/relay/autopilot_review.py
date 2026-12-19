@@ -164,13 +164,13 @@ def _block(actions, repository: str, number: int, reason: str) -> str:
 
 
 def _asks_follow_up(expected: tuple[int, ...], reply: str) -> str:
-    exact = "\n".join(["ASKS:", *(f"{number}. done" for number in expected)])
+    exact = "\n".join(["ASKS:", *(f"{number}. <done, open or waived>" for number in expected)])
     return (
-        f"You left out the ASKS list. Reply with only this ASKS list for "
+        f"You left out the ASKS list. Reply with only this ASKS list, filled in, for "
         f"{_ask_labels(expected)} and nothing else:\n\n{exact}\n\n"
-        "Use done, open or waived for each ask. The numbers are the earlier "
-        "reviews' Ask labels in the packet, not the findings in your new review. "
-        f"Answer for the review you wrote:\n\n{reply}"
+        "Use one of the three words for each ask, and done only if it is fixed. "
+        "The numbers are the earlier reviews' Ask labels in the packet, not the "
+        f"findings in your new review. Answer for the review you wrote:\n\n{reply}"
     )
 
 
