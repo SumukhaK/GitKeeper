@@ -55,7 +55,7 @@ def on_result(
 ) -> None:
     """Rest a limited model until the reset OpenCode reports, or the retry window."""
     if result.error_kind == "limit":
-        window = _reset_window(result.raw_error)
+        window = _reset_window(f"{result.raw_error}\n{result.text}")
         if window is None:
             window = timedelta(minutes=retry_after_minutes)
         store.rest_model(model, now + window)

@@ -82,9 +82,8 @@ def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
     assert failure == f"glm-5.3: {message}"
 
 
-def test_a_limit_never_reads_its_message_or_reset_from_the_models_own_text(tmp_path):
-    text = "It parses messages such as 'resets in 3d'."
-    autopilot = AutopilotConfig()
+def test_a_limit_names_the_model_from_the_result_text_when_raw_error_is_empty(tmp_path):
+    message = "Free usage limit reached (monthly, resets in 3d)"
     store = RelayStore(tmp_path / "relay.db")
     try:
         model, output, failure = run_worker(
@@ -94,18 +93,17 @@ def test_a_limit_never_reads_its_message_or_reset_from_the_models_own_text(tmp_p
             [MODEL],
             "do it",
             tmp_path,
-            lambda argv, **kwargs: RunResult(text, "limit", ""),
-            autopilot,
+            lambda argv, **kwargs: RunResult(message, "limit", ""),
+            AutopilotConfig(),
             NOW,
             lambda _: None,
             environment=lambda: {"GH_TOKEN": "github_pat_worker"},
         )
-        resting = store.resting_models(NOW)
+        assert store.resting_models(NOW) == {MODEL: NOW + timedelta(days=3)}
     finally:
         store.close()
     assert (model, output) == (None, "")
-    assert failure == "glm-5.3: limit"
-    assert resting == {MODEL: NOW + timedelta(minutes=autopilot.retry_after_minutes)}
+    assert failure == f"glm-5.3: {message}"
 
 
 def test_a_limit_hit_mid_run_rests_and_records_usage_from_the_end_time(tmp_path):

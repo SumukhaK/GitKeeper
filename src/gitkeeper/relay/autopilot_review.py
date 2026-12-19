@@ -148,7 +148,7 @@ def _run_review_call(
     store.record_run_usage(at, repository, number, "review", model, result.usage, result.error_kind)
     if result.error_kind == "limit":
         ladder.on_result(store, model, result, at, autopilot.retry_after_minutes)
-        reason = result.raw_error or "limit"
+        reason = result.raw_error or result.text or "limit"
         return _CallOutcome(limit=f"{_short(model)}: {reason}")
     store.set_last_model(repository, number, model)
     if result.error_kind != "none":
