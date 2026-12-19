@@ -361,9 +361,7 @@ def test_every_blocked_reason_the_relay_sets_is_explained():
     relay = Path(__file__).parents[2] / "src" / "gitkeeper" / "relay"
     code = "\n".join(path.read_text(encoding="utf-8") for path in relay.glob("*.py"))
     reasons = set(
-        re.findall(
-            r'blocked_reason="(\w+)"|(?:\.block\(\w+, |_block\(\w+, \w+, )\w+, f?"(\w+)', code
-        )
+        re.findall(r'blocked_reason="(\w+)"|(?:\.block\(\w+, \w+, |\._block\()f?"(\w+)', code)
     )
     reasons = {first or second for first, second in reasons} | set(_BLOCKING_CHECKS.values())
 
