@@ -236,23 +236,18 @@ def test_headline_follows_the_winning_situation_in_order():
     home._builder_line("#591: building with hy4")
     home.autopilotStatus("#604: reviewing with step-5")
     assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
-
     home.autopilotStatus("#604: approved by step-5")
     assert home.headline == "Working · building #591 with hy4 · 0:00"
-
     home._apply_builder("opened https://github.com/x/pull/1", "")
     home.tick()
     assert home.headline == "Your turn · #604 is ready to merge"
-
     store.active = [record(591, Phase.ci_pending)]
     home.tick()
     assert home.headline == "Waiting · CI on #591"
-
     store.active = [record(591, Phase.review_needed)]
     store.resting = {"opencode-go/step-5": BACK_AT}
     home.tick()
     assert home.headline == "Waiting · models back at 22:40"
-
     store.active, store.resting = [], {}
     home.tick()
     assert home.headline == "Idle · nothing to do"
@@ -262,10 +257,8 @@ def test_merged_pr_changes_the_headline_at_the_next_tick():
     store = FakeStore(active=[record(604, Phase.ready_to_merge)])
     home = make(store=store, autopilot_on=True, ladders=lambda: LADDERS)
     assert home.headline == "Your turn · #604 is ready to merge"
-
     store.active = []
     home.tick()
-
     assert home.headline == "Idle · nothing to do"
 
 
@@ -281,9 +274,7 @@ def test_running_timer_stays_for_reviews_fixes_and_builds(setup, expected):
     times = [NOW]
     home = setup(times)
     times[0] = NOW + timedelta(seconds=65)
-
     home.tick()
-
     assert home.headline == expected
 
 
@@ -300,9 +291,7 @@ def test_idle_status_is_not_logged_while_a_build_runs_or_a_pr_needs_the_owner(ac
     if building:
         home._builder_line("#591: building with hy4")
     before = len(home.activity)
-
     home.autopilotStatus("idle: nothing to do")
-
     assert len(home.activity) == before
     assert all(entry["message"] != "idle: nothing to do" for entry in home.activity)
 
@@ -333,11 +322,9 @@ def test_error_sign_in_and_stopped_headlines_stay():
         "Error · read only",
         "droop",
     )
-
     auth = make("gh: not logged in")
     auth.start()
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
-
     stopped = make()
     stopped.start()
     stopped.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
