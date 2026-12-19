@@ -12,6 +12,7 @@ from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.cadence import FAST, next_delay
 from gitkeeper.relay.ci_log import infra_signature
+from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import count_changes_requested
@@ -288,6 +289,8 @@ class RelayPoller:
             merged=tuple(key for key in merged if key in changed_keys),
         )
         self._failures = 0
+        if result.merged:
+            close_issues(self._github, result.merged)
         if changed and self._on_change is not None:
             self._on_change(result)
         return result

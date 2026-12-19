@@ -8,6 +8,7 @@ from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt
+from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.packet import (
     EarlierReview,
     PacketIssue,
@@ -211,6 +212,7 @@ class RelayActions:
             repository, pr_number, expected_head_sha=record.reviewed_sha
         )
         self.store.put(state.merged(record))
+        close_issues(self.github, ((repository, pr_number),))
         return f"Merged #{pr_number} into {pr.base_ref} ({sha[:7]})"
 
     def reset(self, repository: str, pr_number: int) -> bool:

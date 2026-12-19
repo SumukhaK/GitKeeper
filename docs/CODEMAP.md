@@ -21,6 +21,7 @@
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
 - `src/gitkeeper/relay/http.py`: HTTPS requests with a CA bundle that survives Qt loading its own OpenSSL. `def ssl_context`, `def https_open`, `def https_open_no_redirect`
+- `src/gitkeeper/relay/issue_close.py`: Close the linked issue when a watched PR merges into the integration branch. `def close_linked_issue`, `def close_issues`
 - `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def is_on`, `def set_on`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def stop_all`, `def run_process`, `def run_opencode`, `def installed_version_error`

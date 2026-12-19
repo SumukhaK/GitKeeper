@@ -193,15 +193,24 @@ class GitHubRestClient(GitHubReads):
             raise GitHubResponseError() from None
 
     def post_pr_comment(self, repository: str, pr_number: int, body: str) -> str:
+        return self.post_issue_comment(repository, pr_number, body)
+
+    def post_issue_comment(self, repository: str, number: int, body: str) -> str:
         if not isinstance(body, str) or not 1 <= len(body) <= 60_000:
             raise ValueError("A comment body must contain 1 to 60,000 characters.")
-        number = _pr_number(pr_number)
         raw, _ = self._write(
-            f"{self._repository_url(repository)}/issues/{number}/comments",
+            f"{self._repository_url(repository)}/issues/{_pr_number(number)}/comments",
             method="POST",
             payload={"body": body},
         )
         return _response_string(_decode_json(raw), "html_url")
+
+    def close_issue(self, repository: str, number: int) -> None:
+        self._write(
+            f"{self._repository_url(repository)}/issues/{_pr_number(number)}",
+            method="PATCH",
+            payload={"state": "closed"},
+        )
 
     def get_job_log(self, repository: str, job_id: int) -> str:
         """The tail of a GitHub Actions job log; empty when the check has no job log.

@@ -566,6 +566,32 @@ def test_merged_line_names_the_pr_merged_on_github():
     assert merged_line(42) == "#42 was merged on GitHub"
 
 
+@pytest.fixture(autouse=True)
+def _close_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr("gitkeeper.relay.poller.close_issues", lambda g, m: calls.append(m))
+    return calls
+
+
+def test_a_merge_seen_by_the_poller_closes_the_linked_issue_once(_close_calls):
+    instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
+    github.details[(REPO, 42)] = details(is_open=False, is_merged=True)
+    result = instance.poll_once()
+    assert result.merged == ((REPO, 42),)
+    assert _close_calls == [((REPO, 42),)]
+    assert instance.poll_once().merged == ()
+    assert _close_calls == [((REPO, 42),)]
+
+
+def test_a_pr_closed_without_merging_leaves_its_issue_alone(_close_calls):
+    instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
+    github.details[(REPO, 42)] = details(is_open=False)
+    result = instance.poll_once()
+    assert result.merged == ()
+    assert store.get(REPO, 42).phase is Phase.done
+    assert _close_calls == []
+
+
 def test_api_failure_preserves_state_and_backs_off_to_five_minutes():
     current = record()
     instance, github, store = poller(store=FakeStore(current), repos=(REPO, OTHER_REPO))

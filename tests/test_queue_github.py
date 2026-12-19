@@ -703,6 +703,7 @@ def _pr_payload(body="Closes #61"):
         "head": {"sha": HEAD_SHA, "ref": "feature/relay", "repo": {"full_name": REPOSITORY}},
         "base": {"sha": BASE_SHA, "ref": "develop"},
         "user": {"login": "SumukhaK"},
+        "merge_commit_sha": COMMIT_SHA,
     }
 
 
@@ -744,6 +745,7 @@ def test_get_pr_details_maps_fields_and_first_closing_reference():
         7,
         BASE_SHA,
         "develop",
+        COMMIT_SHA,
     )
     assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
 
@@ -795,6 +797,27 @@ def test_get_commit_diff_refuses_anything_but_full_shas(base, head):
 
 def test_get_pr_details_requires_the_base_sha():
     payload = _replace(_pr_payload(), ("base",), {"ref": "develop"})
+    client, _ = _client(_Response(payload))
+    with pytest.raises(GitHubResponseError):
+        client.get_pr_details(REPOSITORY, PR_NUMBER)
+
+
+def test_get_pr_details_allows_a_missing_merge_commit_sha():
+    payload = _pr_payload()
+    del payload["merge_commit_sha"]
+    client, _ = _client(_Response(payload))
+    assert client.get_pr_details(REPOSITORY, PR_NUMBER).merge_commit_sha == ""
+
+
+def test_get_pr_details_allows_a_null_merge_commit_sha():
+    payload = _replace(_pr_payload(), ("merge_commit_sha",), None)
+    client, _ = _client(_Response(payload))
+    assert client.get_pr_details(REPOSITORY, PR_NUMBER).merge_commit_sha == ""
+
+
+@pytest.mark.parametrize("value", ["", "bad", COMMIT_SHA.upper(), 7])
+def test_get_pr_details_rejects_an_invalid_merge_commit_sha(value):
+    payload = _replace(_pr_payload(), ("merge_commit_sha",), value)
     client, _ = _client(_Response(payload))
     with pytest.raises(GitHubResponseError):
         client.get_pr_details(REPOSITORY, PR_NUMBER)
@@ -1025,6 +1048,35 @@ def test_post_pr_comment_rejects_unexpected_response_shapes(payload):
     client, _ = _client(_Response(payload))
     with pytest.raises(GitHubResponseError):
         client.post_pr_comment(REPOSITORY, PR_NUMBER, "VERDICT: APPROVE")
+
+
+def test_post_issue_comment_sends_exact_request_and_returns_url():
+    body = "Closed by PR #542"
+    client, opener = _client(_Response({"html_url": COMMENT_URL}))
+    assert client.post_issue_comment(REPOSITORY, 548, body) == COMMENT_URL
+    assert len(opener.calls) == 1
+    call = opener.calls[0]
+    assert call["request"].get_method() == "POST"
+    assert call["url"] == f"{API}/repos/{REPOSITORY}/issues/548/comments"
+    assert json.loads(call["request"].data) == {"body": body}
+
+
+def test_close_issue_sends_exact_request():
+    client, opener = _client(_Response({"number": 548, "state": "closed"}))
+    client.close_issue(REPOSITORY, 548)
+    assert len(opener.calls) == 1
+    call = opener.calls[0]
+    assert call["request"].get_method() == "PATCH"
+    assert call["url"] == f"{API}/repos/{REPOSITORY}/issues/548"
+    assert json.loads(call["request"].data) == {"state": "closed"}
+
+
+@pytest.mark.parametrize("number", [0, -1, True, "548"])
+def test_close_issue_rejects_invalid_numbers_without_request(number):
+    client, opener = _client()
+    with pytest.raises(GitHubResponseError):
+        client.close_issue(REPOSITORY, number)
+    assert opener.calls == []
 
 
 def test_merge_pull_request_sends_exact_request_and_returns_commit_sha():
