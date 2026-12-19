@@ -77,12 +77,12 @@ def fix_once(
         detail = f"{pr.head_sha} {record.phase.value}"
         blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
         store.record_event(repository, number, "fix_no_push", detail, at=at)
-        if blocked:
-            actions.block(repository, number, "worker_no_progress")
-            return "blocked: worker_no_progress"
         if failure:
             store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
             return f"fix failed: {failure}"
+        if blocked:
+            actions.block(repository, number, "worker_no_progress")
+            return "blocked: worker_no_progress"
         return _waiting(store, models, at)
 
     new_head = github.get_pr_details(repository, number).head_sha

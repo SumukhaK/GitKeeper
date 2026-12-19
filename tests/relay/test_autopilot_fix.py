@@ -283,6 +283,18 @@ def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(en
     assert any(kind == "fix_failed" and message in detail for _, kind, detail in events(env))
 
 
+def test_a_limit_is_reported_even_after_an_earlier_no_push(env):
+    no_push_detail = f"{HEAD} changes_requested"
+    env.store.record_event(REPO, 18, "fix_no_push", no_push_detail, at=NOW)
+    message = "Free usage limit reached (monthly, resets in 3d)"
+
+    status = run(env, FakeRunner(RunResult("", "limit", message), RunResult("", "limit", message)))
+
+    assert status == f"fix failed: deepseek-v4-pro: {message}"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert any(kind == "fix_failed" and message in detail for _, kind, detail in events(env))
+
+
 def test_worker_errors_rotate_models_and_retain_output(env):
     runner = FakeRunner(
         RunResult("", "other", "timeout"),
