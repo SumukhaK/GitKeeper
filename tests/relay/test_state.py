@@ -72,7 +72,7 @@ def test_first_seen_accepts_issue_fact_shape() -> None:
     assert advance(None, minimal).phase is Phase.review_needed
 
 
-@pytest.mark.parametrize("current", [None, record(Phase.ready_to_merge)])
+@pytest.mark.parametrize("current", [None, record(Phase.ready_to_merge), record(Phase.done)])
 @pytest.mark.parametrize("closed", [{"is_open": False}, {"is_merged": True}])
 def test_merged_or_closed_pr_is_done(current: PrRecord | None, closed: dict[str, bool]) -> None:
     assert advance(current, facts("passed", **closed)).phase is Phase.done
@@ -294,9 +294,20 @@ def test_block_done_raises() -> None:
         block(record(Phase.done), "manual")
 
 
-def test_done_is_terminal_until_a_new_record_is_created() -> None:
+def test_reopened_pr_in_done_is_treated_as_first_seen() -> None:
+    current = record(Phase.done, review_rounds=2)
+    result = advance(current, facts("passed", head_sha="new"))
+    assert result.phase is Phase.review_needed
+    assert result.review_rounds == 0
+    assert result.head_sha == "new"
+
+
+def test_reopened_pr_with_three_rejections_blocks_again() -> None:
     current = record(Phase.done)
-    assert advance(current, facts("passed", head_sha="new")) is current
+    result = advance(current, facts("passed", review_rounds=MAX_REVIEW_ROUNDS))
+    assert result.phase is Phase.blocked
+    assert result.blocked_reason == "review_rounds_exhausted"
+    assert result.review_rounds == MAX_REVIEW_ROUNDS
 
 
 def test_new_head_invalidates_approval_without_merge_action() -> None:

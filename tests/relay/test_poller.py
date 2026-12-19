@@ -219,6 +219,42 @@ def test_a_stored_pr_is_not_recounted():
     assert github.comment_calls == []
 
 
+def test_a_reopened_pr_returns_to_reviews_and_rebuilds_review_rounds():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = (
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}"),
+    )
+    store = FakeStore(record(phase=Phase.done, review_rounds=2))
+
+    result = poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds) == (Phase.review_needed, 1)
+    assert github.comment_calls == [(REPO, 42)]
+    assert result.changed[0].phase is Phase.review_needed
+    assert store.prompt_writes == [""]
+
+
+def test_a_reopened_pr_with_three_rejections_blocks_without_another_round():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = tuple(
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
+    )
+    store = FakeStore(record(phase=Phase.done))
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds, current.blocked_reason) == (
+        Phase.blocked,
+        3,
+        "review_rounds_exhausted",
+    )
+    assert github.comment_calls == [(REPO, 42)]
+
+
 def checks(*conclusions, required=("ci/test",), head_sha=SHA):
     names = required if len(conclusions) == len(required) else (required[0],) * len(conclusions)
     results = tuple(
