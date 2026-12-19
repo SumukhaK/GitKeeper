@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-11-26. Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-19 (v0.1.6). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -106,6 +106,11 @@ replaced by:
 ## CI results
 - <check name>: <conclusion>
 
+## Earlier reviews
+### Ask <n> · VERDICT: CHANGES_REQUESTED · head <sha>
+WORKER PROMPT:
+<that review's whole worker prompt>
+
 ## Diff
 ```diff
 <unified diff, cut at a line boundary after 60,000 characters>
@@ -114,7 +119,9 @@ replaced by:
 ```
 
 The CI section and the PR body's **Verification** section carry the proof; the reviewer
-judges it. GitKeeper never summarises or edits the diff.
+judges it. GitKeeper never summarises or edits the diff. Each earlier review that carried a
+worker prompt is one numbered **Ask**, even when its prompt holds a list. The diff's fence is
+longer than any backtick run inside it, so the diff can't close it.
 
 ## 6. Verdict format
 
@@ -132,6 +139,10 @@ WORKER PROMPT:
 Parsing (R4) takes the **last** `VERDICT:` line, is case-sensitive, tolerates code fences
 and CRLF, and fails closed: no verdict, unknown value, conflicting verdicts, an empty
 worker prompt, or text after APPROVE are all errors. A failed parse changes nothing.
+
+When the packet has Asks, the review also ends with an `ASKS:` list just before the verdict,
+one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
+refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
 ## 7. Prompts
 
@@ -162,8 +173,13 @@ retries; the poller owns backoff; errors are fixed categories with no response t
 | Prompts | `GET /repos/{o}/{r}/contents/prompts/{name}?ref={default_branch_sha}` |
 | Comment | `POST /repos/{o}/{r}/issues/{n}/comments` |
 | Merge | `PUT /repos/{o}/{r}/pulls/{n}/merge` with `merge_method=squash`, `sha=reviewed_sha` |
+| Close the linked issue | `PATCH /repos/{o}/{r}/issues/{n}`, after a comment naming the merge commit |
+| Review status | `POST /repos/{o}/{r}/statuses/{sha}` (opt-in, [review-status.md](review-status.md)) |
+| Job log | `GET /repos/{o}/{r}/actions/jobs/{id}/logs` |
+| Re-run failed jobs | `POST /repos/{o}/{r}/actions/runs/{id}/rerun-failed-jobs` |
 
-v1 writes no labels.
+v1 writes no labels. GitHub closes an issue by itself only when the PR merges into the default
+branch, so `relay/issue_close.py` closes it when a watched PR merges into `develop`.
 
 ## 9. Credentials
 
@@ -243,11 +259,12 @@ repositories = ["SumukhaK/Setu-mobile"]
 "SumukhaK/Setu-mobile" = ["build", "test"]
 ```
 
-Every listed repository needs a non-empty entry. Mapping per PR head: any run of a required
+Every listed repository needs an entry; an empty one is the owner's explicit choice to run
+without required checks, and its PRs go straight to review. Mapping per PR head: any run of a required
 check that failed → `failed`; every required check has only successful runs → `passed`;
 cancelled, timed out or startup failure → `infra`. A required check with no run yet is
-`pending` (workflows register a few seconds apart) and becomes `infra` only if it is still
-missing 10 minutes after the poller first saw that head SHA (kept in memory; a restart
+`pending` (workflows register a few seconds apart) and becomes `missing` only if it still has
+no run 10 minutes after the poller first saw that head SHA (kept in memory; a restart
 restarts the clock). Running checks are `pending`.
 
 A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check). Its workflows need
@@ -348,8 +365,9 @@ the activity log, so a real limit message can be added to `limit_patterns`.
 ### Model ladders
 
 `relay/ladder.py`: a ladder is an ordered list of model IDs. `next_model(ladder, now)` returns
-the first model that is not resting. A `limit` result rests that model for
-`retry_after_minutes` (default 60) in the store table `model_rest(model, until)`, and the
+the first model that is not resting. A `limit` result rests that model
+until the reset time OpenCode reports ("resets in 3 hours"), else for
+`retry_after_minutes` (default 60), in the store table `model_rest(model, until)`, and the
 same step is retried on the next model straight away. `other` never switches models; a third
 failed review of the same head blocks the PR as `review_failing`.
 
