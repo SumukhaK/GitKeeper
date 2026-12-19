@@ -102,11 +102,6 @@ def _asks_block(lines: list[str]) -> tuple[tuple[tuple[int, str], ...], set[int]
     return tuple(entries), ignored
 
 
-def parse_asks(text: str) -> tuple[tuple[int, str], ...]:
-    """The ASKS list in a reply, ignoring any other text."""
-    return _asks_block(text.splitlines())[0]
-
-
 def _starts_bare_ask(text: str) -> bool:
     match = _ASK_PREFIX.match(text)
     return match is not None and (match.group(1) is not None or text[:1] in "-*+")

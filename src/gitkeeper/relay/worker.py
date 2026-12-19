@@ -10,10 +10,6 @@ from gitkeeper.relay.opencode import RunResult, build_argv
 from gitkeeper.relay.worker_token import worker_environment
 
 
-def _short(model: str) -> str:
-    return model.split("/", 1)[-1]
-
-
 def run_worker(
     store,
     repository: str,
@@ -51,7 +47,7 @@ def run_worker(
         if candidate is None:
             return None, "", failure
         tried.add(candidate)
-        notify(f"#{number}: {action} with {_short(candidate)}")
+        notify(f"#{number}: {action} with {ladder.short_name(candidate)}")
         argv = build_argv(candidate, message, directory=str(worktree), auto=True)
         result = runner(
             argv,
@@ -64,7 +60,7 @@ def run_worker(
             at, repository, number, kind, candidate, result.usage, result.error_kind
         )
         if result.error_kind == "limit":
-            failure = f"{_short(candidate)}: {result.raw_error or 'limit'}"
+            failure = f"{ladder.short_name(candidate)}: {result.raw_error or 'limit'}"
             ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
@@ -73,7 +69,7 @@ def run_worker(
                 repository,
                 number,
                 output_kind,
-                f"{_short(candidate)}: {failure}"[-800:],
+                f"{ladder.short_name(candidate)}: {failure}"[-800:],
                 at=at,
             )
             continue

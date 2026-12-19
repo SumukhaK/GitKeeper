@@ -40,10 +40,6 @@ def review_agent_config() -> dict:
     }
 
 
-def _short(model: str) -> str:
-    return model.split("/", 1)[-1]
-
-
 def review_once(
     actions,
     store,
@@ -60,7 +56,7 @@ def review_once(
     tick = clock or (lambda: now)
     models = ladder.review_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
-        return _waiting(store, models, now)
+        return ladder.waiting("review", store, models, now)
 
     packet, head_sha = actions.pinned_review_packet(repository, number)
 
@@ -149,12 +145,14 @@ def _run_review_call(
     if result.error_kind == "limit":
         ladder.on_result(store, model, result, at, autopilot.retry_after_minutes)
         reason = result.raw_error or "limit"
-        return _CallOutcome(limit=f"{_short(model)}: {reason}")
+        return _CallOutcome(limit=f"{ladder.short_name(model)}: {reason}")
     store.set_last_model(repository, number, model)
     if result.error_kind != "none":
-        if give_back(f"{_short(model)} failed"):
+        if give_back(f"{ladder.short_name(model)} failed"):
             return _CallOutcome(status=f"blocked: review_failing ({result.raw_error})")
-        return _CallOutcome(status=f"review failed on {_short(model)}: {result.raw_error}")
+        return _CallOutcome(
+            status=f"review failed on {ladder.short_name(model)}: {result.raw_error}"
+        )
     return _CallOutcome(result=result)
 
 
@@ -237,7 +235,7 @@ def _follow_up_asks(
     except VerdictError as error:
         return _block(actions, repository, number, f"asks_invalid: {error}"), None
     outcome = "approved" if combined_verdict.approved else "changes requested"
-    return f"{outcome} by {_short(model)}", None
+    return f"{outcome} by {ladder.short_name(model)}", None
 
 
 def _run_attempt(
@@ -301,7 +299,7 @@ def _run_attempt(
     except VerdictError:
         return None, None
     outcome = "approved" if verdict.approved else "changes requested"
-    return f"{outcome} by {_short(model)}", None
+    return f"{outcome} by {ladder.short_name(model)}", None
 
 
 def _run_ladder(
@@ -330,7 +328,7 @@ def _run_ladder(
         if model is None:
             break
         remaining = tuple(candidate for candidate in remaining if candidate != model)
-        notify(f"#{number}: reviewing with {_short(model)}")
+        notify(f"#{number}: reviewing with {ladder.short_name(model)}")
         for _attempt in range(2):
             status, limit = _run_attempt(
                 actions,
@@ -358,12 +356,6 @@ def _run_ladder(
         return "blocked: review_unreadable"
     if limit_reason is not None:
         actions.review_failed(repository, number, f"all review models are resting: {limit_reason}")
-        return f"{_waiting(store, models, tick())} ({limit_reason})"
+        return f"{ladder.waiting('review', store, models, tick())} ({limit_reason})"
     actions.review_failed(repository, number, "all review models are resting")
-    return _waiting(store, models, tick())
-
-
-def _waiting(store, models, now: datetime) -> str:
-    resting = store.resting_models(now)
-    until = min(resting[model] for model in models if model in resting)
-    return f"waiting: all review models resting until {until.astimezone():%H:%M}"
+    return ladder.waiting("review", store, models, tick())

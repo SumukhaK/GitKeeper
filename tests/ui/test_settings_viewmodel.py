@@ -34,6 +34,9 @@ class FakeStore:
     def set_setting(self, key, value):
         self.settings[key] = value
 
+    def set_focus_pr(self, repo, number):
+        self.settings["focus_pr"] = f"{repo}#{number}"
+
 
 def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
     return SimpleNamespace(
