@@ -10,7 +10,7 @@
 - `src/gitkeeper/queue/github.py`: GitHub control-plane REST adapter. `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`: GitKeeper relay package.
 - `src/gitkeeper/relay/actions.py`: Relay-layer owner actions shared by manual and autopilot callers. `class RelayActions`
-- `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `class Autopilot`
+- `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def off_status`, `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: One autopilot fix run: run the worker ladder on a worktree and check for a new head. `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def build_once`
@@ -21,7 +21,7 @@
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
 - `src/gitkeeper/relay/http.py`: HTTPS requests with a CA bundle that survives Qt loading its own OpenSSL. `def ssl_context`, `def https_open`, `def https_open_no_redirect`
-- `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
+- `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def on_result`, `def is_paused`, `def set_paused`, `def is_on`, `def set_on`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def stop_all`, `def run_process`, `def run_opencode`, `def installed_version_error`
 - `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `class EarlierReview`, `def earlier_asks`, `def build_review_packet`

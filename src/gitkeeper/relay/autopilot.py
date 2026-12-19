@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -32,6 +32,15 @@ _REMOVE_RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2))
 def _one_line(error: Exception) -> str:
     lines = str(error).strip().splitlines()
     return lines[-1] if lines else ""
+
+
+def off_status(records: Iterable[PrRecord]) -> str:
+    for record in sorted(records, key=lambda r: r.number):
+        if record.phase in (Phase.review_needed, Phase.awaiting_verdict):
+            return f"#{record.number} waits for review; autopilot is off"
+        if record.phase in (Phase.changes_requested, Phase.ci_failed):
+            return f"#{record.number} waits for a fix; autopilot is off"
+    return ""
 
 
 class Autopilot:
@@ -66,15 +75,12 @@ class Autopilot:
         self._review_lock = threading.Lock()
 
     def step(self, now: datetime) -> str:
-        if self.runtime is not None:
-            if not self.runtime.is_set():
-                return "autopilot stopped"
-        elif not self.config.autopilot.enabled:
-            return "autopilot off"
         reserved: tuple[str, int] | None = None
         try:
-            if ladder.is_paused(self.store):
-                return "autopilot paused"
+            if (self.runtime is not None and not self.runtime.is_set()) or not ladder.is_on(
+                self.config, self.store
+            ):
+                return off_status(self.store.list_active()) or "autopilot off"
             records = sorted(self.store.list_active(), key=lambda r: r.number)
             removal = self._remove_finished(records, now)
             rerun = self._rerun_infra(records)

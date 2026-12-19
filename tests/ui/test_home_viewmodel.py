@@ -143,12 +143,38 @@ def test_start_checks_auth_then_resumes_and_stop_pauses():
         start_runtime=lambda: runtime.append("start"),
         stop_runtime=lambda: runtime.append("stop"),
     )
+    seen = []
+    home.autopilot_changed.connect(seen.append)
     home.start()
     assert (home.state, store.settings["autopilot_paused"]) == ("working", "false")
     assert runtime == ["start"]
+    assert seen == [True]
     home.stop()
     assert (home.state, store.settings["autopilot_paused"]) == ("paused", "true")
+    assert (home.status, home.stage) == ("Autopilot off", "")
     assert runtime == ["start", "stop"]
+    assert seen == [True, False]
+
+
+def test_stop_names_the_pr_waiting_because_autopilot_is_off():
+    store = FakeStore(active=[record(56, Phase.review_needed)])
+    home = make(store=store)
+
+    home.start()
+    home.stop()
+
+    assert (home.state, home.status) == ("paused", "Autopilot off")
+    assert home.stage == "#56 waits for review; autopilot is off"
+
+
+def test_a_persisted_off_state_starts_home_off_with_the_waiting_pr():
+    store = FakeStore(active=[record(56, Phase.changes_requested)])
+    store.settings["autopilot_paused"] = "true"
+
+    home = make(store=store)
+
+    assert (home.state, home.status) == ("paused", "Autopilot off")
+    assert home.stage == "#56 waits for a fix; autopilot is off"
 
 
 @pytest.mark.parametrize(
