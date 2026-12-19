@@ -16,7 +16,6 @@ from PySide6.QtGui import QGuiApplication
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
-from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 
@@ -366,7 +365,7 @@ class HomeViewModel(QObject):
             self._load_usage()
 
     def _load_usage(self) -> None:
-        """GitKeeper's own runs per ladder model, for any provider."""
+        """GitKeeper's own runs per model that ran, for any provider."""
         now = self._utcnow()
         if self._usage_period == "week":
             since = now - timedelta(days=7)
@@ -379,15 +378,15 @@ class HomeViewModel(QObject):
                 resting = self._store.resting_models(now)
         review, worker = self._ladder_pair()
         self._usage_rows = [
-            self._usage_row(model, totals.get(model), resting.get(model))
-            for model in dict.fromkeys((*review, *worker))
+            self._usage_row(model, totals[model], resting.get(model))
+            for model in dict.fromkeys((*review, *worker, *totals))
+            if model in totals
         ]
         self._usage_loaded_at = self._now()
         self.changed.emit()
 
     def _usage_row(self, model: str, totals, resting_until) -> dict:
         t = self._translator.text
-        totals = totals or ModelTotals(model, 0, 0, 0, 0, 0, 0, 0, None)
         resting = ""
         if resting_until is not None:
             time_text = resting_until.astimezone().strftime("%H:%M")
