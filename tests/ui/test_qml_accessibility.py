@@ -1614,3 +1614,39 @@ def test_worker_prompt_is_collapsed_and_toggles_per_pr():
     click(window, "reviewWorkerPromptToggle56Button")
     assert prompt.property("visible") is False
     engine.deleteLater()
+
+
+def open_popup(name):
+    if name == "nextTaskDialog":
+        application, engine, window, *_ = load_main_window()
+        show_next_task(window, next_task_card_task())
+    elif name == "reviewMergeDialog":
+        application, engine, window, _ = open_reviews(Phase.ready_to_merge)
+    else:
+        application, engine, window, *_ = open_settings()
+    window._popup_engine = engine
+    return application, window, find_control(window, name)
+
+
+def popup_rect(dialog):
+    frame = dialog.property("contentItem").parentItem()
+    return frame.mapRectToScene(frame.boundingRect())
+
+
+@pytest.mark.parametrize("name", ["nextTaskDialog", "reviewMergeDialog", "settingsSignOutDialog"])
+def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
+    application, window, dialog = open_popup(name)
+    window.resize(900, 620)
+    application.processEvents()
+    dialog.open()
+
+    for width, height in ((900, 620), (1920, 1080), (720, 500)):
+        window.resize(width, height)
+        application.processEvents()
+        popup = popup_rect(dialog)
+        assert abs(popup.center().x() - width / 2) <= 1, (width, popup)
+        assert abs(popup.center().y() - height / 2) <= 1, (height, popup)
+        assert popup.left() >= 0 and popup.right() <= width
+        assert popup.top() >= 0 and popup.bottom() <= height
+    dialog.close()
+    window._popup_engine.deleteLater()
