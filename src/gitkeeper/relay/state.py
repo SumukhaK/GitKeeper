@@ -112,7 +112,7 @@ def advance(record: PrRecord | None, facts: PrFacts) -> PrRecord:
     if record is None:
         return _first_seen(facts)
     if record.phase is Phase.done:
-        return record
+        return _first_seen(facts)
     if facts.head_sha != record.head_sha:
         return _new_head(record, facts)
     if record.phase is Phase.ci_pending or _blocked_reason(facts) is not None:

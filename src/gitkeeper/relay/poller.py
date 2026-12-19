@@ -188,7 +188,7 @@ class RelayPoller:
                     missing = _missing(state) if outcome == "missing" else ()
                 current = self._store.get(repo, pr.pr_number)
                 rounds = 0
-                if current is None:
+                if current is None or current.phase is Phase.done:
                     comments = self._github.get_pr_comments(repo, pr.pr_number)
                     rounds = count_changes_requested(comments)
                 facts = PrFacts(
@@ -237,7 +237,7 @@ class RelayPoller:
             if old == item:
                 continue
             activity = True
-            stale_prompt = old is None or old.head_sha != item.head_sha
+            stale_prompt = old is None or old.phase is Phase.done or old.head_sha != item.head_sha
             self._store.put(item, worker_prompt="" if stale_prompt else None)
             if old is None or old.phase is not item.phase:
                 changed.append(item)
