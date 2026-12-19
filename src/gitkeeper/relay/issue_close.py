@@ -27,6 +27,8 @@ def close_linked_issue(github, repository: str, pr_number: int) -> None:
         issue = github.get_issue(repository, pr.linked_issue)
         if not issue.is_open:
             return
+        if not pr.merge_commit_sha:
+            raise ValueError("merge commit SHA is required")
         github.post_issue_comment(
             repository,
             issue.number,
