@@ -55,7 +55,9 @@ def review_once(
     now: datetime,
     folder_root: Path,
     progress: Callable[[str], None] | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> str:
+    tick = clock or (lambda: now)
     models = ladder.review_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
@@ -66,7 +68,7 @@ def review_once(
         """Requeue the PR, or block it once this head has failed too often; True if blocked."""
         if store.get(repository, number).head_sha != head_sha:
             return False  # A new push already restarted the PR.
-        store.record_event(repository, number, "review_failed", head_sha, at=now)
+        store.record_event(repository, number, "review_failed", head_sha, at=tick())
         if store.count_events(repository, number, "review_failed", head_sha) >= MAX_FAILURES:
             actions.block(repository, number, "review_failing")
             return True
@@ -91,6 +93,7 @@ def review_once(
                 now,
                 progress or (lambda _: None),
                 give_back,
+                clock=tick,
             )
         except Exception:
             give_back("review failed")
@@ -134,17 +137,17 @@ def _run_review_call(
     autopilot: AutopilotConfig,
     now: datetime,
     give_back: Callable[[str], bool],
+    clock: Callable[[], datetime] | None = None,
 ) -> _CallOutcome:
     result = runner(
         argv,
         timeout_s=autopilot.review_timeout_s,
         limit_patterns=autopilot.limit_patterns,
     )
-    store.record_run_usage(
-        now, repository, number, "review", model, result.usage, result.error_kind
-    )
+    at = (clock or (lambda: now))()
+    store.record_run_usage(at, repository, number, "review", model, result.usage, result.error_kind)
     if result.error_kind == "limit":
-        ladder.on_result(store, model, result, now, autopilot.retry_after_minutes)
+        ladder.on_result(store, model, result, at, autopilot.retry_after_minutes)
         return _CallOutcome(limited=True)
     store.set_last_model(repository, number, model)
     if result.error_kind != "none":
@@ -196,6 +199,7 @@ def _follow_up_asks(
     autopilot: AutopilotConfig,
     now: datetime,
     give_back: Callable[[str], bool],
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[str | None, bool]:
     outcome = _run_review_call(
         store,
@@ -207,6 +211,7 @@ def _follow_up_asks(
         autopilot,
         now,
         give_back,
+        clock=clock,
     )
     if outcome.limited:
         return None, True
@@ -247,6 +252,7 @@ def _run_attempt(
     autopilot: AutopilotConfig,
     now: datetime,
     give_back: Callable[[str], bool],
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[str | None, bool]:
     outcome = _run_review_call(
         store,
@@ -258,6 +264,7 @@ def _run_attempt(
         autopilot,
         now,
         give_back,
+        clock=clock,
     )
     if outcome.limited:
         return None, True
@@ -283,6 +290,7 @@ def _run_attempt(
             autopilot,
             now,
             give_back,
+            clock=clock,
         )
     try:
         byline = f"GitKeeper autopilot review · {model} · {head_sha}"
@@ -308,12 +316,15 @@ def _run_ladder(
     now: datetime,
     notify: Callable[[str], None],
     give_back: Callable[[str], bool],
+    clock: Callable[[], datetime] | None = None,
 ) -> str:
+    tick = clock or (lambda: now)
     remaining = tuple(models)
     unreadable = False
     expected = actions.expected_asks(repository, number)
     while True:
-        model = ladder.next_model(remaining, store.resting_models(now), now)
+        at = tick()
+        model = ladder.next_model(remaining, store.resting_models(at), at)
         if model is None:
             break
         remaining = tuple(candidate for candidate in remaining if candidate != model)
@@ -332,6 +343,7 @@ def _run_ladder(
                 autopilot,
                 now,
                 give_back,
+                clock=tick,
             )
             if limited:
                 break
@@ -342,7 +354,7 @@ def _run_ladder(
         actions.block(repository, number, "review_unreadable")
         return "blocked: review_unreadable"
     actions.review_failed(repository, number, "all review models are resting")
-    return _waiting(store, models, now)
+    return _waiting(store, models, tick())
 
 
 def _waiting(store, models, now: datetime) -> str:

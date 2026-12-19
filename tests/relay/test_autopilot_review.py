@@ -498,6 +498,37 @@ def test_every_review_call_records_its_usage_including_limits_and_failures(env):
     ]
 
 
+def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+
+    def runner(argv, *, timeout_s, limit_patterns):
+        current[0] = end
+        return RunResult("", "limit", "monthly, resets in 3d")
+
+    status = review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        runner=runner,
+        now=NOW,
+        folder_root=env.root,
+        clock=lambda: current[0],
+    )
+
+    assert status.startswith("waiting: all review models resting until")
+    assert env.store.resting_models(end) == {
+        OPUS: end + timedelta(days=3),
+        SONNET: end + timedelta(days=3),
+    }
+    assert usage_rows(env.store) == [
+        (end.isoformat(), 18, "review", OPUS, 0, None, "limit"),
+        (end.isoformat(), 18, "review", SONNET, 0, None, "limit"),
+    ]
+
+
 def test_an_unreadable_retry_records_both_review_calls(env):
     runner = FakeRunner(ok("no verdict here"), ok(APPROVE))
 

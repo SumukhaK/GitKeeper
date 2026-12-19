@@ -344,12 +344,10 @@ the activity log, so a real limit message can be added to `limit_patterns`.
 ### Model ladders
 
 `relay/ladder.py`: a ladder is an ordered list of model IDs. `next_model(ladder, now)` returns
-the first model that is not resting. A `limit` result rests that model until the reset time
-OpenCode reports in its message (`resets in 3d`), or for `retry_after_minutes` (default 60) when
-it reports none, in the store table `model_rest(model, until)`; the rest and the `run_usage` row
-start from when the run ended, not when it started. The same step is retried on the next model
-straight away. `other` never switches models; a third failed review of the same head blocks the
-PR as `review_failing`.
+the first model that is not resting. A `limit` result rests that model for
+`retry_after_minutes` (default 60) in the store table `model_rest(model, until)`, and the
+same step is retried on the next model straight away. `other` never switches models; a third
+failed review of the same head blocks the PR as `review_failing`.
 
 `ladder.unavailable(models, catalog)` lists the entries missing from the model catalog (a
 failed catalog read makes none unavailable). Settings saves the last good catalog in the store;

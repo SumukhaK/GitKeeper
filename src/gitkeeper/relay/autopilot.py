@@ -227,6 +227,8 @@ class Autopilot:
             "now": now,
             "progress": self._progress,
         }
+        if self.clock is not None:
+            common["clock"] = self.clock
         repository, number = record.repository, record.number
         try:
             if kind == "review":
@@ -239,8 +241,6 @@ class Autopilot:
                     **common,
                 )
             else:
-                if self.clock is not None:
-                    common["clock"] = self.clock
                 status = self.fix(
                     self.actions,
                     self.store,
