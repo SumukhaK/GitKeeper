@@ -253,6 +253,7 @@ Item {
                     visible: item.phase === "blocked" && text !== ""
                     text: (t["blocked." + reason[0]] || item.blocked_reason)
                         .replace("{checks}", reason.slice(1).join(": "))
+                        .replace("{asks}", reason.slice(1).join(": "))
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.text; font.pixelSize: 11
                 }

@@ -360,7 +360,11 @@ def test_activating_the_picker_switches_and_saves_the_language():
 def test_every_blocked_reason_the_relay_sets_is_explained():
     relay = Path(__file__).parents[2] / "src" / "gitkeeper" / "relay"
     code = "\n".join(path.read_text(encoding="utf-8") for path in relay.glob("*.py"))
-    reasons = set(re.findall(r'blocked_reason="(\w+)"|\.block\(\w+, \w+, "(\w+)"\)', code))
+    reasons = set(
+        re.findall(
+            r'blocked_reason="(\w+)"|(?:\.block\(\w+, |_block\(\w+, \w+, )\w+, f?"(\w+)', code
+        )
+    )
     reasons = {first or second for first, second in reasons} | set(_BLOCKING_CHECKS.values())
 
     explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
@@ -387,4 +391,28 @@ def test_a_blocked_card_says_why_and_what_to_do():
 
     assert "lint, test" in find_control(window, "reviewsBlockedReason56").property("text")
     assert "no se ejecutaron" in find_control(window, "reviewsBlockedReason56").property("text")
+    engine.deleteLater()
+
+
+def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
+    translator = Translator()
+    application, engine, window, reviews = open_reviews(phase=Phase.blocked, translator=translator)
+    store = reviews._store
+    store.list_active.return_value = [
+        replace(record, blocked_reason="asks_missing: Ask 1") for record in store.list_active()
+    ]
+    reviews.refresh()
+    application.processEvents()
+    reason = find_control(window, "reviewsBlockedReason56")
+    assert reason.property("visible")
+    assert reason.property("text") == (
+        Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
+    )
+
+    translator.select_language(1)
+    application.processEvents()
+
+    text = find_control(window, "reviewsBlockedReason56").property("text")
+    assert "Ask 1" in text
+    assert "no dijo" in text
     engine.deleteLater()

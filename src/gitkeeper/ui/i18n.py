@@ -210,6 +210,13 @@ _ENGLISH = {
     "blocked.review_unreadable": (
         "The automatic review gave no clear verdict. Press Reset to review again."
     ),
+    "blocked.asks_missing": (
+        "The reviewer didn't say whether these earlier asks are done: {asks}. Press Reset to "
+        "review again."
+    ),
+    "blocked.asks_invalid": (
+        "The follow-up's ASKS list was invalid: {asks}. Press Reset to review again."
+    ),
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
     "autopilot.stopped": "autopilot stopped",
@@ -482,6 +489,14 @@ _SPANISH = {
     ),
     "blocked.review_unreadable": (
         "La revisión automática no dio un veredicto claro. Pulsa Restablecer para revisar de nuevo."
+    ),
+    "blocked.asks_missing": (
+        "El revisor no dijo si estas peticiones anteriores están hechas: {asks}. Pulsa "
+        "Restablecer para revisar de nuevo."
+    ),
+    "blocked.asks_invalid": (
+        "La lista ASKS del seguimiento no era válida: {asks}. Pulsa Restablecer para revisar "
+        "de nuevo."
     ),
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
@@ -764,6 +779,14 @@ _FRENCH = {
         "La revue automatique n'a pas donné de verdict clair. Cliquez sur Réinitialiser pour "
         "recommencer."
     ),
+    "blocked.asks_missing": (
+        "Le relecteur n'a pas dit si ces demandes précédentes sont faites : {asks}. Cliquez "
+        "sur Réinitialiser pour recommencer."
+    ),
+    "blocked.asks_invalid": (
+        "La liste ASKS du suivi était invalide : {asks}. Cliquez sur Réinitialiser pour "
+        "recommencer."
+    ),
     "autopilot.off": "pilote automatique désactivé",
     "autopilot.paused": "pilote automatique en pause",
     "autopilot.stopped": "pilote automatique arrêté",
@@ -1039,6 +1062,14 @@ _GERMAN = {
         "Das automatische Review ergab kein klares Verdikt. Klicke auf Zurücksetzen, um es zu "
         "wiederholen."
     ),
+    "blocked.asks_missing": (
+        "Das Review sagt nicht, ob diese früheren Bitten erledigt sind: {asks}. Klicke auf "
+        "Zurücksetzen, um es zu wiederholen."
+    ),
+    "blocked.asks_invalid": (
+        "Die ASKS-Liste der Nachfrage war ungültig: {asks}. Klicke auf Zurücksetzen, um es zu "
+        "wiederholen."
+    ),
     "autopilot.off": "Autopilot aus",
     "autopilot.paused": "Autopilot pausiert",
     "autopilot.stopped": "Autopilot gestoppt",
@@ -1288,6 +1319,8 @@ _CHINESE = {
     "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
+    "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
+    "blocked.asks_invalid": "后续回复的 ASKS 列表无效：{asks}。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
     "autopilot.stopped": "自动驾驶已停止",
