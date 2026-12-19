@@ -253,7 +253,8 @@ class Autopilot:
                     **common,
                 )
                 if self.wake is not None and status.startswith("pushed by"):
-                    self.wake.set()  # Read the new commit at once, before the next step.
+                    # Read the new commit at once, before the next step.
+                    self.wake.set()
         except _HANDLED as error:
             return f"#{record.number}: {kind} failed: {error}"
         return f"#{record.number}: {status}"

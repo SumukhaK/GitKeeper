@@ -25,6 +25,14 @@ def _waiting(store, models, now: datetime) -> str:
     return f"waiting: all worker models resting until {until.astimezone():%H:%M}"
 
 
+def _prompt(actions, record) -> str:
+    if record.phase is Phase.changes_requested:
+        return actions.changes_prompt(record.repository, record.number)
+    if record.phase is Phase.ci_failed:
+        return actions.ci_fix_prompt(record.repository, record.number)
+    raise ValueError(f"fix is not allowed from {record.phase.value}")
+
+
 def fix_once(
     actions,
     store,
@@ -47,12 +55,7 @@ def fix_once(
         return _waiting(store, models, now)
 
     record = store.get(repository, number)
-    if record.phase is Phase.changes_requested:
-        prompt = actions.changes_prompt(repository, number)
-    elif record.phase is Phase.ci_failed:
-        prompt = actions.ci_fix_prompt(repository, number)
-    else:
-        raise ValueError(f"fix is not allowed from {record.phase.value}")
+    prompt = _prompt(actions, record)
     pr = github.get_pr_details(repository, number)
     if pr.head_sha != record.head_sha:
         # The stored review or CI result is for an older commit: the next poll replaces it.
