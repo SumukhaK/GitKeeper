@@ -827,18 +827,13 @@ def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
     assert home.usagePeriod == "today"
 
 
-def test_a_ladder_model_with_no_runs_shows_zero_and_unknown_cost():
-    store = UsageStore()
-    home = quota_home(FakeQuota(), (("openai/gpt",), ()), store=store)
+def test_only_models_that_ran_have_a_usage_row():
+    home = quota_home(FakeQuota(), (("openai/gpt",), ("ollama/qwen",)), store=UsageStore())
+
     home.refreshQuota()
-    assert home.usageRows[0] == {
-        "model": "openai/gpt",
-        "runs": "0 runs · 0 limited",
-        "tokens": "0 tokens",
-        "cached": "Cached: 0 read, 0 written",
-        "cost": "n/a",
-        "resting": "",
-    }
+
+    # openai/gpt is in a list but didn't run; anthropic/claude ran but is in no list any more.
+    assert [row["model"] for row in home.usageRows] == ["ollama/qwen", "anthropic/claude"]
 
 
 def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
@@ -851,11 +846,7 @@ def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
     assert (home.tracksGo, provider.calls) == (True, [True])
     assert [row["model"] for row in home.quotaReviewRows] == ["kimi-k3.1-pro"]
     assert home.quotaWorkerRows == []
-    assert [row["model"] for row in home.usageRows] == [
-        "opencode-go/kimi-k3.1-pro",
-        "anthropic/claude",
-        "ollama/qwen",
-    ]
+    assert [row["model"] for row in home.usageRows] == ["anthropic/claude", "ollama/qwen"]
 
 
 def test_a_saved_go_key_keeps_the_go_card_for_non_go_ladders():

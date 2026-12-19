@@ -465,7 +465,7 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
 
 ### Home usage
 
-Home's **GitKeeper usage** card lists each ladder model with its runs, rate-limited runs,
+Home's **GitKeeper usage** card lists each model that ran, with its runs, rate-limited runs,
 tokens (cached tokens in a tooltip), estimated cost ("n/a" when unknown) and "resting until
 HH:MM", for **Today** or **Last 7 days**, from `store.usage_since`. It counts only runs
 GitKeeper started. The **OpenCode Go plan** card (5-hour, weekly and monthly meters and Go

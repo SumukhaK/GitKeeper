@@ -33,6 +33,7 @@ from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
+from tests.ui.test_home_viewmodel import UsageStore
 from tests.ui.test_home_viewmodel import record as home_record
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
@@ -603,12 +604,15 @@ QUOTA = UsageSnapshot(
 
 
 def open_home_quota(
-    snapshot=QUOTA, ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
+    snapshot=QUOTA,
+    ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",)),
+    home_store=None,
 ):
     provider = QuotaProvider(snapshot)
     application, engine, window, settings, _ = load_main_window(
         quota_provider=provider,
         quota_ladders=ladders,
+        home_store=home_store,
     )
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
@@ -633,11 +637,7 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         assert reset in meter.property("accessibleLabel")
     assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
     assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
-    assert (
-        find_control(window, "usageRow0")
-        .property("accessibleLabel")
-        .startswith("opencode-go/kimi-k3.1-pro, 0 runs")
-    )
+    assert find_control(window, "usageRow0") is None
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
@@ -648,13 +648,14 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
 
 def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
     application, engine, window, _, provider = open_home_quota(
-        ladders=(("anthropic/claude-sonnet-4-5",), ("ollama/qwen",))
+        ladders=(("anthropic/claude",), ("ollama/qwen", "openai/gpt")), home_store=UsageStore()
     )
     home = window._home_view_model
 
     assert find_control(window, "quotaGoCard").property("visible") is False
     assert provider.calls == []
     assert find_control(window, "usageRow1").property("accessibleLabel").startswith("ollama/qwen")
+    assert find_control(window, "usageRow2") is None
     assert find_control(window, "usageNote").property("text") == (
         "Counts only runs GitKeeper started. Costs are estimates; subscription plans may show $0."
     )
