@@ -15,6 +15,7 @@ from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog, process, state, usage
+from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
@@ -118,12 +119,14 @@ class HomeViewModel(QObject):
     _start_checked = Signal(str)
     _auth_checked = Signal(str)
     account_seen = Signal(str)
+    autopilot_changed = Signal(bool)
     _retry_done = Signal(object, object)
 
     def __init__(
         self,
         store=None,
         auth_check=None,
+        autopilot_on=None,
         now=None,
         start_runtime=None,
         stop_runtime=None,
@@ -205,6 +208,11 @@ class HomeViewModel(QObject):
         self._start_checked.connect(self._finish_start)
         self._auth_checked.connect(self._finish_check_auth)
         self._retry_done.connect(self._finish_retry)
+        if autopilot_on is not None:
+            if autopilot_on:
+                self._state, self._status = "working", "Working"
+            else:
+                self._state, self._status = "paused", "Autopilot off"
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -579,31 +587,36 @@ class HomeViewModel(QObject):
 
     @Slot()
     def tick(self) -> None:
+        active = []
         if self._store is not None:
-            with suppress(sqlite3.Error):
+            with suppress(sqlite3.Error, QueueError):
                 active = self._store.list_active()
                 self._queue = len(active)
                 self._apply_current_record(self._current_record(active))
+        if self._state == "paused":
+            self._stage = off_status(active)
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
         loaded = self._usage_loaded_at
         if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
             self._load_usage()
-        if self._progress_started is not None:
+        if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self.changed.emit()
 
-    def _pause(self, paused: bool) -> bool:
-        if self._store is None:
-            return True
-        try:
-            ladder.set_paused(self._store, paused)
-        except (sqlite3.Error, QueueError) as error:
-            self._state, self._status, self._stage = "error", "Error", str(error)
-            self.append("ERROR", f"Could not update autopilot: {error}")
-            return False
+    def _set_autopilot(self, enabled: bool) -> bool:
+        if self._store is not None:
+            try:
+                ladder.set_on(self._store, enabled)
+            except (sqlite3.Error, QueueError) as error:
+                self._state, self._status, self._stage = "error", "Error", str(error)
+                self.append("ERROR", f"Could not update autopilot: {error}")
+                return False
+        if not enabled:
+            self._progress_started, self._progress_label = None, ""
+        self.autopilot_changed.emit(enabled)
         return True
 
     def _check_connection(self) -> tuple[dict, str]:
@@ -708,10 +721,10 @@ class HomeViewModel(QObject):
             if self._stop_runtime is not None:
                 self._stop_runtime()
             self._started_at = None
-            if self._pause(True):
+            if self._set_autopilot(False):
                 self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
-        if not self._pause(False):
+        if not self._set_autopilot(True):
             return self.tick()
         if self._start_runtime is not None:
             self._start_runtime()
@@ -724,7 +737,7 @@ class HomeViewModel(QObject):
 
     @Slot()
     def resume(self) -> None:
-        if not self._pause(False):
+        if not self._set_autopilot(True):
             return self.tick()
         if self._start_runtime is not None:
             self._start_runtime()
@@ -738,9 +751,9 @@ class HomeViewModel(QObject):
         if self._stop_runtime is not None:
             self._stop_runtime()
         self._started_at = None
-        if self._pause(True):
-            self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
-            self.append("INFO", "Autopilot paused.")
+        if self._set_autopilot(False):
+            self._state, self._status, self._stage = "paused", "Autopilot off", ""
+            self.append("INFO", "Autopilot off.")
         self.tick()
 
     @Slot()

@@ -17,7 +17,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import IssueDetails
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
@@ -334,6 +334,106 @@ def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(rel
         release.set()
         assert finished.wait(2)
         assert steps == ["start", "finish"]
+
+
+def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypatch):
+    config, store = relay
+    path = store.path
+    clock = SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait())
+
+    class QuietPoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    class IdleAutopilot:
+        def step(self, now):
+            return "idle: nothing to do"
+
+    def factory(worker_store):
+        return IdleAutopilot()
+
+    monkeypatch.setattr("gitkeeper.__main__.RelayPoller", QuietPoller)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as app:
+        app.store.put(PrRecord(REPO, 56, SHA, Phase.review_needed, 0, 0, None, None))
+        app.home._auth_check = lambda: ""
+        app.home._connection_check = lambda: {}
+        app.home._connections_async = False
+
+        app.home.start()
+        assert app.home.state == "working"
+        assert app.settings.autopilotEnabled is True
+        assert app.runtime.is_set()
+
+        app.settings.setAutopilotEnabled(False)
+        assert app.home.state == "paused"
+        assert app.home.status == "Autopilot off"
+        assert app.home.stage == "#56 waits for review; autopilot is off"
+        assert app.settings.autopilotEnabled is False
+        assert not app.runtime.is_set()
+
+        app.home.start()
+        assert app.home.state == "working"
+        assert app.settings.autopilotEnabled is True
+        assert app.runtime.is_set()
+
+        app.home.stop()
+        assert app.home.state == "paused"
+        assert app.home.stage == "#56 waits for review; autopilot is off"
+        assert app.settings.autopilotEnabled is False
+        assert not app.runtime.is_set()
+
+        app.settings.setAutopilotEnabled(True)
+        assert app.home.state == "working"
+        assert app.settings.autopilotEnabled is True
+        assert app.runtime.is_set()
+
+    reopened = RelayStore(path)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=reopened,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as restarted:
+        assert restarted.settings.autopilotEnabled is True
+        assert restarted.runtime.is_set()
+        assert restarted.home.state == "working"
+        restarted.settings.setAutopilotEnabled(False)
+
+    reopened_off = RelayStore(path)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=reopened_off,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as restarted_off:
+        assert restarted_off.home.state == "paused"
+        assert restarted_off.settings.autopilotEnabled is False
 
 
 def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):

@@ -40,6 +40,17 @@ def set_paused(store: RelayStore, paused: bool) -> None:
     store.set_setting("autopilot_paused", "true" if paused else "false")
 
 
+def is_on(config: Config, store: RelayStore) -> bool:
+    paused = store.get_setting("autopilot_paused", "")
+    if not paused:
+        return config.autopilot.enabled
+    return paused != "true"
+
+
+def set_on(store: RelayStore, enabled: bool) -> None:
+    set_paused(store, not enabled)
+
+
 def review_models(config: Config, store: RelayStore) -> tuple[str, ...]:
     return _saved_ladders(store).get("review", config.autopilot.review_models)
 

@@ -287,12 +287,13 @@ def compose(
     translator = Translator(store=store)
     go_key = GoKey()
     go_key.migrate(store)
+    autopilot_on = ladder.is_on(config, store)
     reviews = ReviewsViewModel(
         github,
         store,
         templates,
         config.required_checks,
-        autopilot_enabled=config.autopilot.enabled,
+        autopilot_enabled=autopilot_on,
         review_status=config.review_status,
         refresh_async=reviews_async,
         actions_async=reviews_async,
@@ -313,7 +314,7 @@ def compose(
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
     reviews.setAutopilotOn(settings.autopilotEnabled)
     runtime, wake = threading.Event(), threading.Event()
-    if config.autopilot.enabled:
+    if autopilot_on:
         runtime.set()
 
     start_composition: Callable[[], None]
@@ -328,6 +329,7 @@ def compose(
 
     home = HomeViewModel(
         store,
+        autopilot_on=autopilot_on,
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
         connection_check=connection_status,
@@ -344,6 +346,7 @@ def compose(
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
     home.account_seen.connect(settings.followAccount)
+    home.autopilot_changed.connect(settings.followAutopilot)
 
     def changed(result: Any) -> None:
         for record in result.changed:
