@@ -57,7 +57,8 @@ class FakeGitHub:
     def get_pr_details(self, repository, number):
         self.details_gate.wait()
         self.detail_calls.append((repository, number))
-        self.threads.append(threading.current_thread().name)
+        self.worker = threading.current_thread()
+        self.threads.append(self.worker.name)
         return self.pr
 
     def default_branch(self, repository):
@@ -114,7 +115,7 @@ def test_a_failed_close_is_logged_without_raising(caplog):
     github = FakeGitHub(failure=GitHubUnavailable())
     with caplog.at_level(logging.WARNING):
         close_issues(github, ((REPO, PR_NUMBER),))
-        assert github.finished.wait(2)
+        github.worker.join(2)
     assert github.comments == [(REPO, ISSUE_NUMBER, COMMENT)]
     assert github.closed == []
     assert f"Could not close the issue linked to {REPO}#{PR_NUMBER}" in caplog.text

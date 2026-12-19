@@ -569,9 +569,7 @@ def test_merged_line_names_the_pr_merged_on_github():
 @pytest.fixture(autouse=True)
 def _close_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(
-        "gitkeeper.relay.poller.close_issues", lambda github, merged: calls.append(merged)
-    )
+    monkeypatch.setattr("gitkeeper.relay.poller.close_issues", lambda g, m: calls.append(m))
     return calls
 
 
