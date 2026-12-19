@@ -54,6 +54,9 @@ def fix_once(
     else:
         raise ValueError(f"fix is not allowed from {record.phase.value}")
     pr = github.get_pr_details(repository, number)
+    if pr.head_sha != record.head_sha:
+        # The stored review or CI result is for an older commit: the next poll replaces it.
+        return "waiting for GitKeeper to read the new commit"
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 

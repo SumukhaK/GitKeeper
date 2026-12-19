@@ -307,6 +307,10 @@ after it. Priority, oldest PR first:
 | `changes_requested` | fix run with the stored worker prompt |
 | `ci_failed` | fix run with the CI-fix prompt (§7) |
 
+A fix run starts only when the stored head is still the PR's head on GitHub. After a push (by
+autopilot or by hand) the stored review or CI result is out of date, so the PR waits for the
+next poll; autopilot's own push asks for that poll at once.
+
 A PR left in `awaiting_verdict` with no review run in progress (after a quit, crash or a
 copied packet) is picked up again, so it cannot stay stuck there. The owner can also press
 **Re-review** on its card, which moves it back to `review_needed` through `state.unreviewed`

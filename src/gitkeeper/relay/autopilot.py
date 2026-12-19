@@ -59,6 +59,7 @@ class Autopilot:
         runtime=None,
         progress: Callable[[str], None] | None = None,
         clock: Callable[[], datetime] | None = None,
+        wake: threading.Event | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -72,6 +73,7 @@ class Autopilot:
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
         self.clock = clock
+        self.wake = wake
         self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
         self._reviews_in_progress: set[tuple[str, int]] = set()
         self._review_lock = threading.Lock()
@@ -250,6 +252,8 @@ class Autopilot:
                     number,
                     **common,
                 )
+                if self.wake is not None and status.startswith("pushed by"):
+                    self.wake.set()  # Read the new commit at once, before the next step.
         except _HANDLED as error:
             return f"#{record.number}: {kind} failed: {error}"
         return f"#{record.number}: {status}"
