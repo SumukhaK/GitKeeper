@@ -74,6 +74,7 @@ class Autopilot:
         self._progress = progress or (lambda _: None)
         self.clock = clock
         self.wake = wake
+        self._on_push = wake.set if wake is not None else (lambda: None)
         self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
         self._reviews_in_progress: set[tuple[str, int]] = set()
         self._review_lock = threading.Lock()
@@ -250,11 +251,9 @@ class Autopilot:
                     self.github,
                     repository,
                     number,
+                    on_push=self._on_push,
                     **common,
                 )
-                if self.wake is not None and status.startswith("pushed by"):
-                    # Read the new commit at once, before the next step.
-                    self.wake.set()
         except _HANDLED as error:
             return f"#{record.number}: {kind} failed: {error}"
         return f"#{record.number}: {status}"

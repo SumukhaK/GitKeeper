@@ -46,10 +46,12 @@ def fix_once(
     now: datetime,
     progress: Callable[[str], None] | None = None,
     clock: Callable[[], datetime] | None = None,
+    on_push: Callable[[], None] | None = None,
 ) -> str:
     autopilot = config.autopilot
     tick = clock or (lambda: now)
     notify = progress or (lambda _: None)
+    wake_poller = on_push or (lambda: None)
     models = ladder.worker_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
@@ -96,6 +98,7 @@ def fix_once(
         github.post_pr_comment(
             repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
         )
+        wake_poller()
         return f"pushed by {_short(model)}"
 
     if output:

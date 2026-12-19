@@ -222,9 +222,7 @@ def test_a_fix_runs_again_once_the_new_commit_is_stored(env):
         (Phase.ci_failed, "#18: no push by deepseek-v4.1-flash", 2, []),
     ],
 )
-def test_two_steps_wait_for_the_poll_after_a_push(
-    env, phase, resumed, fix_runs, reviews_seen
-):
+def test_two_steps_wait_for_the_poll_after_a_push(env, phase, resumed, fix_runs, reviews_seen):
     runner = FakeRunner(pushed(env), ok("Fixed the CI failure."), ok("Nothing left to fix."))
     autopilot, reviews = pilot(env, runner)
 
