@@ -188,6 +188,7 @@ Item {
         objectName: "nextTaskDialog"
         modal: true
         title: t["nextTask.dialogTitle"]
+        parent: Overlay.overlay; anchors.centerIn: parent
         width: 460; standardButtons: Dialog.NoButton
         padding: 0
         palette.window: "#151C28"

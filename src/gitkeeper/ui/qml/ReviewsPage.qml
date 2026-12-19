@@ -404,6 +404,7 @@ Item {
     // A handscroll: ink-washi paper between two rollers, closed with a hanko.
     Dialog {
         id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: t["reviews.mergeTitle"]
+        parent: Overlay.overlay; anchors.centerIn: parent
         width: 460; standardButtons: Dialog.NoButton
         padding: 0
         palette.window: "#17120D"

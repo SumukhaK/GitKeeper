@@ -1615,6 +1615,7 @@ def test_worker_prompt_is_collapsed_and_toggles_per_pr():
     assert prompt.property("visible") is False
     engine.deleteLater()
 
+
 def open_popup(name):
     if name == "nextTaskDialog":
         application, engine, window, *_ = load_main_window()
@@ -1645,7 +1646,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
         popup = popup_rect(dialog)
         assert abs(popup.center().x() - width / 2) <= 1, (width, popup)
         assert abs(popup.center().y() - height / 2) <= 1, (height, popup)
-        assert 0 <= popup.left() and popup.right() <= width
-        assert 0 <= popup.top() and popup.bottom() <= height
+        assert popup.left() >= 0 and popup.right() <= width
+        assert popup.top() >= 0 and popup.bottom() <= height
     dialog.close()
     window._popup_engine.deleteLater()
