@@ -2,6 +2,7 @@
 
 import logging
 import threading
+from contextlib import suppress
 from unittest.mock import Mock
 
 import pytest
@@ -48,9 +49,13 @@ class FakeGitHub:
         self.closed = []
         self.detail_calls = []
         self.threads = []
+        self.reads = None
+        self.details_gate = threading.Event()
+        self.details_gate.set()
         self.finished = threading.Event()
 
     def get_pr_details(self, repository, number):
+        self.details_gate.wait()
         self.detail_calls.append((repository, number))
         self.threads.append(threading.current_thread().name)
         return self.pr
@@ -62,6 +67,9 @@ class FakeGitHub:
         return self.integration_branch_name
 
     def get_issue(self, repository, number):
+        if self.reads is not None:
+            with suppress(threading.BrokenBarrierError):
+                self.reads.wait()
         return self.issue
 
     def post_issue_comment(self, repository, number, body):
@@ -143,3 +151,42 @@ def test_a_poll_without_merges_starts_no_worker():
     close_issues(github, ())
 
     assert github.detail_calls == []
+
+
+def test_a_second_poll_for_the_same_merge_starts_no_new_worker():
+    github = FakeGitHub()
+    github.details_gate.clear()
+    github.reads = threading.Barrier(2)
+    merges = ((REPO, PR_NUMBER),)
+
+    close_issues(github, merges)
+    close_issues(github, merges)
+    assert [t.name for t in threading.enumerate()].count("gitkeeper-close-issue") == 1
+    github.details_gate.set()
+    github.reads.abort()
+    assert github.finished.wait(2)
+    assert github.comments == [(REPO, ISSUE_NUMBER, COMMENT)]
+    assert github.closed == [(REPO, ISSUE_NUMBER)]
+
+
+def test_a_later_merge_for_the_same_key_gets_a_fresh_worker():
+    github = FakeGitHub()
+    merges = ((REPO, PR_NUMBER),)
+    close_issues(github, merges)
+    assert github.finished.wait(2)
+    github.finished.clear()
+    close_issues(github, merges)
+    assert github.finished.wait(2)
+    assert github.comments == [(REPO, ISSUE_NUMBER, COMMENT)] * 2
+
+
+def test_a_failed_comment_is_logged_without_closing_the_issue(caplog):
+    github = FakeGitHub()
+    github.post_issue_comment = Mock(side_effect=GitHubUnavailable())
+    github.close_issue = Mock()
+
+    with caplog.at_level(logging.WARNING):
+        close_linked_issue(github, REPO, PR_NUMBER)
+
+    github.close_issue.assert_not_called()
+    assert f"Could not close the issue linked to {REPO}#{PR_NUMBER}" in caplog.text
