@@ -346,6 +346,7 @@ def compose(
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
+    settings.autopilot_changed.connect(home.followAutopilot)
 
     def changed(result: Any) -> None:
         for record in result.changed:

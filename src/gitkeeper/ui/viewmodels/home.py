@@ -170,6 +170,8 @@ class HomeViewModel(QObject):
         self._current_phase = ""
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
+        self._autopilot_on = False
+        self._applying_autopilot = False
         self._auth = "unknown"
         self._entries: list[dict[str, str]] = []
         self._auto_follow = True
@@ -599,7 +601,7 @@ class HomeViewModel(QObject):
         loaded = self._usage_loaded_at
         if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
             self._load_usage()
-        if self._progress_started is not None:
+        if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self.changed.emit()
@@ -612,8 +614,29 @@ class HomeViewModel(QObject):
                 self._state, self._status, self._stage = "error", "Error", str(error)
                 self.append("ERROR", f"Could not update autopilot: {error}")
                 return False
-        self.autopilot_changed.emit(enabled)
+        if not enabled:
+            self._progress_started, self._progress_label = None, ""
+        self._autopilot_on = enabled
+        self._applying_autopilot = True
+        try:
+            self.autopilot_changed.emit(enabled)
+        finally:
+            self._applying_autopilot = False
         return True
+
+    @Slot(bool)
+    def followAutopilot(self, enabled: bool) -> None:
+        """Apply the header switch's on/off choice to runtime and Home state."""
+        if self._applying_autopilot:
+            return
+        if enabled:
+            if self._autopilot_on and self._state == "working":
+                return
+            self.resume()
+        else:
+            if not self._autopilot_on and self._state in ("paused", "auth_needed"):
+                return
+            self.stop()
 
     def _check_connection(self) -> tuple[dict, str]:
         try:
