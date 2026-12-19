@@ -46,6 +46,17 @@ def next_model(models: Sequence[str], resting: Mapping[str, datetime], now: date
     return None
 
 
+def short_name(model: str) -> str:
+    return model.split("/", 1)[-1]
+
+
+def waiting(role: str, store: RelayStore, models: Sequence[str], now: datetime) -> str:
+    """The status line when every model in a ladder is resting."""
+    resting = store.resting_models(now)
+    until = min(resting[model] for model in models if model in resting)
+    return f"waiting: all {role} models resting until {until.astimezone():%H:%M}"
+
+
 def on_result(
     store: RelayStore,
     model: str,

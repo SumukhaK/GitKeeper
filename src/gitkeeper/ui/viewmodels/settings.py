@@ -384,7 +384,7 @@ class SettingsViewModel(QObject):
             {r: list(n) for r, n in checks_by_repo.items()},
         )
         if notice.startswith("Focused"):
-            self._store.set_setting("focus_pr", f"{parsed.repository}#{parsed.pr_number}")
+            self._store.set_focus_pr(parsed.repository, parsed.pr_number)
         self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
 
     @Slot(str)

@@ -15,16 +15,6 @@ from gitkeeper.relay.worker import run_worker
 NO_PUSH_REST_MINUTES = 10
 
 
-def _short(model: str) -> str:
-    return model.split("/", 1)[-1]
-
-
-def _waiting(store, models, now: datetime) -> str:
-    resting = store.resting_models(now)
-    until = min(resting[model] for model in models if model in resting)
-    return f"waiting: all worker models resting until {until.astimezone():%H:%M}"
-
-
 def _prompt(actions, record) -> str:
     if record.phase is Phase.changes_requested:
         return actions.changes_prompt(record.repository, record.number)
@@ -54,7 +44,7 @@ def fix_once(
     wake_poller = on_push or (lambda: None)
     models = ladder.worker_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
-        return _waiting(store, models, now)
+        return ladder.waiting("worker", store, models, now)
 
     record = store.get(repository, number)
     prompt = _prompt(actions, record)
@@ -91,7 +81,7 @@ def fix_once(
         if blocked:
             actions.block(repository, number, "worker_no_progress")
             return "blocked: worker_no_progress"
-        return _waiting(store, models, at)
+        return ladder.waiting("worker", store, models, at)
 
     new_head = github.get_pr_details(repository, number).head_sha
     if new_head != pr.head_sha:
@@ -99,11 +89,11 @@ def fix_once(
             repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
         )
         wake_poller()
-        return f"pushed by {_short(model)}"
+        return f"pushed by {ladder.short_name(model)}"
 
     if output:
         store.record_event(
-            repository, number, "fix_output", f"{_short(model)}: {output}"[-800:], at=at
+            repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
         )
     detail = f"{pr.head_sha} {record.phase.value}"
     blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
@@ -119,4 +109,4 @@ def fix_once(
     github.post_pr_comment(
         repository, number, f"GitKeeper autopilot fix · {model} · failed · no push{tail}"
     )
-    return f"no push by {_short(model)}"
+    return f"no push by {ladder.short_name(model)}"
