@@ -58,6 +58,7 @@ class Autopilot:
         review_root: Path | None = None,
         runtime=None,
         progress: Callable[[str], None] | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -70,6 +71,7 @@ class Autopilot:
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
+        self.clock = clock
         self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
         self._reviews_in_progress: set[tuple[str, int]] = set()
         self._review_lock = threading.Lock()
@@ -237,6 +239,8 @@ class Autopilot:
                     **common,
                 )
             else:
+                if self.clock is not None:
+                    common["clock"] = self.clock
                 status = self.fix(
                     self.actions,
                     self.store,

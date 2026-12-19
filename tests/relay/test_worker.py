@@ -59,7 +59,10 @@ def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
     message = "Free usage limit reached (monthly, resets in 3d)"
     store = RelayStore(tmp_path / "relay.db")
     try:
-        runner = lambda argv, **kwargs: RunResult("", "limit", message)
+
+        def runner(argv, **kwargs):
+            return RunResult("", "limit", message)
+
         model, output, failure = run_worker(
             store,
             "o/r",
