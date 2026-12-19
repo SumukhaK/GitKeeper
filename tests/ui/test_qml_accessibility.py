@@ -653,6 +653,8 @@ def test_the_go_plan_comes_first_and_shows_every_meter_without_scrolling():
         item = find_control(window, name)
         return item.mapRectToScene(item.boundingRect())
 
+    # quotaBody is the clipping ScrollView, so its rectangle is what the owner sees.
+    assert find_control(window, "quotaBody").property("contentItem").property("contentY") == 0
     body = scene("quotaBody")
     for index in range(3):
         meter = scene(f"quotaMeter{index}")
