@@ -254,6 +254,7 @@ def _autopilot_factory(
     templates: Any,
     runtime: threading.Event,
     progress: Callable[[str], None],
+    wake: threading.Event,
 ) -> Callable[[RelayStore], Autopilot]:
     def build(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(
@@ -272,6 +273,7 @@ def _autopilot_factory(
             runtime=runtime,
             progress=progress,
             clock=lambda: datetime.now(timezone.utc),
+            wake=wake,
         )
 
     return build
@@ -377,7 +379,7 @@ def compose(
         raise
 
     factory = autopilot_factory or _autopilot_factory(
-        config, github, templates, runtime, reviews.autopilot_status_posted.emit
+        config, github, templates, runtime, reviews.autopilot_status_posted.emit, wake
     )
     composition = Composition(
         github,

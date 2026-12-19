@@ -59,6 +59,7 @@ class Autopilot:
         runtime=None,
         progress: Callable[[str], None] | None = None,
         clock: Callable[[], datetime] | None = None,
+        wake: threading.Event | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -72,6 +73,8 @@ class Autopilot:
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
         self.clock = clock
+        self.wake = wake
+        self._on_push = wake.set if wake is not None else (lambda: None)
         self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
         self._reviews_in_progress: set[tuple[str, int]] = set()
         self._review_lock = threading.Lock()
@@ -248,6 +251,7 @@ class Autopilot:
                     self.github,
                     repository,
                     number,
+                    on_push=self._on_push,
                     **common,
                 )
         except _HANDLED as error:

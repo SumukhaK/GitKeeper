@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.__main__ import _autopilot_factory
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_review import review_once
@@ -70,7 +71,9 @@ def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
 
 
-def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=None, fix=None):
+def pilot(
+    store, cfg=None, *, github=None, actions=None, runtime=None, progress=None, fix=None, wake=None
+):
     calls = []
     return Autopilot(
         actions or FakeActions(),
@@ -82,6 +85,7 @@ def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=
         review=recorder("review", calls),
         fix=fix or recorder("fix", calls),
         progress=progress,
+        wake=wake,
     ), calls
 
 
@@ -432,6 +436,32 @@ def test_a_ladder_with_no_available_model_waits_for_settings(store):
 
     save_catalog(store, Catalog(("signed/worker", "gone/reviewer")))
     assert autopilot.step(NOW) == "#1: done"
+
+
+@pytest.mark.parametrize("pushed", [True, False])
+def test_a_pushed_fix_asks_for_a_poll_at_once(store, pushed):
+    put(store, 18, Phase.changes_requested)
+    wake = threading.Event()
+
+    def fix(*args, on_push=None, **kwargs):
+        if pushed and on_push is not None:
+            on_push()
+        return "done"
+
+    driver, _ = pilot(store, fix=fix, wake=wake)
+    driver.step(NOW)
+
+    assert wake.is_set() is pushed
+
+
+def test_the_production_factory_passes_the_wake_event_to_the_autopilot(store):
+    wake = threading.Event()
+    build = _autopilot_factory(config(), {}, {}, threading.Event(), lambda _: None, wake)
+
+    autopilot = build(store)
+
+    assert isinstance(autopilot, Autopilot)
+    assert autopilot.wake is wake
 
 
 class RerunActions(FakeActions):

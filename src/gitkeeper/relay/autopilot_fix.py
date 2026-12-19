@@ -25,6 +25,14 @@ def _waiting(store, models, now: datetime) -> str:
     return f"waiting: all worker models resting until {until.astimezone():%H:%M}"
 
 
+def _prompt(actions, record) -> str:
+    if record.phase is Phase.changes_requested:
+        return actions.changes_prompt(record.repository, record.number)
+    if record.phase is Phase.ci_failed:
+        return actions.ci_fix_prompt(record.repository, record.number)
+    raise ValueError(f"fix is not allowed from {record.phase.value}")
+
+
 def fix_once(
     actions,
     store,
@@ -38,22 +46,22 @@ def fix_once(
     now: datetime,
     progress: Callable[[str], None] | None = None,
     clock: Callable[[], datetime] | None = None,
+    on_push: Callable[[], None] | None = None,
 ) -> str:
     autopilot = config.autopilot
     tick = clock or (lambda: now)
     notify = progress or (lambda _: None)
+    wake_poller = on_push or (lambda: None)
     models = ladder.worker_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return _waiting(store, models, now)
 
     record = store.get(repository, number)
-    if record.phase is Phase.changes_requested:
-        prompt = actions.changes_prompt(repository, number)
-    elif record.phase is Phase.ci_failed:
-        prompt = actions.ci_fix_prompt(repository, number)
-    else:
-        raise ValueError(f"fix is not allowed from {record.phase.value}")
+    prompt = _prompt(actions, record)
     pr = github.get_pr_details(repository, number)
+    if pr.head_sha != record.head_sha:
+        # The stored review or CI result is for an older commit: the next poll replaces it.
+        return "waiting for GitKeeper to read the new commit"
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
@@ -90,6 +98,7 @@ def fix_once(
         github.post_pr_comment(
             repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
         )
+        wake_poller()
         return f"pushed by {_short(model)}"
 
     if output:
