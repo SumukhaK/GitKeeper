@@ -80,7 +80,8 @@ def fix_once(
         if blocked:
             actions.block(repository, number, "worker_no_progress")
             return "blocked: worker_no_progress"
-        if failure and ladder.next_model(models, store.resting_models(at), at) is not None:
+        if failure:
+            store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
             return f"fix failed: {failure}"
         return _waiting(store, models, at)
 

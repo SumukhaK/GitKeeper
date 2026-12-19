@@ -227,9 +227,10 @@ def test_all_models_resting_waits_without_calling(env):
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
-def test_both_models_limited_waits(env):
+def test_both_models_limited_waits_and_names_the_limit(env):
     status = run(env, FakeRunner(LIMIT, LIMIT))
     assert status.startswith("waiting: all review models resting until")
+    assert "claude-sonnet-5-5: 429 rate limit" in status
     assert env.github.comments == []
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
@@ -519,6 +520,7 @@ def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
     )
 
     assert status.startswith("waiting: all review models resting until")
+    assert "claude-sonnet-5-5: monthly, resets in 3d" in status
     assert env.store.resting_models(end) == {
         OPUS: end + timedelta(days=3),
         SONNET: end + timedelta(days=3),

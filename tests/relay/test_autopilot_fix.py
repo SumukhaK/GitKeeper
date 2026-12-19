@@ -241,15 +241,46 @@ def test_waiting_reports_the_worker_models_resume_time_not_other_models(env):
     assert status == f"waiting: all worker models resting until {until.astimezone():%H:%M}"
 
 
-def test_every_model_limited_waits(env):
-    status = run(env, FakeRunner(LIMIT, LIMIT))
+def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(env):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+    message = "Free usage limit reached (monthly, resets in 3d)"
 
-    assert status.startswith("waiting: all worker models resting until")
+    def runner(argv, *, timeout_s, limit_patterns):
+        current[0] = end
+        return RunResult("", "limit", message)
+
+    status = fix_once(
+        env.actions,
+        env.store,
+        env.workspace,
+        env.github,
+        REPO,
+        18,
+        config=CONFIG,
+        runner=runner,
+        now=NOW,
+        clock=lambda: current[0],
+    )
+
+    assert status == f"fix failed: deepseek-v4-pro: {message}"
     assert env.github.comments == []
-    assert env.store.resting_models(NOW) == {
-        FLASH: NOW + timedelta(minutes=60),
-        PRO: NOW + timedelta(minutes=60),
+    assert env.store.resting_models(end) == {
+        FLASH: end + timedelta(days=3),
+        PRO: end + timedelta(days=3),
     }
+    db = sqlite3.connect(env.store.path)
+    try:
+        rows = db.execute(
+            "SELECT at, kind, model, outcome FROM run_usage ORDER BY rowid"
+        ).fetchall()
+    finally:
+        db.close()
+    assert rows == [
+        (end.isoformat(), "fix", FLASH, "limit"),
+        (end.isoformat(), "fix", PRO, "limit"),
+    ]
+    assert any(kind == "fix_failed" and message in detail for _, kind, detail in events(env))
 
 
 def test_worker_errors_rotate_models_and_retain_output(env):
