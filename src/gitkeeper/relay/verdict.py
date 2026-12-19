@@ -107,6 +107,33 @@ def parse_asks(text: str) -> tuple[tuple[int, str], ...]:
     return _asks_block(text.splitlines())[0]
 
 
+def _starts_bare_ask(text: str) -> bool:
+    match = _ASK_PREFIX.match(text)
+    return match is not None and (match.group(1) is not None or text[:1] in "-*+")
+
+
+def _bare_asks(lines: list[str]) -> tuple[tuple[int, str], ...]:
+    entries: list[tuple[int, str]] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or _is_fence(stripped):
+            continue
+        if stripped.startswith(("VERDICT:", "WORKER PROMPT:")):
+            break
+        if not entries and not _starts_bare_ask(stripped):
+            return ()
+        entries.append(_parse_ask_line(stripped, len(entries) + 1))
+    return tuple(entries)
+
+
+def parse_follow_up_asks(text: str) -> tuple[tuple[int, str], ...]:
+    """The ASKS list in a follow-up reply: headed or a bare numbered list."""
+    lines = text.splitlines()
+    if _find_asks_header(lines) is not None:
+        return _asks_block(lines)[0]
+    return _bare_asks(lines)
+
+
 def _approval_is_final(
     lines: list[str], verdict_index: int, in_fence: bool, ignored: set[int]
 ) -> None:

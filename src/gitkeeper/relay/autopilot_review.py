@@ -13,7 +13,11 @@ from gitkeeper.relay import ladder
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
-from gitkeeper.relay.verdict import VerdictError, parse_asks, parse_verdict
+from gitkeeper.relay.verdict import (
+    VerdictError,
+    parse_follow_up_asks,
+    parse_verdict,
+)
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
@@ -160,10 +164,13 @@ def _block(actions, repository: str, number: int, reason: str) -> str:
 
 
 def _asks_follow_up(expected: tuple[int, ...], reply: str) -> str:
+    exact = "\n".join(["ASKS:", *(f"{number}. done" for number in expected)])
     return (
-        f"You left out the ASKS list. Reply with only the ASKS list for "
-        f"{_ask_labels(expected)}: one line per ask, `N. done`, `N. open` or `N. waived`, "
-        f"and nothing else. Answer for the review you wrote:\n\n{reply}"
+        f"You left out the ASKS list. Reply with only this ASKS list for "
+        f"{_ask_labels(expected)} and nothing else:\n\n{exact}\n\n"
+        "Use done, open or waived for each ask. The numbers are the earlier "
+        "reviews' Ask labels in the packet, not the findings in your new review. "
+        f"Answer for the review you wrote:\n\n{reply}"
     )
 
 
@@ -206,7 +213,7 @@ def _follow_up_asks(
     if outcome.status is not None:
         return outcome.status, False
     try:
-        asks = parse_asks(outcome.result.text)
+        asks = parse_follow_up_asks(outcome.result.text)
     except VerdictError as error:
         return _block(actions, repository, number, f"asks_invalid: {error}"), False
     listed = sorted(number for number, _status in asks)

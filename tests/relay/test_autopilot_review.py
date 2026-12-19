@@ -37,7 +37,10 @@ EARLIER_ASK = (
 GOOD_ASKS = "ASKS:\n1. done\n\nVERDICT: APPROVE"
 BAD_ASKS = "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
 NO_ASKS = "The parser fix is in place and the regression test passes.\n\nVERDICT: APPROVE"
+NO_ASKS_CHANGES = "Still broken.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
 FOLLOW_UP_ASKS = "ASKS:\n1. done"
+BARE_OPEN_ASKS = "1. open"
+BARE_THREE_OPEN_ASKS = "1. open\n2. open\n3. open"
 
 
 class FakeGitHub:
@@ -277,6 +280,10 @@ def test_a_reply_without_asks_gets_one_targeted_follow_up(env):
     follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
     assert "left out the ASKS list" in follow_up
     assert "Ask 1" in follow_up
+    assert "ASKS:\n1. done" in follow_up
+    assert "done" in follow_up and "open" in follow_up and "waived" in follow_up
+    assert "earlier reviews' Ask labels in the packet" in follow_up
+    assert "not the findings in your new review" in follow_up
     assert "Review it." not in follow_up
     assert NO_ASKS in follow_up
     assert status == "approved by claude-opus-5-5"
@@ -322,6 +329,64 @@ def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_mis
     assert (record.phase, record.blocked_reason) == (Phase.blocked, "asks_missing: Ask 1")
     assert status == "blocked: asks_missing: Ask 1"
     assert env.github.comments == []
+
+
+def test_a_follow_up_with_a_bare_list_is_recorded(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS_CHANGES), ok(BARE_OPEN_ASKS))
+
+    status = run(env, runner)
+
+    assert status == "changes requested by claude-opus-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert env.github.comments == [
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
+        "Still broken.\n\nASKS:\n1. open\n\nVERDICT: CHANGES_REQUESTED\n"
+        "WORKER PROMPT:\nFix the parser."
+    ]
+
+
+def test_the_real_follow_up_reply_with_too_many_asks_blocks_as_invalid(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS_CHANGES), ok(BARE_THREE_OPEN_ASKS))
+
+    status = run(env, runner)
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (
+        Phase.blocked,
+        "asks_invalid: expected Ask 1, got Ask 1, Ask 2, Ask 3",
+    )
+    assert status == "blocked: asks_invalid: expected Ask 1, got Ask 1, Ask 2, Ask 3"
+    assert env.github.comments == []
+
+
+def test_the_follow_up_lists_one_line_per_expected_ask(env):
+    earlier_asks = (
+        EARLIER_ASK,
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the other thing.",
+    )
+    env.github.get_pr_comments = lambda repository, number: earlier_asks
+    runner = FakeRunner(ok(NO_ASKS), ok("ASKS:\n1. done\n2. done"))
+
+    run(env, runner)
+
+    follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert "ASKS:\n1. done\n2. done\n" in follow_up
+    assert "3. " not in follow_up
+
+
+def test_a_normal_review_still_needs_the_asks_heading(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    review = "Findings:\n1. open\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+    runner = FakeRunner(ok(review), ok("ASKS:\n1. open"))
+
+    status = run(env, runner)
+
+    assert len(runner.calls) == 2
+    assert "left out the ASKS list" in runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert status == "changes requested by claude-opus-5-5"
 
 
 @pytest.mark.parametrize(
