@@ -31,8 +31,10 @@ def run_worker(
     output_kind: str = "worker_output",
     paused: Callable[[], bool] | None = None,
     environment: Callable[[], dict[str, str] | None] = worker_environment,
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[str | None, str, str]:
     """Try each worker once; return (model, output, failure)."""
+    tick = clock or (lambda: now)
     env = environment()
     extra = {} if env is None else {"env": env}
     if env is None:
@@ -40,10 +42,11 @@ def run_worker(
     tried: set[str] = set()
     failure = ""
     while True:
+        at = tick()
         if paused is not None and paused():
             return None, "", "paused"
         candidate = ladder.next_model(
-            [m for m in models if m not in tried], store.resting_models(now), now
+            [m for m in models if m not in tried], store.resting_models(at), at
         )
         if candidate is None:
             return None, "", failure
@@ -56,11 +59,13 @@ def run_worker(
             limit_patterns=autopilot.limit_patterns,
             **extra,
         )
+        at = tick()
         store.record_run_usage(
-            now, repository, number, kind, candidate, result.usage, result.error_kind
+            at, repository, number, kind, candidate, result.usage, result.error_kind
         )
         if result.error_kind == "limit":
-            ladder.on_result(store, candidate, result, now, autopilot.retry_after_minutes)
+            failure = f"{_short(candidate)}: {result.raw_error or 'limit'}"
+            ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
             failure = result.raw_error or result.text or "worker error"
@@ -69,7 +74,7 @@ def run_worker(
                 number,
                 output_kind,
                 f"{_short(candidate)}: {failure}"[-800:],
-                at=now,
+                at=at,
             )
             continue
         store.set_last_model(repository, number, candidate)

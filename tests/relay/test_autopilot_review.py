@@ -227,9 +227,10 @@ def test_all_models_resting_waits_without_calling(env):
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
-def test_both_models_limited_waits(env):
+def test_both_models_limited_waits_and_names_the_limit(env):
     status = run(env, FakeRunner(LIMIT, LIMIT))
     assert status.startswith("waiting: all review models resting until")
+    assert "claude-sonnet-5-5: 429 rate limit" in status
     assert env.github.comments == []
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
@@ -495,6 +496,38 @@ def test_every_review_call_records_its_usage_including_limits_and_failures(env):
     assert usage_rows(env.store) == [
         (NOW.isoformat(), 18, "review", OPUS, 40, 0.02, "limit"),
         (NOW.isoformat(), 18, "review", SONNET, 0, None, "other"),
+    ]
+
+
+def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+
+    def runner(argv, *, timeout_s, limit_patterns):
+        current[0] = end
+        return RunResult("", "limit", "monthly, resets in 3d")
+
+    status = review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        runner=runner,
+        now=NOW,
+        folder_root=env.root,
+        clock=lambda: current[0],
+    )
+
+    assert status.startswith("waiting: all review models resting until")
+    assert "claude-sonnet-5-5: monthly, resets in 3d" in status
+    assert env.store.resting_models(end) == {
+        OPUS: end + timedelta(days=3),
+        SONNET: end + timedelta(days=3),
+    }
+    assert usage_rows(env.store) == [
+        (end.isoformat(), 18, "review", OPUS, 0, None, "limit"),
+        (end.isoformat(), 18, "review", SONNET, 0, None, "limit"),
     ]
 
 

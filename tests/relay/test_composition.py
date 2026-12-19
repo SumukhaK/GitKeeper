@@ -173,6 +173,7 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         progress=None,
         paused=None,
         runner=None,
+        clock=None,
     ):
         seen.append((worker_store is not store, now.tzinfo is not None))
         return f"opened {worker_store.get_setting('marker', '')}"

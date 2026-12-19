@@ -239,6 +239,7 @@ def _builder_starter(
                 now=datetime.now(timezone.utc),
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
+                clock=lambda: datetime.now(timezone.utc),
             )
         finally:
             worker_store.close()
@@ -270,6 +271,7 @@ def _autopilot_factory(
             config,
             runtime=runtime,
             progress=progress,
+            clock=lambda: datetime.now(timezone.utc),
         )
 
     return build

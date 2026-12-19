@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -241,3 +241,32 @@ def test_every_build_call_records_its_usage(store):
     finally:
         db.close()
     assert rows == [(308, "build", FLASH, "none")]
+
+
+def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(store):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+    message = "Free usage limit reached (weekly, resets in 2d 12h)"
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    def runner(argv, *, timeout_s, limit_patterns):
+        current[0] = end
+        return RunResult("", "limit", message)
+
+    status = build_once(
+        task(),
+        store,
+        workspace,
+        github,
+        config=CONFIG,
+        runner=runner,
+        now=NOW,
+        clock=lambda: current[0],
+    )
+
+    reason = f"deepseek-v4.1-flash: {message}"
+    assert status == f"failed: {reason}"
+    assert "no worker ran" not in status
+    assert store.count_events(REPO, 308, "builder_failed", reason) == 1
+    assert store.resting_models(end) == {FLASH: end + timedelta(days=2, hours=12)}
+    assert workspace.pushed == [] and github.pulls == []
