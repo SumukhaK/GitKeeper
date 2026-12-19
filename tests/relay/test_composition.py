@@ -588,6 +588,62 @@ def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monk
     assert "Autopilot stopped: RuntimeError: boom. Restart GitKeeper." in lines
 
 
+def test_a_merge_seen_by_the_poller_is_logged_in_the_activity_log(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 42, SHA, Phase.ready_to_merge, 0, 0, None, None))
+    github = github_client()
+    github.list_open_pull_requests.return_value = []
+    github.get_pr_details.return_value = Mock(
+        title="Merged PR", is_open=False, is_merged=True, is_draft=False
+    )
+
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        messages = [entry["message"] for entry in app.home.activity]
+        assert store.get(REPO, 42).phase is Phase.done
+
+    assert messages == ["#42 was merged on GitHub"]
+
+
+def test_a_merge_by_gitkeeper_is_logged_in_the_activity_log(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 56, SHA, Phase.ready_to_merge, 0, 0, SHA, None))
+    github = github_client()
+    github.list_open_pull_requests.return_value = []
+    github.get_pr_details.return_value = Mock(
+        title="Ready PR",
+        head_sha=SHA,
+        base_ref="develop",
+        is_open=True,
+        is_merged=False,
+        is_draft=False,
+    )
+    github.merge_pull_request.return_value = "d" * 40
+
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        assert app.reviews.merge(REPO, 56) is True
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert "Merged #56 into develop (ddddddd)" in messages
+
+
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))

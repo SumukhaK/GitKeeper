@@ -201,15 +201,17 @@ class RelayActions:
             raise ValueError("worker prompt is required")
         return prompt
 
-    def merge(self, repository: str, pr_number: int) -> bool:
+    def merge(self, repository: str, pr_number: int) -> str:
         record, pr = self._record(repository, pr_number, remote=True)
         if record.phase is not state.Phase.ready_to_merge or not record.reviewed_sha:
             raise ValueError("merge is not allowed")
         if record.head_sha != record.reviewed_sha or pr.head_sha != record.reviewed_sha:
             raise StaleHead()
-        self.github.merge_pull_request(repository, pr_number, expected_head_sha=record.reviewed_sha)
+        sha = self.github.merge_pull_request(
+            repository, pr_number, expected_head_sha=record.reviewed_sha
+        )
         self.store.put(state.merged(record))
-        return True
+        return f"Merged #{pr_number} into {pr.base_ref} ({sha[:7]})"
 
     def reset(self, repository: str, pr_number: int) -> bool:
         self.store.put(state.owner_reset(self._record(repository, pr_number)))

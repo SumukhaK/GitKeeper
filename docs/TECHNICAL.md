@@ -67,7 +67,9 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 
 | From | Event | To | Effect |
 | --- | --- | --- | --- |
-| *(any)* | PR merged or closed | `done` | Poller offers the next task |
+| *(any)* | PR merged or closed | `done` | Poller offers the next task; a merge shows in the activity log once |
+| `done` | PR on the open list, details say open and not merged (reopened) | from checks: `ci_pending` / `review_needed` / `ci_failed` / `blocked` | treated as first seen again; review rounds rebuilt from GitHub comments (#570) |
+| `done` | PR on the open list, details say merged or closed | `done` | unchanged |
 | *(none)* | first seen, checks `pending` | `ci_pending` | |
 | *(none)* | first seen, checks `passed` | `review_needed` | |
 | *(none)* / `ci_pending` | checks `failed` | `ci_failed` | `ci_attempts += 1` |
@@ -211,7 +213,12 @@ merge.
   `If-None-Match`; a `304` (free against the rate limit) replays the remembered answer.
 - Each pass: list open PRs per configured repo → keep **eligible** ones → read details and
   checks → `advance()` → persist → notify the UI of changed PRs. A PR that vanished from
-  the open list is re-read once: merged or closed → `done`.
+  the open list is re-read once: merged or closed → `done`. A `done` record that is still on
+  the open list is re-read once with `get_pr_details`: merged or closed keeps it `done`, and
+  only an open, unmerged PR is treated as reopened. That extra request is made only for a
+  `done` record on the open list, not on every poll. A merge the poller sees logs
+  `#N was merged on GitHub` once; a merge by GitKeeper logs
+  `Merged #N into <branch> (<short sha>)` once.
 - Offline: keep last state, show "offline", make no transitions.
 
 **Eligible** (unchanged from the pilot rules): repo in the local config, author equals the

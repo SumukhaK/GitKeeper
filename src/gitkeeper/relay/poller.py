@@ -49,6 +49,7 @@ class PollResult:
     delay: int
     error: QueueError | None = None
     ignored: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    merged: tuple[tuple[str, int], ...] = ()
 
 
 def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
@@ -73,6 +74,11 @@ def ignored_line(
         for repo, authors in sorted(ignored.items())
     )
     return ("", previous) if line == previous else (line, line)
+
+
+def merged_line(number: int) -> str:
+    """The activity line for a pull request merged on GitHub."""
+    return f"#{number} was merged on GitHub"
 
 
 def _ignored_authors(pulls: Mapping[str, Sequence[PullRequestSnapshot]], owner: str):
@@ -179,6 +185,11 @@ class RelayPoller:
             for pr in eligible:
                 key = (repo, pr.pr_number, pr.head_sha)
                 first_seen = self._first_seen.setdefault(key, now)
+                current = self._store.get(repo, pr.pr_number)
+                if current is not None and current.phase is Phase.done:
+                    details = self._github.get_pr_details(repo, pr.pr_number)
+                    if details.is_merged or not details.is_open:
+                        continue
                 outcome, missing = "passed", ()
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
@@ -186,7 +197,6 @@ class RelayPoller:
                         state, now - first_seen >= 600, self._failure_texts(repo, state)
                     )
                     missing = _missing(state) if outcome == "missing" else ()
-                current = self._store.get(repo, pr.pr_number)
                 rounds = 0
                 if current is None or current.phase is Phase.done:
                     comments = self._github.get_pr_comments(repo, pr.pr_number)
@@ -206,6 +216,25 @@ class RelayPoller:
                 updates.append(advance(current, facts))
         return updates
 
+    def _closed_updates(
+        self,
+        previous: Mapping[tuple[str, int], PrRecord],
+        seen: set[tuple[str, int]],
+    ) -> tuple[list[PrRecord], list[tuple[str, int]]]:
+        updates: list[PrRecord] = []
+        merged: list[tuple[str, int]] = []
+        for (repo, number), old in previous.items():
+            if (repo, number) in seen:
+                continue
+            details = self._github.get_pr_details(repo, number)
+            if details.is_merged or not details.is_open:
+                status = details.is_open, details.is_merged, details.is_draft
+                facts = PrFacts(old.head_sha, *status, "pending", repo, number)
+                updates.append(advance(old, facts))
+                if details.is_merged:
+                    merged.append((repo, number))
+        return updates, merged
+
     def poll_once(self) -> PollResult:
         previous = {(item.repository, item.number): item for item in self._store.list_active()}
         try:
@@ -215,14 +244,9 @@ class RelayPoller:
             }
             seen = {(repo, pr.pr_number) for repo, items in pulls.items() for pr in items}
             updates = self._open_updates(pulls)
-            for (repo, number), old in previous.items():
-                if (repo, number) in seen:
-                    continue
-                details = self._github.get_pr_details(repo, number)
-                if details.is_merged or not details.is_open:
-                    status = details.is_open, details.is_merged, details.is_draft
-                    facts = PrFacts(old.head_sha, *status, "pending", repo, number)
-                    updates.append(advance(old, facts))
+            closed, merged = self._closed_updates(previous, seen)
+            updates.extend(closed)
+            merged = tuple(merged)
         except QueueError as error:
             if isinstance(error, StorageUnavailable):
                 raise
@@ -249,6 +273,7 @@ class RelayPoller:
             active,
             self._delay,
             ignored=_ignored_authors(pulls, self._owner),
+            merged=tuple(merged),
         )
         self._failures = 0
         if changed and self._on_change is not None:

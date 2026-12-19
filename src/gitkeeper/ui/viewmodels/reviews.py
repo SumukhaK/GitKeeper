@@ -294,6 +294,8 @@ class ReviewsViewModel(QObject):
         if action == "merge" and not error:
             # The card stays disabled until a refresh takes it off the list.
             self._merged.add(f"{repository}#{pr_number}")
+            if isinstance(result, str) and result:
+                self.autopilot_status_posted.emit(result)
         self.changed.emit()
         text = result if isinstance(result, str) else "1" if result else ""
         self.actionCompleted.emit(action, repository, pr_number, text)
@@ -332,9 +334,10 @@ class ReviewsViewModel(QObject):
 
     @Slot(str, int, result=bool)
     def merge(self, repository: str, pr_number: int) -> bool:
-        return self._run_action(
+        result = self._run_action(
             "merge", repository, pr_number, "merge", (repository, pr_number), False
         )
+        return bool(result)
 
     @Slot(str, int, result=bool)
     def reset(self, repository: str, pr_number: int) -> bool:
