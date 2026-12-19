@@ -34,6 +34,48 @@ _ERROR_KEYS = {
 }
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
+_LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
+_IDLE = "Idle · nothing to do"
+_REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
+_FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
+_RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
+_BUILDING = re.compile(r"#(\d+): building(?: with (\S+))?")
+
+
+def _lowest(records, phases) -> str:
+    numbers = [record.number for record in records if record.phase in phases]
+    return f"#{min(numbers)}" if numbers else ""
+
+
+def _running_action(label: str) -> str:
+    match = _RUNNING.search(label)
+    if match is None:
+        return ""
+    number, kind, model = match.groups()
+    action = f"{kind}ing #{number}"
+    return f"{action} with {model}" if model else action
+
+
+def _owner_headline(active, prefix: str) -> str:
+    for phases, text in (
+        ((state.Phase.ready_to_merge,), "is ready to merge"),
+        ((state.Phase.blocked,), "is blocked"),
+    ):
+        number = _lowest(active, phases)
+        if number:
+            return f"{prefix} · {number} {text}"
+    return ""
+
+
+def _off_headline(active) -> str:
+    owner = _owner_headline(active, "Autopilot off")
+    if owner:
+        return owner
+    for phases, text in (_REVIEW_PHASES, "waits for review"), (_FIX_PHASES, "waits for a fix"):
+        number = _lowest(active, phases)
+        if number:
+            return f"Autopilot off · {number} {text}"
+    return "Autopilot off"
 
 
 def _compact(count: int) -> str:
@@ -195,6 +237,8 @@ class HomeViewModel(QObject):
         self._builder_thread = None
         self._builder_state = "idle"
         self._builder_message = ""
+        self._builder_started = None
+        self._headline = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -215,6 +259,7 @@ class HomeViewModel(QObject):
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
+    headline = Property(str, lambda self: self._headline, notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
     currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
@@ -230,7 +275,7 @@ class HomeViewModel(QObject):
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
     authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
     mascotPose = Property(
-        str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
+        str, lambda self: mascot_pose(self._state, self._headline, self._queue), notify=changed
     )
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
@@ -496,13 +541,17 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def _builder_line(self, message: str) -> None:
+        if self._builder_state != "running":
+            self._builder_started = self._now()
         self._builder_state = "running"
         self._builder_message = message
         self.append("INFO", message)
+        self._headline = self._headline_text(self._active())
         self.changed.emit()
 
     def _apply_builder(self, status: str, error: str) -> None:
         self._builder_thread = None
+        self._builder_started = None
         if error:
             self._builder_state, self._builder_message = "failed", error
             self.append("ERROR", f"Builder failed: {error}")
@@ -513,6 +562,7 @@ class HomeViewModel(QObject):
             self.append("OK" if done else "WARN", f"Builder: {status}")
             if done:
                 self.reloadNextTask()
+        self._headline = self._headline_text(self._active())
         self.changed.emit()
 
     @Slot(str, str)
@@ -551,14 +601,86 @@ class HomeViewModel(QObject):
         self._current_review_rounds = record.review_rounds
         self._current_phase = record.phase.value
 
-    @Slot()
-    def tick(self) -> None:
+    def _active(self):
         active = []
         if self._store is not None:
             with suppress(sqlite3.Error, QueueError):
                 active = self._store.list_active()
-                self._queue = len(active)
-                self._apply_current_record(self._current_record(active))
+        return active
+
+    def _timer(self, started) -> str:
+        seconds = max(0, int((self._now() - started).total_seconds()))
+        return f" · {seconds // 60}:{seconds % 60:02d}"
+
+    def _builder_headline(self) -> str:
+        match = _BUILDING.search(self._builder_message)
+        if match:
+            number, model = match.groups()
+            text = f"building #{number}" + (f" with {model}" if model else "")
+        else:
+            text = f"building #{self._next_task_value.number}"
+        if self._builder_started is not None:
+            text += self._timer(self._builder_started)
+        return f"Working · {text}"
+
+    def _no_models(self) -> bool:
+        if self._store is None or self._ladders is None:
+            return False
+        with suppress(sqlite3.Error, ValueError):
+            return any(
+                models and ladder.all_unavailable(models, self._store)
+                for models in self._ladder_pair()
+            )
+        return False
+
+    def _resting_until(self, active):
+        if self._store is None or self._ladders is None:
+            return None
+        review, worker = self._ladder_pair()
+        needed = []
+        if any(record.phase in _REVIEW_PHASES for record in active):
+            needed.append(review)
+        if any(record.phase in _FIX_PHASES for record in active):
+            needed.append(worker)
+        with suppress(sqlite3.Error, ValueError):
+            resting = self._store.resting_models(self._utcnow())
+            for models in needed:
+                if models and all(model in resting for model in models):
+                    return min(resting[model] for model in models)
+        return None
+
+    def _waiting_headline(self, active) -> str:
+        number = _lowest(active, (state.Phase.ci_pending,))
+        if number:
+            return f"Waiting · CI on {number}"
+        until = self._resting_until(active)
+        if until is not None:
+            return f"Waiting · models back at {until.astimezone():%H:%M}"
+        return _IDLE
+
+    def _headline_text(self, active) -> str:
+        if self._state in _LEGACY_STATES:
+            return f"{self._status} · {self._stage}" if self._stage else self._status
+        action = _running_action(self._progress_label) if self._progress_started is not None else ""
+        if action:
+            return f"Working · {action}{self._timer(self._progress_started)}"
+        if self._builder_state in ("starting", "running"):
+            return self._builder_headline()
+        if self._state == "paused":
+            return _off_headline(active)
+        owner = _owner_headline(active, "Your turn")
+        if owner:
+            return owner
+        if self._no_models():
+            return "Your turn · pick models in Settings"
+        return self._waiting_headline(active)
+
+    @Slot()
+    def tick(self) -> None:
+        active = self._active()
+        if self._store is not None:
+            self._queue = len(active)
+            self._apply_current_record(self._current_record(active))
         if self._state == "paused":
             self._stage = off_status(active)
         if self._started_at is not None:
@@ -570,6 +692,7 @@ class HomeViewModel(QObject):
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
+        self._headline = self._headline_text(active)
         self.changed.emit()
 
     def _set_autopilot(self, enabled: bool) -> bool:
@@ -771,6 +894,8 @@ class HomeViewModel(QObject):
         if not status:
             return
         lowered = status.lower()
+        if lowered.startswith("idle:") and self._headline_text(self._active()) != _IDLE:
+            return self.tick()
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
         )

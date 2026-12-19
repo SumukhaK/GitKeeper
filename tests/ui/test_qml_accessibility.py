@@ -154,9 +154,7 @@ def load_main_window(
 def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     application, engine, window, settings, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model._state = "working"
-    window._home_view_model._stage = "reviewing"
-    window._home_view_model.changed.emit()
+    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()
     stage = find_control(window, "homeStatusStage")
     fox = find_control(window, "homeKitsune")
@@ -191,9 +189,7 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
 def test_kitsune_steps_sniffs_and_runs():
     application, engine, window, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model._state = "working"
-    window._home_view_model._stage = "reviewing"
-    window._home_view_model.changed.emit()
+    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()
     stage = find_control(window, "homeStatusStage")
     leg = find_control(window, "homeKitsuneLeg0")
@@ -522,6 +518,7 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     assert all(controls) and all(
         c.property("accessibleLabel") or c.property("text") for c in controls
     )
+    assert find_control(window, "homeStatus").property("text") == "Idle · nothing to do"
     kitsune = find_control(window, "homeKitsune")
     assert kitsune.property("animating") is True
     settings.set_motion_preference("reduced")
