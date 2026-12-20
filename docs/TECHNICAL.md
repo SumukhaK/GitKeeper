@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-19 (v0.1.6). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-20 (v0.1.6). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -279,9 +279,13 @@ which takes the hash algorithm from the server, so they need no change.
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
   reduced or disabled motion; state is always text, never colour alone.
-- **Reviews page** (first tab of the handscroll): per PR — Copy review packet · paste box
-  + Record verdict · Copy worker prompt · Merge (confirm dialog showing the head SHA) ·
-  Reset (when blocked) · Copy next task prompt.
+- **Home** (first tab): Kitsune, the headline, Start/Stop, the next task, the activity log and the usage card
+  (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
+  fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
+  (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
+- **Reviews page:** per PR — Copy review packet · paste box + Record verdict · Re-review · Copy worker
+  prompt · Merge (confirm dialog showing the head SHA) · Reset (when blocked) · Copy next task prompt.
+- **Planned from v0.1.7:** [`design/final/`](design/final/README.md).
 
 ## 13. Testing and CI
 
@@ -404,7 +408,8 @@ Settings name such a ladder and the other skipped entries.
 
 1. `relay/workspace.py` keeps one clone per repo under `%LOCALAPPDATA%\GitKeeper\work\<owner>__<repo>`
    and one git worktree per PR, checked out on the PR branch at the current head. It is
-   removed when the PR is `done`.
+   removed when the PR is `done`. A folder git no longer lists as a worktree is deleted directly. A failed
+   removal (a locked file, for example) is retried with a growing delay and then logged once.
 2. Run the fix ladder with `--auto --dir <worktree>`. The message is the changes prompt or
    the CI-fix prompt (§7) plus: *commit on this branch and `git push origin HEAD:<branch>`;
    never push to another branch, never force-push, never merge.*
@@ -433,7 +438,7 @@ a model ID is `provider/model`, and the model part may hold more slashes. The `o
 empty balance it answers `402 Insufficient balance … OpenCode Go covers only requests to the
 OpenCode Go provider` (recorded 2026-12-02), which matches `insufficient`/`402`, so such a
 model just rests. Claude Opus/Sonnet/Fable are not on Go, so they are not in the defaults.
-The full Go model list is in the README.
+Settings lists every model the signed-in providers offer.
 
 The config rejects any `claude-fable` model. `limit_patterns` are case-insensitive
 substrings. Real samples so far: `410 Model hy4-flash-free has been deprecated. Use hy4-flash

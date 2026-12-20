@@ -30,7 +30,8 @@ GitKeeper is the companion to
 that defines the rules, prompts and verdict format this relay depends on.
 
 > **Status: pre-alpha.** The review relay works ([PRD](docs/PRD.md)). Open work, such as the
-> Telegram remote control, is in the [tracker](docs/TRACKER.md). Run GitKeeper with `py -m gitkeeper`.
+> Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
+> [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
 
@@ -47,24 +48,19 @@ The same relay still runs the loop: read-only review, a fix on the same branch, 
 ## What's new in v0.1.6
 
 **Reviews that finish**
-- **Every round knows the earlier ones.** A second review or a fix gets the points raised before, and an
-  approval is refused while one of them is still open. If the reviewer forgets the list, GitKeeper asks for
-  just that list instead of blocking the PR.
-- **A PR can't get stuck half-way.** Autopilot picks up a review that was interrupted, a **Re-review** button
-  does it by hand, and a reopened PR is watched again.
-- **No fix runs twice.** After a push, GitKeeper waits until it has read the new commit.
+- **Every round knows the earlier ones.** A second review packet and the worker prompt carry the points raised
+  before, and an approval is refused while one of them is still open.
+- **A PR can't get stuck half-way.** **Re-review** on a PR's card starts an unfinished review again, and a
+  reopened PR is watched again. The limit of 3 review rounds is kept after a restart.
 
 **Home tells you what is going on**
-- **One clear headline:** Idle, Working, Waiting, Your turn or Autopilot off, always followed by the PR or
-  task it is about.
-- **The usage card** shows your OpenCode Go plan first and only the models that ran.
-- **One autopilot switch.** The switch in the header and Start/Stop on Home always agree, and Start brings
-  back an autopilot that had stopped.
+- **The headline names the PR or task and what it waits for**, such as "Waiting · CI on #604" or "Your turn ·
+  #604 is ready to merge".
+- The confirmation windows for Merge, Start builder and Sign out open in the middle of the window.
 
 **Less cleaning up**
-- The issue a PR names is closed when the PR merges into `develop`, and every merge is logged once.
-- A model limit says which model hit it and when it is back. Pausing a build is no longer shown as a failure.
-- Work folders of finished PRs are removed on Windows, also when git has forgotten them.
+- The issue a PR names is closed when the PR merges into `develop`, with a comment that names the merge commit.
+- Every merge is logged once, whether you merge in GitKeeper or on GitHub.
 
 ## Home, first run and connections
 
@@ -87,9 +83,9 @@ language. It is a display setting — nothing in your repos, PRs or prompts is t
 
 The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
 English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
-headings from it, and a key a translation leaves out falls back to English. Two places are not
-wired up yet: the first-run setup screen draws its own text in QML, and the Home status, stage
-and activity log with some error and notice lines come from the Python view models.
+headings from it, and so does the first-run setup screen. A key a translation leaves out falls back to
+English. Not translated yet: the Home headline, the activity log, and some error and notice lines, which
+come from the Python view models.
 
 ## How a review round works
 
@@ -97,13 +93,14 @@ and activity log with some error and notice lines come from the Python view mode
 2. CI runs. If it fails, GitKeeper prepares a fix prompt with the failing checks and their
    annotations (up to 3 attempts).
 3. CI passes: the fox shows a badge. One click copies a **review packet**: the issue, the
-   PR, the CI results and the diff, wrapped in your review prompt.
+   PR, the CI results, the earlier reviews and the diff, wrapped in your review prompt.
 4. You paste it into Claude and paste the reply back. GitKeeper reads the `VERDICT:` line
    and records the review on the PR.
 5. **Changes requested:** GitKeeper hands you a ready worker prompt for the same branch.
    The worker pushes, and the round starts again (up to 3 rounds).
 6. **Approved:** "ready to merge". **You** click Merge; it's pinned to the reviewed commit.
-7. After the merge, GitKeeper shows the next open task with its prompt, and goes quiet.
+7. After the merge, GitKeeper closes the linked issue, shows the next open task with its prompt, and goes
+   quiet.
 
 ## What stays yours
 
@@ -135,6 +132,7 @@ and activity log with some error and notice lines come from the Python view mode
 | [`docs/adr/`](docs/adr) | Architecture decisions |
 | [`docs/worker-token.md`](docs/worker-token.md) | Giving workers their own GitHub account and token |
 | [`docs/review-status.md`](docs/review-status.md) | The `gitkeeper/review` commit status and how to require it |
+| [`docs/design/final/`](docs/design/final/README.md) | The agreed design for the next versions of Home, Reviews and Settings |
 | [`docs/RELEASING.md`](docs/RELEASING.md) | Bumping the version, tagging and the Windows release build |
 
 ## Tech stack
@@ -144,7 +142,7 @@ Version numbers are the ones CI and the walkthrough recording ran with on 3 Dece
 
 | Layer | What | Version |
 | --- | --- | --- |
-| Language | Python (CI runs 3.12; 3.10 checked by hand) | 3.12 / ≥ 3.10 |
+| Language | Python (CI runs the tests on 3.12 and 3.10) | 3.12 / ≥ 3.10 |
 | Desktop UI | PySide6 (Qt for Python), Qt Quick / QML, Qt Quick Controls "Basic" style | PySide6 6.12.0, Qt 6.12.0 |
 | GitHub | GitHub REST API over `urllib` (standard library), token from the GitHub CLI `gh auth token` | gh 2.89 |
 | HTTPS | `certifi` CA certificates for `urllib` requests | certifi ≥ 2024.2.2 |

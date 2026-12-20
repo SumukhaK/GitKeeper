@@ -2,6 +2,15 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2026-12-20
+
+- v0.1.6 prepared from `develop`: 1373 tests pass, and the trial Windows build starts.
+- The usage card (#593) was first called fixed while its second model list was still there. The tests even
+  required that list. Check a screen fix on the real screen, with real data, before calling it done.
+- A failing test on #622 exposed a timing bug from #606 that had passed CI before: a late status reached Home
+  after its store was closed.
+- After a build or a fix, the owner's GitKeeper can point at the worker's folder (#580, still open).
+
 ## 2026-12-09
 
 - v0.1.4 released from `main` (`a8c39b6`, tag `v0.1.4`); local `develop` fast-forwarded.
