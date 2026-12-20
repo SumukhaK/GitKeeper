@@ -128,7 +128,10 @@ class Workspace:
             return
         if worktree.exists() and worktree.resolve() not in self._worktrees(clone):
             prefix = "\\\\?\\" if os.name == "nt" else ""
-            shutil.rmtree(prefix + str(worktree))
+            try:
+                shutil.rmtree(prefix + str(worktree))
+            except OSError as exc:
+                raise WorkspaceError(str(exc)) from exc
         if worktree.exists():
             self._git(["git", "-C", str(clone), "worktree", "remove", "--force", str(worktree)])
         self._git(["git", "-C", str(clone), "worktree", "prune"])
