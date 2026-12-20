@@ -19,6 +19,7 @@ from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
 from tests.relay.test_autopilot_review import APPROVE, OPUS, FakeRunner, ok
 from tests.relay.test_autopilot_review import FakeGitHub as ReviewGitHub
+from tests.relay.test_workspace import forgotten_pr_folder
 
 REPO = "SumukhaK/Setu-mobile"
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
@@ -558,11 +559,25 @@ class FakeWorkspace:
 def test_the_worktree_of_a_finished_pr_is_removed(store):
     put(store, 1, Phase.ready_to_merge)
     put(store, 2, Phase.done)
-    autopilot, _ = pilot(store)
+    lines = []
+    autopilot, _ = pilot(store, progress=lines.append)
     autopilot.workspace = FakeWorkspace((REPO, 1), (REPO, 2))
 
     assert autopilot.step(NOW) == "idle: nothing to do"
     assert autopilot.workspace.removed == [(REPO, 2)]
+    assert lines == []
+
+
+def test_a_forgotten_worktree_is_removed_without_logging_an_error(store, tmp_path):
+    workspace, worktree = forgotten_pr_folder(tmp_path)
+    lines = []
+    autopilot, _ = pilot(store, progress=lines.append)
+    autopilot.workspace = workspace
+
+    lines.append(autopilot.step(NOW))
+
+    assert not worktree.exists()
+    assert lines == ["idle: nothing to do"]
 
 
 def test_a_failed_worktree_removal_is_retried_later_in_the_session(store):
@@ -581,21 +596,28 @@ def test_a_failed_worktree_removal_is_retried_later_in_the_session(store):
     assert len(calls) == 4
 
 
-def test_a_worktree_that_stays_locked_is_reported_once_in_the_status_after_retries(store):
+def test_a_worktree_that_stays_locked_is_logged_once_after_retries(store):
     put(store, 1, Phase.ci_pending)
-    lines = []
-    autopilot, _ = pilot(store, progress=lines.append)
+    log = []
+    autopilot, _ = pilot(store, progress=log.append)
     error = WorkspaceError("git failed with exit 255: remove\nInvalid argument")
     autopilot.workspace = FakeWorkspace((REPO, 2), error=error)
 
-    assert autopilot.step(NOW) == "waiting for CI on #1"
-    assert autopilot.step(NOW + timedelta(seconds=30)) == "waiting for CI on #1"
-    status = autopilot.step(NOW + timedelta(seconds=30, minutes=2))
+    def step(now):
+        log.append(autopilot.step(now))
+
+    step(NOW)
+    step(NOW + timedelta(seconds=30))
+    step(NOW + timedelta(seconds=30, minutes=2))
+    step(NOW + timedelta(minutes=10))
 
     assert len(autopilot.workspace.removed) == 3
-    assert status == (
+    assert [line for line in log if "could not remove the old worktree" in line] == [
         "#2: could not remove the old worktree: Invalid argument. waiting for CI on #1"
-    )
-    assert lines == ["#2: could not remove the old worktree: Invalid argument"]
-    assert autopilot.step(NOW + timedelta(minutes=10)) == "waiting for CI on #1"
-    assert len(autopilot.workspace.removed) == 3
+    ]
+    assert [line for line in log if "waiting for CI on #1" in line] == [
+        "waiting for CI on #1",
+        "waiting for CI on #1",
+        "#2: could not remove the old worktree: Invalid argument. waiting for CI on #1",
+        "waiting for CI on #1",
+    ]
