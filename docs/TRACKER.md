@@ -104,9 +104,12 @@ real models.
 | A11 Model catalog and saved ladders | [#144](https://github.com/SumukhaK/GitKeeper/issues/144) | A7, A8 | relay |
 | A12 Model settings on the Settings page | [#145](https://github.com/SumukhaK/GitKeeper/issues/145) | A10, A11 | ui |
 
-**Autopilot is done when** a real PR goes from opened to merged with no owner action:
-a Go model reviews, a fixer model pushes the requested changes, the re-review
-approves, and GitKeeper merges, with every step visible as a PR comment.
+A9's auto-merge milestone is historical: it was removed on 10 December 2026
+(TECHNICAL.md decision 12).
+
+**Autopilot is done when** a real PR goes from opened to "ready to merge" on its own:
+a Go model reviews, a fixer model pushes the requested changes, and the re-review
+approves, with every step visible as a PR comment. Only the owner clicks Merge.
 
 ## Phase 7: Home, quota and languages (done Dec 2026)
 
@@ -185,7 +188,32 @@ labeled `queued` until the owner relabels them `task`.
 offers the next step and shows the traceback, the model's reply and the log around it, and
 nothing of it leaves the computer unless the owner exports it.
 
+## Phase 11: Task queue and Home refresh (planned Dec 2026)
+
+Design: [#527](https://github.com/SumukhaK/GitKeeper/issues/527), with the looks of
+[`design/final/`](design/final/README.md). QU1–QU8 are
+[#528](https://github.com/SumukhaK/GitKeeper/issues/528)–[#535](https://github.com/SumukhaK/GitKeeper/issues/535).
+
+## Phase 12: Builder and Reviewer cards, and Kitsune (agreed 20 Dec 2026, from v0.1.7)
+
+Design: [`design/final/`](design/final/README.md). All tasks are labeled `queued` until the owner
+relabels them `task`.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| HC1 Pass on live steps from a running model | [#607](https://github.com/SumukhaK/GitKeeper/issues/607) | — | relay |
+| HC2 Builder card states in the view model | [#608](https://github.com/SumukhaK/GitKeeper/issues/608) | HC1 | ui |
+| HC3 Reviewer card states in the view model | [#609](https://github.com/SumukhaK/GitKeeper/issues/609) | HC1, HC2 | ui |
+| HC4 Builder and Reviewer cards side by side on Home | [#610](https://github.com/SumukhaK/GitKeeper/issues/610) | HC2, HC3 | ui |
+| HC5 Live footer line and On its way in Reviews | [#611](https://github.com/SumukhaK/GitKeeper/issues/611) | HC1, HC2 | ui |
+| KI1 Draw her from the side, with a real walk and run | [#615](https://github.com/SumukhaK/GitKeeper/issues/615) | — | ui |
+| KI2 Let her roam Home, perch on the cards and chase a butterfly | [#616](https://github.com/SumukhaK/GitKeeper/issues/616) | KI1, HC4 | ui |
+| KI3 Use the lines of text as stairs | [#617](https://github.com/SumukhaK/GitKeeper/issues/617) | KI2 | ui |
+| KI4 Her surprises | [#618](https://github.com/SumukhaK/GitKeeper/issues/618) | KI3 | ui |
+
 ## Order at a glance
+
+- **Home lane (next):** HC1 -> HC2 -> HC3 -> HC4, HC5 after HC2; KI1 any time, then KI2 (after HC4) -> KI3 -> KI4.
 
 - **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
 - **Problem details lane:** ED1, ED2, ED3 in parallel -> ED4 -> ED5 -> ED6 -> ED7/ED8; ED9 after ED4.

@@ -28,10 +28,10 @@ loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involve
 - **Models: any provider OpenCode is signed in to** (decided 2026-12-10, ADR 0004). My own
   defaults stay on my OpenCode Go plan (`opencode-go/…`), so nothing is billed per token;
   someone else can pick models from Anthropic, OpenAI, OpenRouter, a local server and so on.
-- **Review:** `kimi-k3.1-pro`; when its quota or rate limit is hit, `deepseek-v4-pro`.
-  Fable is never used. The reviewer only reads the packet.
-- **Fixes:** the reviewer's worker prompt (or a CI-fix prompt) goes to the first available of
-  `deepseek-v4.1-flash`, `deepseek-v4-pro`, `glm-5.3`, `glm-5.3-flash`, in that order. The fixer works in its own checkout of the PR
+- **Review:** the first available model of the review list I set in Settings. Fable is never used.
+  The reviewer only reads the packet.
+- **Fixes:** the reviewer's worker prompt (or a CI-fix prompt) goes to the first available
+  model of the fix list in Settings, which the builder uses too. The fixer works in its own checkout of the PR
   branch with OpenCode's own permissions and pushes the branch itself.
 - **The next model is used only when a model hits its quota or rate limit** (or is
   unavailable). A bad fix is a normal attempt and counts toward the caps.
@@ -64,7 +64,7 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
    change request for the worker on the same branch. The worker updates the PR and the loop
    returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
 7. **Approved.** GitKeeper shows "ready to merge". I click Merge. Autopilot never merges.
-8. **After merge.** The linked issue closes. GitKeeper shows the next open issue with a
+8. **After merge.** GitKeeper closes the linked issue, also when the PR merged into `develop`. GitKeeper shows the next open issue with a
    ready-to-copy worker prompt. The owner can press **Start builder** to run that one task.
 
 ## How work reaches the worker
@@ -112,6 +112,22 @@ Documentation changes only when a decision changes, and always inside the PR tha
   stops and asks me.
 - Autopilot never merges; only I do.
 - Autopilot can be paused at any time; while paused, nothing calls a model.
+
+## Shipped in v0.1.6 (2026-12-20)
+
+- **Reviews build on each other:** every re-review and fix gets the points raised before, and an approval is
+  refused while one is open. An interrupted review is picked up again, and I can press Re-review.
+- **Home says what is going on:** one headline that names the PR or task and whose turn it is. The usage card
+  shows my Go plan first, then only the models that ran.
+- **One autopilot control:** the header switch and Start/Stop on Home always agree.
+- **Less cleaning up:** GitKeeper closes the issue after a merge into `develop` and removes the work folders
+  of finished PRs. A model limit names the model and when it is back.
+
+## Upcoming: new Home cards and Kitsune (agreed 2026-12-20, from v0.1.7)
+
+Home gets two permanent cards, Builder and Reviewer, that show what each is doing right now and with which
+model. Kitsune becomes a real fox who walks around Home. Design: [`design/final/`](design/final/README.md).
+Tasks: #607–#611 and #615–#618 in [`TRACKER.md`](TRACKER.md).
 
 ## Upcoming: Telegram remote control (planned 2026-12-10)
 
