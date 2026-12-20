@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -620,13 +621,14 @@ def test_a_failed_run_reports_its_own_error_without_the_log():
     assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
 
 
-def test_run_process_calls_on_line_before_the_child_ends():
+def test_run_process_calls_on_line_before_the_child_ends(caplog):
     first, seen, outcome = threading.Event(), [], []
     code = "import time; [print(x, flush=True) or time.sleep(1) for x in ('one','two','three')]"
 
     def on_line(line):
         seen.append(line)
         first.set()
+        raise ValueError("callback broke")
 
     def work():
         outcome.append(run_process([sys.executable, "-c", code], timeout=30, on_line=on_line))
@@ -637,6 +639,22 @@ def test_run_process_calls_on_line_before_the_child_ends():
     thread.join(30)
     assert outcome[0].stdout.splitlines() == ["one", "two", "three"]
     assert seen == ["one\n", "two\n", "three\n"]
+    assert len(caplog.records) == 1
+
+
+def test_a_descendant_holding_stdout_open_does_not_outlive_the_timeout(monkeypatch):
+    code = (
+        "import subprocess,sys,time;"
+        "subprocess.Popen([sys.executable,'-c','import time;time.sleep(6)']);"
+        "print('parent done',flush=True)"
+    )
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", lambda argv, **kw: completed())
+    started = time.monotonic()
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process([sys.executable, "-c", code], timeout=2)
+
+    assert time.monotonic() - started < 5
 
 
 def test_run_opencode_sends_step_texts_from_json_lines():
