@@ -136,7 +136,6 @@ class Autopilot:
                 if failures > len(_REMOVE_RETRY_DELAYS):
                     self._removals[key] = (failures, None)
                     line = _one_line(error)
-                    self._progress(f"#{number}: could not remove the old worktree: {line}")
                     notice += f"#{number}: could not remove the old worktree: {line}. "
                 else:
                     retry_at = now + _REMOVE_RETRY_DELAYS[failures - 1]

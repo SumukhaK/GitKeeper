@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -124,9 +126,20 @@ class Workspace:
         worktree = self.root / f"{_clone_name(repository)}__pr{number}"
         if not clone.exists():
             return
+        if worktree.exists() and worktree.resolve() not in self._worktrees(clone):
+            prefix = "\\\\?\\" if os.name == "nt" else ""
+            shutil.rmtree(prefix + str(worktree))
         if worktree.exists():
             self._git(["git", "-C", str(clone), "worktree", "remove", "--force", str(worktree)])
         self._git(["git", "-C", str(clone), "worktree", "prune"])
+
+    def _worktrees(self, clone: Path) -> set[Path]:
+        listing = self._git(["git", "-C", str(clone), "worktree", "list", "--porcelain", "-z"])
+        return {
+            Path(line.removeprefix("worktree ")).resolve()
+            for line in listing.stdout.split("\0")
+            if line.startswith("worktree ")
+        }
 
     def _git(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
         completed = self._run(list(argv))

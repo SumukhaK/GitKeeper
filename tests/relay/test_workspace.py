@@ -166,7 +166,8 @@ def test_remove_skips_a_missing_worktree_but_still_prunes(tmp_path):
 
 
 def test_remove_is_safe_to_call_twice(tmp_path):
-    git = FakeGit()
+    worktree = tmp_path / "root" / "owner__repo__pr12"
+    git = FakeGit(listed(worktree))
     workspace = Workspace(tmp_path / "root", run=git)
     make_dirs(workspace.root, "owner__repo", "owner__repo__pr12")
     repo = workspace.root / "owner__repo"
