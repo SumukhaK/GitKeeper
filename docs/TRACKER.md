@@ -104,10 +104,12 @@ real models.
 | A11 Model catalog and saved ladders | [#144](https://github.com/SumukhaK/GitKeeper/issues/144) | A7, A8 | relay |
 | A12 Model settings on the Settings page | [#145](https://github.com/SumukhaK/GitKeeper/issues/145) | A10, A11 | ui |
 
-**Autopilot is done when** a real PR goes from opened to merged with no owner action:
-a Go model reviews, a fixer model pushes the requested changes, the re-review
-approves, and GitKeeper merges, with every step visible as a PR comment. (Auto-merge was
-removed on 10 December 2026: only the owner merges.)
+A9's auto-merge milestone is historical: it was removed on 10 December 2026
+(TECHNICAL.md decision 12).
+
+**Autopilot is done when** a real PR goes from opened to "ready to merge" on its own:
+a Go model reviews, a fixer model pushes the requested changes, and the re-review
+approves, with every step visible as a PR comment. Only the owner clicks Merge.
 
 ## Phase 7: Home, quota and languages (done Dec 2026)
 
