@@ -7,6 +7,7 @@ from gitkeeper.relay.config import AutopilotConfig, Config, ConfigError
 from gitkeeper.relay.ladder import (
     all_unavailable,
     has_saved_ladders,
+    is_on,
     is_paused,
     model_notices,
     next_model,
@@ -16,6 +17,7 @@ from gitkeeper.relay.ladder import (
     save_catalog,
     save_ladders,
     saved_catalog,
+    set_on,
     set_paused,
     unavailable,
     worker_models,
@@ -111,6 +113,26 @@ LADDER_CONFIG = Config(
     autopilot=AutopilotConfig(review_models=(KIMI,), worker_models=(FLASH, PRO)),
 )
 GO_PLAN = Catalog(models=(KIMI, FLASH, PRO))
+
+
+def test_the_switch_falls_back_to_config_until_a_control_saves_it(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    enabled = Config(
+        owner="o",
+        repositories=("o/r",),
+        required_checks={"o/r": ("ci",)},
+        autopilot=AutopilotConfig(enabled=True),
+    )
+    try:
+        assert is_on(LADDER_CONFIG, store) is False
+        set_on(store, True)
+        assert is_on(LADDER_CONFIG, store) is True
+        assert is_on(enabled, store) is True
+        set_on(store, False)
+        assert is_on(LADDER_CONFIG, store) is False
+        assert is_on(enabled, store) is False
+    finally:
+        store.close()
 
 
 def test_ladders_default_to_the_config_lists(tmp_path) -> None:

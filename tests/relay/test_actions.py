@@ -1,11 +1,23 @@
+import logging
+import re
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-from gitkeeper.queue.errors import MergeRefused, PullRequestNotFound, StaleHead
+from gitkeeper.queue.errors import (
+    GitHubResponseError,
+    GitHubUnavailable,
+    MergeRefused,
+    PullRequestNotFound,
+    StaleHead,
+)
 from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.github_reads import IssueDetails, pr_details
+from gitkeeper.relay.issue_close import close_linked_issue
 from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.verdict import VerdictError
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -27,7 +39,14 @@ def make(
     relay.list_active.return_value = [] if phase is Phase.done else [record]
     relay.stored_prompt = stored_prompt
     relay.get_prompt.return_value = stored_prompt
-    relay.pr = Mock(head_sha=head, head_ref="feature/fox", is_open=True, is_merged=False)
+    relay.pr = Mock(
+        head_sha=head,
+        head_ref="feature/fox",
+        base_ref="develop",
+        is_open=True,
+        is_merged=False,
+    )
+    relay.merge_pull_request.return_value = "d" * 40
 
     def put(rec, *, worker_prompt=None):
         relay.record = relay.get.return_value = rec
@@ -37,6 +56,7 @@ def make(
 
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
+    relay.get_pr_comments.return_value = ()
     templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
     checks = {REPO: required}
     actions = RelayActions(relay, relay, templates, checks, review_status=review_status)
@@ -134,6 +154,29 @@ def test_changes_requested_posts_failure_with_the_reason():
     assert posted(relay) == [(HEAD, "failure", "Changes requested: Add the test.", COMMENT_URL)]
 
 
+def test_a_manual_verdict_is_posted_with_an_owner_byline():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
+    byline = f"GitKeeper review · recorded by the owner · {HEAD}"
+    relay.post_pr_comment.assert_called_once_with(
+        REPO,
+        56,
+        f"{byline}\n\nMeets the issue.\n\nVERDICT: APPROVE",
+    )
+    assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
+
+
+def test_a_manual_changes_requested_verdict_can_be_counted_later():
+    from gitkeeper.relay.verdict import count_changes_requested
+
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(
+        REPO, 56, "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
+    )
+    body = relay.post_pr_comment.call_args.args[2]
+    assert count_changes_requested((body,)) == 1
+
+
 def test_the_summary_skips_the_byline():
     relay, actions = opted_in(Phase.awaiting_verdict)
     actions.submit_verdict(REPO, 56, "Fine.\n\nVERDICT: APPROVE", byline="GitKeeper autopilot")
@@ -150,6 +193,20 @@ def test_a_review_without_a_verdict_posts_error():
     assert posted(relay) == [
         (HEAD, "error", "Review did not finish: all review models resting", f"{PR_URL}/files")
     ]
+
+
+def test_re_review_sends_an_awaiting_pr_back_to_the_review_queue():
+    relay, actions = make(Phase.awaiting_verdict)
+    assert actions.re_review(REPO, 56) is True
+    assert relay.record.phase is Phase.review_needed
+    assert relay.record.review_rounds == 1
+
+
+def test_re_review_refuses_a_pr_not_awaiting_a_verdict():
+    relay, actions = make(Phase.review_needed)
+    with pytest.raises(ValueError):
+        actions.re_review(REPO, 56)
+    assert relay.record.phase is Phase.review_needed
 
 
 def test_blocking_a_started_review_posts_error():
@@ -213,7 +270,7 @@ def ready_to_merge():
 def test_a_merge_takes_the_pull_request_off_the_list_at_once():
     relay, actions = ready_to_merge()
 
-    assert actions.merge(REPO, 56) is True
+    assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
 
     relay.merge_pull_request.assert_called_once_with(REPO, 56, expected_head_sha=HEAD)
     assert relay.record.phase is Phase.done
@@ -228,6 +285,65 @@ def test_a_refused_merge_leaves_the_pull_request_ready():
 
     assert relay.record.phase is Phase.ready_to_merge
     relay.put.assert_not_called()
+
+
+def pr_payload(*, body="Closes #548", base_ref="develop", is_merged=True):
+    return {
+        "number": 56,
+        "title": "Fix the fox",
+        "body": body,
+        "html_url": PR_URL,
+        "state": "closed" if is_merged else "open",
+        "merged": is_merged,
+        "draft": False,
+        "head": {"sha": HEAD, "ref": "feature/548", "repo": {"full_name": REPO}},
+        "base": {"sha": BASE, "ref": base_ref},
+        "user": {"login": "SumukhaK"},
+        "merge_commit_sha": "d" * 40,
+    }
+
+
+def issue_closing(relay, monkeypatch, *, base_ref="develop", body="Closes #548", failure=None):
+    relay.get_pr_details.side_effect = [
+        pr_details(pr_payload(body=body, base_ref=base_ref, is_merged=False), 56),
+        pr_details(pr_payload(body=body, base_ref=base_ref), 56),
+    ]
+    relay.integration_branch.return_value = "develop"
+    relay.default_branch.return_value = "main"
+    relay.get_issue.return_value = IssueDetails(548, "Task", "", True)
+    relay.close_issue.side_effect = failure
+    monkeypatch.setattr(
+        "gitkeeper.relay.actions.close_issues",
+        lambda github, merged: [close_linked_issue(github, *key) for key in merged],
+    )
+
+
+@pytest.mark.parametrize("body", ["Closes #548", "Fixes #548", "Resolves #548"])
+def test_a_merge_by_gitkeeper_closes_the_linked_issue(monkeypatch, body):
+    relay, actions = ready_to_merge()
+    issue_closing(relay, monkeypatch, body=body)
+    assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
+    relay.post_issue_comment.assert_called_once_with(
+        REPO, 548, f"Closed by PR #56: merged into develop as {'d' * 40}."
+    )
+    relay.close_issue.assert_called_once_with(REPO, 548)
+
+
+def test_a_merge_into_the_default_branch_closes_no_issue(monkeypatch):
+    relay, actions = ready_to_merge()
+    issue_closing(relay, monkeypatch, base_ref="main")
+    assert actions.merge(REPO, 56) == "Merged #56 into main (ddddddd)"
+    relay.post_issue_comment.assert_not_called()
+    relay.close_issue.assert_not_called()
+
+
+def test_a_failed_issue_close_does_not_undo_the_merge(monkeypatch, caplog):
+    relay, actions = ready_to_merge()
+    issue_closing(relay, monkeypatch, failure=GitHubUnavailable())
+    with caplog.at_level(logging.WARNING):
+        assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
+    assert relay.record.phase is Phase.done
+    assert f"Could not close the issue linked to {REPO}#56" in caplog.text
 
 
 def infra_checks(relay, runs):
@@ -281,3 +397,106 @@ def test_rerun_runs_posts_once_per_run():
     actions.rerun_runs(REPO, (900, 901))
 
     assert [c.args for c in relay.rerun_failed_jobs.call_args_list] == [(REPO, 900), (REPO, 901)]
+
+
+def earlier_reviews(*prompts: str) -> tuple[str, ...]:
+    return tuple(
+        f"GitKeeper autopilot review · m{index} · {index:040x}\n\n"
+        f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n{prompt}"
+        for index, prompt in enumerate(prompts, 1)
+    )
+
+
+def test_review_packet_lists_earlier_reviews_oldest_first_or_says_there_are_none():
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.get_commit_diff.return_value = "+ fox"
+    assert "## Earlier reviews\n_No earlier reviews._" in actions.review_packet(REPO, 56)
+    relay.get_pr_comments.return_value = earlier_reviews("Fix the first ask.", "Stop the host.")
+    packet = actions.review_packet(REPO, 56).split("## Earlier reviews", 1)[1]
+    assert packet.index("Fix the first ask") < packet.index("Stop the host")
+
+
+def test_changes_prompt_carries_only_the_open_earlier_asks_by_ask_label():
+    relay, actions = make(Phase.awaiting_verdict)
+    actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
+    first, third = earlier_reviews("first", "third")
+    approval = f"GitKeeper autopilot review · m2 · {'b' * 40}\n\nVERDICT: APPROVE"
+    relay.get_pr_comments.return_value = (first, approval, third)
+
+    prompt = actions.submit_verdict(
+        REPO,
+        56,
+        "ASKS:\n1. done\n2. open — still missing\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nlatest",
+    )
+
+    assert "latest" in prompt and "third" in prompt and "first" not in prompt
+
+
+def test_a_failing_comment_read_is_not_accepted_as_an_approval():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    relay.get_pr_comments.side_effect = GitHubResponseError()
+
+    with pytest.raises(GitHubResponseError):
+        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_a_numbered_worker_prompt_is_one_ask_and_an_asks_line_answering_it_is_accepted():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    numbered = "1. Fix the parser.\n2. Add the regression test.\n3. Run the suite."
+    relay.get_pr_comments.return_value = earlier_reviews(numbered)
+
+    packet = actions.review_packet(REPO, 56)
+
+    assert "### Ask 1 · VERDICT: CHANGES_REQUESTED" in packet
+    assert "Ask 1 covers this whole worker prompt (including any numbered items)" in packet
+    assert "needs exactly one ASKS line" in packet
+    assert numbered in packet
+
+    assert actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n\nVERDICT: APPROVE") == ""
+    assert relay.record.phase is Phase.ready_to_merge
+    relay.post_pr_comment.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("comments", "text", "message"),
+    [
+        (
+            earlier_reviews(*["Ask"] * 4),
+            "ASKS:\n1. done\n\nVERDICT: APPROVE",
+            "expected Ask 1, Ask 2, Ask 3, Ask 4, got 1",
+        ),
+        (
+            earlier_reviews("1. Fix it.\n2. Test it.\n3. Lint it."),
+            "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE",
+            "expected Ask 1, got 1, 2, 3",
+        ),
+        (
+            (),
+            "ASKS:\n1. done\n\nVERDICT: APPROVE",
+            "expected no asks, got 1",
+        ),
+    ],
+)
+def test_an_incomplete_or_out_of_range_asks_list_is_refused_before_posting(comments, text, message):
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    relay.get_pr_comments.return_value = comments
+
+    with pytest.raises(VerdictError, match=re.escape(message)):
+        actions.submit_verdict(REPO, 56, text)
+
+    relay.post_pr_comment.assert_not_called()
+    assert relay.record.phase is Phase.awaiting_verdict
+
+
+def test_both_review_prompts_ask_for_an_asks_status_list():
+    root = Path(__file__).parents[2]
+    for name in ("prompts/review.md", "src/gitkeeper/relay/default_prompts/review.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "ASKS:" in text and all(status in text for status in ("done", "open", "waived"))
+        assert "whole worker prompt" in text
+        assert "exactly one" in text

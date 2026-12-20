@@ -12,8 +12,10 @@ from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.cadence import FAST, next_delay
 from gitkeeper.relay.ci_log import infra_signature
+from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.verdict import count_changes_requested
 
 _INFRA = {CheckConclusion.cancelled, CheckConclusion.timed_out, CheckConclusion.startup_failure}
 _INFRA_TEXT = re.compile(
@@ -48,6 +50,7 @@ class PollResult:
     delay: int
     error: QueueError | None = None
     ignored: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    merged: tuple[tuple[str, int], ...] = ()
 
 
 def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
@@ -72,6 +75,11 @@ def ignored_line(
         for repo, authors in sorted(ignored.items())
     )
     return ("", previous) if line == previous else (line, line)
+
+
+def merged_line(number: int) -> str:
+    """The activity line for a pull request merged on GitHub."""
+    return f"#{number} was merged on GitHub"
 
 
 def _ignored_authors(pulls: Mapping[str, Sequence[PullRequestSnapshot]], owner: str):
@@ -167,8 +175,11 @@ class RelayPoller:
             texts[job_id] = ("\n".join(notes), self._job_logs[(repository, job_id)])
         return texts
 
-    def _open_updates(self, pulls: dict[str, list[PullRequestSnapshot]]) -> list[PrRecord]:
+    def _open_updates(
+        self, pulls: dict[str, list[PullRequestSnapshot]]
+    ) -> tuple[list[PrRecord], set[tuple[str, int]]]:
         updates: list[PrRecord] = []
+        reopened: set[tuple[str, int]] = set()
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
             eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
@@ -178,6 +189,12 @@ class RelayPoller:
             for pr in eligible:
                 key = (repo, pr.pr_number, pr.head_sha)
                 first_seen = self._first_seen.setdefault(key, now)
+                current = self._store.get(repo, pr.pr_number)
+                if current is not None and current.phase is Phase.done:
+                    details = self._github.get_pr_details(repo, pr.pr_number)
+                    if details.is_merged or not details.is_open:
+                        continue
+                    reopened.add((repo, pr.pr_number))
                 outcome, missing = "passed", ()
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
@@ -185,6 +202,10 @@ class RelayPoller:
                         state, now - first_seen >= 600, self._failure_texts(repo, state)
                     )
                     missing = _missing(state) if outcome == "missing" else ()
+                rounds = 0
+                if current is None or current.phase is Phase.done:
+                    comments = self._github.get_pr_comments(repo, pr.pr_number)
+                    rounds = count_changes_requested(comments)
                 facts = PrFacts(
                     pr.head_sha,
                     True,
@@ -195,9 +216,29 @@ class RelayPoller:
                     pr.pr_number,
                     pr.title,
                     missing,
+                    rounds,
                 )
-                updates.append(advance(self._store.get(repo, pr.pr_number), facts))
-        return updates
+                updates.append(advance(current, facts))
+        return updates, reopened
+
+    def _closed_updates(
+        self,
+        previous: Mapping[tuple[str, int], PrRecord],
+        seen: set[tuple[str, int]],
+    ) -> tuple[list[PrRecord], list[tuple[str, int]]]:
+        updates: list[PrRecord] = []
+        merged: list[tuple[str, int]] = []
+        for (repo, number), old in previous.items():
+            if (repo, number) in seen:
+                continue
+            details = self._github.get_pr_details(repo, number)
+            if details.is_merged or not details.is_open:
+                status = details.is_open, details.is_merged, details.is_draft
+                facts = PrFacts(old.head_sha, *status, "pending", repo, number)
+                updates.append(advance(old, facts))
+                if details.is_merged:
+                    merged.append((repo, number))
+        return updates, merged
 
     def poll_once(self) -> PollResult:
         previous = {(item.repository, item.number): item for item in self._store.list_active()}
@@ -207,15 +248,9 @@ class RelayPoller:
                 for repo in self._config.repositories
             }
             seen = {(repo, pr.pr_number) for repo, items in pulls.items() for pr in items}
-            updates = self._open_updates(pulls)
-            for (repo, number), old in previous.items():
-                if (repo, number) in seen:
-                    continue
-                details = self._github.get_pr_details(repo, number)
-                if details.is_merged or not details.is_open:
-                    status = details.is_open, details.is_merged, details.is_draft
-                    facts = PrFacts(old.head_sha, *status, "pending", repo, number)
-                    updates.append(advance(old, facts))
+            updates, reopened = self._open_updates(pulls)
+            closed, merged = self._closed_updates(previous, seen)
+            updates.extend(closed)
         except QueueError as error:
             if isinstance(error, StorageUnavailable):
                 raise
@@ -225,25 +260,37 @@ class RelayPoller:
 
         changed: list[PrRecord] = []
         activity, self._hurried = self._hurried, False
+        latest = dict(previous)
         for item in updates:
+            key = (item.repository, item.number)
             old = self._store.get(item.repository, item.number)
             if old == item:
+                latest[key] = old
+                continue
+            # A merge or close can land while this pass is reading GitHub. Keep the stored
+            # done record unless this pass saw with get_pr_details that the PR was reopened.
+            if old is not None and old.phase is Phase.done and key not in reopened:
+                latest[key] = old
                 continue
             activity = True
-            stale_prompt = old is None or old.head_sha != item.head_sha
+            stale_prompt = old is None or old.phase is Phase.done or old.head_sha != item.head_sha
             self._store.put(item, worker_prompt="" if stale_prompt else None)
+            latest[key] = item
             if old is None or old.phase is not item.phase:
                 changed.append(item)
-        latest = {**previous, **{(item.repository, item.number): item for item in updates}}
         active = any(item.phase is not Phase.done for item in latest.values())
         self._delay = next_delay(self._delay, (item.phase for item in latest.values()), activity)
+        changed_keys = {(item.repository, item.number) for item in changed}
         result = PollResult(
             tuple(changed),
             active,
             self._delay,
             ignored=_ignored_authors(pulls, self._owner),
+            merged=tuple(key for key in merged if key in changed_keys),
         )
         self._failures = 0
+        if result.merged:
+            close_issues(self._github, result.merged)
         if changed and self._on_change is not None:
             self._on_change(result)
         return result

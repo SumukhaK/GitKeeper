@@ -104,9 +104,12 @@ real models.
 | A11 Model catalog and saved ladders | [#144](https://github.com/SumukhaK/GitKeeper/issues/144) | A7, A8 | relay |
 | A12 Model settings on the Settings page | [#145](https://github.com/SumukhaK/GitKeeper/issues/145) | A10, A11 | ui |
 
-**Autopilot is done when** a real PR goes from opened to merged with no owner action:
-a Go model reviews, a fixer model pushes the requested changes, the re-review
-approves, and GitKeeper merges, with every step visible as a PR comment.
+A9's auto-merge milestone is historical: it was removed on 10 December 2026
+(TECHNICAL.md decision 12).
+
+**Autopilot is done when** a real PR goes from opened to "ready to merge" on its own:
+a Go model reviews, a fixer model pushes the requested changes, and the re-review
+approves, with every step visible as a PR comment. Only the owner clicks Merge.
 
 ## Phase 7: Home, quota and languages (done Dec 2026)
 
@@ -162,9 +165,58 @@ provider through OpenCode; Phase B (BYO5–BYO11) adds other engines.
 runs a review on one, is told plainly when no ladder model is available, and sees GitKeeper's
 usage on Home; the Go meters and the Go key show only for Go users.
 
+## Phase 10: Problem details and logs (planned 18 Dec 2026)
+
+Keep the one-line status; put the explanation, the full error, the logs and the model's
+output one click behind it. Design: [ADR 0005](adr/0005-local-diagnostics.md),
+[`design/problem-details/`](design/problem-details/index.html) and #556. All slices are
+labeled `queued` until the owner relabels them `task`.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| ED1 Diagnostics log file, redaction and crash tracebacks | [#557](https://github.com/SumukhaK/GitKeeper/issues/557) | — | relay |
+| ED2 Problems store: schema v5 | [#558](https://github.com/SumukhaK/GitKeeper/issues/558) | — | relay |
+| ED3 Explanation catalog | [#559](https://github.com/SumukhaK/GitKeeper/issues/559) | — | relay |
+| ED4 Model run archive | [#560](https://github.com/SumukhaK/GitKeeper/issues/560) | ED1, ED2 | relay |
+| ED5 Record a Problem wherever GitKeeper fails | [#561](https://github.com/SumukhaK/GitKeeper/issues/561) | ED2, ED3, ED4 | relay |
+| ED6 Details sheet from the status line | [#562](https://github.com/SumukhaK/GitKeeper/issues/562) | ED5 | ui |
+| ED7 Diagnostics page | [#563](https://github.com/SumukhaK/GitKeeper/issues/563) | ED6 | ui |
+| ED8 Reviews: say why a PR is stuck | [#564](https://github.com/SumukhaK/GitKeeper/issues/564) | ED6 | ui |
+| ED9 Settings: Diagnostics section and export | [#565](https://github.com/SumukhaK/GitKeeper/issues/565) | ED1, ED4 | ui |
+
+**Done when** every error line in the app has a Details link that explains the failure,
+offers the next step and shows the traceback, the model's reply and the log around it, and
+nothing of it leaves the computer unless the owner exports it.
+
+## Phase 11: Task queue and Home refresh (planned Dec 2026)
+
+Design: [#527](https://github.com/SumukhaK/GitKeeper/issues/527), with the looks of
+[`design/final/`](design/final/README.md). QU1–QU8 are
+[#528](https://github.com/SumukhaK/GitKeeper/issues/528)–[#535](https://github.com/SumukhaK/GitKeeper/issues/535).
+
+## Phase 12: Builder and Reviewer cards, and Kitsune (agreed 20 Dec 2026, from v0.1.7)
+
+Design: [`design/final/`](design/final/README.md). All tasks are labeled `queued` until the owner
+relabels them `task`.
+
+| Task | Issue | Depends on | Lane |
+| --- | --- | --- | --- |
+| HC1 Pass on live steps from a running model | [#607](https://github.com/SumukhaK/GitKeeper/issues/607) | — | relay |
+| HC2 Builder card states in the view model | [#608](https://github.com/SumukhaK/GitKeeper/issues/608) | HC1 | ui |
+| HC3 Reviewer card states in the view model | [#609](https://github.com/SumukhaK/GitKeeper/issues/609) | HC1, HC2 | ui |
+| HC4 Builder and Reviewer cards side by side on Home | [#610](https://github.com/SumukhaK/GitKeeper/issues/610) | HC2, HC3 | ui |
+| HC5 Live footer line and On its way in Reviews | [#611](https://github.com/SumukhaK/GitKeeper/issues/611) | HC1, HC2 | ui |
+| KI1 Draw her from the side, with a real walk and run | [#615](https://github.com/SumukhaK/GitKeeper/issues/615) | — | ui |
+| KI2 Let her roam Home, perch on the cards and chase a butterfly | [#616](https://github.com/SumukhaK/GitKeeper/issues/616) | KI1, HC4 | ui |
+| KI3 Use the lines of text as stairs | [#617](https://github.com/SumukhaK/GitKeeper/issues/617) | KI2 | ui |
+| KI4 Her surprises | [#618](https://github.com/SumukhaK/GitKeeper/issues/618) | KI3 | ui |
+
 ## Order at a glance
 
+- **Home lane (next):** HC1 -> HC2 -> HC3 -> HC4, HC5 after HC2; KI1 any time, then KI2 (after HC4) -> KI3 -> KI4.
+
 - **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
+- **Problem details lane:** ED1, ED2, ED3 in parallel -> ED4 -> ED5 -> ED6 -> ED7/ED8; ED9 after ED4.
 - **Provider lane:** BYO1 -> BYO2 -> BYO3; BYO4 -> BYO4b; then BYO5 -> BYO6 -> BYO7/8/9 -> BYO10 -> BYO11.
 - **Historical v1 path:** R1 -> R7 -> R8 -> R12 -> R15a -> R15 -> R16, then R17 -> R18 -> R19. All merged.
 - **Historical autopilot path:** A1 -> A4 -> A7 -> A9 -> A10 (A2, A3, A5, A6 alongside). All merged.

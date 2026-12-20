@@ -24,7 +24,7 @@ from gitkeeper.relay.builder import build_once, reset_claim
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import stop_all
-from gitkeeper.relay.poller import RelayPoller, ignored_line, poll_error_line
+from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import find_next_task
@@ -57,6 +57,16 @@ def _phase_status(record) -> str:
         return f"#{record.number}: blocked{reason}"
     text = _PHASE_STATUS.get(record.phase, record.phase.value)
     return f"#{record.number}: {text}"
+
+
+def _activity_lines(result) -> list[str]:
+    merged = set(result.merged)
+    return [
+        merged_line(record.number)
+        if (record.repository, record.number) in merged
+        else _phase_status(record)
+        for record in result.changed
+    ]
 
 
 def bundled_templates() -> dict[str, str]:
@@ -119,12 +129,14 @@ class Composition:
         QMetaObject.invokeMethod(self.reviews, "refresh", Qt.ConnectionType.QueuedConnection)
 
     def start(self) -> None:
-        if self._stop.is_set() or self._thread is not None:
+        if self._stop.is_set():
             return
-        self._thread = self._background("Watching GitHub", self._run, "gitkeeper-relay")
-        self._stepper = self._background("Autopilot", self._step_loop, "gitkeeper-autopilot")
-        self._thread.start()
-        self._stepper.start()
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = self._background("Watching GitHub", self._run, "gitkeeper-relay")
+            self._thread.start()
+        if self._stepper is None or not self._stepper.is_alive():
+            self._stepper = self._background("Autopilot", self._step_loop, "gitkeeper-autopilot")
+            self._stepper.start()
 
     def _background(self, what: str, loop: Callable[[], None], name: str) -> threading.Thread:
         def run() -> None:
@@ -227,6 +239,7 @@ def _builder_starter(
                 now=datetime.now(timezone.utc),
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
+                clock=lambda: datetime.now(timezone.utc),
             )
         finally:
             worker_store.close()
@@ -241,6 +254,7 @@ def _autopilot_factory(
     templates: Any,
     runtime: threading.Event,
     progress: Callable[[str], None],
+    wake: threading.Event,
 ) -> Callable[[RelayStore], Autopilot]:
     def build(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(
@@ -258,6 +272,8 @@ def _autopilot_factory(
             config,
             runtime=runtime,
             progress=progress,
+            clock=lambda: datetime.now(timezone.utc),
+            wake=wake,
         )
 
     return build
@@ -285,12 +301,13 @@ def compose(
     translator = Translator(store=store)
     go_key = GoKey()
     go_key.migrate(store)
+    autopilot_on = ladder.is_on(config, store)
     reviews = ReviewsViewModel(
         github,
         store,
         templates,
         config.required_checks,
-        autopilot_enabled=config.autopilot.enabled,
+        autopilot_enabled=autopilot_on,
         review_status=config.review_status,
         refresh_async=reviews_async,
         actions_async=reviews_async,
@@ -311,18 +328,22 @@ def compose(
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
     reviews.setAutopilotOn(settings.autopilotEnabled)
     runtime, wake = threading.Event(), threading.Event()
-    if config.autopilot.enabled:
+    if autopilot_on:
         runtime.set()
+
+    start_composition: Callable[[], None]
 
     def start_runtime() -> None:
         runtime.set()
         wake.set()
+        start_composition()
 
     def stop_runtime() -> None:
         runtime.clear()
 
     home = HomeViewModel(
         store,
+        autopilot_on=autopilot_on,
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
         connection_check=connection_status,
@@ -339,10 +360,11 @@ def compose(
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
     home.account_seen.connect(settings.followAccount)
+    home.autopilot_changed.connect(settings.followAutopilot)
 
     def changed(result: Any) -> None:
-        for record in result.changed:
-            reviews.autopilot_status_posted.emit(_phase_status(record))
+        for line in _activity_lines(result):
+            reviews.autopilot_status_posted.emit(line)
         if any(record.phase is Phase.done for record in result.changed):
             home.reloadNextTask()
         QMetaObject.invokeMethod(reviews, "refresh", Qt.ConnectionType.QueuedConnection)
@@ -357,7 +379,7 @@ def compose(
         raise
 
     factory = autopilot_factory or _autopilot_factory(
-        config, github, templates, runtime, reviews.autopilot_status_posted.emit
+        config, github, templates, runtime, reviews.autopilot_status_posted.emit, wake
     )
     composition = Composition(
         github,
@@ -374,6 +396,7 @@ def compose(
         wake=wake,
         translator=translator,
     )
+    start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
     return composition
 

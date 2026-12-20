@@ -15,14 +15,12 @@ from gitkeeper.relay.worker import run_worker
 NO_PUSH_REST_MINUTES = 10
 
 
-def _short(model: str) -> str:
-    return model.split("/", 1)[-1]
-
-
-def _waiting(store, models, now: datetime) -> str:
-    resting = store.resting_models(now)
-    until = min(resting[model] for model in models if model in resting)
-    return f"waiting: all worker models resting until {until.astimezone():%H:%M}"
+def _prompt(actions, record) -> str:
+    if record.phase is Phase.changes_requested:
+        return actions.changes_prompt(record.repository, record.number)
+    if record.phase is Phase.ci_failed:
+        return actions.ci_fix_prompt(record.repository, record.number)
+    raise ValueError(f"fix is not allowed from {record.phase.value}")
 
 
 def fix_once(
@@ -37,21 +35,23 @@ def fix_once(
     runner: Callable[..., RunResult] = run_opencode,
     now: datetime,
     progress: Callable[[str], None] | None = None,
+    clock: Callable[[], datetime] | None = None,
+    on_push: Callable[[], None] | None = None,
 ) -> str:
     autopilot = config.autopilot
+    tick = clock or (lambda: now)
     notify = progress or (lambda _: None)
+    wake_poller = on_push or (lambda: None)
     models = ladder.worker_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
-        return _waiting(store, models, now)
+        return ladder.waiting("worker", store, models, now)
 
     record = store.get(repository, number)
-    if record.phase is Phase.changes_requested:
-        prompt = actions.changes_prompt(repository, number)
-    elif record.phase is Phase.ci_failed:
-        prompt = actions.ci_fix_prompt(repository, number)
-    else:
-        raise ValueError(f"fix is not allowed from {record.phase.value}")
+    prompt = _prompt(actions, record)
     pr = github.get_pr_details(repository, number)
+    if pr.head_sha != record.head_sha:
+        # The stored review or CI result is for an older commit: the next poll replaces it.
+        return "waiting for GitKeeper to read the new commit"
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
@@ -67,31 +67,37 @@ def fix_once(
         now,
         notify,
         output_kind="fix_output",
+        clock=tick,
     )
+    at = tick()
 
     if model is None:
+        if failure:
+            store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
+            return f"fix failed: {failure}"
         detail = f"{pr.head_sha} {record.phase.value}"
         blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
-        store.record_event(repository, number, "fix_no_push", detail, at=now)
+        store.record_event(repository, number, "fix_no_push", detail, at=at)
         if blocked:
             actions.block(repository, number, "worker_no_progress")
             return "blocked: worker_no_progress"
-        return f"fix failed: {failure}" if failure else _waiting(store, models, now)
+        return ladder.waiting("worker", store, models, at)
 
     new_head = github.get_pr_details(repository, number).head_sha
     if new_head != pr.head_sha:
         github.post_pr_comment(
             repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
         )
-        return f"pushed by {_short(model)}"
+        wake_poller()
+        return f"pushed by {ladder.short_name(model)}"
 
     if output:
         store.record_event(
-            repository, number, "fix_output", f"{_short(model)}: {output}"[-800:], at=now
+            repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
         )
     detail = f"{pr.head_sha} {record.phase.value}"
     blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
-    store.record_event(repository, number, "fix_no_push", detail, at=now)
+    store.record_event(repository, number, "fix_no_push", detail, at=at)
     tail = f"\n\n{output[-600:]}" if output else ""
     if blocked:
         actions.block(repository, number, "worker_no_progress")
@@ -99,8 +105,8 @@ def fix_once(
             repository, number, f"GitKeeper autopilot fix · {model} · blocked · no push{tail}"
         )
         return "blocked: worker_no_progress"
-    store.rest_model(model, now + timedelta(minutes=NO_PUSH_REST_MINUTES))
+    store.rest_model(model, at + timedelta(minutes=NO_PUSH_REST_MINUTES))
     github.post_pr_comment(
         repository, number, f"GitKeeper autopilot fix · {model} · failed · no push{tail}"
     )
-    return f"no push by {_short(model)}"
+    return f"no push by {ladder.short_name(model)}"

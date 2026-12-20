@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
-from datetime import datetime
+import threading
+from collections.abc import Callable, Iterable
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from gitkeeper.queue.errors import QueueError
@@ -21,9 +22,25 @@ from gitkeeper.relay.workspace import WorkspaceError
 _HANDLED = (QueueError, sqlite3.Error, OSError, ValueError, CredentialStoreUnavailable)
 _ORDER = (
     (Phase.review_needed, "review"),
+    (Phase.awaiting_verdict, "review"),
     (Phase.changes_requested, "fix"),
     (Phase.ci_failed, "fix"),
 )
+_REMOVE_RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2))
+
+
+def _one_line(error: Exception) -> str:
+    lines = str(error).strip().splitlines()
+    return lines[-1] if lines else ""
+
+
+def off_status(records: Iterable[PrRecord]) -> str:
+    for record in sorted(records, key=lambda r: r.number):
+        if record.phase in (Phase.review_needed, Phase.awaiting_verdict):
+            return f"#{record.number} waits for review; autopilot is off"
+        if record.phase in (Phase.changes_requested, Phase.ci_failed):
+            return f"#{record.number} waits for a fix; autopilot is off"
+    return ""
 
 
 class Autopilot:
@@ -41,6 +58,8 @@ class Autopilot:
         review_root: Path | None = None,
         runtime=None,
         progress: Callable[[str], None] | None = None,
+        clock: Callable[[], datetime] | None = None,
+        wake: threading.Event | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -53,46 +72,77 @@ class Autopilot:
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
-        self._removed: set[tuple[str, int]] = set()
+        self.clock = clock
+        self.wake = wake
+        self._on_push = wake.set if wake is not None else (lambda: None)
+        self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
+        self._reviews_in_progress: set[tuple[str, int]] = set()
+        self._review_lock = threading.Lock()
 
     def step(self, now: datetime) -> str:
-        if self.runtime is not None:
-            if not self.runtime.is_set():
-                return "autopilot stopped"
-        elif not self.config.autopilot.enabled:
-            return "autopilot off"
+        reserved: tuple[str, int] | None = None
         try:
-            if ladder.is_paused(self.store):
-                return "autopilot paused"
+            if (self.runtime is not None and not self.runtime.is_set()) or not ladder.is_on(
+                self.config, self.store
+            ):
+                return off_status(self.store.list_active()) or "autopilot off"
             records = sorted(self.store.list_active(), key=lambda r: r.number)
-            self._remove_finished(records)
+            removal = self._remove_finished(records, now)
             rerun = self._rerun_infra(records)
             if rerun:
-                return rerun
+                return f"{removal}{rerun}"
             notice = self._clear_stale_focus(records)
             blocked = self._blocked_kinds()
-            chosen = self._next_action(records, blocked)
+            chosen, reserved = self._reserve_review(records, blocked)
             waiting = self._next_action(records, set()) is not None
         except _HANDLED as error:
+            if reserved is not None:
+                self._reviews_in_progress.discard(reserved)
             return f"autopilot error: {error}"
         if chosen is None:
-            return f"{notice}{ladder.PICK_MODELS if waiting else 'idle: nothing to do'}"
+            status = ladder.PICK_MODELS if waiting else self._waiting_status(records)
+            return f"{removal}{notice}{status}"
         kind, record = chosen
-        self._progress(f"#{record.number}: {kind} in progress")
-        return f"{notice}{self._run(record, kind, now)}"
+        try:
+            self._progress(f"#{record.number}: {kind} in progress")
+            return f"{removal}{notice}{self._run(record, kind, now)}"
+        finally:
+            if reserved is not None:
+                self._reviews_in_progress.discard(reserved)
 
-    def _remove_finished(self, records: list[PrRecord]) -> None:
-        """Delete the worktrees of PRs that are merged or closed; one try each per start."""
+    def _remove_finished(self, records: list[PrRecord], now: datetime) -> str:
+        """Delete the worktrees of merged or closed PRs, retrying locked ones with backoff."""
         active = {(record.repository, record.number) for record in records}
-        for repository, number in self.workspace.pull_requests():
+        present = {(repository, number) for repository, number in self.workspace.pull_requests()}
+        for key in list(self._removals):
+            if key not in present or key in active:
+                self._removals.pop(key)
+        notice = ""
+        for repository, number in sorted(present):
             key = (repository, number)
-            if key in active or key in self._removed:
+            if key in active:
                 continue
-            self._removed.add(key)
+            state = self._removals.get(key)
+            if state is not None:
+                failures, retry_at = state
+                if retry_at is None or now < retry_at:
+                    continue
+            else:
+                failures = 0
             try:
                 self.workspace.remove(repository, number)
             except WorkspaceError as error:
-                self._progress(f"#{number}: could not remove the old worktree: {error}")
+                failures += 1
+                if failures > len(_REMOVE_RETRY_DELAYS):
+                    self._removals[key] = (failures, None)
+                    line = _one_line(error)
+                    notice += f"#{number}: could not remove the old worktree: {line}. "
+                else:
+                    retry_at = now + _REMOVE_RETRY_DELAYS[failures - 1]
+                    self._removals[key] = (failures, retry_at)
+            else:
+                self._removals.pop(key, None)
+        return notice
 
     def _rerun_infra(self, records: list[PrRecord]) -> str:
         """Re-run CI once per head for an infrastructure block; needs no model."""
@@ -122,6 +172,18 @@ class Autopilot:
             kind for kind, models in ladders.items() if ladder.all_unavailable(models, self.store)
         }
 
+    def _reserve_review(
+        self, records: list[PrRecord], blocked: set[str]
+    ) -> tuple[tuple[str, PrRecord] | None, tuple[str, int] | None]:
+        with self._review_lock:
+            chosen = self._next_action(records, blocked)
+            if chosen is None or chosen[0] != "review":
+                return chosen, None
+            record = chosen[1]
+            key = (record.repository, record.number)
+            self._reviews_in_progress.add(key)
+            return chosen, key
+
     def _next_action(
         self, records: list[PrRecord], blocked: set[str]
     ) -> tuple[str, PrRecord] | None:
@@ -139,8 +201,19 @@ class Autopilot:
         for phase, kind in _ORDER:
             for record in records:
                 if record.phase is phase and kind not in blocked:
+                    key = (record.repository, record.number)
+                    if kind == "review" and key in self._reviews_in_progress:
+                        continue
                     return kind, record
         return None
+
+    def _waiting_status(self, records: list[PrRecord]) -> str:
+        for record in records:
+            if record.phase is Phase.ci_pending:
+                return f"waiting for CI on #{record.number}"
+            if record.phase is Phase.awaiting_verdict:
+                return f"#{record.number} waits for a pasted verdict"
+        return "idle: nothing to do"
 
     def _clear_stale_focus(self, records: list[PrRecord]) -> str:
         focus = self.store.focus_pr()
@@ -156,6 +229,8 @@ class Autopilot:
             "now": now,
             "progress": self._progress,
         }
+        if self.clock is not None:
+            common["clock"] = self.clock
         repository, number = record.repository, record.number
         try:
             if kind == "review":
@@ -175,6 +250,7 @@ class Autopilot:
                     self.github,
                     repository,
                     number,
+                    on_push=self._on_push,
                     **common,
                 )
         except _HANDLED as error:

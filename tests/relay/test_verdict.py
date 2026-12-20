@@ -3,7 +3,13 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from gitkeeper.relay.verdict import Verdict, VerdictError, parse_verdict
+from gitkeeper.relay.verdict import (
+    Verdict,
+    VerdictError,
+    count_changes_requested,
+    parse_earlier_review,
+    parse_verdict,
+)
 
 NO_VERDICT = (
     "No verdict found. End the reply with VERDICT: APPROVE, or with "
@@ -185,3 +191,72 @@ def test_errors_never_echo_review_text(text: str) -> None:
     with pytest.raises(VerdictError) as caught:
         parse_verdict(text)
     assert "private-review" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ASKS:\n1. done\n2. open\n\nVERDICT: APPROVE",
+        "VERDICT: APPROVE\n\nASKS:\n1. done\n2. open — still missing",
+    ],
+)
+def test_approval_is_refused_while_an_earlier_ask_is_open(text: str) -> None:
+    with pytest.raises(VerdictError, match="^an earlier ask is still open$"):
+        parse_verdict(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "asks"),
+    [
+        (
+            "ASKS:\n1. done\n2. waived — superseded\n\nVERDICT: APPROVE",
+            ((1, "done"), (2, "waived")),
+        ),
+        (
+            "ASKS:\n- 1: done\n- 2: open — still missing\n\n"
+            "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser.",
+            ((1, "done"), (2, "open")),
+        ),
+    ],
+)
+def test_verdict_exposes_every_ask_entry_and_derives_the_open_ones(
+    text: str, asks: tuple[tuple[int, str], ...]
+) -> None:
+    verdict = parse_verdict(text)
+    assert verdict.asks == asks
+    assert verdict.open_asks == tuple(number for number, status in asks if status == "open")
+
+
+def test_earlier_review_reads_the_head_sha_from_the_byline_not_the_body() -> None:
+    decoy, byline_sha = "b" * 40, "c" * 40
+    review = parse_earlier_review(
+        f"Reviewed at {decoy}.\n\nGitKeeper autopilot review · opencode/model · {byline_sha}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+    )
+    assert review is not None and review.head_sha == byline_sha
+
+
+def test_earlier_review_without_a_byline_has_no_head_sha() -> None:
+    review = parse_earlier_review("Reviewed at " + "b" * 40 + ".\n\nVERDICT: APPROVE")
+    assert review is not None and review.head_sha == ""
+
+
+def test_manual_review_byline_gives_head_sha() -> None:
+    sha = "d" * 40
+    review = parse_earlier_review(
+        f"GitKeeper review · recorded by the owner · {sha}\n\nVERDICT: APPROVE"
+    )
+    assert review is not None and review.head_sha == sha and review.verdict == "APPROVE"
+
+
+def test_count_changes_requested_counts_autopilot_and_manual_verdicts() -> None:
+    sha = "a" * 40
+    changes = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+    comments = (
+        f"GitKeeper autopilot review · opencode/model · {sha}\n\n{changes}",
+        f"GitKeeper review · recorded by the owner · {sha}\n\n{changes}",
+        f"GitKeeper autopilot review · opencode/model · {sha}\n\nVERDICT: APPROVE",
+        f"{changes}",
+        "Just a normal comment.",
+    )
+    assert count_changes_requested(comments) == 2

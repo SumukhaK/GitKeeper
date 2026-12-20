@@ -56,11 +56,7 @@ _ENGLISH = {
     "quota.percent": "{percent}% used",
     "quota.reset": "resets {time}",
     "quota.resetUnknown": "reset unknown",
-    "quota.reviewer": "Reviewer",
-    "quota.workers": "Workers",
-    "quota.usedLeft": "{used}% used · {left}% left",
     "quota.limitUnknown": "limit unknown",
-    "quota.usageUnknown": "usage unknown",
     "quota.updated": "Updated {time}",
     "quota.refresh": "Refresh",
     "quota.stale": "Showing the last reading; live data is unavailable.",
@@ -164,6 +160,7 @@ _ENGLISH = {
     "reviews.action.merge": "Merge",
     "reviews.action.merging": "Merging…",
     "reviews.action.reset": "Reset",
+    "reviews.action.reReview": "Re-review",
     "reviews.mergeTitle": "Confirm merge",
     "reviews.mergeBody": (
         "PR #{pr} reviewed head SHA: {sha}. Merge revalidates that SHA before GitHub accepts it."
@@ -208,6 +205,13 @@ _ENGLISH = {
     ),
     "blocked.review_unreadable": (
         "The automatic review gave no clear verdict. Press Reset to review again."
+    ),
+    "blocked.asks_missing": (
+        "The reviewer didn't say whether these earlier asks are done: {asks}. Press Reset to "
+        "review again."
+    ),
+    "blocked.asks_invalid": (
+        "The follow-up's ASKS list was invalid: {asks}. Press Reset to review again."
     ),
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
@@ -315,11 +319,7 @@ _SPANISH = {
     "quota.percent": "{percent}% usado",
     "quota.reset": "se reinicia {time}",
     "quota.resetUnknown": "reinicio desconocido",
-    "quota.reviewer": "Revisor",
-    "quota.workers": "Trabajadores",
-    "quota.usedLeft": "{used}% usado · {left}% libre",
     "quota.limitUnknown": "límite desconocido",
-    "quota.usageUnknown": "uso desconocido",
     "quota.updated": "Actualizado {time}",
     "quota.refresh": "Actualizar",
     "quota.stale": "Se muestra la última lectura; los datos en vivo no están disponibles.",
@@ -433,6 +433,7 @@ _SPANISH = {
     "reviews.action.merge": "Fusionar",
     "reviews.action.merging": "Fusionando…",
     "reviews.action.reset": "Restablecer",
+    "reviews.action.reReview": "Volver a revisar",
     "reviews.mergeTitle": "Confirmar fusión",
     "reviews.mergeBody": (
         "PR n.º {pr}: SHA revisado {sha}. La fusión revalida ese SHA antes de que GitHub la acepte."
@@ -480,6 +481,14 @@ _SPANISH = {
     ),
     "blocked.review_unreadable": (
         "La revisión automática no dio un veredicto claro. Pulsa Restablecer para revisar de nuevo."
+    ),
+    "blocked.asks_missing": (
+        "El revisor no dijo si estas peticiones anteriores están hechas: {asks}. Pulsa "
+        "Restablecer para revisar de nuevo."
+    ),
+    "blocked.asks_invalid": (
+        "La lista ASKS del seguimiento no era válida: {asks}. Pulsa Restablecer para revisar "
+        "de nuevo."
     ),
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
@@ -596,11 +605,7 @@ _FRENCH = {
     "quota.percent": "{percent}% utilisé",
     "quota.reset": "réinitialisé {time}",
     "quota.resetUnknown": "réinitialisation inconnue",
-    "quota.reviewer": "Réviseur",
-    "quota.workers": "Agents",
-    "quota.usedLeft": "{used}% utilisé · {left}% restant",
     "quota.limitUnknown": "limite inconnue",
-    "quota.usageUnknown": "usage inconnu",
     "quota.updated": "Actualisé {time}",
     "quota.refresh": "Actualiser",
     "quota.stale": "Dernière lecture affichée ; les données en direct sont indisponibles.",
@@ -712,6 +717,7 @@ _FRENCH = {
     "reviews.action.merge": "Fusionner",
     "reviews.action.merging": "Fusion en cours…",
     "reviews.action.reset": "Réinitialiser",
+    "reviews.action.reReview": "Relancer la revue",
     "reviews.mergeTitle": "Confirmer la fusion",
     "reviews.mergeBody": (
         "PR n° {pr} : SHA relu {sha}. La fusion revérifie ce SHA avant que GitHub l'accepte."
@@ -759,6 +765,14 @@ _FRENCH = {
     ),
     "blocked.review_unreadable": (
         "La revue automatique n'a pas donné de verdict clair. Cliquez sur Réinitialiser pour "
+        "recommencer."
+    ),
+    "blocked.asks_missing": (
+        "Le relecteur n'a pas dit si ces demandes précédentes sont faites : {asks}. Cliquez "
+        "sur Réinitialiser pour recommencer."
+    ),
+    "blocked.asks_invalid": (
+        "La liste ASKS du suivi était invalide : {asks}. Cliquez sur Réinitialiser pour "
         "recommencer."
     ),
     "autopilot.off": "pilote automatique désactivé",
@@ -871,11 +885,7 @@ _GERMAN = {
     "quota.percent": "{percent}% verbraucht",
     "quota.reset": "Reset {time}",
     "quota.resetUnknown": "Reset unbekannt",
-    "quota.reviewer": "Reviewer",
-    "quota.workers": "Worker",
-    "quota.usedLeft": "{used}% verbraucht · {left}% übrig",
     "quota.limitUnknown": "Limit unbekannt",
-    "quota.usageUnknown": "Nutzung unbekannt",
     "quota.updated": "Aktualisiert {time}",
     "quota.refresh": "Aktualisieren",
     "quota.stale": "Letzter Stand wird angezeigt; Live-Daten sind nicht verfügbar.",
@@ -985,6 +995,7 @@ _GERMAN = {
     "reviews.action.merge": "Mergen",
     "reviews.action.merging": "Wird gemergt…",
     "reviews.action.reset": "Zurücksetzen",
+    "reviews.action.reReview": "Erneut prüfen",
     "reviews.mergeTitle": "Merge bestätigen",
     "reviews.mergeBody": (
         "PR #{pr}, geprüfter Head-SHA: {sha}. Der Merge prüft diesen SHA erneut, bevor GitHub"
@@ -1033,6 +1044,14 @@ _GERMAN = {
     ),
     "blocked.review_unreadable": (
         "Das automatische Review ergab kein klares Verdikt. Klicke auf Zurücksetzen, um es zu "
+        "wiederholen."
+    ),
+    "blocked.asks_missing": (
+        "Das Review sagt nicht, ob diese früheren Bitten erledigt sind: {asks}. Klicke auf "
+        "Zurücksetzen, um es zu wiederholen."
+    ),
+    "blocked.asks_invalid": (
+        "Die ASKS-Liste der Nachfrage war ungültig: {asks}. Klicke auf Zurücksetzen, um es zu "
         "wiederholen."
     ),
     "autopilot.off": "Autopilot aus",
@@ -1146,11 +1165,7 @@ _CHINESE = {
     "quota.percent": "已用 {percent}%",
     "quota.reset": "{time} 重置",
     "quota.resetUnknown": "重置时间未知",
-    "quota.reviewer": "审查者",
-    "quota.workers": "工作模型",
-    "quota.usedLeft": "已用 {used}% · 剩余 {left}%",
     "quota.limitUnknown": "限额未知",
-    "quota.usageUnknown": "用量未知",
     "quota.updated": "更新于 {time}",
     "quota.refresh": "刷新",
     "quota.stale": "正在显示上次读数；实时数据不可用。",
@@ -1249,6 +1264,7 @@ _CHINESE = {
     "reviews.action.merge": "合并",
     "reviews.action.merging": "正在合并…",
     "reviews.action.reset": "重置",
+    "reviews.action.reReview": "重新审查",
     "reviews.mergeTitle": "确认合并",
     "reviews.mergeBody": (
         "PR #{pr} 已审查的 head SHA：{sha}。合并前会再次校验该 SHA，GitHub 才会接受。"
@@ -1283,6 +1299,8 @@ _CHINESE = {
     "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
+    "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
+    "blocked.asks_invalid": "后续回复的 ASKS 列表无效：{asks}。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
     "autopilot.stopped": "自动驾驶已停止",

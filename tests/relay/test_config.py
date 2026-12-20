@@ -11,7 +11,6 @@ from gitkeeper.relay.config import (
     load_config,
     parse_repository_input,
     save_repositories,
-    set_autopilot_enabled,
     store_path,
     validate_models,
 )
@@ -319,33 +318,6 @@ def test_autopilot_rejects_empty_worker_models(tmp_path):
     )
     with pytest.raises(ConfigError, match="autopilot.worker_models"):
         load_config(write_config(tmp_path / "config.toml", text))
-
-
-def test_set_autopilot_enabled_rewrites_the_existing_value(tmp_path):
-    path = write_config(tmp_path / "config.toml")
-    set_autopilot_enabled(path, False)
-    config = load_config(path)
-    assert config.autopilot.enabled is False
-    assert "enabled = true" not in path.read_text(encoding="utf-8")
-
-
-def test_set_autopilot_enabled_adds_the_table_when_missing(tmp_path):
-    base = EXAMPLE.split("[autopilot]")[0].rstrip() + "\n"
-    path = write_config(tmp_path / "config.toml", base)
-    set_autopilot_enabled(path, True)
-    assert load_config(path).autopilot.enabled is True
-    assert "[autopilot]" in path.read_text(encoding="utf-8")
-
-
-def test_set_autopilot_enabled_inserts_the_key_and_keeps_comments(tmp_path):
-    text = EXAMPLE.replace("enabled = true\n", "").replace(
-        "[autopilot]", "[autopilot]\n# keep this comment"
-    )
-    path = write_config(tmp_path / "config.toml", text)
-    set_autopilot_enabled(path, False)
-    written = path.read_text(encoding="utf-8")
-    assert load_config(path).autopilot.enabled is False
-    assert "# keep this comment" in written
 
 
 def test_config_path_is_the_data_directory_file(tmp_path, monkeypatch):

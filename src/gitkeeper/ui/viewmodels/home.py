@@ -15,7 +15,7 @@ from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, model_catalog, process, state, usage
-from gitkeeper.relay.store import ModelTotals
+from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 
@@ -32,9 +32,50 @@ _ERROR_KEYS = {
     "unreachable": "quota.error.unreachable",
     "malformed response": "quota.error.unreachable",
 }
-_GO_PREFIX = "opencode-go/"
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
+_LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
+_IDLE = "Idle · nothing to do"
+_REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
+_FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
+_RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
+_BUILDING = re.compile(r"#(\d+): building(?: with (\S+))?")
+
+
+def _lowest(records, phases) -> str:
+    numbers = [record.number for record in records if record.phase in phases]
+    return f"#{min(numbers)}" if numbers else ""
+
+
+def _running_action(label: str, active) -> str:
+    match = _RUNNING.search(label)
+    if match is None or int(match.group(1)) not in {record.number for record in active}:
+        return ""
+    number, kind, model = match.groups()
+    action = f"{kind}ing #{number}"
+    return f"{action} with {model}" if model else action
+
+
+def _owner_headline(active, prefix: str) -> str:
+    for phases, text in (
+        ((state.Phase.ready_to_merge,), "is ready to merge"),
+        ((state.Phase.blocked,), "is blocked"),
+    ):
+        number = _lowest(active, phases)
+        if number:
+            return f"{prefix} · {number} {text}"
+    return ""
+
+
+def _off_headline(active) -> str:
+    owner = _owner_headline(active, "Autopilot off")
+    if owner:
+        return owner
+    for phases, text in (_REVIEW_PHASES, "waits for review"), (_FIX_PHASES, "waits for a fix"):
+        number = _lowest(active, phases)
+        if number:
+            return f"Autopilot off · {number} {text}"
+    return "Autopilot off"
 
 
 def _compact(count: int) -> str:
@@ -91,7 +132,7 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
         return "droop"
     if state in ("authenticating", "auth_needed") or "auth" in text:
         return "tilt"
-    if state in ("paused", "stopped"):
+    if state in ("paused", "stopped") and not text.startswith("working"):
         return "sleepy"
     for words, pose in (
         (("merged",), "leap"),
@@ -118,12 +159,14 @@ class HomeViewModel(QObject):
     _start_checked = Signal(str)
     _auth_checked = Signal(str)
     account_seen = Signal(str)
+    autopilot_changed = Signal(bool)
     _retry_done = Signal(object, object)
 
     def __init__(
         self,
         store=None,
         auth_check=None,
+        autopilot_on=None,
         now=None,
         start_runtime=None,
         stop_runtime=None,
@@ -162,6 +205,7 @@ class HomeViewModel(QObject):
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
+        self._loop_stopped = False
         self._current_pr, self._queue = "", 0
         self._current_pr_number, self._current_review_rounds = 0, 0
         self._current_phase = ""
@@ -176,7 +220,6 @@ class HomeViewModel(QObject):
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
         self._quota = usage.UsageSnapshot()
-        self._quota_rows: list[dict] = []
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
@@ -194,6 +237,8 @@ class HomeViewModel(QObject):
         self._builder_thread = None
         self._builder_state = "idle"
         self._builder_message = ""
+        self._builder_started = None
+        self._headline = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -204,11 +249,17 @@ class HomeViewModel(QObject):
         self._start_checked.connect(self._finish_start)
         self._auth_checked.connect(self._finish_check_auth)
         self._retry_done.connect(self._finish_retry)
+        if autopilot_on is not None:
+            if autopilot_on:
+                self._state, self._status = "working", "Working"
+            else:
+                self._state, self._status = "paused", "Autopilot off"
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
+    headline = Property(str, lambda self: self._headline, notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
     currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
@@ -224,7 +275,7 @@ class HomeViewModel(QObject):
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
     authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
     mascotPose = Property(
-        str, lambda self: mascot_pose(self._state, self._stage, self._queue), notify=changed
+        str, lambda self: mascot_pose(self._state, self._headline, self._queue), notify=changed
     )
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
@@ -232,8 +283,6 @@ class HomeViewModel(QObject):
         bool, lambda self: bool(self._quota_error and self._quota.meters), notify=changed
     )
     quotaMeters = Property("QVariantList", lambda self: self._meters(), notify=changed)
-    quotaReviewRows = Property("QVariantList", lambda self: self._rows("review"), notify=changed)
-    quotaWorkerRows = Property("QVariantList", lambda self: self._rows("worker"), notify=changed)
     quotaSource = Property(str, lambda self: self._source(), notify=changed)
     tracksGo = Property(bool, lambda self: self._tracks_go(), notify=changed)
     usagePeriod = Property(str, lambda self: self._usage_period, notify=changed)
@@ -313,37 +362,11 @@ class HomeViewModel(QObject):
             value = when.strftime("%d %b").lstrip("0")
         return t("quota.reset").replace("{time}", value)
 
-    def _rows(self, role: str) -> list[dict]:
-        t, rows = self._translator.text, []
-        for row in self._quota_rows:
-            if row["role"] != role:
-                continue
-            spent, limit = row["spent"], row["limit"]
-            if not row["known"] or limit in (None, 0):
-                value, bar = t("quota.limitUnknown"), 0.0
-            elif spent is None:
-                value, bar = t("quota.usageUnknown"), 0.0
-            else:
-                used = min(100, round(spent / limit * 100))
-                value = (
-                    t("quota.usedLeft")
-                    .replace("{used}", str(used))
-                    .replace("{left}", str(100 - used))
-                )
-                bar = float(used)
-            rows.append(
-                {
-                    "role": role,
-                    "model": row["model"].removeprefix(_GO_PREFIX),
-                    "value": value,
-                    "bar": bar,
-                }
-            )
-        return rows
-
     def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The review and worker ladders; a missing one is empty."""
-        ladders = tuple(self._ladders()) if self._ladders else ()
+        ladders = ()
+        with suppress(sqlite3.Error, ValueError):
+            ladders = tuple(self._ladders()) if self._ladders else ()
         return (*ladders, (), ())[:2]
 
     def _tracks_go(self) -> bool:
@@ -357,7 +380,7 @@ class HomeViewModel(QObject):
             self._load_usage()
 
     def _load_usage(self) -> None:
-        """GitKeeper's own runs per ladder model, for any provider."""
+        """GitKeeper's own runs per model that ran, for any provider."""
         now = self._utcnow()
         if self._usage_period == "week":
             since = now - timedelta(days=7)
@@ -370,15 +393,15 @@ class HomeViewModel(QObject):
                 resting = self._store.resting_models(now)
         review, worker = self._ladder_pair()
         self._usage_rows = [
-            self._usage_row(model, totals.get(model), resting.get(model))
-            for model in dict.fromkeys((*review, *worker))
+            self._usage_row(model, totals[model], resting.get(model))
+            for model in dict.fromkeys((*review, *worker, *totals))
+            if model in totals
         ]
         self._usage_loaded_at = self._now()
         self.changed.emit()
 
     def _usage_row(self, model: str, totals, resting_until) -> dict:
         t = self._translator.text
-        totals = totals or ModelTotals(model, 0, 0, 0, 0, 0, 0, 0, None)
         resting = ""
         if resting_until is not None:
             time_text = resting_until.astimezone().strftime("%H:%M")
@@ -428,7 +451,6 @@ class HomeViewModel(QObject):
             self._quota, self._quota_error = snapshot, ""
             self._quota_source = snapshot.source
             self._quota_updated = self._now().strftime("%H:%M:%S")
-            self._quota_rows = usage.ladder_rows(snapshot, *self._ladder_pair())
         self.changed.emit()
 
     @Slot()
@@ -521,13 +543,17 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def _builder_line(self, message: str) -> None:
+        if self._builder_state != "running":
+            self._builder_started = self._now()
         self._builder_state = "running"
         self._builder_message = message
         self.append("INFO", message)
+        self._headline = self._headline_text(self._active())
         self.changed.emit()
 
     def _apply_builder(self, status: str, error: str) -> None:
         self._builder_thread = None
+        self._builder_started = None
         if error:
             self._builder_state, self._builder_message = "failed", error
             self.append("ERROR", f"Builder failed: {error}")
@@ -538,6 +564,7 @@ class HomeViewModel(QObject):
             self.append("OK" if done else "WARN", f"Builder: {status}")
             if done:
                 self.reloadNextTask()
+        self._headline = self._headline_text(self._active())
         self.changed.emit()
 
     @Slot(str, str)
@@ -576,33 +603,111 @@ class HomeViewModel(QObject):
         self._current_review_rounds = record.review_rounds
         self._current_phase = record.phase.value
 
+    def _active(self):
+        active = []
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):
+                active = self._store.list_active()
+        return active
+
+    def _timer(self, started) -> str:
+        seconds = max(0, int((self._now() - started).total_seconds()))
+        return f" · {seconds // 60}:{seconds % 60:02d}"
+
+    def _builder_headline(self) -> str:
+        match = _BUILDING.search(self._builder_message)
+        if match:
+            number, model = match.groups()
+            text = f"building #{number}" + (f" with {model}" if model else "")
+        else:
+            text = f"building #{self._next_task_value.number}"
+        if self._builder_started is not None:
+            text += self._timer(self._builder_started)
+        return f"Working · {text}"
+
+    def _no_models(self) -> bool:
+        if self._store is None or self._ladders is None:
+            return False
+        with suppress(sqlite3.Error, ValueError):
+            return any(
+                models and ladder.all_unavailable(models, self._store)
+                for models in self._ladder_pair()
+            )
+        return False
+
+    def _resting_until(self, active):
+        if self._store is None or self._ladders is None:
+            return None
+        review, worker = self._ladder_pair()
+        needed = []
+        if any(record.phase in _REVIEW_PHASES for record in active):
+            needed.append(review)
+        if any(record.phase in _FIX_PHASES for record in active):
+            needed.append(worker)
+        with suppress(sqlite3.Error, ValueError):
+            resting = self._store.resting_models(self._utcnow())
+            for models in needed:
+                if models and all(model in resting for model in models):
+                    return min(resting[model] for model in models)
+        return None
+
+    def _waiting_headline(self, active) -> str:
+        number = _lowest(active, (state.Phase.ci_pending,))
+        if number:
+            return f"Waiting · CI on {number}"
+        until = self._resting_until(active)
+        if until is not None:
+            return f"Waiting · models back at {until.astimezone():%H:%M}"
+        return _IDLE
+
+    def _headline_text(self, active) -> str:
+        if self._state in _LEGACY_STATES:
+            return f"{self._status} · {self._stage}" if self._stage else self._status
+        action = _running_action(self._progress_label, active) if self._progress_started else ""
+        if action:
+            return f"Working · {action}{self._timer(self._progress_started)}"
+        if self._builder_state in ("starting", "running"):
+            return self._builder_headline()
+        if self._state == "paused":
+            return _off_headline(active)
+        owner = _owner_headline(active, "Your turn")
+        if owner:
+            return owner
+        if self._no_models():
+            return "Your turn · pick models in Settings"
+        return self._waiting_headline(active)
+
     @Slot()
     def tick(self) -> None:
+        active = self._active()
         if self._store is not None:
-            with suppress(sqlite3.Error):
-                active = self._store.list_active()
-                self._queue = len(active)
-                self._apply_current_record(self._current_record(active))
+            self._queue = len(active)
+            self._apply_current_record(self._current_record(active))
+        if self._state == "paused":
+            self._stage = off_status(active)
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
         loaded = self._usage_loaded_at
         if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
             self._load_usage()
-        if self._progress_started is not None:
+        if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
+        self._headline = self._headline_text(active)
         self.changed.emit()
 
-    def _pause(self, paused: bool) -> bool:
-        if self._store is None:
-            return True
-        try:
-            ladder.set_paused(self._store, paused)
-        except (sqlite3.Error, QueueError) as error:
-            self._state, self._status, self._stage = "error", "Error", str(error)
-            self.append("ERROR", f"Could not update autopilot: {error}")
-            return False
+    def _set_autopilot(self, enabled: bool) -> bool:
+        if self._store is not None:
+            try:
+                ladder.set_on(self._store, enabled)
+            except (sqlite3.Error, QueueError) as error:
+                self._state, self._status, self._stage = "error", "Error", str(error)
+                self.append("ERROR", f"Could not update autopilot: {error}")
+                return False
+        if not enabled:
+            self._progress_started, self._progress_label = None, ""
+        self.autopilot_changed.emit(enabled)
         return True
 
     def _check_connection(self) -> tuple[dict, str]:
@@ -707,14 +812,15 @@ class HomeViewModel(QObject):
             if self._stop_runtime is not None:
                 self._stop_runtime()
             self._started_at = None
-            if self._pause(True):
+            if self._set_autopilot(False):
                 self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
-        if not self._pause(False):
+        if not self._set_autopilot(True):
             return self.tick()
         if self._start_runtime is not None:
             self._start_runtime()
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
+        self._loop_stopped = False
         self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
         self._append_model_notices()
@@ -722,7 +828,7 @@ class HomeViewModel(QObject):
 
     @Slot()
     def resume(self) -> None:
-        if not self._pause(False):
+        if not self._set_autopilot(True):
             return self.tick()
         if self._start_runtime is not None:
             self._start_runtime()
@@ -736,9 +842,9 @@ class HomeViewModel(QObject):
         if self._stop_runtime is not None:
             self._stop_runtime()
         self._started_at = None
-        if self._pause(True):
-            self._state, self._status, self._stage = "paused", "Paused", "Autopilot paused"
-            self.append("INFO", "Autopilot paused.")
+        if self._set_autopilot(False):
+            self._state, self._status, self._stage = "paused", "Autopilot off", ""
+            self.append("INFO", "Autopilot off.")
         self.tick()
 
     @Slot()
@@ -808,10 +914,19 @@ class HomeViewModel(QObject):
             if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
             else "INFO"
         )
-        self._stage = status
+        stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
+        self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
         self._current_pr = f"#{found.group(1)}" if found else self._current_pr
-        if self._state in ("idle", "stopped") and not lowered.startswith(("idle", "autopilot")):
+        if stopped:
+            self._loop_stopped = True
+            self._state, self._status = "stopped", "Autopilot stopped"
+        elif (
+            not self._loop_stopped
+            and self._state in ("idle", "stopped")
+            and not lowered.startswith(("idle", "autopilot"))
+        ):
             self._state, self._status = "working", "Working"
-        self.append(level, status)
+        if lowered != "idle: nothing to do" or self._headline_text(self._active()) == _IDLE:
+            self.append(level, status)
         self.tick()

@@ -29,6 +29,18 @@ CHANGES = (
     "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\n"
     "WORKER PROMPT:\nStop the host when the screen is cleared."
 )
+EARLIER_ASK = (
+    f"GitKeeper autopilot review · {OPUS} · {'d' * 40}\n\n"
+    "VERDICT: CHANGES_REQUESTED\n"
+    "WORKER PROMPT:\n1. Fix the parser.\n2. Add the regression test.\n3. Run the suite."
+)
+GOOD_ASKS = "ASKS:\n1. done\n\nVERDICT: APPROVE"
+BAD_ASKS = "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
+NO_ASKS = "The parser fix is in place and the regression test passes.\n\nVERDICT: APPROVE"
+NO_ASKS_CHANGES = "Still broken.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
+FOLLOW_UP_ASKS = "ASKS:\n1. done"
+BARE_OPEN_ASKS = "1. open"
+BARE_THREE_OPEN_ASKS = "1. open\n2. open\n3. open"
 
 
 class FakeGitHub:
@@ -60,6 +72,9 @@ class FakeGitHub:
     def get_commit_diff(self, repository, base_sha, head_sha):
         self.diffs.append((base_sha, head_sha))
         return "diff --git a/x b/x\n+x\n"
+
+    def get_pr_comments(self, repository, number):
+        return ()
 
     def post_pr_comment(self, repository, number, body):
         self.comments.append(body)
@@ -212,22 +227,191 @@ def test_all_models_resting_waits_without_calling(env):
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
-def test_both_models_limited_waits(env):
+def test_both_models_limited_waits_and_names_the_limit(env):
     status = run(env, FakeRunner(LIMIT, LIMIT))
     assert status.startswith("waiting: all review models resting until")
+    assert "claude-sonnet-5-5: 429 rate limit" in status
     assert env.github.comments == []
     assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
-def test_unreadable_verdict_retries_same_model_then_blocks(env):
-    runner = FakeRunner(ok("No verdict here."), ok("Still none."))
+def test_unreadable_verdict_retries_same_model_then_next_model_then_blocks(env):
+    runner = FakeRunner(*(ok("No verdict here.") for _ in range(4)))
     status = run(env, runner)
-    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS]
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET, SONNET]
     record = env.store.get(REPO, 18)
     assert record.phase is Phase.blocked
     assert record.blocked_reason == "review_unreadable"
     assert status == "blocked: review_unreadable"
     assert env.github.comments == []
+
+
+def test_a_mismatched_asks_reply_is_retried_then_the_next_model_approves(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(BAD_ASKS), ok(BAD_ASKS), ok(GOOD_ASKS))
+
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET]
+    assert status == "approved by claude-sonnet-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
+    assert env.github.comments == [f"GitKeeper autopilot review · {SONNET} · {HEAD}\n\n{GOOD_ASKS}"]
+
+
+def test_mismatched_asks_replies_are_never_posted_and_block_review_unreadable(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(*(ok(BAD_ASKS) for _ in range(4)))
+
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS, SONNET, SONNET]
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_unreadable")
+    assert status == "blocked: review_unreadable"
+    assert env.github.comments == []
+
+
+def test_a_reply_without_asks_gets_one_targeted_follow_up(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok(FOLLOW_UP_ASKS))
+
+    status = run(env, runner)
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS]
+    follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert "left out the ASKS list" in follow_up
+    assert "Ask 1" in follow_up
+    assert "ASKS:\n1. <done, open or waived>" in follow_up
+    assert "done" in follow_up and "open" in follow_up and "waived" in follow_up
+    assert "earlier reviews' Ask labels in the packet" in follow_up
+    assert "not the findings in your new review" in follow_up
+    assert "Review it." not in follow_up
+    assert NO_ASKS in follow_up
+    assert status == "approved by claude-opus-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
+    assert env.github.comments == [
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
+        "The parser fix is in place and the regression test passes.\n\n"
+        "ASKS:\n1. done\n\nVERDICT: APPROVE"
+    ]
+
+
+def test_text_around_the_follow_up_asks_list_is_dropped(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok(f"Here is the list:\n\n{FOLLOW_UP_ASKS}\n\nThanks."))
+
+    status = run(env, runner)
+
+    assert status == "approved by claude-opus-5-5"
+    assert "Here is the list" not in env.github.comments[0]
+    assert "Thanks." not in env.github.comments[0]
+
+
+def test_a_follow_up_never_leaks_into_the_worker_prompt(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    changes = "Still broken.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
+    runner = FakeRunner(ok(changes), ok("Here is the list:\n\nASKS:\n1. open"))
+
+    status = run(env, runner)
+
+    assert status == "changes requested by claude-opus-5-5"
+    prompt = env.store.get_prompt(REPO, 18)
+    assert "Here is the list" not in prompt
+    assert "Fix the parser." in prompt
+
+
+def test_a_reply_still_without_asks_after_the_follow_up_blocks_with_what_was_missing(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok("Still no list."))
+
+    status = run(env, runner)
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "asks_missing: Ask 1")
+    assert status == "blocked: asks_missing: Ask 1"
+    assert env.github.comments == []
+
+
+def test_a_follow_up_with_a_bare_list_is_recorded(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS_CHANGES), ok(BARE_OPEN_ASKS))
+
+    status = run(env, runner)
+
+    assert status == "changes requested by claude-opus-5-5"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert env.github.comments == [
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
+        "Still broken.\n\nASKS:\n1. open\n\nVERDICT: CHANGES_REQUESTED\n"
+        "WORKER PROMPT:\nFix the parser."
+    ]
+
+
+def test_the_real_follow_up_reply_with_too_many_asks_blocks_as_invalid(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS_CHANGES), ok(BARE_THREE_OPEN_ASKS))
+
+    status = run(env, runner)
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (
+        Phase.blocked,
+        "asks_invalid: expected Ask 1, got Ask 1, Ask 2, Ask 3",
+    )
+    assert status == "blocked: asks_invalid: expected Ask 1, got Ask 1, Ask 2, Ask 3"
+    assert env.github.comments == []
+
+
+def test_the_follow_up_lists_one_line_per_expected_ask(env):
+    earlier_asks = (
+        EARLIER_ASK,
+        f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
+        "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the other thing.",
+    )
+    env.github.get_pr_comments = lambda repository, number: earlier_asks
+    runner = FakeRunner(ok(NO_ASKS), ok("ASKS:\n1. done\n2. done"))
+
+    run(env, runner)
+
+    follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert "ASKS:\n1. <done, open or waived>\n2. <done, open or waived>\n" in follow_up
+    assert "3. " not in follow_up
+
+
+def test_a_normal_review_still_needs_the_asks_heading(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    review = "Findings:\n1. open\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+    runner = FakeRunner(ok(review), ok("ASKS:\n1. open"))
+
+    status = run(env, runner)
+
+    assert len(runner.calls) == 2
+    assert "left out the ASKS list" in runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert status == "changes requested by claude-opus-5-5"
+
+
+@pytest.mark.parametrize(
+    ("follow_up", "reason"),
+    [
+        ("ASKS:\n1. done\n2. done", "asks_invalid: expected Ask 1, got Ask 1, Ask 2"),
+        ("ASKS:\n2. done", "asks_missing: Ask 1"),
+        ("ASKS:\n1. maybe", "asks_invalid: ASKS status is unknown."),
+        ("ASKS:\n1. open", "asks_invalid: an earlier ask is still open"),
+    ],
+)
+def test_a_follow_up_without_exactly_the_expected_asks_blocks_without_reviewing_again(
+    env, follow_up, reason
+):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(NO_ASKS), ok(follow_up))
+
+    status = run(env, runner)
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, reason)
+    assert status == f"blocked: {reason}"
+    assert env.github.comments == []
+    assert len(runner.calls) == 2
 
 
 def test_unreadable_then_readable_records_second_reply(env):
@@ -312,6 +496,38 @@ def test_every_review_call_records_its_usage_including_limits_and_failures(env):
     assert usage_rows(env.store) == [
         (NOW.isoformat(), 18, "review", OPUS, 40, 0.02, "limit"),
         (NOW.isoformat(), 18, "review", SONNET, 0, None, "other"),
+    ]
+
+
+def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+
+    def runner(argv, *, timeout_s, limit_patterns):
+        current[0] = end
+        return RunResult("", "limit", "monthly, resets in 3d")
+
+    status = review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        runner=runner,
+        now=NOW,
+        folder_root=env.root,
+        clock=lambda: current[0],
+    )
+
+    assert status.startswith("waiting: all review models resting until")
+    assert "claude-sonnet-5-5: monthly, resets in 3d" in status
+    assert env.store.resting_models(end) == {
+        OPUS: end + timedelta(days=3),
+        SONNET: end + timedelta(days=3),
+    }
+    assert usage_rows(env.store) == [
+        (end.isoformat(), 18, "review", OPUS, 0, None, "limit"),
+        (end.isoformat(), 18, "review", SONNET, 0, None, "limit"),
     ]
 
 

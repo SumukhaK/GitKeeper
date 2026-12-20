@@ -16,7 +16,6 @@ from gitkeeper.relay.config import (
     create_config,
     parse_repository_input,
     save_repositories,
-    set_autopilot_enabled,
     set_owner,
 )
 from gitkeeper.relay.config import (
@@ -102,9 +101,9 @@ class SettingsViewModel(QObject):
             else default_config_path()
         )
         running = config.autopilot.enabled if config is not None else False
-        if running and store is not None:
+        if config is not None:
             with suppress(sqlite3.Error, QueueError):
-                running = not ladder.is_paused(store)
+                running = ladder.is_on(config, store)
         self._autopilot_enabled = running
         self._repositories = list(config.repositories) if config is not None else []
         checks = config.required_checks if config is not None else {}
@@ -256,11 +255,11 @@ class SettingsViewModel(QObject):
 
     @Slot(bool)
     def setAutopilotEnabled(self, enabled: bool) -> None:
-        if self._config is None or self._config_path is None:
+        if self._config is None or self._store is None:
             return
         try:
-            set_autopilot_enabled(self._config_path, enabled)
-        except (OSError, ConfigError) as error:
+            ladder.set_on(self._store, enabled)
+        except (sqlite3.Error, QueueError, OSError) as error:
             self._autopilot_error = translated_error(error, self._translator)
             self.changed.emit()
             return
@@ -272,6 +271,16 @@ class SettingsViewModel(QObject):
             self._pause_runtime()
         self._autopilot_enabled = self._running(enabled)
         self.autopilot_changed.emit(self._autopilot_enabled)
+        self.changed.emit()
+
+    @Slot(bool)
+    def followAutopilot(self, enabled: bool) -> None:
+        """Follow the on/off state Home's Start or Stop just saved."""
+        if self._autopilot_enabled == enabled:
+            return
+        self._autopilot_enabled = enabled
+        self._autopilot_error = ""
+        self.autopilot_changed.emit(enabled)
         self.changed.emit()
 
     def _running(self, enabled: bool) -> bool:
@@ -375,7 +384,7 @@ class SettingsViewModel(QObject):
             {r: list(n) for r, n in checks_by_repo.items()},
         )
         if notice.startswith("Focused"):
-            self._store.set_setting("focus_pr", f"{parsed.repository}#{parsed.pr_number}")
+            self._store.set_focus_pr(parsed.repository, parsed.pr_number)
         self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
 
     @Slot(str)

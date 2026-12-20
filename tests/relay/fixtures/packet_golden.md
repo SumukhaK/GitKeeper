@@ -17,6 +17,9 @@ Tests pass.
 - Python checks: passed
 - No copy-paste: passed
 
+## Earlier reviews
+_No earlier reviews._
+
 ## Diff
 ```diff
 diff --git a/src/packet.py b/src/packet.py

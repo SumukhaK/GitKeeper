@@ -1,6 +1,7 @@
 """Model ladders and the pause switch for the autopilot."""
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
@@ -11,6 +12,31 @@ from gitkeeper.relay.store import RelayStore
 
 PICK_MODELS = "waiting: pick models in Settings"
 
+_RESET_WINDOW = re.compile(
+    r"resets?\s+in\s+((?:\d+\s*(?:days?|d|hours?|h|minutes?|m|seconds?|s)\b\s*)+)",
+    re.IGNORECASE,
+)
+_RESET_PART = re.compile(r"(\d+)\s*(days?|d|hours?|h|minutes?|m|seconds?|s)\b", re.IGNORECASE)
+
+
+def _reset_window(text: str) -> timedelta | None:
+    match = _RESET_WINDOW.search(text)
+    if match is None:
+        return None
+    window = timedelta()
+    for amount, unit in _RESET_PART.findall(match.group(1)):
+        value = int(amount)
+        key = unit.lower()[0]
+        if key == "d":
+            window += timedelta(days=value)
+        elif key == "h":
+            window += timedelta(hours=value)
+        elif key == "m":
+            window += timedelta(minutes=value)
+        else:
+            window += timedelta(seconds=value)
+    return window if window > timedelta(0) else None
+
 
 def next_model(models: Sequence[str], resting: Mapping[str, datetime], now: datetime) -> str | None:
     for model in models:
@@ -20,6 +46,17 @@ def next_model(models: Sequence[str], resting: Mapping[str, datetime], now: date
     return None
 
 
+def short_name(model: str) -> str:
+    return model.split("/", 1)[-1]
+
+
+def waiting(role: str, store: RelayStore, models: Sequence[str], now: datetime) -> str:
+    """The status line when every model in a ladder is resting."""
+    resting = store.resting_models(now)
+    until = min(resting[model] for model in models if model in resting)
+    return f"waiting: all {role} models resting until {until.astimezone():%H:%M}"
+
+
 def on_result(
     store: RelayStore,
     model: str,
@@ -27,9 +64,12 @@ def on_result(
     now: datetime,
     retry_after_minutes: int,
 ) -> None:
-    """Rest a limited model for the retry window; any other result changes nothing."""
+    """Rest a limited model until the reset OpenCode reports, or the retry window."""
     if result.error_kind == "limit":
-        store.rest_model(model, now + timedelta(minutes=retry_after_minutes))
+        window = _reset_window(result.raw_error)
+        if window is None:
+            window = timedelta(minutes=retry_after_minutes)
+        store.rest_model(model, now + window)
 
 
 def is_paused(store: RelayStore) -> bool:
@@ -38,6 +78,17 @@ def is_paused(store: RelayStore) -> bool:
 
 def set_paused(store: RelayStore, paused: bool) -> None:
     store.set_setting("autopilot_paused", "true" if paused else "false")
+
+
+def is_on(config: Config, store: RelayStore) -> bool:
+    paused = store.get_setting("autopilot_paused", "")
+    if not paused:
+        return config.autopilot.enabled
+    return paused != "true"
+
+
+def set_on(store: RelayStore, enabled: bool) -> None:
+    set_paused(store, not enabled)
 
 
 def review_models(config: Config, store: RelayStore) -> tuple[str, ...]:

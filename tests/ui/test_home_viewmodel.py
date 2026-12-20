@@ -13,7 +13,7 @@ from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.tasks import NextTask
-from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
+from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
@@ -61,10 +61,22 @@ def test_mascot_pose_maps_every_state(state, stage, queue, pose):
     assert mascot_pose(state, stage, queue) == pose
 
 
+LADDERS = (("opencode-go/step-5",), ("opencode-go/hy4",))
+BACK_AT = datetime(2026, 12, 7, 22, 40).astimezone()
+M = Phase.ready_to_merge
+F = Phase.changes_requested
+B = Phase.blocked
+R = Phase.review_needed
+C = Phase.ci_pending
+RESTING = {"opencode-go/step-5": BACK_AT}
+OFF = {"autopilot_on": False}
+
+
 class FakeStore:
-    def __init__(self, active=(), fail=False, focus=None):
+    def __init__(self, active=(), fail=False, focus=None, resting=None):
         self.settings, self.active, self.fail = {}, list(active), fail
         self.focus = focus
+        self.resting = resting or {}
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -81,7 +93,7 @@ class FakeStore:
         return []
 
     def resting_models(self, now):
-        return {}
+        return self.resting
 
     def focus_pr(self):
         return self.focus
@@ -90,6 +102,266 @@ class FakeStore:
 def make(auth="", store=None, times=None, **kwargs):
     times = times or [NOW]
     return HomeViewModel(store, auth_check=lambda: auth, now=lambda: times[0], **kwargs)
+
+
+def headline_home(
+    active=(),
+    *,
+    autopilot_on=True,
+    ladders=LADDERS,
+    resting=None,
+    catalog=None,
+    times=None,
+    **kwargs,
+):
+    store = FakeStore(active=active, resting=resting)
+    if catalog is not None:
+        store.settings["model_catalog"] = json.dumps(catalog)
+    return make(
+        store=store,
+        autopilot_on=autopilot_on,
+        ladders=lambda: ladders,
+        times=times,
+        utcnow=lambda: datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc),
+        **kwargs,
+    )
+
+
+hh = headline_home
+
+
+def building_home(times=None):
+    home = headline_home(times=times)
+    home._next_task_value = next_task(591)
+    home._builder_line("#591: building with hy4")
+    return home
+
+
+def reviewing_home(times=None):
+    home = headline_home([record(604, Phase.review_needed)], times=times)
+    home.autopilotStatus("#604: reviewing with step-5")
+    return home
+
+
+def fixing_home(times=None):
+    home = headline_home([record(604, Phase.changes_requested)], times=times)
+    home.autopilotStatus("#604: fixing with hy4")
+    return home
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        (headline_home, "Idle · nothing to do"),
+        (building_home, "Working · building #591 with hy4 · 0:00"),
+        (reviewing_home, "Working · reviewing #604 with step-5 · 0:00"),
+        (fixing_home, "Working · fixing #604 with hy4 · 0:00"),
+        (lambda: hh([record(604, C)]), "Waiting · CI on #604"),
+        (lambda: hh([record(604, R)], resting=RESTING), "Waiting · models back at 22:40"),
+        (lambda: hh([record(604, M)]), "Your turn · #604 is ready to merge"),
+        (lambda: headline_home([record(604, Phase.blocked)]), "Your turn · #604 is blocked"),
+        (
+            lambda: headline_home(
+                [record(604, Phase.review_needed)], catalog=["opencode-go/other"]
+            ),
+            "Your turn · pick models in Settings",
+        ),
+        (lambda: hh([record(604, R)], **OFF), "Autopilot off · #604 waits for review"),
+        (lambda: hh([record(604, F)], **OFF), "Autopilot off · #604 waits for a fix"),
+        (lambda: hh([record(604, M)], **OFF), "Autopilot off · #604 is ready to merge"),
+        (lambda: hh([record(604, B)], **OFF), "Autopilot off · #604 is blocked"),
+        (lambda: headline_home(autopilot_on=False), "Autopilot off"),
+    ],
+)
+def test_headline_matches_every_situation(setup, expected):
+    assert setup().headline == expected
+
+
+@pytest.mark.parametrize(
+    ("phase", "expected"),
+    [
+        (Phase.ci_pending, "Waiting · CI on #604"),
+        (Phase.blocked, "Your turn · #604 is blocked"),
+        (Phase.ready_to_merge, "Your turn · #604 is ready to merge"),
+    ],
+)
+def test_headline_names_the_lowest_pr_in_a_situation(phase, expected):
+    assert headline_home([record(610, phase), record(604, phase)]).headline == expected
+
+
+def test_off_headline_names_the_lowest_waiting_pr():
+    home = headline_home([record(610), record(604)], autopilot_on=False)
+    assert home.headline == "Autopilot off · #604 waits for review"
+
+
+def test_off_headline_prefers_the_owner_turn_over_a_waiting_pr():
+    home = headline_home([record(604), record(610, Phase.blocked)], autopilot_on=False)
+    assert home.headline == "Autopilot off · #610 is blocked"
+
+
+def test_waiting_for_ci_wins_over_resting_models():
+    resting = {"opencode-go/step-5": BACK_AT}
+    home = headline_home([record(604, Phase.ci_pending), record(591)], resting=resting)
+    assert home.headline == "Waiting · CI on #604"
+
+
+def test_headline_follows_the_winning_situation_in_order():
+    home = headline_home([record(604, Phase.ready_to_merge), record(591, Phase.ci_pending)])
+    store = home._store
+    home._next_task_value = next_task(591)
+    home._builder_line("#591: building with hy4")
+    home.autopilotStatus("#604: reviewing with step-5")
+    assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
+    home.autopilotStatus("idle: nothing to do")
+    assert home.headline == "Working · building #591 with hy4 · 0:00"
+    home._apply_builder("opened https://github.com/x/pull/1", "")
+    home.tick()
+    assert home.headline == "Your turn · #604 is ready to merge"
+    store.active = [record(591, Phase.ci_pending)]
+    home.tick()
+    assert home.headline == "Waiting · CI on #591"
+    store.active = [record(591, Phase.review_needed)]
+    store.resting = {"opencode-go/step-5": BACK_AT}
+    home.tick()
+    assert home.headline == "Waiting · models back at 22:40"
+    store.active, store.resting = [], {}
+    home.tick()
+    assert home.headline == "Idle · nothing to do"
+
+
+def test_merged_pr_changes_the_headline_at_the_next_tick():
+    home = headline_home([record(604, Phase.ready_to_merge)])
+    assert home.headline == "Your turn · #604 is ready to merge"
+    home._store.active = []
+    home.tick()
+    assert home.headline == "Idle · nothing to do"
+
+
+@pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
+def test_a_vanished_running_pr_falls_through_at_the_next_tick(setup):
+    home = setup()
+    home._store.active = []
+    home.tick()
+    assert home.headline == "Idle · nothing to do"
+
+
+def test_a_second_ready_pr_wins_once_the_running_pr_disappears():
+    home = headline_home([record(604, Phase.review_needed), record(610, Phase.ready_to_merge)])
+    home.autopilotStatus("#604: reviewing with step-5")
+    assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
+    home._store.active = [record(610, Phase.ready_to_merge)]
+    home.tick()
+    assert home.headline == "Your turn · #610 is ready to merge"
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        (reviewing_home, "Working · reviewing #604 with step-5 · 1:05"),
+        (fixing_home, "Working · fixing #604 with hy4 · 1:05"),
+        (building_home, "Working · building #591 with hy4 · 1:05"),
+    ],
+)
+def test_running_timer_stays_for_reviews_fixes_and_builds(setup, expected):
+    times = [NOW]
+    home = setup(times)
+    times[0] = NOW + timedelta(seconds=65)
+    home.tick()
+    assert home.headline == expected
+
+
+@pytest.mark.parametrize(
+    ("active", "building"),
+    [
+        ([], True),
+        ([record(604, Phase.ready_to_merge)], False),
+        ([record(604, Phase.blocked)], False),
+    ],
+)
+def test_idle_status_is_not_logged_while_a_build_runs_or_a_pr_needs_the_owner(active, building):
+    home = headline_home(active)
+    if building:
+        home._builder_line("#591: building with hy4")
+    before = len(home.activity)
+    home.autopilotStatus("idle: nothing to do")
+    assert len(home.activity) == before
+    assert all(entry["message"] != "idle: nothing to do" for entry in home.activity)
+
+
+def test_another_idle_diagnostic_is_logged_while_a_build_runs():
+    home = building_home()
+    before = len(home.activity)
+    home.autopilotStatus("idle: waiting for CI")
+    assert len(home.activity) == before + 1
+    assert home.activity[-1]["message"] == "idle: waiting for CI"
+
+
+@pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
+def test_idle_status_ends_a_run(setup):
+    home = setup()
+    home.autopilotStatus("idle: nothing to do")
+    assert home.headline == "Idle · nothing to do"
+
+
+@pytest.mark.parametrize(
+    ("setup", "state", "pose"),
+    [
+        (building_home, "working", "gear"),
+        (reviewing_home, "working", "scroll"),
+        (fixing_home, "working", "wrench"),
+        (lambda: headline_home([record(604, Phase.blocked)]), "working", "droop"),
+        (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working", "sit"),
+        (lambda: headline_home(autopilot_on=False), "paused", "sleepy"),
+        (headline_home, "working", "sit"),
+    ],
+)
+def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
+    home = setup()
+    assert home.state == state
+    assert home.mascotPose == pose
+
+
+@pytest.mark.parametrize(
+    ("status", "headline", "pose"),
+    [
+        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00", "scroll"),
+        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00", "wrench"),
+    ],
+)
+def test_the_fox_stays_awake_while_a_run_ends_after_stop(status, headline, pose):
+    home = headline_home([record(604, R)], autopilot_on=False)
+    home.autopilotStatus(status)
+    assert (home.headline, home.mascotPose, home.state) == (headline, pose, "paused")
+
+
+def test_the_fox_stays_awake_while_a_build_ends_after_stop():
+    home = headline_home(autopilot_on=False)
+    home._builder_line("#591: building with hy4")
+    assert home.headline == "Working · building #591 with hy4 · 0:00"
+    assert (home.mascotPose, home.state) == ("gear", "paused")
+
+
+def test_models_are_back_when_the_first_of_them_is():
+    ladders = (("opencode-go/step-5", "opencode-go/kimi"), ("opencode-go/hy4",))
+    resting = {"opencode-go/step-5": BACK_AT + timedelta(minutes=15), "opencode-go/kimi": BACK_AT}
+    home = headline_home([record(604, R)], ladders=ladders, resting=resting)
+    assert home.headline == "Waiting · models back at 22:40"
+
+
+def test_error_sign_in_and_stopped_headlines_stay():
+    bad = make(store=FakeStore(fail=True))
+    bad.start()
+    assert (bad.state, bad.headline, bad.mascotPose) == ("error", "Error · read only", "droop")
+    auth = make("gh: not logged in")
+    auth.start()
+    assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
+    stopped = make()
+    stopped.start()
+    stopped.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    assert (stopped.state, stopped.headline) == (
+        "stopped",
+        "Autopilot stopped · RuntimeError: boom. Restart GitKeeper.",
+    )
 
 
 def test_refresh_connections_does_not_block_the_caller():
@@ -143,12 +415,98 @@ def test_start_checks_auth_then_resumes_and_stop_pauses():
         start_runtime=lambda: runtime.append("start"),
         stop_runtime=lambda: runtime.append("stop"),
     )
+    seen = []
+    home.autopilot_changed.connect(seen.append)
     home.start()
     assert (home.state, store.settings["autopilot_paused"]) == ("working", "false")
     assert runtime == ["start"]
+    assert seen == [True]
     home.stop()
     assert (home.state, store.settings["autopilot_paused"]) == ("paused", "true")
+    assert (home.status, home.stage) == ("Autopilot off", "")
     assert runtime == ["start", "stop"]
+    assert seen == [True, False]
+
+
+def test_stop_names_the_pr_waiting_because_autopilot_is_off():
+    store = FakeStore(active=[record(56, Phase.review_needed)])
+    home = make(store=store)
+
+    home.start()
+    home.stop()
+
+    assert (home.state, home.status) == ("paused", "Autopilot off")
+    assert home.stage == "#56 waits for review; autopilot is off"
+
+
+def test_stopping_clears_progress_so_a_paused_tick_keeps_the_off_message():
+    store = FakeStore(active=[record(56, Phase.review_needed)])
+    home = make(store=store)
+    home.start()
+    home.autopilotStatus("#56: reviewing with deepseek-v4-pro")
+    assert home.stage.startswith("#56: reviewing with deepseek-v4-pro")
+
+    home.stop()
+    home.tick()
+
+    assert (home.state, home.status) == ("paused", "Autopilot off")
+    assert home.stage == "#56 waits for review; autopilot is off"
+
+
+def test_a_persisted_off_state_starts_home_off_with_the_waiting_pr():
+    store = FakeStore(active=[record(56, Phase.changes_requested)])
+
+    home = make(store=store, autopilot_on=False)
+
+    assert (home.state, home.status) == ("paused", "Autopilot off")
+    assert home.stage == "#56 waits for a fix; autopilot is off"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Autopilot stopped: RuntimeError: boom. Restart GitKeeper.",
+        "Watching GitHub stopped: RuntimeError: boom. Restart GitKeeper.",
+    ],
+)
+def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
+    home = make()
+    home.start()
+    assert home.state == "working"
+
+    home.autopilotStatus(line)
+
+    assert home.state == "stopped"
+    assert home.status == "Autopilot stopped"
+    assert home.stage == "RuntimeError: boom. Restart GitKeeper."
+
+    home.start()
+    assert home.state == "working"
+
+
+def test_a_crashed_loop_stays_stopped_on_an_unrelated_status_line():
+    home = make()
+    home.start()
+    assert home.state == "working"
+
+    home.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    assert (home.state, home.status) == ("stopped", "Autopilot stopped")
+
+    home.autopilotStatus("Watching GitHub: connected")
+    assert (home.state, home.status) == ("stopped", "Autopilot stopped")
+
+    home.start()
+    assert home.state == "working"
+
+
+def test_a_status_line_that_mentions_stopped_is_not_a_crash():
+    home = make()
+    home.start()
+
+    home.autopilotStatus("#18: worker stopped: retrying")
+
+    assert (home.state, home.status) == ("working", "Working")
+    assert home.stage == "#18: worker stopped: retrying"
 
 
 def test_resume_clears_the_pause_and_starts_the_runtime():
@@ -425,20 +783,14 @@ def quota_snapshot(**overrides):
             Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
             Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
         ),
-        models=(
-            ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
-            ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
-        ),
         source="official",
     )
     values.update(overrides)
     return UsageSnapshot(**values)
 
 
-def test_quota_refresh_maps_meters_and_ladder_rows():
-    home = quota_home(
-        FakeQuota(quota_snapshot()), (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
-    )
+def test_quota_refresh_maps_the_meters():
+    home = quota_home(FakeQuota(quota_snapshot()))
     home.refreshQuota()
     assert (home.quotaSource, home.quotaUpdated) == ("official", "10:00:00")
     assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
@@ -446,10 +798,6 @@ def test_quota_refresh_maps_meters_and_ladder_rows():
         ("48% used", "resets Mon 00:00 UTC", 48),
         ("61% used", "resets 1 Jan", 61),
     ]
-    assert [(r["model"], r["value"], r["bar"]) for r in home.quotaReviewRows] == [
-        ("kimi-k3.1-pro", "42% used · 58% left", 42)
-    ]
-    assert home.quotaWorkerRows[0]["value"] == "usage unknown"
 
 
 def test_quota_refresh_and_poll_use_the_provider_cache_contract():
@@ -468,19 +816,11 @@ def test_quota_errors_are_inline_and_keep_the_last_reading():
     assert home.quotaStale is True and home.quotaMeters[0]["percent"] == "32% used"
 
 
-def test_quota_unknown_usage_and_limit_are_explicit():
-    snapshot = UsageSnapshot(
-        meters=(Meter("rolling", None, False),),
-        models=(ModelUsage("opencode-go/kimi-k3.1-pro", None, 100, "static"),),
-        source="official",
-    )
-    home = quota_home(FakeQuota(snapshot), (("opencode-go/kimi-k3.1-pro", "opencode-go/rogue"), ()))
+def test_an_unknown_quota_percentage_is_explicit():
+    snapshot = UsageSnapshot(meters=(Meter("rolling", None, False),), source="official")
+    home = quota_home(FakeQuota(snapshot))
     home.refreshQuota()
     assert home.quotaMeters[0]["percent"] == "limit unknown"
-    assert [row["value"] for row in home.quotaReviewRows] == [
-        "usage unknown",
-        "limit unknown",
-    ]
 
 
 def test_elapsed_log_cap_and_auto_follow():
@@ -741,21 +1081,16 @@ def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
     assert home.usagePeriod == "today"
 
 
-def test_a_ladder_model_with_no_runs_shows_zero_and_unknown_cost():
-    store = UsageStore()
-    home = quota_home(FakeQuota(), (("openai/gpt",), ()), store=store)
+def test_only_models_that_ran_have_a_usage_row():
+    home = quota_home(FakeQuota(), (("openai/gpt",), ("ollama/qwen",)), store=UsageStore())
+
     home.refreshQuota()
-    assert home.usageRows[0] == {
-        "model": "openai/gpt",
-        "runs": "0 runs · 0 limited",
-        "tokens": "0 tokens",
-        "cached": "Cached: 0 read, 0 written",
-        "cost": "n/a",
-        "resting": "",
-    }
+
+    # openai/gpt is in a list but didn't run; anthropic/claude ran but is in no list any more.
+    assert [row["model"] for row in home.usageRows] == ["ollama/qwen", "anthropic/claude"]
 
 
-def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
+def test_mixed_ladders_show_the_go_plan_and_the_models_that_ran():
     provider = FakeQuota(quota_snapshot())
     ladders = (("opencode-go/kimi-k3.1-pro", "anthropic/claude"), ("ollama/qwen",))
     home = quota_home(provider, ladders, store=UsageStore())
@@ -763,13 +1098,7 @@ def test_mixed_ladders_show_both_cards_and_only_go_rows_in_the_go_card():
     home.refreshQuota()
 
     assert (home.tracksGo, provider.calls) == (True, [True])
-    assert [row["model"] for row in home.quotaReviewRows] == ["kimi-k3.1-pro"]
-    assert home.quotaWorkerRows == []
-    assert [row["model"] for row in home.usageRows] == [
-        "opencode-go/kimi-k3.1-pro",
-        "anthropic/claude",
-        "ollama/qwen",
-    ]
+    assert [row["model"] for row in home.usageRows] == ["anthropic/claude", "ollama/qwen"]
 
 
 def test_a_saved_go_key_keeps_the_go_card_for_non_go_ladders():

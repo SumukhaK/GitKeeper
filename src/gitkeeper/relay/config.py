@@ -146,36 +146,6 @@ def config_path(*, windows: bool | None = None) -> Path:
     return data_dir(windows=windows) / "config.toml"
 
 
-def set_autopilot_enabled(path: str | Path, enabled: bool) -> None:
-    path = Path(path)
-    text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
-    section = None
-    enabled_at = None
-    for index, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("[") and stripped.endswith("]"):
-            if section is not None:
-                break
-            if stripped == "[autopilot]":
-                section = index
-        elif section is not None and re.match(r"^\s*enabled\s*=", line):
-            enabled_at = index
-            break
-    value = "true" if enabled else "false"
-    if section is None:
-        if lines and lines[-1].strip():
-            lines.append("")
-        lines.extend(["[autopilot]", f"enabled = {value}"])
-    elif enabled_at is not None:
-        indent = lines[enabled_at][: len(lines[enabled_at]) - len(lines[enabled_at].lstrip())]
-        lines[enabled_at] = f"{indent}enabled = {value}"
-    else:
-        lines.insert(section + 1, f"enabled = {value}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    load_config(path)
-
-
 def set_owner(path: str | Path, owner: str) -> None:
     """Rewrite the top-level owner login and keep the rest of the file."""
     if not isinstance(owner, str) or len(owner) > 39 or not _LOGIN.fullmatch(owner):

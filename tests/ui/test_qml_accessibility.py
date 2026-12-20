@@ -28,11 +28,12 @@ from PySide6.QtWidgets import QApplication
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import NextTask
-from gitkeeper.relay.usage import Meter, ModelUsage, UsageSnapshot
+from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
+from tests.ui.test_home_viewmodel import UsageStore
 from tests.ui.test_home_viewmodel import record as home_record
 from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
 from tests.ui.test_reviews_viewmodel import make as make_reviews
@@ -152,10 +153,9 @@ def load_main_window(
 
 def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     application, engine, window, settings, *_ = load_main_window()
+    window._home_view_model._store = HomeFakeStore([home_record(56)])
     window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model._state = "working"
-    window._home_view_model._stage = "reviewing"
-    window._home_view_model.changed.emit()
+    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()
     stage = find_control(window, "homeStatusStage")
     fox = find_control(window, "homeKitsune")
@@ -189,10 +189,9 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
 
 def test_kitsune_steps_sniffs_and_runs():
     application, engine, window, *_ = load_main_window()
+    window._home_view_model._store = HomeFakeStore([home_record(56)])
     window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model._state = "working"
-    window._home_view_model._stage = "reviewing"
-    window._home_view_model.changed.emit()
+    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()
     stage = find_control(window, "homeStatusStage")
     leg = find_control(window, "homeKitsuneLeg0")
@@ -521,6 +520,7 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     assert all(controls) and all(
         c.property("accessibleLabel") or c.property("text") for c in controls
     )
+    assert find_control(window, "homeStatus").property("text") == "Idle · nothing to do"
     kitsune = find_control(window, "homeKitsune")
     assert kitsune.property("animating") is True
     settings.set_motion_preference("reduced")
@@ -594,28 +594,27 @@ QUOTA = UsageSnapshot(
         Meter("weekly", 48, False, "2026-12-14T00:00:00Z"),
         Meter("monthly", 61, True, "2027-01-01T00:00:00Z"),
     ),
-    models=(
-        ModelUsage("opencode-go/kimi-k3.1-pro", 42, 100, "server"),
-        ModelUsage("opencode-go/glm-5.3", None, 200, "static"),
-    ),
     source="official",
 )
 
 
 def open_home_quota(
-    snapshot=QUOTA, ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
+    snapshot=QUOTA,
+    ladders=(("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",)),
+    home_store=None,
 ):
     provider = QuotaProvider(snapshot)
     application, engine, window, settings, _ = load_main_window(
         quota_provider=provider,
         quota_ladders=ladders,
+        home_store=home_store,
     )
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
     return application, engine, window, settings, provider
 
 
-def test_home_quota_panel_names_meters_rows_and_refresh():
+def test_home_quota_panel_names_meters_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
     assert find_control(window, "quotaPanel").property("stacked") is False
@@ -631,13 +630,7 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
         meter = find_control(window, f"quotaMeter{index}")
         assert percent in meter.property("accessibleLabel")
         assert reset in meter.property("accessibleLabel")
-    assert find_control(window, "quotareviewValue0").property("text") == "42% used · 58% left"
-    assert find_control(window, "quotaworkerValue0").property("text") == "usage unknown"
-    assert (
-        find_control(window, "usageRow0")
-        .property("accessibleLabel")
-        .startswith("opencode-go/kimi-k3.1-pro, 0 runs")
-    )
+    assert find_control(window, "usageRow0") is None
     assert find_control(window, "quotaUpdated").property("text").startswith("Updated ")
 
     before = len(provider.calls)
@@ -646,15 +639,42 @@ def test_home_quota_panel_names_meters_rows_and_refresh():
     engine.deleteLater()
 
 
+def test_the_go_plan_comes_first_and_shows_every_meter_without_scrolling():
+    models = ("kimi-k3.1-pro", "glm-5.3", "hy4", "step-5", "minimax-m3")
+    ladder = tuple(f"opencode-go/{model}" for model in models)
+    application, engine, window, *_ = open_home_quota(
+        ladders=(ladder, ladder), home_store=UsageStore()
+    )
+    window.resize(1280, 900)
+    application.processEvents()
+
+    def scene(name):
+        item = find_control(window, name)
+        return item.mapRectToScene(item.boundingRect())
+
+    # quotaBody is the clipping ScrollView, so its rectangle is what the owner sees.
+    assert find_control(window, "quotaBody").property("contentItem").property("contentY") == 0
+    body = scene("quotaBody")
+    for index in range(3):
+        meter = scene(f"quotaMeter{index}")
+        assert body.contains(meter.topLeft()) and body.contains(meter.bottomRight()), index
+    assert scene("quotaGoCard").bottom() <= scene("usageRow0").top()
+    card = find_control(window, "quotaGoCard")
+    texts = [str(item.property("text")) for item in card.findChildren(QObject)]
+    assert not [text for text in texts if any(model in text for model in models)]
+    engine.deleteLater()
+
+
 def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
     application, engine, window, _, provider = open_home_quota(
-        ladders=(("anthropic/claude-sonnet-4-5",), ("ollama/qwen",))
+        ladders=(("anthropic/claude",), ("ollama/qwen", "openai/gpt")), home_store=UsageStore()
     )
     home = window._home_view_model
 
     assert find_control(window, "quotaGoCard").property("visible") is False
     assert provider.calls == []
     assert find_control(window, "usageRow1").property("accessibleLabel").startswith("ollama/qwen")
+    assert find_control(window, "usageRow2") is None
     assert find_control(window, "usageNote").property("text") == (
         "Counts only runs GitKeeper started. Costs are estimates; subscription plans may show $0."
     )
@@ -815,6 +835,23 @@ def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
     assert reviews.refresh() is True
     application.processEvents()
     assert "no longer open" in find_control(window, "reviewsFocusNotice").property("text")
+
+
+def test_awaiting_verdict_card_offers_re_review_and_returns_to_the_queue():
+    application, _, window, reviews = open_reviews(Phase.awaiting_verdict)
+    button = find_control(window, "reviewReReview56Button")
+    assert button is not None and button.property("visible") is True
+    assert button.property("text") == "Re-review"
+    assert button.property("accessibleLabel") == "Re-review for PR #56"
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+    assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
+
+    click(window, "reviewReReview56Button")
+
+    assert find_control(window, "reviewsPhase56").property("text") == "review needed"
+    assert find_control(window, "reviewReReview56Button").property("visible") is False
+    assert reviews.items[0]["phase"] == "review_needed"
+    application.processEvents()
 
 
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
@@ -1597,3 +1634,39 @@ def test_worker_prompt_is_collapsed_and_toggles_per_pr():
     click(window, "reviewWorkerPromptToggle56Button")
     assert prompt.property("visible") is False
     engine.deleteLater()
+
+
+def open_popup(name):
+    if name == "nextTaskDialog":
+        application, engine, window, *_ = load_main_window()
+        show_next_task(window, next_task_card_task())
+    elif name == "reviewMergeDialog":
+        application, engine, window, _ = open_reviews(Phase.ready_to_merge)
+    else:
+        application, engine, window, *_ = open_settings()
+    window._popup_engine = engine
+    return application, window, find_control(window, name)
+
+
+def popup_rect(dialog):
+    frame = dialog.property("contentItem").parentItem()
+    return frame.mapRectToScene(frame.boundingRect())
+
+
+@pytest.mark.parametrize("name", ["nextTaskDialog", "reviewMergeDialog", "settingsSignOutDialog"])
+def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
+    application, window, dialog = open_popup(name)
+    window.resize(900, 620)
+    application.processEvents()
+    dialog.open()
+
+    for width, height in ((900, 620), (1920, 1080), (720, 500)):
+        window.resize(width, height)
+        application.processEvents()
+        popup = popup_rect(dialog)
+        assert abs(popup.center().x() - width / 2) <= 1, (width, popup)
+        assert abs(popup.center().y() - height / 2) <= 1, (height, popup)
+        assert popup.left() >= 0 and popup.right() <= width
+        assert popup.top() >= 0 and popup.bottom() <= height
+    dialog.close()
+    window._popup_engine.deleteLater()

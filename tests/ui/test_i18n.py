@@ -18,7 +18,9 @@ from gitkeeper.relay.config import (
 )
 from gitkeeper.relay.state import _BLOCKING_CHECKS, Phase
 from gitkeeper.relay.update_check import UpdateStatus
+from gitkeeper.ui import i18n
 from gitkeeper.ui.i18n import LANGUAGES, Translator
+from gitkeeper.ui.viewmodels import reviews
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.relay.test_update_check import Git as FakeGit
 from tests.relay.test_update_check import checker as make_checker
@@ -59,15 +61,15 @@ def test_home_quota_labels_are_in_every_catalogue():
     translator, english = Translator(), Translator().strings
     keys = {key for key in english if key.startswith("quota.")}
     keys |= {key for key in english if key.startswith("usage.")}
-    assert len(keys) == 29 and english["quota.header"] == "OpenCode Go plan · live"
-    assert english["quota.usageUnknown"] == "usage unknown"
+    assert len(keys) == 25 and english["quota.header"] == "OpenCode Go plan · live"
+    assert english["quota.limitUnknown"] == "limit unknown"
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
         prefixes = ("quota.", "usage.")
         assert {key for key in translator.strings if key.startswith(prefixes)} == keys, code
         assert all(translator.strings[key].strip() for key in keys), code
     translator.set_language("es")
-    assert translator.strings["quota.reviewer"] != "Reviewer"
+    assert translator.strings["quota.limitUnknown"] != "limit unknown"
 
 
 def test_sha256_note_explains_the_checkout_limit_in_every_language():
@@ -217,6 +219,35 @@ def test_settings_repository_errors_follow_the_chosen_language():
     assert settings.repositoryError == "Introduce owner/repo."
 
 
+def test_re_review_action_is_translated_in_every_language():
+    translator = Translator()
+    assert translator.strings["reviews.action.reReview"] == "Re-review"
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        assert translator.strings["reviews.action.reReview"] != "Re-review"
+
+
+def test_every_review_action_has_translations_and_a_qml_handler():
+    qml = (
+        Path(__file__).parents[2] / "src" / "gitkeeper" / "ui" / "qml" / "ReviewsPage.qml"
+    ).read_text(encoding="utf-8")
+    rows = {
+        action: (token, key)
+        for token, key, action in re.findall(
+            r'\[\s*"(\w+)",\s*t\["(reviews\.action\.[\w.]+)"\],\s*'
+            r'root\.allows\(item,\s*"(\w+)"\)\s*\]',
+            qml,
+        )
+    }
+    actions = {action for keys in reviews._ACTIONS.values() for action in keys}
+    for action in actions:
+        assert action in rows, action
+        token, key = rows[action]
+        assert f'modelData[0] === "{token}"' in qml, action
+        for code, _ in i18n.LANGUAGES:
+            assert i18n._CATALOGUES[code].get(key, "").strip(), (code, key)
+
+
 def test_review_cards_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)
@@ -329,7 +360,9 @@ def test_activating_the_picker_switches_and_saves_the_language():
 def test_every_blocked_reason_the_relay_sets_is_explained():
     relay = Path(__file__).parents[2] / "src" / "gitkeeper" / "relay"
     code = "\n".join(path.read_text(encoding="utf-8") for path in relay.glob("*.py"))
-    reasons = set(re.findall(r'blocked_reason="(\w+)"|\.block\(\w+, \w+, "(\w+)"\)', code))
+    reasons = set(
+        re.findall(r'blocked_reason="(\w+)"|(?:\.block\(\w+, \w+, |\._block\()f?"(\w+)', code)
+    )
     reasons = {first or second for first, second in reasons} | set(_BLOCKING_CHECKS.values())
 
     explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
@@ -356,4 +389,28 @@ def test_a_blocked_card_says_why_and_what_to_do():
 
     assert "lint, test" in find_control(window, "reviewsBlockedReason56").property("text")
     assert "no se ejecutaron" in find_control(window, "reviewsBlockedReason56").property("text")
+    engine.deleteLater()
+
+
+def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
+    translator = Translator()
+    application, engine, window, reviews = open_reviews(phase=Phase.blocked, translator=translator)
+    store = reviews._store
+    store.list_active.return_value = [
+        replace(record, blocked_reason="asks_missing: Ask 1") for record in store.list_active()
+    ]
+    reviews.refresh()
+    application.processEvents()
+    reason = find_control(window, "reviewsBlockedReason56")
+    assert reason.property("visible")
+    assert reason.property("text") == (
+        Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
+    )
+
+    translator.select_language(1)
+    application.processEvents()
+
+    text = find_control(window, "reviewsBlockedReason56").property("text")
+    assert "Ask 1" in text
+    assert "no dijo" in text
     engine.deleteLater()

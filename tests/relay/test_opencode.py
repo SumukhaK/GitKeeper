@@ -231,6 +231,24 @@ def test_default_runner_kills_process_tree_on_timeout(monkeypatch):
     assert kills == [["taskkill", "/T", "/F", "/PID", "4242"]]
 
 
+def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatch):
+    def never_finishes(timeout=None):
+        raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, never_finishes)
+    waits = []
+    process.wait = lambda timeout=None: waits.append(timeout)
+
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
+    monkeypatch.setattr(
+        "gitkeeper.relay.opencode.subprocess.run",
+        lambda argv, **kwargs: completed(),
+    )
+    run_opencode(["opencode", "run"], timeout_s=5, run=None)
+
+    assert waits == [5]
+
+
 def test_run_opencode_forwards_limit_error_from_parser():
     content = json.dumps(
         {"type": "error", "error": {"name": "UnknownError", "data": {"message": GO_ERROR}}}

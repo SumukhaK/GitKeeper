@@ -1,19 +1,26 @@
+import shutil
 import sqlite3
 import threading
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.__main__ import _autopilot_factory
+from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
-from gitkeeper.relay.ladder import save_catalog, set_paused
+from gitkeeper.relay.ladder import save_catalog, set_on, set_paused
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
+from tests.relay.test_autopilot_review import APPROVE, OPUS, FakeRunner, ok
+from tests.relay.test_autopilot_review import FakeGitHub as ReviewGitHub
+from tests.relay.test_workspace import forgotten_pr_folder
 
 REPO = "SumukhaK/Setu-mobile"
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
@@ -66,7 +73,9 @@ def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
 
 
-def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=None, fix=None):
+def pilot(
+    store, cfg=None, *, github=None, actions=None, runtime=None, progress=None, fix=None, wake=None
+):
     calls = []
     return Autopilot(
         actions or FakeActions(),
@@ -78,6 +87,7 @@ def pilot(store, cfg=None, *, github=None, actions=None, runtime=None, progress=
         review=recorder("review", calls),
         fix=fix or recorder("fix", calls),
         progress=progress,
+        wake=wake,
     ), calls
 
 
@@ -122,17 +132,188 @@ def test_progress_reports_the_started_action(store):
 @pytest.mark.parametrize(
     ("cfg", "paused", "phase", "status"),
     [
-        (config(enabled=False), False, Phase.review_needed, "autopilot off"),
-        (config(), True, Phase.review_needed, "autopilot paused"),
-        (config(), False, Phase.ci_pending, "idle: nothing to do"),
+        (config(enabled=False), None, Phase.review_needed, "#1 waits for review; autopilot is off"),
+        (config(), True, Phase.review_needed, "#1 waits for review; autopilot is off"),
+        (config(), True, Phase.done, "autopilot off"),
+        (config(), False, Phase.done, "idle: nothing to do"),
     ],
 )
-def test_off_paused_or_idle_does_nothing(store, cfg, paused, phase, status):
+def test_off_or_idle_does_nothing(store, cfg, paused, phase, status):
     put(store, 1, phase)
-    set_paused(store, paused)
+    if paused is not None:
+        set_paused(store, paused)
     autopilot, calls = pilot(store, cfg)
     assert autopilot.step(NOW) == status
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("phase", "status"),
+    [
+        (Phase.review_needed, "#1 waits for review; autopilot is off"),
+        (Phase.awaiting_verdict, "#1 waits for review; autopilot is off"),
+        (Phase.changes_requested, "#1 waits for a fix; autopilot is off"),
+        (Phase.ci_failed, "#1 waits for a fix; autopilot is off"),
+    ],
+)
+def test_off_names_the_pr_waiting_for_review_or_a_fix(store, phase, status):
+    put(store, 1, phase)
+    set_on(store, False)
+    assert pilot(store)[0].step(NOW) == status
+
+
+def test_ci_pending_reports_waiting_for_ci_instead_of_idle(store):
+    put(store, 71, Phase.ci_pending)
+    autopilot, calls = pilot(store)
+    assert autopilot.step(NOW) == "waiting for CI on #71"
+    assert calls == []
+
+
+def test_awaiting_verdict_with_no_review_in_progress_runs_a_review(store):
+    put(store, 37, Phase.awaiting_verdict)
+    autopilot, calls = pilot(store)
+    assert autopilot.step(NOW) == "#37: done"
+    assert calls == [("review", 37)]
+
+
+def test_awaiting_verdict_runs_the_production_review_callable(store, tmp_path):
+    put(store, 37, Phase.awaiting_verdict)
+    github = ReviewGitHub()
+    actions = RelayActions(
+        github,
+        store,
+        {
+            REPO: {
+                "review": "Review this.",
+                "changes": "Fix: <WORKER PROMPT from the reviewer's verdict block>",
+            }
+        },
+        {REPO: ("Android CI",)},
+    )
+    runner = FakeRunner(ok(APPROVE))
+    autopilot = Autopilot(
+        actions,
+        store,
+        workspace=SimpleNamespace(pull_requests=lambda: []),
+        github=github,
+        config=config(review_models=(OPUS,)),
+        runner=runner,
+        review=review_once,
+        fix=recorder("fix", []),
+        review_root=tmp_path / "review",
+    )
+
+    assert autopilot.step(NOW) == "#37: approved by claude-opus-5-5"
+    assert len(runner.calls) == 1
+    assert store.get(REPO, 37).phase is Phase.ready_to_merge
+
+
+class ThreadLocalStore:
+    """One SQLite connection per thread, like the application's worker threads."""
+
+    def __init__(self, path):
+        self.path = path
+        self._main = RelayStore(path)
+        self._local = threading.local()
+        self._stores = [self._main]
+        self._lock = threading.Lock()
+
+    def __getattr__(self, name):
+        store = getattr(self._local, "store", None)
+        if store is None:
+            if threading.current_thread() is threading.main_thread():
+                store = self._main
+            else:
+                store = RelayStore(self.path)
+                with self._lock:
+                    self._stores.append(store)
+            self._local.store = store
+        return getattr(store, name)
+
+    def close_current_thread(self):
+        store = getattr(self._local, "store", None)
+        if store is not None and store is not self._main:
+            store.close()
+            self._local.store = None
+            with self._lock:
+                self._stores.remove(store)
+
+    def close(self):
+        for store in self._stores:
+            store.close()
+
+
+def test_a_review_in_progress_in_another_thread_is_not_started_again(tmp_path):
+    store = ThreadLocalStore(tmp_path / "data" / "relay.sqlite3")
+    try:
+        store.put(PrRecord(REPO, 37, SHA, Phase.awaiting_verdict, 0, 0, None, None))
+        started, release = threading.Event(), threading.Event()
+        calls = []
+
+        def blocking_review(actions, _store, repository, number, **kwargs):
+            calls.append((repository, number))
+            if len(calls) == 1:
+                started.set()
+                assert release.wait(5)
+            return "done"
+
+        autopilot = Autopilot(
+            FakeActions(),
+            store,
+            workspace=SimpleNamespace(pull_requests=lambda: []),
+            github=FakeGitHub(),
+            config=config(),
+            review=blocking_review,
+            fix=recorder("fix", []),
+        )
+        results = []
+
+        def run_worker():
+            try:
+                results.append(autopilot.step(NOW))
+            finally:
+                store.close_current_thread()
+
+        worker = threading.Thread(target=run_worker)
+        worker.start()
+        try:
+            assert started.wait(5)
+            second = autopilot.step(NOW)
+        finally:
+            release.set()
+            worker.join(5)
+
+        assert not worker.is_alive()
+        assert calls == [(REPO, 37)]
+        assert results == ["#37: done"]
+        assert second != "#37: done"
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("phase", [Phase.review_needed, Phase.awaiting_verdict])
+def test_a_review_in_progress_is_not_started_again(store, phase):
+    put(store, 37, phase)
+    calls, nested = [], []
+
+    def reentrant_review(*args, **kwargs):
+        calls.append(args[3])
+        if len(calls) == 1:
+            nested.append(autopilot.step(NOW))
+        return "done"
+
+    autopilot = Autopilot(
+        FakeActions(),
+        store,
+        workspace=SimpleNamespace(pull_requests=lambda: []),
+        github=FakeGitHub(),
+        config=config(),
+        review=reentrant_review,
+        fix=recorder("fix", []),
+    )
+    assert autopilot.step(NOW) == "#37: done"
+    assert nested != ["#37: done"]
+    assert calls == [37]
 
 
 def test_priority_review_then_changes_then_ci_one_action_per_step(store):
@@ -149,14 +330,26 @@ def test_priority_review_then_changes_then_ci_one_action_per_step(store):
     assert calls == [("review", 3), ("fix", 2), ("fix", 1)]
 
 
-def test_runtime_switch_overrides_the_config_and_stops_actions(store):
+def test_runtime_switch_stops_actions_and_the_store_turns_them_on(store):
     runtime = threading.Event()
     put(store, 1, Phase.review_needed)
     autopilot, calls = pilot(store, config(enabled=False), runtime=runtime)
-    assert autopilot.step(NOW) == "autopilot stopped"
+    assert autopilot.step(NOW) == "#1 waits for review; autopilot is off"
     runtime.set()
+    assert autopilot.step(NOW) == "#1 waits for review; autopilot is off"
+    set_on(store, True)
     assert autopilot.step(NOW) == "#1: done"
     assert calls == [("review", 1)]
+
+
+def test_off_is_one_state_not_a_pause_plus_a_config_flag(store):
+    put(store, 1, Phase.review_needed)
+    set_on(store, False)
+    assert pilot(store, config(enabled=True))[0].step(NOW) == (
+        "#1 waits for review; autopilot is off"
+    )
+    set_on(store, True)
+    assert pilot(store, config(enabled=False))[0].step(NOW) == "#1: done"
 
 
 def test_oldest_pr_first_within_a_phase(store):
@@ -247,6 +440,32 @@ def test_a_ladder_with_no_available_model_waits_for_settings(store):
     assert autopilot.step(NOW) == "#1: done"
 
 
+@pytest.mark.parametrize("pushed", [True, False])
+def test_a_pushed_fix_asks_for_a_poll_at_once(store, pushed):
+    put(store, 18, Phase.changes_requested)
+    wake = threading.Event()
+
+    def fix(*args, on_push=None, **kwargs):
+        if pushed and on_push is not None:
+            on_push()
+        return "done"
+
+    driver, _ = pilot(store, fix=fix, wake=wake)
+    driver.step(NOW)
+
+    assert wake.is_set() is pushed
+
+
+def test_the_production_factory_passes_the_wake_event_to_the_autopilot(store):
+    wake = threading.Event()
+    build = _autopilot_factory(config(), {}, {}, threading.Event(), lambda _: None, wake)
+
+    autopilot = build(store)
+
+    assert isinstance(autopilot, Autopilot)
+    assert autopilot.wake is wake
+
+
 class RerunActions(FakeActions):
     def __init__(self):
         super().__init__()
@@ -303,50 +522,130 @@ def test_a_real_ci_failure_is_never_rerun(store):
     assert actions.reruns == []
 
 
-def test_paused_or_stopped_autopilot_does_not_rerun(store):
+def test_paused_or_runtime_stopped_autopilot_does_not_rerun(store):
     actions = RerunActions()
     put_infra(store, 7)
     set_paused(store, True)
-    assert pilot(store, actions=actions)[0].step(NOW) == "autopilot paused"
+    assert pilot(store, actions=actions)[0].step(NOW) == "autopilot off"
     set_paused(store, False)
-    assert pilot(store, config(enabled=False), actions=actions)[0].step(NOW) == "autopilot off"
     stopped = threading.Event()
-    assert pilot(store, actions=actions, runtime=stopped)[0].step(NOW) == "autopilot stopped"
-
+    autopilot = pilot(store, actions=actions, runtime=stopped)[0]
+    assert autopilot.step(NOW) == "autopilot off"
     assert actions.reruns == []
+    stopped.set()
+    assert autopilot.step(NOW).startswith("#7: re-ran")
+    assert actions.reruns == [(900,)]
 
 
 class FakeWorkspace:
-    def __init__(self, *pull_requests, error=None):
+    def __init__(self, *pull_requests, error=None, errors=None):
         self.pulls, self.error, self.removed = list(pull_requests), error, []
+        self.errors = None if errors is None else list(errors)
 
     def pull_requests(self):
         return self.pulls
 
     def remove(self, repository, number):
         self.removed.append((repository, number))
-        if self.error:
+        if self.errors is not None:
+            error = self.errors.pop(0) if self.errors else None
+            if error is not None:
+                raise error
+        elif self.error:
             raise self.error
+        if (repository, number) in self.pulls:
+            self.pulls.remove((repository, number))
 
 
 def test_the_worktree_of_a_finished_pr_is_removed(store):
     put(store, 1, Phase.ready_to_merge)
     put(store, 2, Phase.done)
-    autopilot, _ = pilot(store)
+    lines = []
+    autopilot, _ = pilot(store, progress=lines.append)
     autopilot.workspace = FakeWorkspace((REPO, 1), (REPO, 2))
 
     assert autopilot.step(NOW) == "idle: nothing to do"
     assert autopilot.workspace.removed == [(REPO, 2)]
+    assert lines == []
 
 
-def test_a_worktree_that_cannot_be_removed_is_reported_once_and_work_goes_on(store):
-    put(store, 1, Phase.review_needed)
+def test_a_forgotten_worktree_is_removed_without_logging_an_error(store, tmp_path):
+    workspace, worktree = forgotten_pr_folder(tmp_path)
     lines = []
-    autopilot, calls = pilot(store, progress=lines.append)
-    autopilot.workspace = FakeWorkspace((REPO, 2), error=WorkspaceError("file in use"))
+    autopilot, _ = pilot(store, progress=lines.append)
+    autopilot.workspace = workspace
 
-    autopilot.step(NOW)
-    autopilot.step(NOW)
+    lines.append(autopilot.step(NOW))
 
-    assert len(calls) == 2
-    assert lines.count("#2: could not remove the old worktree: file in use") == 1
+    assert not worktree.exists()
+    assert lines == ["idle: nothing to do"]
+
+
+def test_a_failed_worktree_removal_is_retried_later_in_the_session(store):
+    put(store, 1, Phase.review_needed)
+    autopilot, calls = pilot(store)
+    autopilot.workspace = FakeWorkspace((REPO, 2), errors=[WorkspaceError("file in use"), None])
+
+    assert autopilot.step(NOW) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2)]
+    assert autopilot.step(NOW + timedelta(seconds=10)) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2)]
+    assert autopilot.step(NOW + timedelta(seconds=30)) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2), (REPO, 2)]
+    assert autopilot.step(NOW + timedelta(minutes=5)) == "#1: done"
+    assert autopilot.workspace.removed == [(REPO, 2), (REPO, 2)]
+    assert len(calls) == 4
+
+
+def test_a_worktree_that_stays_locked_is_logged_once_after_retries(store):
+    put(store, 1, Phase.ci_pending)
+    log = []
+    autopilot, _ = pilot(store, progress=log.append)
+    error = WorkspaceError("git failed with exit 255: remove\nInvalid argument")
+    autopilot.workspace = FakeWorkspace((REPO, 2), error=error)
+
+    def step(now):
+        log.append(autopilot.step(now))
+
+    step(NOW)
+    step(NOW + timedelta(seconds=30))
+    step(NOW + timedelta(seconds=30, minutes=2))
+    step(NOW + timedelta(minutes=10))
+
+    assert len(autopilot.workspace.removed) == 3
+    assert [line for line in log if "could not remove the old worktree" in line] == [
+        "#2: could not remove the old worktree: Invalid argument. waiting for CI on #1"
+    ]
+    assert [line for line in log if "waiting for CI on #1" in line] == [
+        "waiting for CI on #1",
+        "waiting for CI on #1",
+        "#2: could not remove the old worktree: Invalid argument. waiting for CI on #1",
+        "waiting for CI on #1",
+    ]
+
+
+def test_a_forgotten_folder_that_stays_locked_is_logged_once(store, tmp_path, monkeypatch):
+    workspace, _ = forgotten_pr_folder(tmp_path)
+    attempts = []
+
+    def denied(path):
+        attempts.append(path)
+        raise PermissionError("file in use")
+
+    monkeypatch.setattr(shutil, "rmtree", denied)
+    log = []
+    autopilot, _ = pilot(store, progress=log.append)
+    autopilot.workspace = workspace
+
+    def step(delay):
+        log.append(autopilot.step(NOW + delay))
+
+    step(timedelta())
+    step(timedelta(seconds=30))
+    step(timedelta(seconds=30, minutes=2))
+    step(timedelta(minutes=10))
+
+    assert len(attempts) == 3
+    assert [line for line in log if "could not remove the old worktree" in line] == [
+        "#7: could not remove the old worktree: file in use. idle: nothing to do"
+    ]

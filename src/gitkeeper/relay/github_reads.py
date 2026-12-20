@@ -27,6 +27,8 @@ class PrDetails:
     is_merged: bool
     linked_issue: int | None
     base_sha: str = ""
+    base_ref: str = ""
+    merge_commit_sha: str = ""
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,19 @@ class GitHubReads:
         if isinstance(payload, Mapping) and "pull_request" in payload:
             raise GitHubResponseError()
         return _common(payload)
+
+    def get_pr_comments(self, repository: str, number: int) -> tuple[str, ...]:
+        """The PR's issue comments, oldest first, as GitHub returns them."""
+        number = _number(number)
+        items = self._collection(
+            f"{self._repository_url(repository)}/issues/{number}/comments?per_page=100"
+        )
+        comments: list[str] = []
+        for item in items:
+            if not isinstance(item, Mapping):
+                raise GitHubResponseError()
+            comments.append(_text(item.get("body"), nullable=True))
+        return tuple(comments)
 
     def get_commit_diff(self, repository: str, base_sha: str, head_sha: str) -> str:
         """The diff a pull request shows, pinned to head_sha so a later push can't change it."""
@@ -295,6 +310,11 @@ def pr_details(item: object, number: int) -> PrDetails:
     draft, merged = item.get("draft"), item.get("merged")
     if type(draft) is not bool or type(merged) is not bool:
         raise GitHubResponseError()
+    merge_sha = item.get("merge_commit_sha")
+    if merge_sha is None:
+        merge_sha = ""
+    elif not isinstance(merge_sha, str) or _SHA_PATTERN.fullmatch(merge_sha) is None:
+        raise GitHubResponseError()
     match = _CLOSING_REFERENCE.search(issue.body)
     return PrDetails(
         issue.number,
@@ -310,6 +330,8 @@ def pr_details(item: object, number: int) -> PrDetails:
         merged,
         int(match[1]) if match else None,
         base_sha,
+        _text(base.get("ref")),
+        merge_sha,
     )
 
 

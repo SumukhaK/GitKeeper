@@ -57,8 +57,10 @@ def build_once(
     now: datetime,
     progress: Callable[[str], None] | None = None,
     paused: Callable[[], bool] | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> str:
     repository, number = task.repository, task.number
+    tick = clock or (lambda: now)
     notify = progress or (lambda _: None)
     if paused is not None and paused():
         return "paused"
@@ -95,16 +97,20 @@ def build_once(
             kind="build",
             output_kind="builder_output",
             paused=paused,
+            clock=tick,
         )
+        at = tick()
         if model is None:
+            if failure == "paused":
+                return "paused"
             reason = failure or "no worker ran"
-            store.record_event(repository, number, "builder_failed", reason[-800:], at=now)
+            store.record_event(repository, number, "builder_failed", reason[-800:], at=at)
             return f"failed: {reason}"
 
         head = workspace.head(worktree)
         if head == base_sha:
             store.record_event(
-                repository, number, "builder_no_commit", f"{model}: {output[-700:]}", at=now
+                repository, number, "builder_no_commit", f"{model}: {output[-700:]}", at=at
             )
             return f"no commit: {(output or 'the worker said nothing').splitlines()[-1][:200]}"
 
@@ -116,10 +122,10 @@ def build_once(
             head=branch,
             base=base,
         )
-        store.record_event(repository, number, "builder_pr", url, at=now)
+        store.record_event(repository, number, "builder_pr", url, at=at)
         return f"opened {url}"
     except Exception as error:
-        store.record_event(repository, number, "builder_failed", str(error)[-800:], at=now)
+        store.record_event(repository, number, "builder_failed", str(error)[-800:], at=tick())
         raise
     finally:
         reset_claim(store, repository)

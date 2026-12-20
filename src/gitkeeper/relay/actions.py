@@ -8,7 +8,14 @@ from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt
-from gitkeeper.relay.packet import PacketIssue, PacketPr, build_review_packet
+from gitkeeper.relay.issue_close import close_issues
+from gitkeeper.relay.packet import (
+    EarlierReview,
+    PacketIssue,
+    PacketPr,
+    build_review_packet,
+    earlier_asks,
+)
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
 from gitkeeper.relay.review_status import (
     CONTEXT,
@@ -18,7 +25,7 @@ from gitkeeper.relay.review_status import (
     pending_status,
     verdict_status,
 )
-from gitkeeper.relay.verdict import parse_verdict
+from gitkeeper.relay.verdict import VerdictError, parse_earlier_review, parse_verdict
 
 _RERUNNABLE = frozenset(
     {
@@ -28,6 +35,12 @@ _RERUNNABLE = frozenset(
         CheckConclusion.startup_failure,
     }
 )
+
+
+def _asks_error(expected: list[int], listed: list[int]) -> str:
+    expected_text = ", ".join(f"Ask {number}" for number in expected) or "no asks"
+    given_text = ", ".join(str(number) for number in sorted(listed)) or "none"
+    return f"ASKS list does not match the earlier asks: expected {expected_text}, got {given_text}"
 
 
 class RelayActions:
@@ -72,6 +85,24 @@ class RelayActions:
             raise StaleHead()
         return record, pr
 
+    def _earlier_reviews(self, repository: str, pr_number: int) -> tuple[EarlierReview, ...]:
+        comments = self.github.get_pr_comments(repository, pr_number)
+        reviews = (parse_earlier_review(comment) for comment in comments)
+        return tuple(review for review in reviews if review is not None)
+
+    @staticmethod
+    def _open_asks(
+        asks: Mapping[int, EarlierReview], open_ask_ids: tuple[int, ...]
+    ) -> tuple[str, ...]:
+        texts: list[str] = []
+        for ask_id in open_ask_ids:
+            review = asks.get(ask_id)
+            if review is None:
+                raise VerdictError("ASKS list names an earlier ask that does not exist")
+            head = review.head_sha or "unknown"
+            texts.append(f"Ask {ask_id} (reviewed head {head}):\n{review.worker_prompt}")
+        return tuple(texts)
+
     def review_packet(self, repository: str, pr_number: int) -> str:
         return self.pinned_review_packet(repository, pr_number)[0]
 
@@ -85,16 +116,22 @@ class RelayActions:
             checks = self.github.get_check_state(repository, pr_number, head_sha, required)
             results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
+        earlier_reviews = self._earlier_reviews(repository, pr_number)
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
             pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
             diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
+            earlier_reviews=earlier_reviews,
         )
         self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
         return packet, head_sha
+
+    def expected_asks(self, repository: str, pr_number: int) -> tuple[int, ...]:
+        """The Ask labels the packet gives the earlier reviews that need an ASKS line."""
+        return tuple(earlier_asks(self._earlier_reviews(repository, pr_number)))
 
     def submit_verdict(
         self,
@@ -110,6 +147,11 @@ class RelayActions:
         if reviewed_sha is not None and reviewed_sha != record.head_sha:
             raise StaleHead()
         verdict = parse_verdict(text)
+        asked = earlier_asks(self._earlier_reviews(repository, pr_number))
+        expected = list(range(1, len(asked) + 1))
+        listed = [number for number, _status in verdict.asks]
+        if sorted(listed) != expected:
+            raise VerdictError(_asks_error(expected, listed))
         updated = state.verdict_recorded(record, verdict.approved)
         prompt = ""
         if not verdict.approved:
@@ -118,8 +160,10 @@ class RelayActions:
                 pr_number=pr_number,
                 branch=pr.head_ref,
                 worker_prompt=verdict.worker_prompt,
+                open_asks=self._open_asks(asked, verdict.open_asks),
             )
-        comment = f"{byline}\n\n{text}" if byline else text
+        byline = byline or f"GitKeeper review · recorded by the owner · {record.head_sha}"
+        comment = f"{byline}\n\n{text}"
         comment_url = self.github.post_pr_comment(repository, pr_number, comment)
         status = verdict_status(verdict.approved, text, verdict.worker_prompt, comment_url)
         self._post_status(record, status)
@@ -158,18 +202,25 @@ class RelayActions:
             raise ValueError("worker prompt is required")
         return prompt
 
-    def merge(self, repository: str, pr_number: int) -> bool:
+    def merge(self, repository: str, pr_number: int) -> str:
         record, pr = self._record(repository, pr_number, remote=True)
         if record.phase is not state.Phase.ready_to_merge or not record.reviewed_sha:
             raise ValueError("merge is not allowed")
         if record.head_sha != record.reviewed_sha or pr.head_sha != record.reviewed_sha:
             raise StaleHead()
-        self.github.merge_pull_request(repository, pr_number, expected_head_sha=record.reviewed_sha)
+        sha = self.github.merge_pull_request(
+            repository, pr_number, expected_head_sha=record.reviewed_sha
+        )
         self.store.put(state.merged(record))
-        return True
+        close_issues(self.github, ((repository, pr_number),))
+        return f"Merged #{pr_number} into {pr.base_ref} ({sha[:7]})"
 
     def reset(self, repository: str, pr_number: int) -> bool:
         self.store.put(state.owner_reset(self._record(repository, pr_number)))
+        return True
+
+    def re_review(self, repository: str, pr_number: int) -> bool:
+        self.store.put(state.unreviewed(self._record(repository, pr_number)))
         return True
 
     def infra_rerun_runs(self, repository: str, pr_number: int) -> tuple[int, ...] | None:

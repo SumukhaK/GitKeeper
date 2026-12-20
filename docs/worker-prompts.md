@@ -4,17 +4,8 @@ Four prompts cover every task: start it, review it, send changes back, merge it.
 parts before pasting. The issue itself holds the task details; these prompts set the ground
 rules.
 
-## Current setup (temporary, GitKeeper only)
-
-| Step | Who | Prompt |
-| --- | --- | --- |
-| Build the task | **Copilot** | 1. Start a task |
-| Review the PR | **DeepSeek** (OpenCode) | 2. Review a PR |
-| Fix review findings | **Copilot** | 3. Send review changes back |
-| Decide | **Owner** | the owner checklist |
-| Merge | **OpenCode** (or the owner) | 4. Merge an approved PR |
-
-The reviewer must always be a different model from the one that wrote the PR.
+GitKeeper's builder and autopilot send their own prompts from `prompts/`. Use these when you run a
+task by hand. The reviewer must always be a different model from the one that wrote the PR.
 
 ## 1. Start a task
 

@@ -119,17 +119,41 @@ def test_prepare_reports_failed_git_commands(tmp_path):
         workspace.prepare("owner/repo", 12, "feature/x", "abc123")
 
 
+def listed(path):
+    stdout = f"worktree {path}\0HEAD abc\0branch refs/heads/x\0\0"
+    return subprocess.CompletedProcess(["git"], 0, stdout, "")
+
+
 def test_remove_removes_the_worktree_and_prunes(tmp_path):
-    git = FakeGit()
+    worktree = tmp_path / "root" / "owner__repo__pr12"
+    git = FakeGit(listed(worktree))
     workspace = Workspace(tmp_path / "root", run=git)
     make_dirs(workspace.root, "owner__repo", "owner__repo__pr12")
     repo = workspace.root / "owner__repo"
-    worktree = workspace.root / "owner__repo__pr12"
     workspace.remove("owner/repo", 12)
     assert git.calls == [
+        ["git", "-C", str(repo), "worktree", "list", "--porcelain", "-z"],
         ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
         ["git", "-C", str(repo), "worktree", "prune"],
     ]
+
+
+def test_remove_uses_git_for_a_listed_worktree_and_reports_a_lock(tmp_path):
+    worktree = tmp_path / "root" / "owner__repo__pr12"
+    failed = subprocess.CompletedProcess(["git"], 255, "", "Invalid argument")
+    git = FakeGit(listed(worktree), failed)
+    workspace = Workspace(tmp_path / "root", run=git)
+    make_dirs(workspace.root, "owner__repo", "owner__repo__pr12")
+    repo = workspace.root / "owner__repo"
+
+    with pytest.raises(WorkspaceError, match="Invalid argument"):
+        workspace.remove("owner/repo", 12)
+
+    assert git.calls == [
+        ["git", "-C", str(repo), "worktree", "list", "--porcelain", "-z"],
+        ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
+    ]
+    assert worktree.exists()
 
 
 def test_remove_skips_a_missing_worktree_but_still_prunes(tmp_path):
@@ -142,7 +166,8 @@ def test_remove_skips_a_missing_worktree_but_still_prunes(tmp_path):
 
 
 def test_remove_is_safe_to_call_twice(tmp_path):
-    git = FakeGit()
+    worktree = tmp_path / "root" / "owner__repo__pr12"
+    git = FakeGit(listed(worktree))
     workspace = Workspace(tmp_path / "root", run=git)
     make_dirs(workspace.root, "owner__repo", "owner__repo__pr12")
     repo = workspace.root / "owner__repo"
@@ -264,6 +289,62 @@ def test_remove_deletes_a_dirty_worktree(tmp_path):
     (worktree / "junk.txt").write_text("junk", encoding="utf-8")
     workspace.remove("octo/demo", 7)
     assert not worktree.exists()
+
+
+def forgotten_pr_folder(tmp_path):
+    """A real worktree folder whose administrative entry git has lost."""
+    remote, head_sha = seed_bare_remote(tmp_path)
+    workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
+    worktree = workspace.prepare("octo/demo", 7, "feature/x", head_sha)
+    clone = workspace.root / "octo__demo"
+    shutil.rmtree(clone / ".git" / "worktrees" / "octo__demo__pr7")
+    listing = subprocess.run(
+        ["git", "-C", str(clone), "worktree", "list", "--porcelain"],
+        capture_output=True,
+        text=True,
+        shell=False,
+    ).stdout
+    assert worktree.is_dir() and "octo__demo__pr7" not in listing
+    prefix = "\\\\?\\" if os.name == "nt" else ""
+    deep = prefix + os.path.join(str(worktree), "build", *["d" * 90] * 3)
+    os.makedirs(deep)
+    open(os.path.join(deep, "Long.class"), "w").close()
+    return workspace, worktree
+
+
+def test_remove_deletes_a_folder_git_has_forgotten(tmp_path):
+    workspace, worktree = forgotten_pr_folder(tmp_path)
+
+    workspace.remove("octo/demo", 7)
+
+    assert not worktree.exists()
+
+
+def test_remove_deletes_only_the_forgotten_pr_folder(tmp_path):
+    workspace, worktree = forgotten_pr_folder(tmp_path)
+    clone = workspace.root / "octo__demo"
+    build, _ = workspace.prepare_new("octo/demo", "feature/new", "main")
+    other = workspace.root / "octo__demo__pr8"
+    other.mkdir()
+    for folder in (clone, build, other, worktree):
+        (folder / "keep.txt").write_text("keep", encoding="utf-8")
+
+    workspace.remove("octo/demo", 7)
+
+    assert not worktree.exists()
+    for folder in (clone, build, other):
+        assert (folder / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_remove_reports_a_failed_deletion_of_a_forgotten_folder(tmp_path, monkeypatch):
+    workspace, _ = forgotten_pr_folder(tmp_path)
+
+    def denied(path):
+        raise PermissionError("file in use")
+
+    monkeypatch.setattr(shutil, "rmtree", denied)
+    with pytest.raises(WorkspaceError, match="file in use"):
+        workspace.remove("octo/demo", 7)
 
 
 def test_pull_requests_lists_the_prs_that_have_a_worktree(tmp_path):

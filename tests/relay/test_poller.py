@@ -8,8 +8,14 @@ import pytest
 from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
 from gitkeeper.queue.errors import GitHubResponseError, GitHubUnavailable
-from gitkeeper.relay.poller import PollResult, RelayPoller, ignored_line, poll_error_line
-from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.poller import (
+    PollResult,
+    RelayPoller,
+    ignored_line,
+    merged_line,
+    poll_error_line,
+)
+from gitkeeper.relay.state import Phase, PrRecord, owner_reset
 
 REPO = "SumukhaK/Setu-mobile"
 OTHER_REPO = "SumukhaK/Setu-web"
@@ -158,6 +164,183 @@ def record(number=42, phase=Phase.ci_pending, **changes):
     return replace(item, **changes)
 
 
+def changes_requested(byline: str) -> str:
+    return f"{byline}\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix it."
+
+
+def test_first_seen_pr_counts_earlier_changes_requested_verdicts():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = (
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}"),
+        changes_requested(f"GitKeeper review · recorded by the owner · {SHA}"),
+        f"GitKeeper autopilot review · opencode/model · {SHA}\n\nVERDICT: APPROVE",
+    )
+    store = FakeStore()
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds) == (Phase.review_needed, 2)
+
+
+def test_first_seen_pr_with_three_rejections_blocks_and_reset_restarts_it():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = tuple(
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
+    )
+    store = FakeStore()
+    instance = poller(github, store)[0]
+
+    instance.poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds, current.blocked_reason) == (
+        Phase.blocked,
+        3,
+        "review_rounds_exhausted",
+    )
+    assert github.comment_calls == [(REPO, 42)]
+
+    store.put(owner_reset(current))
+    instance.poll_once()
+
+    restarted = store.get(REPO, 42)
+    assert (restarted.phase, restarted.review_rounds) == (Phase.review_needed, 0)
+    assert github.comment_calls == [(REPO, 42)]
+
+
+def test_a_stored_pr_is_not_recounted():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.comments[(REPO, 42)] = tuple(
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
+    )
+    store = FakeStore(record(phase=Phase.review_needed, review_rounds=1))
+
+    poller(github, store)[0].poll_once()
+
+    assert store.get(REPO, 42).review_rounds == 1
+    assert github.comment_calls == []
+
+
+def test_a_reopened_pr_returns_to_reviews_and_rebuilds_review_rounds():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.details[(REPO, 42)] = details()
+    github.comments[(REPO, 42)] = (
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}"),
+    )
+    store = FakeStore(record(phase=Phase.done, review_rounds=2))
+
+    result = poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds) == (Phase.review_needed, 1)
+    assert github.detail_calls == [(REPO, 42)]
+    assert github.comment_calls == [(REPO, 42)]
+    assert result.changed[0].phase is Phase.review_needed
+    assert store.prompt_writes == [""]
+
+
+def test_a_reopened_pr_with_three_rejections_blocks_without_another_round():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.details[(REPO, 42)] = details()
+    github.comments[(REPO, 42)] = tuple(
+        changes_requested(f"GitKeeper autopilot review · opencode/model · {SHA}") for _ in range(3)
+    )
+    store = FakeStore(record(phase=Phase.done))
+
+    poller(github, store)[0].poll_once()
+
+    current = store.get(REPO, 42)
+    assert (current.phase, current.review_rounds, current.blocked_reason) == (
+        Phase.blocked,
+        3,
+        "review_rounds_exhausted",
+    )
+    assert github.comment_calls == [(REPO, 42)]
+
+
+@pytest.mark.parametrize(
+    "closed",
+    [{"is_open": False, "is_merged": True}, {"is_open": False, "is_merged": False}],
+)
+def test_a_done_pr_on_the_open_list_stays_done_when_merged_or_closed(closed):
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.details[(REPO, 42)] = details(**closed)
+    current = record(phase=Phase.done, review_rounds=2)
+    store = FakeStore(current)
+
+    result = poller(github, store)[0].poll_once()
+
+    assert github.detail_calls == [(REPO, 42)]
+    assert github.check_calls == []
+    assert github.comment_calls == []
+    assert store.puts == []
+    assert store.get(REPO, 42) is current
+    assert result.changed == ()
+    assert result.merged == ()
+
+
+def test_a_merge_during_a_poll_keeps_the_pr_done_and_is_not_logged_twice():
+    first = record(1, phase=Phase.ready_to_merge, reviewed_sha=SHA)
+    store = FakeStore(first, record(2, phase=Phase.ci_pending))
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot(1), snapshot(2)]
+    github.check_states[(REPO, SHA)] = checks(Conclusion.success)
+    read_checks = github.get_check_state
+
+    def get_check_state(repository, number, head_sha, required_check_ids):
+        result = read_checks(repository, number, head_sha, required_check_ids)
+        if number == 2:
+            # The owner presses Merge while #2's checks are being read.
+            store.put(replace(first, phase=Phase.done))
+        return result
+
+    github.get_check_state = get_check_state
+    instance = poller(github, store)[0]
+
+    result = instance.poll_once()
+
+    assert store.get(REPO, 1).phase is Phase.done
+    assert [item.number for item in result.changed] == [2]
+    assert result.merged == ()
+    assert store.get(REPO, 2).phase is Phase.review_needed
+
+    github.pulls[REPO] = [snapshot(2)]
+    github.details[(REPO, 1)] = details(is_open=False, is_merged=True)
+    later = instance.poll_once()
+
+    assert store.get(REPO, 1).phase is Phase.done
+    assert later.changed == ()
+    assert later.merged == ()
+
+
+def test_details_are_read_only_for_a_done_record_on_the_open_list():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot(1), snapshot(2)]
+    github.details[(REPO, 2)] = details()
+    github.comments[(REPO, 2)] = ()
+    store = FakeStore(record(1), record(2, phase=Phase.done))
+
+    poller(github, store)[0].poll_once()
+
+    assert github.detail_calls == [(REPO, 2)]
+
+
+def test_a_new_pr_does_not_read_details():
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+
+    poller(github, FakeStore())[0].poll_once()
+
+    assert github.detail_calls == []
+
+
 def checks(*conclusions, required=("ci/test",), head_sha=SHA):
     names = required if len(conclusions) == len(required) else (required[0],) * len(conclusions)
     results = tuple(
@@ -177,6 +360,8 @@ class FakeGitHub:
         self.annotations = {}
         self.logs = {}
         self.log_calls = []
+        self.comments = {}
+        self.comment_calls = []
 
     def get_job_log(self, repository, job_id):
         if type(job_id) is not int:
@@ -198,6 +383,10 @@ class FakeGitHub:
         if type(check_run_id) is not int:  # the real client accepts only int ids
             raise GitHubResponseError()
         return self.annotations.get(check_run_id, ())
+
+    def get_pr_comments(self, repository, number):
+        self.comment_calls.append((repository, number))
+        return self.comments.get((repository, number), ())
 
     def get_pr_details(self, repository, number):
         self.detail_calls.append((repository, number))
@@ -353,8 +542,14 @@ def test_new_head_is_persisted_without_a_phase_notification():
     assert notifications == []
 
 
-@pytest.mark.parametrize("closed", [{"is_open": False}, {"is_merged": True}])
-def test_missing_pr_is_reread_and_marked_done(closed):
+@pytest.mark.parametrize(
+    ("closed", "merged"),
+    [
+        ({"is_open": False}, ()),
+        ({"is_open": False, "is_merged": True}, ((REPO, 42),)),
+    ],
+)
+def test_missing_pr_is_reread_and_marked_done(closed, merged):
     instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
     github.details[(REPO, 42)] = details(**closed)
     result = instance.poll_once()
@@ -363,6 +558,38 @@ def test_missing_pr_is_reread_and_marked_done(closed):
     assert store.get(REPO, 42).phase is Phase.done
     assert result.changed[0].phase is Phase.done
     assert result.active is False
+    assert result.merged == merged
+    assert instance.poll_once().merged == ()
+
+
+def test_merged_line_names_the_pr_merged_on_github():
+    assert merged_line(42) == "#42 was merged on GitHub"
+
+
+@pytest.fixture(autouse=True)
+def _close_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr("gitkeeper.relay.poller.close_issues", lambda g, m: calls.append(m))
+    return calls
+
+
+def test_a_merge_seen_by_the_poller_closes_the_linked_issue_once(_close_calls):
+    instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
+    github.details[(REPO, 42)] = details(is_open=False, is_merged=True)
+    result = instance.poll_once()
+    assert result.merged == ((REPO, 42),)
+    assert _close_calls == [((REPO, 42),)]
+    assert instance.poll_once().merged == ()
+    assert _close_calls == [((REPO, 42),)]
+
+
+def test_a_pr_closed_without_merging_leaves_its_issue_alone(_close_calls):
+    instance, github, store = poller(store=FakeStore(record(phase=Phase.ready_to_merge)))
+    github.details[(REPO, 42)] = details(is_open=False)
+    result = instance.poll_once()
+    assert result.merged == ()
+    assert store.get(REPO, 42).phase is Phase.done
+    assert _close_calls == []
 
 
 def test_api_failure_preserves_state_and_backs_off_to_five_minutes():

@@ -16,7 +16,7 @@ from gitkeeper.relay.verdict import VerdictError
 _ACTIONS = {
     state.Phase.ci_failed: ["ci_fix_prompt"],
     state.Phase.review_needed: ["review_packet"],
-    state.Phase.awaiting_verdict: ["review_packet", "submit_verdict"],
+    state.Phase.awaiting_verdict: ["review_packet", "submit_verdict", "re_review"],
     state.Phase.ready_to_merge: ["merge"],
     state.Phase.blocked: ["reset"],
 }
@@ -294,6 +294,8 @@ class ReviewsViewModel(QObject):
         if action == "merge" and not error:
             # The card stays disabled until a refresh takes it off the list.
             self._merged.add(f"{repository}#{pr_number}")
+            if isinstance(result, str) and result:
+                self.autopilot_status_posted.emit(result)
         self.changed.emit()
         text = result if isinstance(result, str) else "1" if result else ""
         self.actionCompleted.emit(action, repository, pr_number, text)
@@ -332,12 +334,19 @@ class ReviewsViewModel(QObject):
 
     @Slot(str, int, result=bool)
     def merge(self, repository: str, pr_number: int) -> bool:
-        return self._run_action(
+        result = self._run_action(
             "merge", repository, pr_number, "merge", (repository, pr_number), False
         )
+        return bool(result)
 
     @Slot(str, int, result=bool)
     def reset(self, repository: str, pr_number: int) -> bool:
         return self._run_action(
             "reset", repository, pr_number, "reset", (repository, pr_number), False
+        )
+
+    @Slot(str, int, result=bool)
+    def re_review(self, repository: str, pr_number: int) -> bool:
+        return self._run_action(
+            "re_review", repository, pr_number, "re_review", (repository, pr_number), False
         )

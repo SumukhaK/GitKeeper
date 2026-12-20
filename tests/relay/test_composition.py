@@ -9,6 +9,7 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
@@ -17,7 +18,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import IssueDetails
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
@@ -59,6 +60,7 @@ def github_client():
     client.get_pr_details.return_value = Mock(
         title="Setu-mobile pilot", is_open=True, is_merged=False
     )
+    client.get_pr_comments.return_value = ()
     client.next_task_issue.return_value = None
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"
@@ -172,6 +174,7 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         progress=None,
         paused=None,
         runner=None,
+        clock=None,
     ):
         seen.append((worker_store is not store, now.tzinfo is not None))
         return f"opened {worker_store.get_setting('marker', '')}"
@@ -298,6 +301,32 @@ def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
     assert steps[0] == ("gitkeeper-autopilot", timezone.utc)
 
 
+def test_a_status_queued_before_close_does_not_crash_the_next_window(relay):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    stepped = threading.Event()
+
+    class IdleAutopilot:
+        def step(self, now):
+            stepped.set()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: IdleAutopilot(),
+            reviews_async=False,
+        )
+    ) as app:
+        app.start()
+        assert stepped.wait(2)
+    application = QApplication.instance() or QApplication([])
+    application.processEvents()
+
+
 def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(relay):
     config, store = relay
     in_flight, release, finished, steps = (
@@ -333,6 +362,106 @@ def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(rel
         release.set()
         assert finished.wait(2)
         assert steps == ["start", "finish"]
+
+
+def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypatch):
+    config, store = relay
+    path = store.path
+    clock = SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait())
+
+    class QuietPoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    class IdleAutopilot:
+        def step(self, now):
+            return "idle: nothing to do"
+
+    def factory(worker_store):
+        return IdleAutopilot()
+
+    monkeypatch.setattr("gitkeeper.__main__.RelayPoller", QuietPoller)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as app:
+        app.store.put(PrRecord(REPO, 56, SHA, Phase.review_needed, 0, 0, None, None))
+        app.home._auth_check = lambda: ""
+        app.home._connection_check = lambda: {}
+        app.home._connections_async = False
+
+        app.home.start()
+        assert app.home.state == "working"
+        assert app.settings.autopilotEnabled is True
+        assert app.runtime.is_set()
+
+        app.settings.setAutopilotEnabled(False)
+        assert app.home.state == "paused"
+        assert app.home.status == "Autopilot off"
+        assert app.home.stage == "#56 waits for review; autopilot is off"
+        assert app.settings.autopilotEnabled is False
+        assert not app.runtime.is_set()
+
+        app.home.start()
+        assert app.home.state == "working"
+        assert app.settings.autopilotEnabled is True
+        assert app.runtime.is_set()
+
+        app.home.stop()
+        assert app.home.state == "paused"
+        assert app.home.stage == "#56 waits for review; autopilot is off"
+        assert app.settings.autopilotEnabled is False
+        assert not app.runtime.is_set()
+
+        app.settings.setAutopilotEnabled(True)
+        assert app.home.state == "working"
+        assert app.settings.autopilotEnabled is True
+        assert app.runtime.is_set()
+
+    reopened = RelayStore(path)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=reopened,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as restarted:
+        assert restarted.settings.autopilotEnabled is True
+        assert restarted.runtime.is_set()
+        assert restarted.home.state == "working"
+        restarted.settings.setAutopilotEnabled(False)
+
+    reopened_off = RelayStore(path)
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=reopened_off,
+            database=path,
+            clock=clock,
+            autopilot_factory=factory,
+        )
+    ) as restarted_off:
+        assert restarted_off.home.state == "paused"
+        assert restarted_off.settings.autopilotEnabled is False
 
 
 def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):
@@ -393,6 +522,72 @@ def test_a_running_model_step_does_not_block_polling(relay, monkeypatch):
     assert max(most) == 1, "two autopilot steps ran at once"
 
 
+def test_a_start_after_a_loop_died_restarts_it_and_runs_the_next_step(relay, monkeypatch):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    calls, polls = [], []
+    died, revived = threading.Event(), threading.Event()
+    relay_died, relay_revived = threading.Event(), threading.Event()
+
+    class CrashOnce:
+        def step(self, now):
+            calls.append(threading.current_thread().name)
+            if len(calls) == 1:
+                died.set()
+                raise RuntimeError("boom")
+            revived.set()
+            return "idle: nothing to do"
+
+    class CrashOncePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            polls.append(threading.current_thread().name)
+            if len(polls) == 1:
+                return SimpleNamespace(delay=0, changed=(), error=None, ignored={})
+            if len(polls) == 2:
+                relay_died.set()
+                raise RuntimeError("relay boom")
+            relay_revived.set()
+            return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
+
+        def hurry(self):
+            pass
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: CrashOnce(),
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", CrashOncePoller)
+        app.start()
+        assert relay_died.wait(2)
+        assert died.wait(2)
+        app._thread.join(5)
+        app._stepper.join(5)
+        assert not app._thread.is_alive()
+        assert not app._stepper.is_alive()
+
+        app.home._connection_check = lambda: {}
+        app.home._connections_async = False
+        app.home.start()
+
+        assert relay_revived.wait(2), "a new relay loop did not step after Start"
+        assert revived.wait(2), "a new autopilot loop did not step after Start"
+        assert set(polls) == {"gitkeeper-relay"}
+        assert set(calls) == {"gitkeeper-autopilot"}
+        assert app._thread.is_alive()
+    assert app.home.state == "working"
+
+
 def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monkeypatch):
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
@@ -419,6 +614,121 @@ def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monk
         assert not app._stepper.is_alive()
 
     assert "Autopilot stopped: RuntimeError: boom. Restart GitKeeper." in lines
+
+
+def test_a_merge_seen_by_the_poller_is_logged_in_the_activity_log(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 42, SHA, Phase.ready_to_merge, 0, 0, None, None))
+    github = github_client()
+    github.list_open_pull_requests.return_value = []
+    github.get_pr_details.return_value = Mock(
+        title="Merged PR", is_open=False, is_merged=True, is_draft=False
+    )
+
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        messages = [entry["message"] for entry in app.home.activity]
+        assert store.get(REPO, 42).phase is Phase.done
+
+    assert messages == ["#42 was merged on GitHub"]
+
+
+def test_a_merge_by_gitkeeper_is_logged_in_the_activity_log(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 56, SHA, Phase.ready_to_merge, 0, 0, SHA, None))
+    github = github_client()
+    github.list_open_pull_requests.return_value = []
+    github.get_pr_details.return_value = Mock(
+        title="Ready PR",
+        head_sha=SHA,
+        base_ref="develop",
+        is_open=True,
+        is_merged=False,
+        is_draft=False,
+    )
+    github.merge_pull_request.return_value = "d" * 40
+
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        assert app.reviews.merge(REPO, 56) is True
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert "Merged #56 into develop (ddddddd)" in messages
+
+
+def test_a_merge_clicked_during_a_poll_is_logged_once_and_stays_done(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 1, SHA, Phase.ready_to_merge, 0, 0, SHA, None))
+    store.put(PrRecord(REPO, 2, SHA, Phase.ci_pending, 0, 0, None, None))
+    github = github_client()
+    now = datetime.now(timezone.utc)
+    pulls = {
+        number: PullRequestSnapshot(REPO, number, OWNER, REPO, SHA, True, False, now)
+        for number in (1, 2)
+    }
+    github.list_open_pull_requests.return_value = [pulls[1], pulls[2]]
+    github.get_pr_details.return_value = Mock(
+        title="Ready PR",
+        head_sha=SHA,
+        base_ref="develop",
+        is_open=True,
+        is_merged=False,
+        is_draft=False,
+    )
+    github.merge_pull_request.return_value = "d" * 40
+    armed = False
+
+    def check_state(repo, number, sha, required):
+        if armed and number == 2:
+            assert app.reviews.merge(REPO, 1) is True
+        return CheckState(
+            sha,
+            required,
+            tuple(
+                CheckResult(name, str(index), SHA, CheckConclusion.success)
+                for index, name in enumerate(required, 1)
+            ),
+        )
+
+    github.get_check_state.side_effect = check_state
+
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=Mock(monotonic=lambda: 0.0, wait=threading.Event.wait),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        armed = True
+        app.poller.poll_once()
+        github.list_open_pull_requests.return_value = [pulls[2]]
+        armed = False
+        app.poller.poll_once()
+        messages = [entry["message"] for entry in app.home.activity]
+        first = store.get(REPO, 1)
+
+    assert messages.count("Merged #1 into develop (ddddddd)") == 1
+    assert "#1 was merged on GitHub" not in messages
+    assert first.phase is Phase.done
 
 
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):

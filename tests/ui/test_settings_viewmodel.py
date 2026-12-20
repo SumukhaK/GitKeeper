@@ -1,5 +1,6 @@
 import inspect
 import json
+import sqlite3
 import subprocess
 import threading
 import time
@@ -32,6 +33,9 @@ class FakeStore:
 
     def set_setting(self, key, value):
         self.settings[key] = value
+
+    def set_focus_pr(self, repo, number):
+        self.settings["focus_pr"] = f"{repo}#{number}"
 
 
 def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
@@ -409,12 +413,11 @@ def test_packaged_updates_expose_the_release_url():
 
 def test_autopilot_switch_persists_and_resumes(tmp_path):
     path = tmp_path / "config.toml"
-    path.write_text(EXAMPLE, encoding="utf-8")
+    path.write_text(EXAMPLE.replace("enabled = true", "enabled = false"), encoding="utf-8")
     calls = []
     store = FakeStore()
 
     def resume():
-        store.settings["autopilot_paused"] = "false"
         calls.append("resume")
 
     view_model = SettingsViewModel(
@@ -430,12 +433,27 @@ def test_autopilot_switch_persists_and_resumes(tmp_path):
     assert view_model.autopilotEnabled is True
     assert view_model.autopilotError == ""
     assert calls == ["resume"]
-    assert load_config(path).autopilot.enabled is True
+    assert store.settings["autopilot_paused"] == "false"
+    assert load_config(path).autopilot.enabled is False
 
     view_model.setAutopilotEnabled(False)
     assert view_model.autopilotEnabled is False
     assert calls == ["resume", "pause"]
+    assert store.settings["autopilot_paused"] == "true"
     assert load_config(path).autopilot.enabled is False
+
+
+def test_home_autopilot_changes_reach_the_header_switch():
+    view_model = SettingsViewModel(FakeStore(), make_config(enabled=False), run=fake_run())
+    seen = []
+    view_model.autopilot_changed.connect(seen.append)
+
+    view_model.followAutopilot(True)
+    assert view_model.autopilotEnabled is True
+    assert seen == [True]
+    view_model.followAutopilot(False)
+    assert view_model.autopilotEnabled is False
+    assert seen == [True, False]
 
 
 def test_a_persisted_pause_shows_off_and_the_switch_resumes_it(tmp_path):
@@ -457,11 +475,15 @@ def test_a_persisted_pause_shows_off_and_the_switch_resumes_it(tmp_path):
 
 
 def test_autopilot_switch_reports_write_errors(tmp_path):
+    class FailingStore(FakeStore):
+        def set_setting(self, key, value):
+            raise sqlite3.OperationalError("read only")
+
     view_model = SettingsViewModel(
-        FakeStore(),
+        FailingStore(),
         make_config(enabled=False),
         run=fake_run(),
-        config_path=tmp_path / "missing" / "config.toml",
+        config_path=tmp_path / "config.toml",
     )
 
     view_model.setAutopilotEnabled(True)

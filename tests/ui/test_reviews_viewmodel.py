@@ -33,18 +33,18 @@ B = Phase.blocked
 ACTIONS = {
     Phase.ci_failed: ["ci_fix_prompt"],
     R: ["review_packet"],
-    A: ["review_packet", "submit_verdict"],
+    A: ["review_packet", "submit_verdict", "re_review"],
     M: ["merge"],
     B: ["reset"],
 }
-PR_SLOTS = ("review_packet", "submit_verdict", "ci_fix_prompt", "merge", "reset")
+PR_SLOTS = ("review_packet", "submit_verdict", "re_review", "ci_fix_prompt", "merge", "reset")
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
 NEW_HEAD = "b" * 40
 Pr = namedtuple(
     "Pr",
-    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha",
-    defaults=("c" * 40,),
+    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha base_ref",
+    defaults=("c" * 40, "develop"),
 )
 Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
@@ -179,8 +179,10 @@ def make(
 
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
+    relay.merge_pull_request.return_value = "d" * 40
     relay.get_issue.return_value = IssueDetails(59, "R14 Reviews QML", "Issue body", True)
     relay.get_commit_diff.return_value = "+ fox spirit"
+    relay.get_pr_comments.return_value = ()
     relay.get_check_state.return_value = relay.checks
     relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
     relay.integration_branch.return_value = "develop"
@@ -297,6 +299,7 @@ def test_every_pr_slot_refuses_missing_pr_or_illegal_phase(method, missing):
         ("review_packet", R, CHANGES, "+ fox spirit", A),
         ("submit_verdict", A, APPROVE, "", M),
         ("submit_verdict", A, CHANGES, "Fix PR 56 on feature/fox: Fix the fox.", B),
+        ("re_review", A, CHANGES, True, R),
         ("ci_fix_prompt", C, CHANGES, "CI-fix attempt 2 of 3", C),
         ("merge", M, CHANGES, True, Phase.done),
         ("reset", B, CHANGES, True, Phase.ci_pending),
@@ -311,7 +314,8 @@ def test_every_slot_success_path(method, phase, text, expected, next_phase):
     assert expected in result if isinstance(expected, str) else result is expected
     assert relay.record.phase is next_phase
     if method == "submit_verdict":
-        assert relay.post_pr_comment.call_args_list == [mock_call(REPO, 56, text)]
+        byline = f"GitKeeper review · recorded by the owner · {HEAD}"
+        assert relay.post_pr_comment.call_args_list == [mock_call(REPO, 56, f"{byline}\n\n{text}")]
         if text == APPROVE:
             assert relay.record.reviewed_sha == HEAD
         else:

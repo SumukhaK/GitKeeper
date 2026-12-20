@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-11-26. Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-20 (v0.1.6). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -67,7 +67,9 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 
 | From | Event | To | Effect |
 | --- | --- | --- | --- |
-| *(any)* | PR merged or closed | `done` | Poller offers the next task |
+| *(any)* | PR merged or closed | `done` | Poller offers the next task; a merge shows in the activity log once |
+| `done` | PR on the open list, details say open and not merged (reopened) | from checks: `ci_pending` / `review_needed` / `ci_failed` / `blocked` | treated as first seen again; review rounds rebuilt from GitHub comments (#570) |
+| `done` | PR on the open list, details say merged or closed | `done` | unchanged |
 | *(none)* | first seen, checks `pending` | `ci_pending` | |
 | *(none)* | first seen, checks `passed` | `review_needed` | |
 | *(none)* / `ci_pending` | checks `failed` | `ci_failed` | `ci_attempts += 1` |
@@ -76,6 +78,7 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | *(any but done)* | checks `infra` (cancelled, timed out, startup failure, or a failure whose annotations show a network or rate-limit error) | `blocked` | reason `ci_infrastructure` — never a code failure. With autopilot on and not paused, GitKeeper re-runs those jobs once per head (`infra_rerun_due`); a second infrastructure failure on the same head stays blocked for the owner |
 | *(any but done)* | checks `missing` (a required check still has no run 10 min after this process first saw the head) | `blocked` | reason `checks_missing: <names>` — usually a typo, a renamed job or CI that does not run |
 | `review_needed`, `awaiting_verdict` | owner copies packet | `awaiting_verdict` | |
+| `awaiting_verdict` | owner presses Re-review | `review_needed` | `state.unreviewed`; review-round count kept |
 | `awaiting_verdict` | verdict APPROVE | `ready_to_merge` | `reviewed_sha = head_sha`; verdict posted as PR comment |
 | `awaiting_verdict` | verdict CHANGES_REQUESTED | `changes_requested` | `review_rounds += 1`; worker prompt stored; comment posted |
 | `awaiting_verdict` | 3rd CHANGES_REQUESTED | `blocked` | reason `review_rounds_exhausted` |
@@ -103,6 +106,11 @@ replaced by:
 ## CI results
 - <check name>: <conclusion>
 
+## Earlier reviews
+### Ask <n> · VERDICT: CHANGES_REQUESTED · head <sha>
+WORKER PROMPT:
+<that review's whole worker prompt>
+
 ## Diff
 ```diff
 <unified diff, cut at a line boundary after 60,000 characters>
@@ -111,7 +119,9 @@ replaced by:
 ```
 
 The CI section and the PR body's **Verification** section carry the proof; the reviewer
-judges it. GitKeeper never summarises or edits the diff.
+judges it. GitKeeper never summarises or edits the diff. Each earlier review that carried a
+worker prompt is one numbered **Ask**, even when its prompt holds a list. The diff's fence is
+longer than any backtick run inside it, so the diff can't close it.
 
 ## 6. Verdict format
 
@@ -129,6 +139,10 @@ WORKER PROMPT:
 Parsing (R4) takes the **last** `VERDICT:` line, is case-sensitive, tolerates code fences
 and CRLF, and fails closed: no verdict, unknown value, conflicting verdicts, an empty
 worker prompt, or text after APPROVE are all errors. A failed parse changes nothing.
+
+When the packet has Asks, the review also ends with an `ASKS:` list just before the verdict,
+one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
+refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
 ## 7. Prompts
 
@@ -159,8 +173,13 @@ retries; the poller owns backoff; errors are fixed categories with no response t
 | Prompts | `GET /repos/{o}/{r}/contents/prompts/{name}?ref={default_branch_sha}` |
 | Comment | `POST /repos/{o}/{r}/issues/{n}/comments` |
 | Merge | `PUT /repos/{o}/{r}/pulls/{n}/merge` with `merge_method=squash`, `sha=reviewed_sha` |
+| Close the linked issue | `PATCH /repos/{o}/{r}/issues/{n}`, after a comment naming the merge commit |
+| Review status | `POST /repos/{o}/{r}/statuses/{sha}` (opt-in, [review-status.md](review-status.md)) |
+| Job log | `GET /repos/{o}/{r}/actions/jobs/{id}/logs` |
+| Re-run failed jobs | `POST /repos/{o}/{r}/actions/runs/{id}/rerun-failed-jobs` |
 
-v1 writes no labels.
+v1 writes no labels. GitHub closes an issue by itself only when the PR merges into the default
+branch, so `relay/issue_close.py` closes it when a watched PR merges into `develop`.
 
 ## 9. Credentials
 
@@ -188,6 +207,15 @@ place and keeps its data; any other version is refused.
 
 It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
+**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Schema
+v5 will add `problems(id, first_at, last_at, count, source, severity, code, repository,
+number, summary, detail, run_id, resolved_at)` and `run_usage.run_id`. Beside the database:
+`logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
+`events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
+replies are kept only in the run archive, locally, and every file is redacted before it is
+written. This paragraph becomes the description of the shipped behaviour when ED2 and ED4
+merge.
+
 ## 11. Polling
 
 - One loop on a daemon thread; waits use `threading.Event.wait`, never `sleep`.
@@ -201,7 +229,15 @@ It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to th
   `If-None-Match`; a `304` (free against the rate limit) replays the remembered answer.
 - Each pass: list open PRs per configured repo → keep **eligible** ones → read details and
   checks → `advance()` → persist → notify the UI of changed PRs. A PR that vanished from
-  the open list is re-read once: merged or closed → `done`.
+  the open list is re-read once: merged or closed → `done`. A `done` record that is still on
+  the open list is re-read once with `get_pr_details`: merged or closed keeps it `done`, and
+  only an open, unmerged PR is treated as reopened. That extra request is made only for a
+  `done` record on the open list, not on every poll. The stored record is read again when
+  the pass writes its results: a stored `done` record is not overwritten unless this pass
+  confirmed with `get_pr_details` that the PR was reopened, so a merge that lands mid-poll
+  stays `done` and is not reported again. A merge the poller sees logs
+  `#N was merged on GitHub` once; a merge by GitKeeper logs
+  `Merged #N into <branch> (<short sha>)` once.
 - Offline: keep last state, show "offline", make no transitions.
 
 **Eligible** (unchanged from the pilot rules): repo in the local config, author equals the
@@ -223,11 +259,12 @@ repositories = ["SumukhaK/Setu-mobile"]
 "SumukhaK/Setu-mobile" = ["build", "test"]
 ```
 
-Every listed repository needs a non-empty entry. Mapping per PR head: any run of a required
+Every listed repository needs an entry; an empty one is the owner's explicit choice to run
+without required checks, and its PRs go straight to review. Mapping per PR head: any run of a required
 check that failed → `failed`; every required check has only successful runs → `passed`;
 cancelled, timed out or startup failure → `infra`. A required check with no run yet is
-`pending` (workflows register a few seconds apart) and becomes `infra` only if it is still
-missing 10 minutes after the poller first saw that head SHA (kept in memory; a restart
+`pending` (workflows register a few seconds apart) and becomes `missing` only if it still has
+no run 10 minutes after the poller first saw that head SHA (kept in memory; a restart
 restarts the clock). Running checks are `pending`.
 
 A SHA-256 repository is accepted (its 64-hex SHAs pass the shape check). Its workflows need
@@ -242,9 +279,13 @@ which takes the hash algorithm from the server, so they need no change.
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
   reduced or disabled motion; state is always text, never colour alone.
-- **Reviews page** (first tab of the handscroll): per PR — Copy review packet · paste box
-  + Record verdict · Copy worker prompt · Merge (confirm dialog showing the head SHA) ·
-  Reset (when blocked) · Copy next task prompt.
+- **Home** (first tab): Kitsune, the headline, Start/Stop, the next task, the activity log and the usage card
+  (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
+  fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
+  (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
+- **Reviews page:** per PR — Copy review packet · paste box + Record verdict · Re-review · Copy worker
+  prompt · Merge (confirm dialog showing the head SHA) · Reset (when blocked) · Copy next task prompt.
+- **Planned from v0.1.7:** [`design/final/`](design/final/README.md).
 
 ## 13. Testing and CI
 
@@ -283,8 +324,18 @@ after it. Priority, oldest PR first:
 | Phase | Action |
 | --- | --- |
 | `review_needed` | review run (below) |
+| `awaiting_verdict` | review run (below), unless a review run for that PR is already in progress |
 | `changes_requested` | fix run with the stored worker prompt |
 | `ci_failed` | fix run with the CI-fix prompt (§7) |
+
+A fix run starts only when the stored head is still the PR's head on GitHub. After a push (by
+autopilot or by hand) the stored review or CI result is out of date, so the PR waits for the
+next poll; autopilot's own push asks for that poll at once.
+
+A PR left in `awaiting_verdict` with no review run in progress (after a quit, crash or a
+copied packet) is picked up again, so it cannot stay stuck there. The owner can also press
+**Re-review** on its card, which moves it back to `review_needed` through `state.unreviewed`
+without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
 
@@ -318,8 +369,9 @@ the activity log, so a real limit message can be added to `limit_patterns`.
 ### Model ladders
 
 `relay/ladder.py`: a ladder is an ordered list of model IDs. `next_model(ladder, now)` returns
-the first model that is not resting. A `limit` result rests that model for
-`retry_after_minutes` (default 60) in the store table `model_rest(model, until)`, and the
+the first model that is not resting. A `limit` result rests that model
+until the reset time OpenCode reports ("resets in 3 hours"), else for
+`retry_after_minutes` (default 60), in the store table `model_rest(model, until)`, and the
 same step is retried on the next model straight away. `other` never switches models; a third
 failed review of the same head blocks the PR as `review_failing`.
 
@@ -344,7 +396,11 @@ Settings name such a ladder and the other skipped entries.
    repo's `prompts/review.md` plus an autopilot addendum: *you are also the owner; decide
    every "For the owner" item yourself, state each decision in the review, and never leave
    one open.*
-3. Parse the verdict (§6). Unreadable → one retry on the same model, then `block(review_unreadable)`.
+3. Parse the verdict (§6) and the earlier-ask labels. Unreadable or a mismatched
+   `ASKS:` list → one retry on the same model, then the next model, then
+   `block(review_unreadable)`. A valid verdict with no `ASKS:` list when one is
+   expected → one follow-up asking only for that list; if it doesn't give exactly
+   the expected asks, `block(asks_missing | asks_invalid)` naming the problem.
 4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
    then apply it with the normal owner actions (packet copied → verdict recorded).
 
@@ -352,7 +408,8 @@ Settings name such a ladder and the other skipped entries.
 
 1. `relay/workspace.py` keeps one clone per repo under `%LOCALAPPDATA%\GitKeeper\work\<owner>__<repo>`
    and one git worktree per PR, checked out on the PR branch at the current head. It is
-   removed when the PR is `done`.
+   removed when the PR is `done`. A folder git no longer lists as a worktree is deleted directly. A failed
+   removal (a locked file, for example) is retried with a growing delay and then logged once.
 2. Run the fix ladder with `--auto --dir <worktree>`. The message is the changes prompt or
    the CI-fix prompt (§7) plus: *commit on this branch and `git push origin HEAD:<branch>`;
    never push to another branch, never force-push, never merge.*
@@ -381,7 +438,7 @@ a model ID is `provider/model`, and the model part may hold more slashes. The `o
 empty balance it answers `402 Insufficient balance … OpenCode Go covers only requests to the
 OpenCode Go provider` (recorded 2026-12-02), which matches `insufficient`/`402`, so such a
 model just rests. Claude Opus/Sonnet/Fable are not on Go, so they are not in the defaults.
-The full Go model list is in the README.
+Settings lists every model the signed-in providers offer.
 
 The config rejects any `claude-fable` model. `limit_patterns` are case-insensitive
 substrings. Real samples so far: `410 Model hy4-flash-free has been deprecated. Use hy4-flash
@@ -431,12 +488,12 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
 
 ### Home usage
 
-Home's **GitKeeper usage** card lists each ladder model with its runs, rate-limited runs,
+Home's **GitKeeper usage** card lists each model that ran, with its runs, rate-limited runs,
 tokens (cached tokens in a tooltip), estimated cost ("n/a" when unknown) and "resting until
 HH:MM", for **Today** or **Last 7 days**, from `store.usage_since`. It counts only runs
-GitKeeper started. The **OpenCode Go plan** card (5-hour, weekly and monthly meters and Go
-model rows, `relay/usage.py`) is shown, and opencode.ai is asked, only when `tracks_go` is
-true.
+GitKeeper started. The **OpenCode Go plan** box (5-hour, weekly and monthly meters,
+`relay/usage.py`) sits above those rows. It is shown, and opencode.ai is asked, only when
+`tracks_go` is true. Home never lists the models chosen in Settings.
 
 ## 16. Owner-triggered builder
 
@@ -496,3 +553,7 @@ the event log.
     Every provider OpenCode is signed in to is accepted, not only `opencode-go/`. GitKeeper
     records its own runs' tokens and cost for any provider; the Go meters and key show only
     for Go users. Other agent CLIs (Phase B) come through an engine seam later.
+14. **Problem details stay local** (proposed 2026-12-18, [ADR 0005](adr/0005-local-diagnostics.md)).
+    Every failure becomes a stored Problem with a plain explanation and a next step, opened
+    from a Details link beside the one-line status. Logs and model replies are kept on the
+    owner's computer only, redacted and time-limited; SQLite keeps metadata only.

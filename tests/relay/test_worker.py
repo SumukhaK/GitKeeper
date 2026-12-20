@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import RunResult
@@ -52,3 +53,93 @@ def test_without_a_worker_token_the_log_says_workers_use_the_owner_login(tmp_pat
     assert model == MODEL
     assert "env" not in runner.kwargs[0]
     assert any("own GitHub login" in note for note in notes)
+
+
+def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
+    message = "Free usage limit reached (monthly, resets in 3d)"
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+
+        def runner(argv, **kwargs):
+            return RunResult("", "limit", message)
+
+        model, output, failure = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL],
+            "do it",
+            tmp_path,
+            runner,
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+        )
+    finally:
+        store.close()
+    assert (model, output) == (None, "")
+    assert failure == f"glm-5.3: {message}"
+
+
+def test_a_limit_never_reads_its_message_or_reset_from_the_models_own_text(tmp_path):
+    text = "It parses messages such as 'resets in 3d'."
+    autopilot = AutopilotConfig()
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+        model, output, failure = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL],
+            "do it",
+            tmp_path,
+            lambda argv, **kwargs: RunResult(text, "limit", ""),
+            autopilot,
+            NOW,
+            lambda _: None,
+            environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+        )
+        resting = store.resting_models(NOW)
+    finally:
+        store.close()
+    assert (model, output) == (None, "")
+    assert failure == "glm-5.3: limit"
+    assert resting == {MODEL: NOW + timedelta(minutes=autopilot.retry_after_minutes)}
+
+
+def test_a_limit_hit_mid_run_rests_and_records_usage_from_the_end_time(tmp_path):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+    store = RelayStore(tmp_path / "relay.db")
+
+    def runner(argv, **kwargs):
+        current[0] = end
+        return RunResult("", "limit", "429 rate limit")
+
+    try:
+        model, _, failure = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL],
+            "do it",
+            tmp_path,
+            runner,
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            clock=lambda: current[0],
+            environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+        )
+        assert model is None and failure == "glm-5.3: 429 rate limit"
+        assert store.resting_models(end) == {MODEL: end + timedelta(minutes=60)}
+        assert store.resting_models(NOW) == {MODEL: end + timedelta(minutes=60)}
+        db = sqlite3.connect(store.path)
+        try:
+            rows = db.execute("SELECT at, outcome FROM run_usage").fetchall()
+        finally:
+            db.close()
+        assert rows == [(end.isoformat(), "limit")]
+    finally:
+        store.close()

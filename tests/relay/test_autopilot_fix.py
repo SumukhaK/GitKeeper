@@ -1,4 +1,6 @@
 import sqlite3
+import threading
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,6 +9,7 @@ import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
@@ -69,6 +72,9 @@ class FakeWorkspace:
         self.calls.append((repository, number, branch, head_sha))
         return Path("worktree")
 
+    def pull_requests(self):
+        return []
+
 
 class FakeRunner:
     def __init__(self, *results):
@@ -119,7 +125,7 @@ CONFIG = Config(
 )
 
 
-def run(env, runner, config=CONFIG):
+def run(env, runner, config=CONFIG, on_push=None):
     return fix_once(
         env.actions,
         env.store,
@@ -130,7 +136,29 @@ def run(env, runner, config=CONFIG):
         config=config,
         runner=runner,
         now=NOW,
+        **({} if on_push is None else {"on_push": on_push}),
     )
+
+
+def pilot(env, runner):
+    reviews = []
+
+    def review(*args, **kwargs):
+        reviews.append(args[3])
+        return "done"
+
+    autopilot = Autopilot(
+        env.actions,
+        env.store,
+        env.workspace,
+        env.github,
+        CONFIG,
+        runner=runner,
+        review=review,
+        fix=fix_once,
+        wake=threading.Event(),
+    )
+    return autopilot, reviews
 
 
 def events(env):
@@ -158,6 +186,71 @@ def test_pushed_run_comments_the_new_head_and_leaves_the_record_alone(env):
     assert env.workspace.calls == [(REPO, 18, BRANCH, HEAD)]
     assert env.store.get(REPO, 18).phase is Phase.changes_requested
     assert events(env) == []
+
+
+def test_a_fix_waits_for_the_poll_after_its_own_push(env):
+    runner = FakeRunner(pushed(env), ok("Fixed the CI failure."))
+    run(env, runner)
+
+    status = run(env, runner)
+
+    assert status == "waiting for GitKeeper to read the new commit"
+    assert len(runner.calls) == 1
+    assert len(env.workspace.calls) == 1
+    assert len(env.github.comments) == 1
+    assert events(env) == []
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
+def test_a_fix_runs_again_once_the_new_commit_is_stored(env):
+    runner = FakeRunner(pushed(env), ok("Nothing left to fix."))
+    run(env, runner)
+    record = env.store.get(REPO, 18)
+    env.store.put(replace(record, head_sha=NEW_HEAD), worker_prompt="2. Fix the port.")
+
+    run(env, runner)
+
+    assert len(runner.calls) == 2
+    assert env.workspace.calls[1] == (REPO, 18, BRANCH, NEW_HEAD)
+
+
+@pytest.mark.parametrize(
+    ("phase", "resumed", "fix_runs", "reviews_seen"),
+    [
+        (Phase.review_needed, "#18: done", 1, [18]),
+        (Phase.ci_pending, "waiting for CI on #18", 1, []),
+        (Phase.ci_failed, "#18: no push by deepseek-v4.1-flash", 2, []),
+    ],
+)
+def test_two_steps_wait_for_the_poll_after_a_push(env, phase, resumed, fix_runs, reviews_seen):
+    runner = FakeRunner(pushed(env), ok("Fixed the CI failure."), ok("Nothing left to fix."))
+    autopilot, reviews = pilot(env, runner)
+
+    assert autopilot.step(NOW) == "#18: pushed by deepseek-v4.1-flash"
+    assert autopilot.wake.is_set()
+    assert autopilot.step(NOW) == "#18: waiting for GitKeeper to read the new commit"
+    assert len(runner.calls) == 1
+    assert env.workspace.calls == [(REPO, 18, BRANCH, HEAD)]
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · pushed · {NEW_HEAD}"]
+    assert events(env) == []
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+    env.store.put(replace(env.store.get(REPO, 18), head_sha=NEW_HEAD, phase=phase))
+    assert autopilot.step(NOW) == resumed
+    assert len(runner.calls) == fix_runs
+    assert reviews == reviews_seen
+    if phase is Phase.ci_failed:
+        assert env.workspace.calls[-1] == (REPO, 18, BRANCH, NEW_HEAD)
+
+
+@pytest.mark.parametrize("did_push", [True, False])
+def test_the_push_callback_fires_only_when_a_fix_pushed(env, did_push):
+    calls = []
+    runner = FakeRunner(pushed(env) if did_push else ok("Nothing pushed."))
+
+    run(env, runner, on_push=lambda: calls.append("push"))
+
+    assert calls == (["push"] if did_push else [])
 
 
 def test_no_push_rotates_once_then_blocks_for_worker_no_progress(env):
@@ -241,15 +334,59 @@ def test_waiting_reports_the_worker_models_resume_time_not_other_models(env):
     assert status == f"waiting: all worker models resting until {until.astimezone():%H:%M}"
 
 
-def test_every_model_limited_waits(env):
-    status = run(env, FakeRunner(LIMIT, LIMIT))
+def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(env):
+    end = NOW + timedelta(minutes=8)
+    current = [NOW]
+    message = "Free usage limit reached (monthly, resets in 3d)"
 
-    assert status.startswith("waiting: all worker models resting until")
+    def runner(argv, *, timeout_s, limit_patterns):
+        current[0] = end
+        return RunResult("", "limit", message)
+
+    status = fix_once(
+        env.actions,
+        env.store,
+        env.workspace,
+        env.github,
+        REPO,
+        18,
+        config=CONFIG,
+        runner=runner,
+        now=NOW,
+        clock=lambda: current[0],
+    )
+
+    assert status == f"fix failed: deepseek-v4-pro: {message}"
     assert env.github.comments == []
-    assert env.store.resting_models(NOW) == {
-        FLASH: NOW + timedelta(minutes=60),
-        PRO: NOW + timedelta(minutes=60),
+    assert env.store.resting_models(end) == {
+        FLASH: end + timedelta(days=3),
+        PRO: end + timedelta(days=3),
     }
+    db = sqlite3.connect(env.store.path)
+    try:
+        rows = db.execute(
+            "SELECT at, kind, model, outcome FROM run_usage ORDER BY rowid"
+        ).fetchall()
+    finally:
+        db.close()
+    assert rows == [
+        (end.isoformat(), "fix", FLASH, "limit"),
+        (end.isoformat(), "fix", PRO, "limit"),
+    ]
+    assert any(kind == "fix_failed" and message in detail for _, kind, detail in events(env))
+
+
+def test_a_limit_is_reported_even_after_an_earlier_no_push(env):
+    no_push_detail = f"{HEAD} changes_requested"
+    env.store.record_event(REPO, 18, "fix_no_push", no_push_detail, at=NOW)
+    message = "Free usage limit reached (monthly, resets in 3d)"
+
+    status = run(env, FakeRunner(RunResult("", "limit", message), RunResult("", "limit", message)))
+
+    assert status == f"fix failed: deepseek-v4-pro: {message}"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert any(kind == "fix_failed" and message in detail for _, kind, detail in events(env))
+    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 1
 
 
 def test_worker_errors_rotate_models_and_retain_output(env):
@@ -265,7 +402,7 @@ def test_worker_errors_rotate_models_and_retain_output(env):
     details = [detail for _, kind, detail in events(env) if kind == "fix_output"]
     assert any("timeout" in detail for detail in details)
     assert any("bad model" in detail for detail in details)
-    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 1
+    assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 0
 
 
 def test_changes_phase_sends_the_stored_worker_prompt(env):
