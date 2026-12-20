@@ -613,3 +613,86 @@ def test_a_failed_run_reports_its_own_error_without_the_log():
 
     parsed = parse_events(result.stdout, result.stderr, result.returncode, ("429", "usage limit"))
     assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
+
+
+def _prints_three_lines():
+    code = (
+        "import sys, time; print('one', flush=True); time.sleep(1); "
+        "print('two', flush=True); time.sleep(1); print('three', flush=True)"
+    )
+    return [sys.executable, "-c", code]
+
+
+def test_run_process_calls_on_line_before_the_child_ends():
+    first, seen, outcome = threading.Event(), [], []
+
+    def on_line(line):
+        seen.append(line)
+        first.set()
+
+    thread = threading.Thread(
+        target=lambda: outcome.append(
+            run_process(_prints_three_lines(), timeout=30, on_line=on_line)
+        )
+    )
+    thread.start()
+    try:
+        assert first.wait(5)
+        assert thread.is_alive()
+    finally:
+        thread.join(30)
+
+    assert outcome[0].stdout.splitlines() == ["one", "two", "three"]
+    assert seen == ["one\n", "two\n", "three\n"]
+
+
+def test_a_failing_on_line_callback_does_not_stop_the_run():
+    calls = []
+
+    def on_line(line):
+        calls.append(line)
+        raise ValueError("callback broke")
+
+    result = run_process(_prints_three_lines(), timeout=30, on_line=on_line)
+    assert result.stdout.splitlines() == ["one", "two", "three"]
+    assert len(calls) == 3
+
+
+def test_run_opencode_sends_step_texts_from_json_lines():
+    lines = [
+        json.dumps(
+            {
+                "type": "tool_use",
+                "part": {"tool": "edit", "state": {"input": {"filePath": r"C:\work\App.tsx"}}},
+            }
+        ),
+        "not json",
+        json.dumps({"type": "step_start"}),
+        json.dumps({"type": "text"}),
+    ]
+    reply = json.dumps({"type": "text", "part": {"text": "done"}})
+    texts = []
+
+    def run(argv, *, on_line=None, **kwargs):
+        for line in lines:
+            on_line(line)
+        return completed(reply)
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=texts.append)
+
+    assert result.text == "done"
+    assert texts == ["Editing App.tsx", "Thinking"]
+
+
+def test_a_failing_on_step_callback_does_not_stop_the_run(caplog):
+    def run(argv, *, on_line=None, **kwargs):
+        for _ in range(2):
+            on_line(json.dumps({"type": "step_start"}))
+        return completed(json.dumps({"type": "text", "part": {"text": "done"}}))
+
+    result = run_opencode(
+        ["opencode", "run"], timeout_s=5, run=run, on_step=lambda text: 1 / 0
+    )
+
+    assert result.text == "done"
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.builder import build_once, claim
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import save_catalog
@@ -102,6 +103,17 @@ def run(store, workspace=None, github=None, runner=None, paused=None):
         now=NOW,
         paused=paused,
     )
+
+
+def test_build_shows_live_steps_and_clears_them(store):
+    def runner(argv, *, timeout_s, limit_patterns, on_step):
+        assert live_steps.current("builder").text == "Starting"
+        on_step("Running tests")
+        assert live_steps.current("builder").text == "Running tests"
+        return RunResult("Implemented.", "none", "")
+
+    assert run(store, runner=runner).startswith("opened ")
+    assert live_steps.current("builder") is None
 
 
 def test_build_claims_opens_one_pr_and_releases(store):
