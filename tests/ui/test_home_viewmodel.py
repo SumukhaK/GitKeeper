@@ -63,6 +63,13 @@ def test_mascot_pose_maps_every_state(state, stage, queue, pose):
 
 LADDERS = (("opencode-go/step-5",), ("opencode-go/hy4",))
 BACK_AT = datetime(2026, 12, 7, 22, 40).astimezone()
+M = Phase.ready_to_merge
+F = Phase.changes_requested
+B = Phase.blocked
+R = Phase.review_needed
+C = Phase.ci_pending
+RESTING = {"opencode-go/step-5": BACK_AT}
+OFF = {"autopilot_on": False}
 
 
 class FakeStore:
@@ -120,6 +127,9 @@ def headline_home(
     )
 
 
+hh = headline_home
+
+
 def building_home(times=None):
     home = headline_home(times=times)
     home._next_task_value = next_task(591)
@@ -146,18 +156,9 @@ def fixing_home(times=None):
         (building_home, "Working · building #591 with hy4 · 0:00"),
         (reviewing_home, "Working · reviewing #604 with step-5 · 0:00"),
         (fixing_home, "Working · fixing #604 with hy4 · 0:00"),
-        (lambda: headline_home([record(604, Phase.ci_pending)]), "Waiting · CI on #604"),
-        (
-            lambda: headline_home(
-                [record(604, Phase.review_needed)],
-                resting={"opencode-go/step-5": BACK_AT},
-            ),
-            "Waiting · models back at 22:40",
-        ),
-        (
-            lambda: headline_home([record(604, Phase.ready_to_merge)]),
-            "Your turn · #604 is ready to merge",
-        ),
+        (lambda: hh([record(604, C)]), "Waiting · CI on #604"),
+        (lambda: hh([record(604, R)], resting=RESTING), "Waiting · models back at 22:40"),
+        (lambda: hh([record(604, M)]), "Your turn · #604 is ready to merge"),
         (lambda: headline_home([record(604, Phase.blocked)]), "Your turn · #604 is blocked"),
         (
             lambda: headline_home(
@@ -165,22 +166,10 @@ def fixing_home(times=None):
             ),
             "Your turn · pick models in Settings",
         ),
-        (
-            lambda: headline_home([record(604, Phase.review_needed)], autopilot_on=False),
-            "Autopilot off · #604 waits for review",
-        ),
-        (
-            lambda: headline_home([record(604, Phase.changes_requested)], autopilot_on=False),
-            "Autopilot off · #604 waits for a fix",
-        ),
-        (
-            lambda: headline_home([record(604, Phase.ready_to_merge)], autopilot_on=False),
-            "Autopilot off · #604 is ready to merge",
-        ),
-        (
-            lambda: headline_home([record(604, Phase.blocked)], autopilot_on=False),
-            "Autopilot off · #604 is blocked",
-        ),
+        (lambda: hh([record(604, R)], **OFF), "Autopilot off · #604 waits for review"),
+        (lambda: hh([record(604, F)], **OFF), "Autopilot off · #604 waits for a fix"),
+        (lambda: hh([record(604, M)], **OFF), "Autopilot off · #604 is ready to merge"),
+        (lambda: hh([record(604, B)], **OFF), "Autopilot off · #604 is blocked"),
         (lambda: headline_home(autopilot_on=False), "Autopilot off"),
     ],
 )
