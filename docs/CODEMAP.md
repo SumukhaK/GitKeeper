@@ -23,6 +23,7 @@
 - `src/gitkeeper/relay/http.py`: HTTPS requests with a CA bundle that survives Qt loading its own OpenSSL. `def ssl_context`, `def https_open`, `def https_open_no_redirect`
 - `src/gitkeeper/relay/issue_close.py`: Close the linked issue when a watched PR merges into the integration branch. `def close_linked_issue`, `def close_issues`
 - `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def short_name`, `def waiting`, `def on_result`, `def is_paused`, `def set_paused`, `def is_on`, `def set_on`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
+- `src/gitkeeper/relay/live_steps.py`: What each running role last did, for the Home cards. `def step_text`, `class LiveStep`, `def begin`, `def begin_run`, `def step`, `def end`, `def current`
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `class RunUsage`, `class RunResult`, `def build_argv`, `def parse_events`, `def stop_all`, `def run_process`, `def run_opencode`, `def installed_version_error`
 - `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `class EarlierReview`, `def earlier_asks`, `def build_review_packet`

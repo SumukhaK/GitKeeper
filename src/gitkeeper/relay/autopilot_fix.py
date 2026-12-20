@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from gitkeeper.relay import ladder
+from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
@@ -23,7 +23,14 @@ def _prompt(actions, record) -> str:
     raise ValueError(f"fix is not allowed from {record.phase.value}")
 
 
-def fix_once(
+def fix_once(*args, **kwargs) -> str:
+    try:
+        return _fix_once(*args, **kwargs)
+    finally:
+        live_steps.end("reviewer")
+
+
+def _fix_once(
     actions,
     store,
     workspace,
@@ -55,6 +62,11 @@ def fix_once(
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
+    def run_model(argv, **kwargs):
+        m = argv[argv.index("-m") + 1]
+        live_steps.begin_run("reviewer", "fix", m, repository, number, record.title)
+        return runner(argv, on_step=lambda text: live_steps.step("reviewer", text), **kwargs)
+
     model, output, failure = run_worker(
         store,
         repository,
@@ -62,7 +74,7 @@ def fix_once(
         models,
         message,
         worktree,
-        runner,
+        run_model,
         autopilot,
         now,
         notify,

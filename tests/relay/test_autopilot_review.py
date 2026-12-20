@@ -86,7 +86,7 @@ class FakeRunner:
         self.results = list(results)
         self.calls = []
 
-    def __call__(self, argv, *, timeout_s, limit_patterns):
+    def __call__(self, argv, *, timeout_s, limit_patterns, **kwargs):
         self.calls.append(argv)
         folder = Path(argv[argv.index("--dir") + 1])
         self.files = {item.name: item.read_text(encoding="utf-8") for item in folder.iterdir()}
@@ -503,7 +503,7 @@ def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
     end = NOW + timedelta(minutes=8)
     current = [NOW]
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         current[0] = end
         return RunResult("", "limit", "monthly, resets in 3d")
 
@@ -547,7 +547,7 @@ def test_packet_diff_is_pinned_to_the_reviewed_head(env):
 def test_a_push_during_the_review_refuses_the_verdict(env):
     pushed = "c" * 40
 
-    def push_then_approve(argv, *, timeout_s, limit_patterns):
+    def push_then_approve(argv, *, timeout_s, limit_patterns, **kwargs):
         env.github.get_pr_details = lambda repository, number: PrDetails(
             number, "t", "", "u", pushed, "f", repository, "SumukhaK", False, True, False, None
         )

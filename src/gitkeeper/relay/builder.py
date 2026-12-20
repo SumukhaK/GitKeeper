@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 
-from gitkeeper.relay import ladder
+from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.prompts import builder_addendum
@@ -46,6 +47,14 @@ def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
     )
 
 
+def _live_runner(runner, repo, num, title):
+    def run_model(argv, **kwargs):
+        live_steps.begin_run("builder", "build", argv[argv.index("-m") + 1], repo, num, title)
+        return runner(argv, on_step=partial(live_steps.step, "builder"), **kwargs)
+
+    return run_model
+
+
 def build_once(
     task: NextTask,
     store,
@@ -82,6 +91,7 @@ def build_once(
     try:
         worktree, base_sha = workspace.prepare_new(repository, branch, base)
         message = f"{task.prompt}\n\n{builder_addendum(branch, base)}"
+        run_model = _live_runner(runner, repository, number, task.title)
         model, output, failure = run_worker(
             store,
             repository,
@@ -89,7 +99,7 @@ def build_once(
             models,
             message,
             worktree,
-            runner,
+            run_model,
             config.autopilot,
             now,
             notify,
@@ -128,4 +138,5 @@ def build_once(
         store.record_event(repository, number, "builder_failed", str(error)[-800:], at=tick())
         raise
     finally:
+        live_steps.end("builder")
         reset_claim(store, repository)

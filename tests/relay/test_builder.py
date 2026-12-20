@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.builder import build_once, claim
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import save_catalog
@@ -56,7 +57,7 @@ class FakeRunner:
         self.results = list(results)
         self.calls = []
 
-    def __call__(self, argv, *, timeout_s, limit_patterns):
+    def __call__(self, argv, *, timeout_s, limit_patterns, **kwargs):
         self.calls.append(argv)
         return self.results.pop(0)
 
@@ -102,6 +103,17 @@ def run(store, workspace=None, github=None, runner=None, paused=None):
         now=NOW,
         paused=paused,
     )
+
+
+def test_build_shows_live_steps_and_clears_them(store):
+    def runner(argv, *, on_step, **kwargs):
+        assert live_steps.current("builder").text == "Starting"
+        on_step("Running tests")
+        assert live_steps.current("builder").text == "Running tests"
+        return RunResult("Implemented.", "none", "")
+
+    assert run(store, runner=runner).startswith("opened ")
+    assert live_steps.current("builder") is None
 
 
 def test_build_claims_opens_one_pr_and_releases(store):
@@ -176,7 +188,7 @@ def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store
         autopilot=replace(CONFIG.autopilot, worker_models=(FLASH, "opencode-go/glm-5.3")),
     )
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         calls.append(argv)
         paused[0] = True
         return RunResult("", "limit", "429 rate limit")
@@ -283,7 +295,7 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
     message = "Free usage limit reached (weekly, resets in 2d 12h)"
     github, workspace = FakeGitHub(), FakeWorkspace()
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         current[0] = end
         return RunResult("", "limit", message)
 

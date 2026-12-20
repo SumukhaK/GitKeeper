@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -50,12 +51,13 @@ class FakeRun:
         return self.result
 
 
-def _fake_process(pid, communicate):
+def _fake_process(pid, wait, stdout=""):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
     process.returncode = 0
     process.stderr = io.StringIO()
-    process.communicate = communicate
+    process.stdout = io.StringIO(stdout)
+    process.wait = wait
     return process
 
 
@@ -207,7 +209,7 @@ def test_run_opencode_timeout_with_stderr_returns_exactly_timeout():
 
 
 def test_default_runner_returns_parsed_output(monkeypatch):
-    process = _fake_process(4242, lambda timeout=None: (event_lines("success.jsonl"), ""))
+    process = _fake_process(4242, lambda timeout=None: None, event_lines("success.jsonl"))
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
     assert result == RunResult("PONG", "none", "", SUCCESS_USAGE)
@@ -232,12 +234,14 @@ def test_default_runner_kills_process_tree_on_timeout(monkeypatch):
 
 
 def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatch):
-    def never_finishes(timeout=None):
-        raise subprocess.TimeoutExpired(["opencode"], timeout)
-
-    process = _fake_process(4242, never_finishes)
     waits = []
-    process.wait = lambda timeout=None: waits.append(timeout)
+
+    def wait(timeout=None):
+        waits.append(timeout)
+        if len(waits) == 1:
+            raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, wait)
 
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     monkeypatch.setattr(
@@ -246,7 +250,7 @@ def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatc
     )
     run_opencode(["opencode", "run"], timeout_s=5, run=None)
 
-    assert waits == [5]
+    assert waits == [5, 5]
 
 
 def test_run_opencode_forwards_limit_error_from_parser():
@@ -285,11 +289,12 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
 
     class Process:
         stderr = io.StringIO()
+        stdout = io.StringIO("ok")
         pid = 1
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "ok", ""
+        def wait(self, timeout=None):
+            return 0
 
     def fake_popen(argv, **kwargs):
         seen["argv"] = argv
@@ -445,11 +450,12 @@ def test_run_process_passes_the_environment_to_the_process(monkeypatch):
 
     class Process:
         stderr = io.StringIO()
+        stdout = io.StringIO()
         pid = 1
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "", ""
+        def wait(self, timeout=None):
+            return 0
 
     def fake_popen(argv, **kwargs):
         seen.update(kwargs)
@@ -613,3 +619,56 @@ def test_a_failed_run_reports_its_own_error_without_the_log():
 
     parsed = parse_events(result.stdout, result.stderr, result.returncode, ("429", "usage limit"))
     assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
+
+
+def test_run_process_calls_on_line_before_the_child_ends(caplog):
+    first, seen, outcome = threading.Event(), [], []
+    code = "import time; [print(x, flush=True) or time.sleep(1) for x in ('one','two','three')]"
+
+    def on_line(line):
+        seen.append(line)
+        first.set()
+        raise ValueError("callback broke")
+
+    def work():
+        outcome.append(run_process([sys.executable, "-c", code], timeout=30, on_line=on_line))
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    assert first.wait(5) and thread.is_alive()
+    thread.join(30)
+    assert outcome[0].stdout.splitlines() == ["one", "two", "three"]
+    assert seen == ["one\n", "two\n", "three\n"]
+    assert len(caplog.records) == 1
+
+
+def test_a_descendant_holding_stdout_open_does_not_outlive_the_timeout(monkeypatch):
+    c = "import subprocess,sys;subprocess.Popen([sys.executable,'-c','import time;time.sleep(6)'])"
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", lambda argv, **kw: completed())
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process(_prints("", then=c), timeout=2)
+    assert time.monotonic() - started < 5
+
+
+def test_run_opencode_sends_step_texts_from_json_lines():
+    lines = event_lines("denied_edit.jsonl").splitlines()
+    texts = []
+
+    def run(argv, *, on_line, **kwargs):
+        for line in lines:
+            on_line(line)
+        return completed('{"type":"text","part":{"text":"done"}}')
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=texts.append)
+    assert result.text == "done" and {"Thinking", "Reading x.txt", "Asking a helper"} <= set(texts)
+
+
+def test_a_failing_on_step_callback_does_not_stop_the_run(caplog):
+    def run(argv, *, on_line, **kwargs):
+        for _ in range(2):
+            on_line('{"type":"step_start"}')
+        return completed('{"type":"text","part":{"text":"done"}}')
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=lambda text: 1 / 0)
+    assert result.text == "done" and len(caplog.records) == 1
