@@ -132,7 +132,7 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
         return "droop"
     if state in ("authenticating", "auth_needed") or "auth" in text:
         return "tilt"
-    if state in ("paused", "stopped"):
+    if state in ("paused", "stopped") and not text.startswith("working"):
         return "sleepy"
     for words, pose in (
         (("merged",), "leap"),
@@ -364,7 +364,9 @@ class HomeViewModel(QObject):
 
     def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The review and worker ladders; a missing one is empty."""
-        ladders = tuple(self._ladders()) if self._ladders else ()
+        ladders = ()
+        with suppress(sqlite3.Error, ValueError):
+            ladders = tuple(self._ladders()) if self._ladders else ()
         return (*ladders, (), ())[:2]
 
     def _tracks_go(self) -> bool:
