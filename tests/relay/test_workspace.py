@@ -120,7 +120,7 @@ def test_prepare_reports_failed_git_commands(tmp_path):
 
 
 def listed(path):
-    stdout = f"worktree {path}\nHEAD abc\nbranch refs/heads/x\n\n"
+    stdout = f"worktree {path}\0HEAD abc\0branch refs/heads/x\0\0"
     return subprocess.CompletedProcess(["git"], 0, stdout, "")
 
 
@@ -132,7 +132,7 @@ def test_remove_removes_the_worktree_and_prunes(tmp_path):
     repo = workspace.root / "owner__repo"
     workspace.remove("owner/repo", 12)
     assert git.calls == [
-        ["git", "-C", str(repo), "worktree", "list", "--porcelain"],
+        ["git", "-C", str(repo), "worktree", "list", "--porcelain", "-z"],
         ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
         ["git", "-C", str(repo), "worktree", "prune"],
     ]
@@ -150,7 +150,7 @@ def test_remove_uses_git_for_a_listed_worktree_and_reports_a_lock(tmp_path):
         workspace.remove("owner/repo", 12)
 
     assert git.calls == [
-        ["git", "-C", str(repo), "worktree", "list", "--porcelain"],
+        ["git", "-C", str(repo), "worktree", "list", "--porcelain", "-z"],
         ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
     ]
     assert worktree.exists()
@@ -304,6 +304,10 @@ def forgotten_pr_folder(tmp_path):
         shell=False,
     ).stdout
     assert worktree.is_dir() and "octo__demo__pr7" not in listing
+    prefix = "\\\\?\\" if os.name == "nt" else ""
+    deep = prefix + os.path.join(str(worktree), "build", *["d" * 90] * 3)
+    os.makedirs(deep)
+    open(os.path.join(deep, "Long.class"), "w").close()
     return workspace, worktree
 
 
