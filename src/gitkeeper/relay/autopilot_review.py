@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gitkeeper.relay import ladder
+from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
@@ -94,6 +94,8 @@ def review_once(
         except Exception:
             give_back("review failed")
             raise
+        finally:
+            live_steps.end("reviewer")
 
 
 def _prepare(folder: Path, packet_text: str) -> Callable[..., list[str]]:
@@ -164,10 +166,19 @@ class _Review:
     tick: Callable[[], datetime]
 
     def _call(self, model: str, argv: list[str]) -> _CallOutcome:
+        live_steps.begin(
+            "reviewer",
+            kind="review",
+            model=model,
+            repository=self.repository,
+            number=self.number,
+            title=self.store.get(self.repository, self.number).title,
+        )
         result = self.runner(
             argv,
             timeout_s=self.autopilot.review_timeout_s,
             limit_patterns=self.autopilot.limit_patterns,
+            on_step=lambda text: live_steps.step("reviewer", text),
         )
         at = self.tick()
         self.store.record_run_usage(

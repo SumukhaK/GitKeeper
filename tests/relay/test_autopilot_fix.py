@@ -82,7 +82,7 @@ class FakeRunner:
         self.calls = []
         self.timeouts = []
 
-    def __call__(self, argv, *, timeout_s, limit_patterns):
+    def __call__(self, argv, *, timeout_s, limit_patterns, **kwargs):
         self.calls.append(argv)
         self.timeouts.append(timeout_s)
         result = self.results.pop(0)
@@ -339,7 +339,7 @@ def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(en
     current = [NOW]
     message = "Free usage limit reached (monthly, resets in 3d)"
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         current[0] = end
         return RunResult("", "limit", message)
 

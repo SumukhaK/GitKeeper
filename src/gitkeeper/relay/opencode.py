@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import re
 import shutil
 import subprocess
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.live_steps import step_text
 from gitkeeper.relay.process import NO_WINDOW, UTF8
 
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
@@ -272,8 +275,38 @@ def _stop_if_closing() -> None:
         raise InterruptedError("GitKeeper is closing.")
 
 
+def _safe(callback, value, warned) -> None:
+    if callback is None:
+        return
+    try:
+        callback(value)
+    except Exception as error:
+        if not warned[0]:
+            warned[0] = True
+            logging.getLogger(__name__).warning(
+                "live step callback failed: %s", error, exc_info=True
+            )
+
+
+def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
+    try:
+        event = json.loads(line)
+    except (ValueError, TypeError):
+        return
+    if not isinstance(event, dict):
+        return
+    text = step_text(event)
+    if text:
+        _safe(on_step, text, warned)
+
+
 def run_process(
-    argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
+    argv: Sequence[str],
+    *,
+    timeout: int,
+    env: Mapping[str, str] | None = None,
+    on_line: Callable[[str], None] | None = None,
+    **_: Any,
 ) -> subprocess.CompletedProcess[str]:
     """Run one CLI command; end it early once its log says the plan is used up."""
     command = list(argv)
@@ -292,8 +325,10 @@ def run_process(
             env=env,
         )
         _live.add(process)
-    errors, log = [], process.stderr
-    process.stderr = None  # communicate() would wait for the end before showing a line
+    errors, lines, out, log = [], [], process.stdout, process.stderr
+    process.stdout = None  # reading a pipe on a thread shows each line as it arrives
+    process.stderr = None
+    warned = [False]
 
     def read_log() -> None:
         with log:
@@ -302,10 +337,18 @@ def run_process(
                 if _waits_for_reset(line):
                     _kill_tree(process)
 
-    reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
-    reader.start()
+    def read_output() -> None:
+        with out:
+            for line in out:
+                lines.append(line)
+                _safe(on_line, line, warned)
+
+    log_reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
+    out_reader = threading.Thread(target=read_output, name="gitkeeper-opencode-out", daemon=True)
+    log_reader.start()
+    out_reader.start()
     try:
-        stdout = process.communicate(timeout=timeout)[0]
+        process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_tree(process)
         with contextlib.suppress(subprocess.TimeoutExpired):
@@ -314,9 +357,10 @@ def run_process(
     finally:
         with _live_lock:
             _live.discard(process)
-    reader.join()
+    out_reader.join()
+    log_reader.join()
     _stop_if_closing()
-    return subprocess.CompletedProcess(argv, process.returncode, stdout, "".join(errors))
+    return subprocess.CompletedProcess(argv, process.returncode, "".join(lines), "".join(errors))
 
 
 def run_opencode(
@@ -326,9 +370,12 @@ def run_opencode(
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
     env: Mapping[str, str] | None = None,
+    on_step: Callable[[str], None] | None = None,
 ) -> RunResult:
     execute = run_process if run is None else run
     extra = {} if env is None else {"env": env}
+    if on_step is not None:
+        extra["on_line"] = partial(_on_line, on_step=on_step, warned=[False])
     try:
         completed = execute(
             list(argv),

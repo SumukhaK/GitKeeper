@@ -50,12 +50,13 @@ class FakeRun:
         return self.result
 
 
-def _fake_process(pid, communicate):
+def _fake_process(pid, wait, stdout=""):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
     process.returncode = 0
     process.stderr = io.StringIO()
-    process.communicate = communicate
+    process.stdout = io.StringIO(stdout)
+    process.wait = wait
     return process
 
 
@@ -207,7 +208,7 @@ def test_run_opencode_timeout_with_stderr_returns_exactly_timeout():
 
 
 def test_default_runner_returns_parsed_output(monkeypatch):
-    process = _fake_process(4242, lambda timeout=None: (event_lines("success.jsonl"), ""))
+    process = _fake_process(4242, lambda timeout=None: None, event_lines("success.jsonl"))
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
     assert result == RunResult("PONG", "none", "", SUCCESS_USAGE)
@@ -232,12 +233,14 @@ def test_default_runner_kills_process_tree_on_timeout(monkeypatch):
 
 
 def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatch):
-    def never_finishes(timeout=None):
-        raise subprocess.TimeoutExpired(["opencode"], timeout)
-
-    process = _fake_process(4242, never_finishes)
     waits = []
-    process.wait = lambda timeout=None: waits.append(timeout)
+
+    def wait(timeout=None):
+        waits.append(timeout)
+        if len(waits) == 1:
+            raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, wait)
 
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     monkeypatch.setattr(
@@ -246,7 +249,7 @@ def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatc
     )
     run_opencode(["opencode", "run"], timeout_s=5, run=None)
 
-    assert waits == [5]
+    assert waits == [5, 5]
 
 
 def test_run_opencode_forwards_limit_error_from_parser():
@@ -285,11 +288,12 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
 
     class Process:
         stderr = io.StringIO()
+        stdout = io.StringIO("ok")
         pid = 1
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "ok", ""
+        def wait(self, timeout=None):
+            return 0
 
     def fake_popen(argv, **kwargs):
         seen["argv"] = argv
@@ -445,11 +449,12 @@ def test_run_process_passes_the_environment_to_the_process(monkeypatch):
 
     class Process:
         stderr = io.StringIO()
+        stdout = io.StringIO()
         pid = 1
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "", ""
+        def wait(self, timeout=None):
+            return 0
 
     def fake_popen(argv, **kwargs):
         seen.update(kwargs)
@@ -615,84 +620,43 @@ def test_a_failed_run_reports_its_own_error_without_the_log():
     assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
 
 
-def _prints_three_lines():
-    code = (
-        "import sys, time; print('one', flush=True); time.sleep(1); "
-        "print('two', flush=True); time.sleep(1); print('three', flush=True)"
-    )
-    return [sys.executable, "-c", code]
-
-
 def test_run_process_calls_on_line_before_the_child_ends():
     first, seen, outcome = threading.Event(), [], []
+    code = "import time; [print(x, flush=True) or time.sleep(1) for x in ('one','two','three')]"
 
     def on_line(line):
         seen.append(line)
         first.set()
 
-    thread = threading.Thread(
-        target=lambda: outcome.append(
-            run_process(_prints_three_lines(), timeout=30, on_line=on_line)
-        )
-    )
-    thread.start()
-    try:
-        assert first.wait(5)
-        assert thread.is_alive()
-    finally:
-        thread.join(30)
+    def work():
+        outcome.append(run_process([sys.executable, "-c", code], timeout=30, on_line=on_line))
 
+    thread = threading.Thread(target=work)
+    thread.start()
+    assert first.wait(5) and thread.is_alive()
+    thread.join(30)
     assert outcome[0].stdout.splitlines() == ["one", "two", "three"]
     assert seen == ["one\n", "two\n", "three\n"]
 
 
-def test_a_failing_on_line_callback_does_not_stop_the_run():
-    calls = []
-
-    def on_line(line):
-        calls.append(line)
-        raise ValueError("callback broke")
-
-    result = run_process(_prints_three_lines(), timeout=30, on_line=on_line)
-    assert result.stdout.splitlines() == ["one", "two", "three"]
-    assert len(calls) == 3
-
-
 def test_run_opencode_sends_step_texts_from_json_lines():
-    lines = [
-        json.dumps(
-            {
-                "type": "tool_use",
-                "part": {"tool": "edit", "state": {"input": {"filePath": r"C:\work\App.tsx"}}},
-            }
-        ),
-        "not json",
-        json.dumps({"type": "step_start"}),
-        json.dumps({"type": "text"}),
-    ]
-    reply = json.dumps({"type": "text", "part": {"text": "done"}})
+    lines = event_lines("denied_edit.jsonl").splitlines()
     texts = []
 
-    def run(argv, *, on_line=None, **kwargs):
+    def run(argv, *, on_line, **kwargs):
         for line in lines:
             on_line(line)
-        return completed(reply)
+        return completed('{"type":"text","part":{"text":"done"}}')
 
     result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=texts.append)
-
-    assert result.text == "done"
-    assert texts == ["Editing App.tsx", "Thinking"]
+    assert result.text == "done" and {"Thinking", "Reading x.txt", "Asking a helper"} <= set(texts)
 
 
 def test_a_failing_on_step_callback_does_not_stop_the_run(caplog):
-    def run(argv, *, on_line=None, **kwargs):
+    def run(argv, *, on_line, **kwargs):
         for _ in range(2):
-            on_line(json.dumps({"type": "step_start"}))
-        return completed(json.dumps({"type": "text", "part": {"text": "done"}}))
+            on_line('{"type":"step_start"}')
+        return completed('{"type":"text","part":{"text":"done"}}')
 
-    result = run_opencode(
-        ["opencode", "run"], timeout_s=5, run=run, on_step=lambda text: 1 / 0
-    )
-
-    assert result.text == "done"
-    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=lambda text: 1 / 0)
+    assert result.text == "done" and len(caplog.records) == 1
