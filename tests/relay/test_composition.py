@@ -9,6 +9,7 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
@@ -298,6 +299,31 @@ def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
         assert app.autopilot_status == "idle: nothing to do"
     assert not app._thread.is_alive()
     assert steps[0] == ("gitkeeper-autopilot", timezone.utc)
+
+
+def test_a_status_queued_before_close_does_not_crash_the_next_window(relay):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    stepped = threading.Event()
+
+    class IdleAutopilot:
+        def step(self, now):
+            stepped.set()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=lambda worker_store: IdleAutopilot(),
+        )
+    ) as app:
+        app.start()
+        assert stepped.wait(2)
+    application = QApplication.instance() or QApplication([])
+    application.processEvents()
 
 
 def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(relay):
