@@ -118,7 +118,7 @@ Item {
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, Math.max(0, statusContent.width - 17))
                         elide: Text.ElideRight
-                        text: (root.homeViewModel ? root.homeViewModel.status : "Idle") + (root.homeViewModel?.stage ? " · " + root.homeViewModel.stage : "")
+                        text: root.homeViewModel ? root.homeViewModel.headline : "Idle"
                     }
                 }
 
