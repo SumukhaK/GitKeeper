@@ -321,6 +321,33 @@ def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
     assert home.mascotPose == pose
 
 
+@pytest.mark.parametrize(
+    ("status", "headline", "pose"),
+    [
+        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00", "scroll"),
+        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00", "wrench"),
+    ],
+)
+def test_the_fox_stays_awake_while_a_run_ends_after_stop(status, headline, pose):
+    home = headline_home([record(604, R)], autopilot_on=False)
+    home.autopilotStatus(status)
+    assert (home.headline, home.mascotPose, home.state) == (headline, pose, "paused")
+
+
+def test_the_fox_stays_awake_while_a_build_ends_after_stop():
+    home = headline_home(autopilot_on=False)
+    home._builder_line("#591: building with hy4")
+    assert home.headline == "Working · building #591 with hy4 · 0:00"
+    assert (home.mascotPose, home.state) == ("gear", "paused")
+
+
+def test_models_are_back_when_the_first_of_them_is():
+    ladders = (("opencode-go/step-5", "opencode-go/kimi"), ("opencode-go/hy4",))
+    resting = {"opencode-go/step-5": BACK_AT + timedelta(minutes=15), "opencode-go/kimi": BACK_AT}
+    home = headline_home([record(604, R)], ladders=ladders, resting=resting)
+    assert home.headline == "Waiting · models back at 22:40"
+
+
 def test_error_sign_in_and_stopped_headlines_stay():
     bad = make(store=FakeStore(fail=True))
     bad.start()
