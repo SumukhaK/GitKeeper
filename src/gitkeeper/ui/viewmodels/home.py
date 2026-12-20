@@ -47,9 +47,9 @@ def _lowest(records, phases) -> str:
     return f"#{min(numbers)}" if numbers else ""
 
 
-def _running_action(label: str) -> str:
+def _running_action(label: str, active) -> str:
     match = _RUNNING.search(label)
-    if match is None:
+    if match is None or int(match.group(1)) not in {record.number for record in active}:
         return ""
     number, kind, model = match.groups()
     action = f"{kind}ing #{number}"
@@ -661,7 +661,7 @@ class HomeViewModel(QObject):
     def _headline_text(self, active) -> str:
         if self._state in _LEGACY_STATES:
             return f"{self._status} · {self._stage}" if self._stage else self._status
-        action = _running_action(self._progress_label) if self._progress_started is not None else ""
+        action = _running_action(self._progress_label, active) if self._progress_started else ""
         if action:
             return f"Working · {action}{self._timer(self._progress_started)}"
         if self._builder_state in ("starting", "running"):
@@ -925,6 +925,6 @@ class HomeViewModel(QObject):
             and not lowered.startswith(("idle", "autopilot"))
         ):
             self._state, self._status = "working", "Working"
-        if not lowered.startswith("idle:") or self._headline_text(self._active()) == _IDLE:
+        if lowered != "idle: nothing to do" or self._headline_text(self._active()) == _IDLE:
             self.append(level, status)
         self.tick()

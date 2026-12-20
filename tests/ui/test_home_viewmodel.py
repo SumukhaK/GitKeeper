@@ -201,37 +201,24 @@ def test_headline_names_the_lowest_pr_in_a_situation(phase, expected):
 
 
 def test_off_headline_names_the_lowest_waiting_pr():
-    home = headline_home(
-        [record(610, Phase.review_needed), record(604, Phase.review_needed)],
-        autopilot_on=False,
-    )
+    home = headline_home([record(610), record(604)], autopilot_on=False)
     assert home.headline == "Autopilot off · #604 waits for review"
 
 
 def test_off_headline_prefers_the_owner_turn_over_a_waiting_pr():
-    home = headline_home(
-        [record(604, Phase.review_needed), record(610, Phase.blocked)],
-        autopilot_on=False,
-    )
+    home = headline_home([record(604), record(610, Phase.blocked)], autopilot_on=False)
     assert home.headline == "Autopilot off · #610 is blocked"
 
 
 def test_waiting_for_ci_wins_over_resting_models():
-    home = headline_home(
-        [record(604, Phase.ci_pending), record(591, Phase.review_needed)],
-        resting={"opencode-go/step-5": BACK_AT},
-    )
+    resting = {"opencode-go/step-5": BACK_AT}
+    home = headline_home([record(604, Phase.ci_pending), record(591)], resting=resting)
     assert home.headline == "Waiting · CI on #604"
 
 
 def test_headline_follows_the_winning_situation_in_order():
-    store = FakeStore(active=[record(604, Phase.ready_to_merge), record(591, Phase.ci_pending)])
-    home = make(
-        store=store,
-        autopilot_on=True,
-        ladders=lambda: LADDERS,
-        utcnow=lambda: datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc),
-    )
+    home = headline_home([record(604, Phase.ready_to_merge), record(591, Phase.ci_pending)])
+    store = home._store
     home._next_task_value = next_task(591)
     home._builder_line("#591: building with hy4")
     home.autopilotStatus("#604: reviewing with step-5")
@@ -254,10 +241,9 @@ def test_headline_follows_the_winning_situation_in_order():
 
 
 def test_merged_pr_changes_the_headline_at_the_next_tick():
-    store = FakeStore(active=[record(604, Phase.ready_to_merge)])
-    home = make(store=store, autopilot_on=True, ladders=lambda: LADDERS)
+    home = headline_home([record(604, Phase.ready_to_merge)])
     assert home.headline == "Your turn · #604 is ready to merge"
-    store.active = []
+    home._store.active = []
     home.tick()
     assert home.headline == "Idle · nothing to do"
 
@@ -347,13 +333,9 @@ def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
 
 
 def test_error_sign_in_and_stopped_headlines_stay():
-    error = make(store=FakeStore(fail=True))
-    error.start()
-    assert (error.state, error.headline, error.mascotPose) == (
-        "error",
-        "Error · read only",
-        "droop",
-    )
+    bad = make(store=FakeStore(fail=True))
+    bad.start()
+    assert (bad.state, bad.headline, bad.mascotPose) == ("error", "Error · read only", "droop")
     auth = make("gh: not logged in")
     auth.start()
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
