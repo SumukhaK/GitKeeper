@@ -336,6 +336,17 @@ def test_remove_deletes_only_the_forgotten_pr_folder(tmp_path):
         assert (folder / "keep.txt").read_text(encoding="utf-8") == "keep"
 
 
+def test_remove_reports_a_failed_deletion_of_a_forgotten_folder(tmp_path, monkeypatch):
+    workspace, _ = forgotten_pr_folder(tmp_path)
+
+    def denied(path):
+        raise PermissionError("file in use")
+
+    monkeypatch.setattr(shutil, "rmtree", denied)
+    with pytest.raises(WorkspaceError, match="file in use"):
+        workspace.remove("octo/demo", 7)
+
+
 def test_pull_requests_lists_the_prs_that_have_a_worktree(tmp_path):
     root = tmp_path / "root"
     make_dirs(root, "octo__demo", "octo__demo__pr7", "octo__my__repo__pr12", "octo__demo__build")

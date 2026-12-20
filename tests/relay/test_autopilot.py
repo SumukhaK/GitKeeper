@@ -1,3 +1,4 @@
+import shutil
 import sqlite3
 import threading
 from dataclasses import replace
@@ -620,4 +621,31 @@ def test_a_worktree_that_stays_locked_is_logged_once_after_retries(store):
         "waiting for CI on #1",
         "#2: could not remove the old worktree: Invalid argument. waiting for CI on #1",
         "waiting for CI on #1",
+    ]
+
+
+def test_a_forgotten_folder_that_stays_locked_is_logged_once(store, tmp_path, monkeypatch):
+    workspace, _ = forgotten_pr_folder(tmp_path)
+    attempts = []
+
+    def denied(path):
+        attempts.append(path)
+        raise PermissionError("file in use")
+
+    monkeypatch.setattr(shutil, "rmtree", denied)
+    log = []
+    autopilot, _ = pilot(store, progress=log.append)
+    autopilot.workspace = workspace
+
+    def step(delay):
+        log.append(autopilot.step(NOW + delay))
+
+    step(timedelta())
+    step(timedelta(seconds=30))
+    step(timedelta(seconds=30, minutes=2))
+    step(timedelta(minutes=10))
+
+    assert len(attempts) == 3
+    assert [line for line in log if "could not remove the old worktree" in line] == [
+        "#7: could not remove the old worktree: file in use. idle: nothing to do"
     ]
