@@ -152,7 +152,9 @@ def load_main_window(
 
 
 def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
-    application, engine, window, settings, *_ = load_main_window()
+    application, engine, window, settings, *_ = load_main_window(
+        home_store=HomeFakeStore([home_record(56)])
+    )
     window.findChild(QObject, "foxPetButton").click()
     window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()
@@ -187,7 +189,7 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
 
 
 def test_kitsune_steps_sniffs_and_runs():
-    application, engine, window, *_ = load_main_window()
+    application, engine, window, *_ = load_main_window(home_store=HomeFakeStore([home_record(56)]))
     window.findChild(QObject, "foxPetButton").click()
     window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()

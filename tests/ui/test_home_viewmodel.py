@@ -128,13 +128,13 @@ def building_home(times=None):
 
 
 def reviewing_home(times=None):
-    home = headline_home(times=times)
+    home = headline_home([record(604, Phase.review_needed)], times=times)
     home.autopilotStatus("#604: reviewing with step-5")
     return home
 
 
 def fixing_home(times=None):
-    home = headline_home(times=times)
+    home = headline_home([record(604, Phase.changes_requested)], times=times)
     home.autopilotStatus("#604: fixing with hy4")
     return home
 
@@ -262,6 +262,23 @@ def test_merged_pr_changes_the_headline_at_the_next_tick():
     assert home.headline == "Idle · nothing to do"
 
 
+@pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
+def test_a_vanished_running_pr_falls_through_at_the_next_tick(setup):
+    home = setup()
+    home._store.active = []
+    home.tick()
+    assert home.headline == "Idle · nothing to do"
+
+
+def test_a_second_ready_pr_wins_once_the_running_pr_disappears():
+    home = headline_home([record(604, Phase.review_needed), record(610, Phase.ready_to_merge)])
+    home.autopilotStatus("#604: reviewing with step-5")
+    assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
+    home._store.active = [record(610, Phase.ready_to_merge)]
+    home.tick()
+    assert home.headline == "Your turn · #610 is ready to merge"
+
+
 @pytest.mark.parametrize(
     ("setup", "expected"),
     [
@@ -294,6 +311,14 @@ def test_idle_status_is_not_logged_while_a_build_runs_or_a_pr_needs_the_owner(ac
     home.autopilotStatus("idle: nothing to do")
     assert len(home.activity) == before
     assert all(entry["message"] != "idle: nothing to do" for entry in home.activity)
+
+
+def test_another_idle_diagnostic_is_logged_while_a_build_runs():
+    home = building_home()
+    before = len(home.activity)
+    home.autopilotStatus("idle: waiting for CI")
+    assert len(home.activity) == before + 1
+    assert home.activity[-1]["message"] == "idle: waiting for CI"
 
 
 @pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
