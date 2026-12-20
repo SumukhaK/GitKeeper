@@ -13,9 +13,7 @@ AT = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
 
 def fixture_event(tool=None):
     kind = "tool_use" if tool else "step_start"
-    return next(
-        e for e in EVENTS if e["type"] == kind and (tool is None or e["part"]["tool"] == tool)
-    )
+    return next(e for e in EVENTS if e["type"] == kind and (not tool or e["part"]["tool"] == tool))
 
 
 def tool_use(tool, **inp):

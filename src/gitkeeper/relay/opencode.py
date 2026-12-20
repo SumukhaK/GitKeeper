@@ -275,29 +275,18 @@ def _stop_if_closing() -> None:
         raise InterruptedError("GitKeeper is closing.")
 
 
-def _safe(callback, value, warned) -> None:
-    if callback is None:
-        return
-    try:
-        callback(value)
-    except Exception as error:
-        if not warned[0]:
-            warned[0] = True
-            logging.getLogger(__name__).warning(
-                "live step callback failed: %s", error, exc_info=True
-            )
-
-
 def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
     try:
         event = json.loads(line)
     except (ValueError, TypeError):
         return
-    if not isinstance(event, dict):
-        return
-    text = step_text(event)
-    if text:
-        _safe(on_step, text, warned)
+    if isinstance(event, dict) and (text := step_text(event)):
+        try:
+            on_step(text)
+        except Exception as error:
+            if not warned[0]:
+                warned[0] = True
+                logging.getLogger(__name__).warning("live step callback: %s", error, exc_info=True)
 
 
 def run_process(
@@ -328,7 +317,6 @@ def run_process(
     errors, lines, out, log = [], [], process.stdout, process.stderr
     process.stdout = None  # reading a pipe on a thread shows each line as it arrives
     process.stderr = None
-    warned = [False]
 
     def read_log() -> None:
         with log:
@@ -341,7 +329,8 @@ def run_process(
         with out:
             for line in out:
                 lines.append(line)
-                _safe(on_line, line, warned)
+                if on_line is not None:
+                    on_line(line)
 
     log_reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
     out_reader = threading.Thread(target=read_output, name="gitkeeper-opencode-out", daemon=True)

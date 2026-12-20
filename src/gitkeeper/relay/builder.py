@@ -98,7 +98,6 @@ def build_once(
     try:
         worktree, base_sha = workspace.prepare_new(repository, branch, base)
         message = f"{task.prompt}\n\n{builder_addendum(branch, base)}"
-
         run_model = _live_runner(runner, repository, number, task.title)
         model, output, failure = run_worker(
             store,

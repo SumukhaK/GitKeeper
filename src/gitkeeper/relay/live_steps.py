@@ -13,27 +13,22 @@ _SEARCH_TOOLS = ("grep", "glob", "list")
 _TEST_COMMANDS = ("pytest", "npm test", "npm run test", "gradlew test", "ruff")
 
 
-def _tool_and_input(event: dict) -> tuple[str, dict]:
-    part = event.get("part")
-    state = part.get("state") if isinstance(part, dict) else None
-    inp = state.get("input") if isinstance(state, dict) else None
-    tool = part.get("tool") if isinstance(part, dict) else None
-    return (tool, inp) if isinstance(tool, str) and isinstance(inp, dict) else ("", {})
-
-
 def step_text(event: dict) -> str:
     """One short line describing what a JSON event says the model is doing."""
     if event.get("type") == "step_start":
         return "Thinking"
     if event.get("type") != "tool_use":
         return ""
-    tool, inp = _tool_and_input(event)
+    part = event.get("part")
+    state = part.get("state") if isinstance(part, dict) else None
+    inp = state.get("input") if isinstance(state, dict) else None
+    tool = part.get("tool") if isinstance(part, dict) else None
+    if not isinstance(tool, str) or not isinstance(inp, dict):
+        return ""
     if tool in _EDIT_TOOLS or tool == "read":
         path = inp.get("filePath")
         name = PureWindowsPath(path).name if isinstance(path, str) else ""
-        if not name:
-            return ""
-        return f"{'Reading' if tool == 'read' else 'Editing'} {name}"
+        return f"{'Reading' if tool == 'read' else 'Editing'} {name}" if name else ""
     if tool in _SEARCH_TOOLS:
         return "Searching the code"
     if tool == "bash":
@@ -41,9 +36,7 @@ def step_text(event: dict) -> str:
         if not isinstance(command, str):
             return ""
         return "Running tests" if any(w in command for w in _TEST_COMMANDS) else "Running a command"
-    if tool == "task":
-        return "Asking a helper"
-    return ""
+    return "Asking a helper" if tool == "task" else ""
 
 
 @dataclass(frozen=True)
@@ -70,11 +63,8 @@ def begin(role: str, *, kind: str, model: str, repository: str, number: int, tit
     now = datetime.now(timezone.utc)
     with _lock:
         previous = _slots.get(role)
-        same = previous is not None and (previous.kind, previous.repository, previous.number) == (
-            kind,
-            repository,
-            number,
-        )
+        key = (kind, repository, number)
+        same = previous is not None and (previous.kind, previous.repository, previous.number) == key
         took_over_from = previous.model if same and previous.model != model else ""
         _slots[role] = LiveStep(
             kind, model, repository, number, title, "Starting", now, now, took_over_from
@@ -83,8 +73,7 @@ def begin(role: str, *, kind: str, model: str, repository: str, number: int, tit
 
 def step(role: str, text: str) -> None:
     with _lock:
-        slot = _slots.get(role)
-        if slot is not None:
+        if (slot := _slots.get(role)) is not None:
             _slots[role] = replace(slot, text=text, at=datetime.now(timezone.utc))
 
 
