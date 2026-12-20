@@ -17,8 +17,8 @@ are examples.
 | Settings, Models | [settings-models.png](settings-models.png) |
 | Settings, the other sections | [settings-rest.png](settings-rest.png) |
 | Kitsune's poses | [kitsune-poses.png](kitsune-poses.png) |
-| Kitsune roaming Home (open in a browser) | [kitsune-roams.html](kitsune-roams.html) |
-| Kitsune's surprises (open in a browser) | [kitsune-surprises.html](kitsune-surprises.html) |
+| Kitsune roaming Home, one 52 second loop | [recording](kitsune-roams.gif), [page](kitsune-roams.html) |
+| Kitsune's surprises, one 43 second loop | [recording](kitsune-surprises.gif), [page](kitsune-surprises.html) |
 
 ## Decisions
 
