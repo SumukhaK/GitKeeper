@@ -364,7 +364,9 @@ class HomeViewModel(QObject):
 
     def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The review and worker ladders; a missing one is empty."""
-        ladders = tuple(self._ladders()) if self._ladders else ()
+        ladders = ()
+        with suppress(sqlite3.Error, ValueError):
+            ladders = tuple(self._ladders()) if self._ladders else ()
         return (*ladders, (), ())[:2]
 
     def _tracks_go(self) -> bool:

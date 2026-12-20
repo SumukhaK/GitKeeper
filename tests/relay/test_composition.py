@@ -318,6 +318,7 @@ def test_a_status_queued_before_close_does_not_crash_the_next_window(relay):
             store=store,
             database=store.path,
             autopilot_factory=lambda worker_store: IdleAutopilot(),
+            reviews_async=False,
         )
     ) as app:
         app.start()
