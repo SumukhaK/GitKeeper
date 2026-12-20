@@ -166,14 +166,9 @@ class _Review:
     tick: Callable[[], datetime]
 
     def _call(self, model: str, argv: list[str]) -> _CallOutcome:
-        live_steps.begin(
-            "reviewer",
-            kind="review",
-            model=model,
-            repository=self.repository,
-            number=self.number,
-            title=self.store.get(self.repository, self.number).title,
-        )
+        record = self.store.get(self.repository, self.number)
+        repo, num = self.repository, self.number
+        live_steps.begin_run("reviewer", "review", model, repo, num, record.title)
         result = self.runner(
             argv,
             timeout_s=self.autopilot.review_timeout_s,

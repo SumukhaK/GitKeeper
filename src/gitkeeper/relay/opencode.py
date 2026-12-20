@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -275,18 +276,24 @@ def _stop_if_closing() -> None:
         raise InterruptedError("GitKeeper is closing.")
 
 
+def _safe(callback, value, warned) -> None:
+    if callback is None:
+        return
+    try:
+        callback(value)
+    except Exception as error:
+        if not warned[0]:
+            warned[0] = True
+            logging.getLogger(__name__).warning("live step callback: %s", error, exc_info=True)
+
+
 def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
     try:
         event = json.loads(line)
     except (ValueError, TypeError):
         return
     if isinstance(event, dict) and (text := step_text(event)):
-        try:
-            on_step(text)
-        except Exception as error:
-            if not warned[0]:
-                warned[0] = True
-                logging.getLogger(__name__).warning("live step callback: %s", error, exc_info=True)
+        _safe(on_step, text, warned)
 
 
 def run_process(
@@ -314,9 +321,10 @@ def run_process(
             env=env,
         )
         _live.add(process)
-    errors, lines, out, log = [], [], process.stdout, process.stderr
+    errors, lines, out, log, warned = [], [], process.stdout, process.stderr, [False]
     process.stdout = None  # reading a pipe on a thread shows each line as it arrives
     process.stderr = None
+    deadline = time.monotonic() + timeout
 
     def read_log() -> None:
         with log:
@@ -329,8 +337,7 @@ def run_process(
         with out:
             for line in out:
                 lines.append(line)
-                if on_line is not None:
-                    on_line(line)
+                _safe(on_line, line, warned)
 
     log_reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
     out_reader = threading.Thread(target=read_output, name="gitkeeper-opencode-out", daemon=True)
@@ -338,6 +345,10 @@ def run_process(
     out_reader.start()
     try:
         process.wait(timeout=timeout)
+        for reader in (out_reader, log_reader):
+            reader.join(max(0, deadline - time.monotonic()))
+            if reader.is_alive():
+                raise subprocess.TimeoutExpired(command, timeout)
     except subprocess.TimeoutExpired:
         _kill_tree(process)
         with contextlib.suppress(subprocess.TimeoutExpired):
@@ -346,8 +357,6 @@ def run_process(
     finally:
         with _live_lock:
             _live.discard(process)
-    out_reader.join()
-    log_reader.join()
     _stop_if_closing()
     return subprocess.CompletedProcess(argv, process.returncode, "".join(lines), "".join(errors))
 

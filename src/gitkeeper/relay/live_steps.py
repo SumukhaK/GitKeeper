@@ -15,10 +15,8 @@ _TEST_COMMANDS = ("pytest", "npm test", "npm run test", "gradlew test", "ruff")
 
 def step_text(event: dict) -> str:
     """One short line describing what a JSON event says the model is doing."""
-    if event.get("type") == "step_start":
-        return "Thinking"
-    if event.get("type") != "tool_use":
-        return ""
+    if (kind := event.get("type")) != "tool_use":
+        return "Thinking" if kind == "step_start" else ""
     part = event.get("part")
     state = part.get("state") if isinstance(part, dict) else None
     inp = state.get("input") if isinstance(state, dict) else None
@@ -26,15 +24,11 @@ def step_text(event: dict) -> str:
     if not isinstance(tool, str) or not isinstance(inp, dict):
         return ""
     if tool in _EDIT_TOOLS or tool == "read":
-        path = inp.get("filePath")
-        name = PureWindowsPath(path).name if isinstance(path, str) else ""
+        name = PureWindowsPath(path).name if isinstance(path := inp.get("filePath"), str) else ""
         return f"{'Reading' if tool == 'read' else 'Editing'} {name}" if name else ""
     if tool in _SEARCH_TOOLS:
         return "Searching the code"
-    if tool == "bash":
-        command = inp.get("command")
-        if not isinstance(command, str):
-            return ""
+    if tool == "bash" and isinstance(command := inp.get("command"), str):
         return "Running tests" if any(w in command for w in _TEST_COMMANDS) else "Running a command"
     return "Asking a helper" if tool == "task" else ""
 
@@ -69,6 +63,10 @@ def begin(role: str, *, kind: str, model: str, repository: str, number: int, tit
         _slots[role] = LiveStep(
             kind, model, repository, number, title, "Starting", now, now, took_over_from
         )
+
+
+def begin_run(role, kind, model, repository, number, title) -> None:
+    begin(role, kind=kind, model=model, repository=repository, number=number, title=title)
 
 
 def step(role: str, text: str) -> None:

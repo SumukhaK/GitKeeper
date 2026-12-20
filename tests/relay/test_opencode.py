@@ -643,17 +643,11 @@ def test_run_process_calls_on_line_before_the_child_ends(caplog):
 
 
 def test_a_descendant_holding_stdout_open_does_not_outlive_the_timeout(monkeypatch):
-    code = (
-        "import subprocess,sys,time;"
-        "subprocess.Popen([sys.executable,'-c','import time;time.sleep(6)']);"
-        "print('parent done',flush=True)"
-    )
+    c = "import subprocess,sys;subprocess.Popen([sys.executable,'-c','import time;time.sleep(6)'])"
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", lambda argv, **kw: completed())
     started = time.monotonic()
-
     with pytest.raises(subprocess.TimeoutExpired):
-        run_process([sys.executable, "-c", code], timeout=2)
-
+        run_process(_prints("", then=c), timeout=2)
     assert time.monotonic() - started < 5
 
 

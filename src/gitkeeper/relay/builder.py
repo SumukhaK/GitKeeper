@@ -49,14 +49,7 @@ def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
 
 def _live_runner(runner, repo, num, title):
     def run_model(argv, **kwargs):
-        live_steps.begin(
-            "builder",
-            kind="build",
-            model=argv[argv.index("-m") + 1],
-            repository=repo,
-            number=num,
-            title=title,
-        )
+        live_steps.begin_run("builder", "build", argv[argv.index("-m") + 1], repo, num, title)
         return runner(argv, on_step=partial(live_steps.step, "builder"), **kwargs)
 
     return run_model

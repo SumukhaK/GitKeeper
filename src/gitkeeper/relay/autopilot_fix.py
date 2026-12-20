@@ -63,14 +63,8 @@ def _fix_once(
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
     def run_model(argv, **kwargs):
-        live_steps.begin(
-            "reviewer",
-            kind="fix",
-            model=argv[argv.index("-m") + 1],
-            repository=repository,
-            number=number,
-            title=record.title,
-        )
+        m = argv[argv.index("-m") + 1]
+        live_steps.begin_run("reviewer", "fix", m, repository, number, record.title)
         return runner(argv, on_step=lambda text: live_steps.step("reviewer", text), **kwargs)
 
     model, output, failure = run_worker(
