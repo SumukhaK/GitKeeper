@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.5" src="https://img.shields.io/badge/release-v0.1.5-orange">
+  <img alt="release: v0.1.6" src="https://img.shields.io/badge/release-v0.1.6-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -44,36 +44,27 @@ and captioned. The real black-UI app, showing the Home update:
 The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.1.5
+## What's new in v0.1.6
 
-**Only reviewed code merges**
-- **Review pinned to the exact commit.** The review packet's diff and the verdict are tied to
-  the reviewed head SHA, and a verdict for an older head is refused.
-- **`gitkeeper/review` status.** Opt a repository in and GitKeeper posts a commit status on the
-  commit it reviewed, so GitHub can block merges it hasn't approved
-  ([docs/review-status.md](docs/review-status.md)).
-- **Workers on their own token.** Workers can push with a separate GitHub account whose token is
-  kept in Windows Credential Manager ([docs/worker-token.md](docs/worker-token.md)), and the PR
-  rules check runs from the base branch, not the PR head.
+**Reviews that finish**
+- **Every round knows the earlier ones.** A second review or a fix gets the points raised before, and an
+  approval is refused while one of them is still open. If the reviewer forgets the list, GitKeeper asks for
+  just that list instead of blocking the PR.
+- **A PR can't get stuck half-way.** Autopilot picks up a review that was interrupted, a **Re-review** button
+  does it by hand, and a reopened PR is watched again.
+- **No fix runs twice.** After a push, GitKeeper waits until it has read the new commit.
 
-**A steadier loop**
-- **Smarter polling.** GitHub reads use ETags, and polling speeds up while CI runs and backs off
-  when idle.
-- **CI failures diagnosed from the job log.** GitKeeper reads the failed job's log and tells an
-  infrastructure failure (download error, lost runner, timeout) from a real one, and the fix
-  prompt carries the failing log lines. Missing required checks are named, and a repository
-  with no required checks is allowed by explicit choice.
-- **Next task from `develop`.** Tasks already shipped into `develop` are no longer offered again,
-  and the task prompt names the base branch.
-- **Owner follows the signed-in account**, SHA-256 repositories with an old `actions/checkout`
-  are shown as blocked instead of retried, and git and gh output is read as UTF-8.
+**Home tells you what is going on**
+- **One clear headline:** Idle, Working, Waiting, Your turn or Autopilot off, always followed by the PR or
+  task it is about.
+- **The usage card** shows your OpenCode Go plan first and only the models that ran.
+- **One autopilot switch.** The switch in the header and Start/Stop on Home always agree, and Start brings
+  back an autopilot that had stopped.
 
-**Reviews and Home**
-- A blocked PR says why and what to do next. A card is disabled while its action runs, says
-  "Merging…" during a merge and leaves the list as soon as it merges. The verdict box wraps and
-  scrolls, and "Copied" clears after three seconds.
-- A rejected verdict says why, Settings shows the installed version, and Settings → Updates says
-  when a pull needs a reinstall.
+**Less cleaning up**
+- The issue a PR names is closed when the PR merges into `develop`, and every merge is logged once.
+- A model limit says which model hit it and when it is back. Pausing a build is no longer shown as a failure.
+- Work folders of finished PRs are removed on Windows, also when git has forgotten them.
 
 ## Home, first run and connections
 
