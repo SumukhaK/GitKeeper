@@ -894,8 +894,6 @@ class HomeViewModel(QObject):
         if not status:
             return
         lowered = status.lower()
-        if lowered.startswith("idle:") and self._headline_text(self._active()) != _IDLE:
-            return self.tick()
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
         )
@@ -927,5 +925,6 @@ class HomeViewModel(QObject):
             and not lowered.startswith(("idle", "autopilot"))
         ):
             self._state, self._status = "working", "Working"
-        self.append(level, status)
+        if not lowered.startswith("idle:") or self._headline_text(self._active()) == _IDLE:
+            self.append(level, status)
         self.tick()

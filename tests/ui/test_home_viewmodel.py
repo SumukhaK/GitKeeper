@@ -236,7 +236,7 @@ def test_headline_follows_the_winning_situation_in_order():
     home._builder_line("#591: building with hy4")
     home.autopilotStatus("#604: reviewing with step-5")
     assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
-    home.autopilotStatus("#604: approved by step-5")
+    home.autopilotStatus("idle: nothing to do")
     assert home.headline == "Working · building #591 with hy4 · 0:00"
     home._apply_builder("opened https://github.com/x/pull/1", "")
     home.tick()
@@ -294,6 +294,13 @@ def test_idle_status_is_not_logged_while_a_build_runs_or_a_pr_needs_the_owner(ac
     home.autopilotStatus("idle: nothing to do")
     assert len(home.activity) == before
     assert all(entry["message"] != "idle: nothing to do" for entry in home.activity)
+
+
+@pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
+def test_idle_status_ends_a_run(setup):
+    home = setup()
+    home.autopilotStatus("idle: nothing to do")
+    assert home.headline == "Idle · nothing to do"
 
 
 @pytest.mark.parametrize(
