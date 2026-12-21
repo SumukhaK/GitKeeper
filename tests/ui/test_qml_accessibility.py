@@ -1670,3 +1670,248 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
         assert popup.top() >= 0 and popup.bottom() <= height
     dialog.close()
     window._popup_engine.deleteLater()
+
+
+OWNER_EDGE = {"pass": "#3fb950", "accent": "#ff6b2c", "fail": "#f85149", "hairline": "#1f1f23"}
+ACTION_BUTTONS = (
+    "reviewPacket56Button",
+    "reviewVerdictRecord56Button",
+    "reviewReReview56Button",
+    "reviewCiPrompt56Button",
+    "reviewWorkerPrompt56Button",
+    "reviewMerge56Button",
+    "reviewReset56Button",
+)
+
+
+def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
+    _, _, window, _ = open_reviews(autopilot=True)
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    line = find_control(window, "reviewsOwnerLine56")
+    assert line.property("visible") is True
+    assert line.property("text") == "GitKeeper reviews this next · round 2 of 3"
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    by_hand = find_control(window, "reviewByHand56Button")
+    assert by_hand.property("visible") is True
+    assert by_hand.property("text") == "Do it by hand"
+    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
+    )
+
+
+def test_ci_pending_card_has_no_buttons_or_escape_hatch():
+    _, _, window, _ = open_reviews(Phase.ci_pending, autopilot=True)
+    assert find_control(window, "reviewsPhase56").property("text") == "CI running"
+    assert find_control(window, "reviewsOwnerLine56").property("text") == "Waiting for CI"
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+
+
+def test_by_hand_shows_the_buttons_and_the_warning_line():
+    _, _, window, _ = open_reviews(autopilot=True)
+    warning = find_control(window, "reviewByHandWarning56")
+    assert warning.property("visible") is False
+    assert find_control(window, "reviewPacket56Button").property("visible") is False
+
+    click(window, "reviewByHand56Button")
+
+    assert warning.property("visible") is True
+    assert warning.property("text") == "GitKeeper may start on this at any moment."
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+
+
+def test_by_hand_collapses_on_the_next_phase_change():
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(autopilot=True)
+    click(window, "reviewByHand56Button")
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+
+    reviews._store.list_active.return_value = [
+        replace(reviews._store.record, phase=Phase.awaiting_verdict)
+    ]
+    reviews.refresh()
+    application.processEvents()
+
+    assert find_control(window, "reviewPacket56Button").property("visible") is False
+    assert find_control(window, "reviewByHandWarning56").property("visible") is False
+    assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+
+@pytest.mark.parametrize(("shift", "duration"), [(0, "4 minutes"), (3, "1 minute")])
+def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, duration):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from tests.ui.test_reviews_viewmodel import live_step, set_live
+
+    application, _, window, reviews = open_reviews(autopilot=True)
+    click(window, "reviewByHand56Button")
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+    step = live_step("fix", "opencode-go/hy4")
+    step.started_at += timedelta(minutes=shift)
+    set_live(monkeypatch, step)
+    reviews._poll_live_reviewer()
+    application.processEvents()
+
+    assert find_control(window, "reviewsPhase56").property("text") == "Fixing"
+    owner_line = find_control(window, "reviewsOwnerLine56").property("text")
+    assert owner_line.startswith(f"hy4 is fixing this now · {4 - shift}:")
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["pass"])
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        f"PR 56, fixing, hy4 is fixing this now, {duration}"
+    )
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewsLastModel56").property("visible") is False
+    reviews._live_timer.stop()
+
+    set_live(monkeypatch, None)
+    reviews._poll_live_reviewer()
+    application.processEvents()
+
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
+    )
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHandWarning56").property("visible") is False
+    assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+    for phase in (Phase.awaiting_verdict, Phase.review_needed):
+        reviews._store.list_active.return_value = [replace(reviews._store.record, phase=phase)]
+        reviews.refresh()
+        application.processEvents()
+        assert all(
+            find_control(window, name).property("visible") is False for name in ACTION_BUTTONS
+        )
+        assert find_control(window, "reviewByHandWarning56").property("visible") is False
+        assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+
+@pytest.mark.parametrize(
+    ("phase", "chip", "button", "edge"),
+    [
+        (Phase.review_needed, "review needed", "reviewPacket56Button", "accent"),
+        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "accent"),
+        (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
+    ],
+)
+def test_you_cards_keep_todays_chip_buttons_and_edge(phase, chip, button, edge):
+    _, _, window, _ = open_reviews(phase)
+
+    assert find_control(window, "reviewsPhase56").property("text") == chip
+    assert find_control(window, button).property("visible") is True
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE[edge])
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+
+
+def test_you_card_line_and_accessible_name_name_the_owner():
+    _, _, window, _ = open_reviews()
+
+    assert find_control(window, "reviewsOwnerLine56").property("text") == (
+        "GitKeeper is stopped. Start it on Home, or do this by hand."
+    )
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, review needed, GitKeeper is stopped. Start it on Home, or do this by hand."
+    )
+
+
+def test_ready_to_merge_card_has_no_owner_line():
+    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+
+    assert find_control(window, "reviewsOwnerLine56").property("visible") is False
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, ready to merge, your turn"
+    )
+
+
+def test_blocked_card_line_is_todays_reason():
+    _, _, window, _ = open_reviews(Phase.blocked)
+
+    assert find_control(window, "reviewsOwnerLine56").property("visible") is False
+    reason = find_control(window, "reviewsBlockedReason56")
+    assert reason.property("visible") is True
+    assert reason.property("text") == (
+        "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
+    )
+
+
+def test_blocked_accessible_name_resolves_the_missing_checks():
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(Phase.blocked)
+    reviews._store.list_active.return_value = [
+        replace(reviews._store.record, blocked_reason="checks_missing: lint, test")
+    ]
+    reviews.refresh()
+    application.processEvents()
+
+    resolved = (
+        "These required checks never ran: lint, test. "
+        "Compare their names in Settings with the workflow on GitHub."
+    )
+    assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
+    assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
+    assert "{checks}" not in find_control(window, "reviewsItem56").property("accessibleLabel")
+
+
+def test_reviews_tab_badge_counts_only_you_cards():
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(autopilot=True)
+    tab = find_control(window, "reviewsTabButton")
+    assert tab.property("badge") == ""
+
+    reviews._store.list_active.return_value = [
+        reviews._store.record,
+        replace(reviews._store.record, number=57, phase=Phase.ready_to_merge),
+    ]
+    reviews.refresh()
+    application.processEvents()
+    assert tab.property("badge") == "1"
+
+    reviews.setAutopilotOn(False)
+    reviews.refresh()
+    application.processEvents()
+    assert tab.property("badge") == "2"
+
+
+def test_owner_chip_and_by_hand_button_follow_the_chosen_language():
+    translator = Translator()
+    application, _, window, _ = open_reviews(autopilot=True, translator=translator)
+    by_hand = find_control(window, "reviewByHand56Button")
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    translator.select_language(1)
+    application.processEvents()
+    assert find_control(window, "reviewsPhase56").property("text") == "A continuación"
+    assert by_hand.property("text") == "Hazlo a mano"
+    assert by_hand.property("accessibleLabel") == "Hazlo a mano #56"
+
+
+def test_owner_strings_are_in_every_language():
+    from gitkeeper.ui import i18n
+
+    keys = (
+        "reviews.chip.fixing",
+        "reviews.chip.reviewing",
+        "reviews.chip.ciRunning",
+        "reviews.chip.upNext",
+        "reviews.action.byHand",
+        "reviews.byHandWarning",
+        "reviews.owner.accessible",
+        "reviews.owner.youTurn",
+        "reviews.owner.minute",
+        "reviews.owner.minutes",
+    )
+    for code, _ in i18n.LANGUAGES:
+        catalogue = i18n._CATALOGUES[code]
+        assert all(catalogue.get(key, "").strip() for key in keys), code
+        assert "{n}" in catalogue["reviews.owner.minutes"]
+        assert "{pr}" in catalogue["reviews.owner.accessible"]
+    assert i18n._CATALOGUES["es"]["reviews.chip.upNext"] != "Up next"
