@@ -1750,10 +1750,13 @@ def test_by_hand_collapses_on_the_next_phase_change():
 
 
 def test_running_card_hides_buttons_and_names_the_owner(monkeypatch):
+    from dataclasses import replace
+
     from tests.ui.test_reviews_viewmodel import live_step, set_live
 
     application, _, window, reviews = open_reviews(autopilot=True)
     click(window, "reviewByHand56Button")
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
     set_live(monkeypatch, live_step("fix", "opencode-go/hy4"))
     reviews._poll_live_reviewer()
     application.processEvents()
@@ -1772,6 +1775,28 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch):
     assert find_control(window, "reviewByHand56Button").property("visible") is False
     assert find_control(window, "reviewsLastModel56").property("visible") is False
     reviews._live_timer.stop()
+
+    set_live(monkeypatch, None)
+    reviews._poll_live_reviewer()
+    application.processEvents()
+
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
+    )
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHandWarning56").property("visible") is False
+    assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+    for phase in (Phase.awaiting_verdict, Phase.review_needed):
+        reviews._store.list_active.return_value = [replace(reviews._store.record, phase=phase)]
+        reviews.refresh()
+        application.processEvents()
+        assert all(
+            find_control(window, name).property("visible") is False for name in ACTION_BUTTONS
+        )
+        assert find_control(window, "reviewByHandWarning56").property("visible") is False
+        assert find_control(window, "reviewByHand56Button").property("visible") is True
 
 
 @pytest.mark.parametrize(
@@ -1820,6 +1845,25 @@ def test_blocked_card_line_is_todays_reason():
     assert reason.property("text") == (
         "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
     )
+
+
+def test_blocked_accessible_name_resolves_the_missing_checks():
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(Phase.blocked)
+    reviews._store.list_active.return_value = [
+        replace(reviews._store.record, blocked_reason="checks_missing: lint, test")
+    ]
+    reviews.refresh()
+    application.processEvents()
+
+    resolved = (
+        "These required checks never ran: lint, test. "
+        "Compare their names in Settings with the workflow on GitHub."
+    )
+    assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
+    assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
+    assert "{checks}" not in find_control(window, "reviewsItem56").property("accessibleLabel")
 
 
 def test_reviews_tab_badge_counts_only_you_cards():
