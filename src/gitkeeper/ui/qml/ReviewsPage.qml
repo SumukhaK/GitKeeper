@@ -145,8 +145,8 @@ Item {
             var live = reviewsViewModel.liveReviewer
             var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(live.startedAt)) / 60000))
             var key = live.kind === "fix" ? "reviews.owner.runningFix" : "reviews.owner.runningReview"
-            line = t[key].replace("{model}", live.model)
-                .replace("{time}", t["reviews.owner.minutes"].replace("{n}", minutes))
+            var duration = t[minutes === 1 ? "reviews.owner.minute" : "reviews.owner.minutes"]
+            line = t[key].replace("{model}", live.model).replace("{time}", duration.replace("{n}", minutes))
         }
         if (line === "") line = t["reviews.owner.youTurn"]
         return t["reviews.owner.accessible"].replace("{pr}", item.pr_number)
@@ -463,7 +463,7 @@ Item {
                         visible: item.owner === "gitkeeper" && item.phase !== "ci_pending"
                             && !card.byHandExpanded
                         text: t["reviews.action.byHand"]
-                        property string accessibleLabel: text + " for PR #" + item.pr_number
+                        property string accessibleLabel: text + " #" + item.pr_number
                         Accessible.name: accessibleLabel
                         tone: "ghost"; compact: true
                         onClicked: root.openByHand(item)
