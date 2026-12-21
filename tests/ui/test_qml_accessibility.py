@@ -1672,12 +1672,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {
-    "pass": "#3fb950",
-    "accent": "#ff6b2c",
-    "fail": "#f85149",
-    "hairline": "#1f1f23",
-}
+OWNER_EDGE = {"pass": "#3fb950", "accent": "#ff6b2c", "fail": "#f85149", "hairline": "#1f1f23"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
@@ -1691,7 +1686,6 @@ ACTION_BUTTONS = (
 
 def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
     _, _, window, _ = open_reviews(autopilot=True)
-
     assert find_control(window, "reviewsPhase56").property("text") == "Up next"
     line = find_control(window, "reviewsOwnerLine56")
     assert line.property("visible") is True
@@ -1701,7 +1695,7 @@ def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
     by_hand = find_control(window, "reviewByHand56Button")
     assert by_hand.property("visible") is True
     assert by_hand.property("text") == "Do it by hand"
-    assert by_hand.property("accessibleLabel") == "Do it by hand for PR #56"
+    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
         "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
     )
@@ -1709,7 +1703,6 @@ def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
 
 def test_ci_pending_card_has_no_buttons_or_escape_hatch():
     _, _, window, _ = open_reviews(Phase.ci_pending, autopilot=True)
-
     assert find_control(window, "reviewsPhase56").property("text") == "CI running"
     assert find_control(window, "reviewsOwnerLine56").property("text") == "Waiting for CI"
     assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
@@ -1749,27 +1742,28 @@ def test_by_hand_collapses_on_the_next_phase_change():
     assert find_control(window, "reviewByHand56Button").property("visible") is True
 
 
-def test_running_card_hides_buttons_and_names_the_owner(monkeypatch):
+@pytest.mark.parametrize(("shift", "duration"), [(0, "4 minutes"), (3, "1 minute")])
+def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, duration):
     from dataclasses import replace
+    from datetime import timedelta
 
     from tests.ui.test_reviews_viewmodel import live_step, set_live
 
     application, _, window, reviews = open_reviews(autopilot=True)
     click(window, "reviewByHand56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
-    set_live(monkeypatch, live_step("fix", "opencode-go/hy4"))
+    step = live_step("fix", "opencode-go/hy4")
+    step.started_at += timedelta(minutes=shift)
+    set_live(monkeypatch, step)
     reviews._poll_live_reviewer()
     application.processEvents()
 
     assert find_control(window, "reviewsPhase56").property("text") == "Fixing"
-    assert (
-        find_control(window, "reviewsOwnerLine56")
-        .property("text")
-        .startswith("hy4 is fixing this now · 4:")
-    )
+    owner_line = find_control(window, "reviewsOwnerLine56").property("text")
+    assert owner_line.startswith(f"hy4 is fixing this now · {4 - shift}:")
     assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["pass"])
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
-        "PR 56, fixing, hy4 is fixing this now, 4 minutes"
+        f"PR 56, fixing, hy4 is fixing this now, {duration}"
     )
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
     assert find_control(window, "reviewByHand56Button").property("visible") is False
@@ -1890,13 +1884,14 @@ def test_reviews_tab_badge_counts_only_you_cards():
 def test_owner_chip_and_by_hand_button_follow_the_chosen_language():
     translator = Translator()
     application, _, window, _ = open_reviews(autopilot=True, translator=translator)
+    by_hand = find_control(window, "reviewByHand56Button")
     assert find_control(window, "reviewsPhase56").property("text") == "Up next"
-
+    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
     translator.select_language(1)
     application.processEvents()
-
     assert find_control(window, "reviewsPhase56").property("text") == "A continuación"
-    assert find_control(window, "reviewByHand56Button").property("text") == "Hazlo a mano"
+    assert by_hand.property("text") == "Hazlo a mano"
+    assert by_hand.property("accessibleLabel") == "Hazlo a mano #56"
 
 
 def test_owner_strings_are_in_every_language():
@@ -1911,6 +1906,7 @@ def test_owner_strings_are_in_every_language():
         "reviews.byHandWarning",
         "reviews.owner.accessible",
         "reviews.owner.youTurn",
+        "reviews.owner.minute",
         "reviews.owner.minutes",
     )
     for code, _ in i18n.LANGUAGES:
