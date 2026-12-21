@@ -970,3 +970,12 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         autopilot = app.autopilot_factory(store)
         assert autopilot.actions.review_status == {REPO}
         assert app.reviews._actions.review_status == {REPO}
+
+
+def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
+    config, store = relay
+    app = compose(config, github=github_client(), store=store, database=store.path)
+    joined = []
+    monkeypatch.setattr(app.reviews._refresh_thread, "join", lambda *a: joined.append(1))
+    app.close()
+    assert joined == [1]
