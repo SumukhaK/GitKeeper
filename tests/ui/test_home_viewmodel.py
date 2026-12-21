@@ -211,7 +211,6 @@ def test_waiting_for_ci_wins_over_resting_models():
 
 def test_headline_follows_the_winning_situation_in_order():
     home = headline_home([record(604, Phase.ready_to_merge), record(591, Phase.ci_pending)])
-    store = home._store
     home._next_task_value = next_task(591)
     home._builder_line("#591: building with hy4")
     home.autopilotStatus("#604: reviewing with step-5")
@@ -221,14 +220,14 @@ def test_headline_follows_the_winning_situation_in_order():
     home._apply_builder("opened https://github.com/x/pull/1", "")
     home.tick()
     assert home.headline == "Your turn · #604 is ready to merge"
-    store.active = [record(591, Phase.ci_pending)]
+    home._store_snapshot.active = [record(591, Phase.ci_pending)]
     home.tick()
     assert home.headline == "Waiting · CI on #591"
-    store.active = [record(591, Phase.review_needed)]
-    store.resting = {"opencode-go/step-5": BACK_AT}
+    home._store_snapshot.active = [record(591, Phase.review_needed)]
+    home._store_snapshot.resting = {"opencode-go/step-5": BACK_AT}
     home.tick()
     assert home.headline == "Waiting · models back at 22:40"
-    store.active, store.resting = [], {}
+    home._store_snapshot.active, home._store_snapshot.resting = [], {}
     home.tick()
     assert home.headline == "Idle · nothing to do"
 
@@ -236,7 +235,7 @@ def test_headline_follows_the_winning_situation_in_order():
 def test_merged_pr_changes_the_headline_at_the_next_tick():
     home = headline_home([record(604, Phase.ready_to_merge)])
     assert home.headline == "Your turn · #604 is ready to merge"
-    home._store.active = []
+    home._store_snapshot.active = []
     home.tick()
     assert home.headline == "Idle · nothing to do"
 
@@ -244,7 +243,7 @@ def test_merged_pr_changes_the_headline_at_the_next_tick():
 @pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
 def test_a_vanished_running_pr_falls_through_at_the_next_tick(setup):
     home = setup()
-    home._store.active = []
+    home._store_snapshot.active = []
     home.tick()
     assert home.headline == "Idle · nothing to do"
 
@@ -253,7 +252,7 @@ def test_a_second_ready_pr_wins_once_the_running_pr_disappears():
     home = headline_home([record(604, Phase.review_needed), record(610, Phase.ready_to_merge)])
     home.autopilotStatus("#604: reviewing with step-5")
     assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
-    home._store.active = [record(610, Phase.ready_to_merge)]
+    home._store_snapshot.active = [record(610, Phase.ready_to_merge)]
     home.tick()
     assert home.headline == "Your turn · #610 is ready to merge"
 
@@ -702,7 +701,7 @@ def test_current_review_metrics_follow_the_active_store_record():
     assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
     assert home.currentReviewRounds == 1
 
-    store.active = [record(56, Phase.review_needed, 2, 3)]
+    home._store_snapshot.active = [record(56, Phase.review_needed, 2, 3)]
     home.tick()
     assert home.currentReviewRounds == 2
 
