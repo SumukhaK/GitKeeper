@@ -654,9 +654,7 @@ def test_resting_review_list_gives_the_card_to_you(phase):
 def test_resting_build_list_only_applies_to_fix_phases(phase):
     models = ("opencode-go/glm-5.3",)
     until = later(25)
-    relay, view_model = make(
-        phase, autopilot=True, fix_models=models, resting={models[0]: until}
-    )
+    relay, view_model = make(phase, autopilot=True, fix_models=models, resting={models[0]: until})
     relay.settings["model_catalog"] = "[]"
     view_model.refresh()
     assert view_model.items[0]["owner"] == "you"
