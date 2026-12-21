@@ -14,10 +14,11 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, process, state, usage
+from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.role_cards import builder_card
 
 _MAX_ENTRIES = 200
 AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -238,6 +239,7 @@ class HomeViewModel(QObject):
         self._builder_state = "idle"
         self._builder_message = ""
         self._builder_started = None
+        self._builder_task = ("", 0)
         self._headline = ""
         if translator is not None:
             translator.changed.connect(self.changed.emit)
@@ -310,6 +312,7 @@ class HomeViewModel(QObject):
     hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
+    builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -513,6 +516,7 @@ class HomeViewModel(QObject):
 
     @Slot(str, int)
     def startBuilder(self, repository: str, number: int) -> None:
+        self._builder_task = ("", 0)
         if self._start_builder is None or self._builder_thread is not None:
             return
         task = self._next_task_value
@@ -524,6 +528,7 @@ class HomeViewModel(QObject):
             self.changed.emit()
             return
         self._builder_state, self._builder_message = "starting", ""
+        self._builder_task = (repository, number)
         self.changed.emit()
         if not self._builder_async:
             self._apply_builder(*self._run_builder(task))
@@ -695,6 +700,23 @@ class HomeViewModel(QObject):
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
+        now = self._utcnow()
+        resting = {}
+        if self._store is not None:
+            with suppress(sqlite3.Error):
+                resting = self._store.resting_models(now)
+        fail = None
+        if self._builder_state == "failed" and self._builder_task[1]:
+            fail = (*self._builder_task, self._builder_message)
+        self._builder_card = builder_card(
+            translate=self._translator.text,
+            now=now,
+            live=live_steps.current("builder"),
+            build_models=self._ladder_pair()[1],
+            resting=resting,
+            next_task=self._next_task_value,
+            failure=fail,
+        )
         self.changed.emit()
 
     def _set_autopilot(self, enabled: bool) -> bool:
