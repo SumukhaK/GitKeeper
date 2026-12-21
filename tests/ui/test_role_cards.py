@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.live_steps import LiveStep
@@ -180,7 +179,7 @@ def test_tick_reads_an_injected_snapshot_without_store_io(monkeypatch):
 
 
 def test_tick_schedules_a_snapshot_refresh_off_the_ui_thread(monkeypatch):
-    QCoreApplication.instance() or QCoreApplication([])
+    QApplication.instance() or QApplication([])
     times, calls = [NOW], []
     store = FakeStore()
     home = make(store=store, times=times, utcnow=lambda: NOW, ladders=lambda: LADDERS)

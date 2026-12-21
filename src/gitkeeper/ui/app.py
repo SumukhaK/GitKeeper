@@ -39,14 +39,15 @@ def main(
     icon = window_icon()
     application.setWindowIcon(icon)
     engine = QQmlApplicationEngine()
+    translator = translator or Translator(store=store)
+    if home_view_model is not None:
+        home_view_model.translate = translator.text
+        home_view_model.tick()
     context = engine.rootContext()
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appReviewsViewModel", reviews_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
-    translator = translator or Translator(store=store)
-    if home_view_model is not None:
-        home_view_model.translate = translator.text
     context.setContextProperty("i18n", translator)
 
     qml_path = Path(__file__).parent / "qml" / "Main.qml"
