@@ -148,16 +148,24 @@ def test_translate_defaults_to_english_and_accepts_a_callback(translate, expecte
     assert (card["state"], card["edge"]) == ("empty", "none")
 
 
-def test_tick_reads_an_injected_snapshot_without_store_io(monkeypatch):
+def test_tick_reads_an_injected_snapshot_without_store_io():
+    def _boom(*_a, **_kw):
+        raise AssertionError("store called on the UI thread")
+
     store = FakeStore()
-    home = make(store=store, utcnow=lambda: NOW)
-    calls = []
-    for name in ("resting_models", "usage_since", "focus_pr", "last_build_failure"):
-        monkeypatch.setattr(store, name, lambda *a, _n=name: calls.append(_n))
-    home._store_snapshot = SimpleNamespace(active=(), resting=RESTING, failure=FAILURE)
-    monkeypatch.setattr(home, "_active", lambda: home._store_snapshot.active)
+    home = make(store=store, utcnow=lambda: NOW, ladders=lambda: LADDERS)
+    for name in ("list_active", "resting_models", "usage_since", "focus_pr", "last_build_failure"):
+        setattr(store, name, _boom)
+    home._store_snapshot = SimpleNamespace(
+        active=(),
+        resting=RESTING,
+        failure=FAILURE,
+        ladder=LADDERS,
+        focus=None,
+        no_models=False,
+    )
     home.tick()
-    assert calls == [] and home.builderCard["state"] == "stopped"
+    assert home.builderCard["state"] == "stopped"
     assert home.builderCard["line"] == LINE
 
 
