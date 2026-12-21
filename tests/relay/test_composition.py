@@ -401,7 +401,6 @@ def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypa
         )
     ) as app:
         app.store.put(PrRecord(REPO, 56, SHA, Phase.review_needed, 0, 0, None, None))
-        app.home._load_usage()
         app.home._auth_check = lambda: ""
         app.home._connection_check = lambda: {}
         app.home._connections_async = False

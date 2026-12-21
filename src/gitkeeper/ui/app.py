@@ -47,7 +47,6 @@ def main(
     translator = translator or Translator(store=store)
     if home_view_model is not None:
         home_view_model.translate = translator.text
-        home_view_model.tick()
     context.setContextProperty("i18n", translator)
 
     qml_path = Path(__file__).parent / "qml" / "Main.qml"

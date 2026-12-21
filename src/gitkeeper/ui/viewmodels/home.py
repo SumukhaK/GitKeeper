@@ -245,9 +245,7 @@ class HomeViewModel(QObject):
         self._builder_started = None
         self._builder_task = ("", 0)
         self._headline = ""
-        self._store_snapshot = SimpleNamespace(
-            active=(), resting={}, failure=None, ladder=(), focus=None, no_models=False
-        )
+        self._store_snapshot = SimpleNamespace(active=(), resting={}, failure=None)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -376,7 +374,10 @@ class HomeViewModel(QObject):
 
     def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The review and worker ladders; a missing one is empty."""
-        return (*self._store_snapshot.ladder, (), ())[:2]
+        ladders = ()
+        with suppress(sqlite3.Error, ValueError):
+            ladders = tuple(self._ladders()) if self._ladders else ()
+        return (*ladders, (), ())[:2]
 
     def _tracks_go(self) -> bool:
         key = self._quota_key() if self._quota_key is not None else ""
@@ -396,28 +397,16 @@ class HomeViewModel(QObject):
         else:
             since = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
         totals, resting = {}, {}
-        ladders = ()
-        with suppress(sqlite3.Error, ValueError):
-            ladders = tuple(self._ladders()) if self._ladders else ()
-        ladder_pair = (*ladders, (), ())[:2]
-        active, failure, focus, no_models = (), None, None, False
         if self._store is not None:
             with suppress(sqlite3.Error):
                 totals = {row.model: row for row in self._store.usage_since(since)}
                 resting = self._store.resting_models(now)
-                active = tuple(self._store.list_active())
-                failure = self._store.last_build_failure()
-                focus = self._store.focus_pr()
-                no_models = any(m and ladder.all_unavailable(m, self._store) for m in ladder_pair)
-        self._store_snapshot = SimpleNamespace(
-            active=active,
-            resting=resting,
-            failure=failure,
-            ladder=ladder_pair,
-            focus=focus,
-            no_models=no_models,
-        )
-        review, worker = ladder_pair
+                self._store_snapshot = SimpleNamespace(
+                    active=tuple(self._store.list_active()),
+                    resting=resting,
+                    failure=self._store.last_build_failure(),
+                )
+        review, worker = self._ladder_pair()
         self._usage_rows = [
             self._usage_row(model, totals[model], resting.get(model))
             for model in dict.fromkeys((*review, *worker, *totals))
@@ -551,6 +540,7 @@ class HomeViewModel(QObject):
             return
         self._builder_state, self._builder_message = "starting", ""
         self._builder_task = (repository, number)
+        self._store_snapshot.failure = None
         self.changed.emit()
         if not self._builder_async:
             self._apply_builder(*self._run_builder(task))
@@ -615,7 +605,8 @@ class HomeViewModel(QObject):
             for record in active:
                 if record.number == int(number):
                     return record
-        focus = self._store_snapshot.focus
+        with suppress(sqlite3.Error):
+            focus = self._store.focus_pr()
         if focus is not None:
             for record in active:
                 if (record.repository, record.number) == focus:
@@ -632,7 +623,11 @@ class HomeViewModel(QObject):
         self._current_phase = record.phase.value
 
     def _active(self):
-        return list(self._store_snapshot.active)
+        active = []
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):
+                active = self._store.list_active()
+        return active
 
     def _timer(self, started) -> str:
         seconds = max(0, int((self._now() - started).total_seconds()))
@@ -650,19 +645,29 @@ class HomeViewModel(QObject):
         return f"Working · {text}"
 
     def _no_models(self) -> bool:
-        return self._store_snapshot.no_models
+        if self._store is None or self._ladders is None:
+            return False
+        with suppress(sqlite3.Error, ValueError):
+            return any(
+                models and ladder.all_unavailable(models, self._store)
+                for models in self._ladder_pair()
+            )
+        return False
 
     def _resting_until(self, active):
+        if self._store is None or self._ladders is None:
+            return None
         review, worker = self._ladder_pair()
-        resting = self._store_snapshot.resting
         needed = []
         if any(record.phase in _REVIEW_PHASES for record in active):
             needed.append(review)
         if any(record.phase in _FIX_PHASES for record in active):
             needed.append(worker)
-        for models in needed:
-            if models and all(model in resting for model in models):
-                return min(resting[model] for model in models)
+        with suppress(sqlite3.Error, ValueError):
+            resting = self._store.resting_models(self._utcnow())
+            for models in needed:
+                if models and all(model in resting for model in models):
+                    return min(resting[model] for model in models)
         return None
 
     def _waiting_headline(self, active) -> str:
@@ -702,9 +707,6 @@ class HomeViewModel(QObject):
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
-        loaded = self._usage_loaded_at
-        if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
-            self._load_usage()
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
