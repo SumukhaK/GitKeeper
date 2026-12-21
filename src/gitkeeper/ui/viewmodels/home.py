@@ -7,8 +7,10 @@ import sqlite3
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -180,6 +182,7 @@ class HomeViewModel(QObject):
         quota_key=None,
         ladders=None,
         translator=None,
+        translate: Callable[[str], str] | None = None,
         quota_async=True,
         next_task=None,
         next_task_async=True,
@@ -220,6 +223,7 @@ class HomeViewModel(QObject):
         self._quota_async, self._quota_thread = quota_async, None
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
+        self.translate = translate or self._translator.text
         self._quota = usage.UsageSnapshot()
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
@@ -241,6 +245,7 @@ class HomeViewModel(QObject):
         self._builder_started = None
         self._builder_task = ("", 0)
         self._headline = ""
+        self._store_snapshot = SimpleNamespace(active=(), resting={}, failure=None)
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -256,6 +261,8 @@ class HomeViewModel(QObject):
                 self._state, self._status = "working", "Working"
             else:
                 self._state, self._status = "paused", "Autopilot off"
+        self._builder_card = builder_card(translate=self.translate, now=self._utcnow())
+        self._load_usage()
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -394,6 +401,11 @@ class HomeViewModel(QObject):
             with suppress(sqlite3.Error):
                 totals = {row.model: row for row in self._store.usage_since(since)}
                 resting = self._store.resting_models(now)
+                self._store_snapshot = SimpleNamespace(
+                    active=tuple(self._store.list_active()),
+                    resting=resting,
+                    failure=self._store.last_build_failure(),
+                )
         review, worker = self._ladder_pair()
         self._usage_rows = [
             self._usage_row(model, totals[model], resting.get(model))
@@ -516,7 +528,6 @@ class HomeViewModel(QObject):
 
     @Slot(str, int)
     def startBuilder(self, repository: str, number: int) -> None:
-        self._builder_task = ("", 0)
         if self._start_builder is None or self._builder_thread is not None:
             return
         task = self._next_task_value
@@ -529,6 +540,7 @@ class HomeViewModel(QObject):
             return
         self._builder_state, self._builder_message = "starting", ""
         self._builder_task = (repository, number)
+        self._store_snapshot.failure = None
         self.changed.emit()
         if not self._builder_async:
             self._apply_builder(*self._run_builder(task))
@@ -569,6 +581,8 @@ class HomeViewModel(QObject):
             self.append("OK" if done else "WARN", f"Builder: {status}")
             if done:
                 self.reloadNextTask()
+        fail = (*self._builder_task, self._builder_message)
+        self._store_snapshot.failure = fail if self._builder_state == "failed" else None
         self._headline = self._headline_text(self._active())
         self.changed.emit()
 
@@ -693,29 +707,18 @@ class HomeViewModel(QObject):
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
-        loaded = self._usage_loaded_at
-        if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
-            self._load_usage()
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
-        now = self._utcnow()
-        resting = {}
-        if self._store is not None:
-            with suppress(sqlite3.Error):
-                resting = self._store.resting_models(now)
-        fail = None
-        if self._builder_state == "failed" and self._builder_task[1]:
-            fail = (*self._builder_task, self._builder_message)
         self._builder_card = builder_card(
-            translate=self._translator.text,
-            now=now,
+            translate=self.translate,
+            now=self._utcnow(),
             live=live_steps.current("builder"),
             build_models=self._ladder_pair()[1],
-            resting=resting,
+            resting=self._store_snapshot.resting,
             next_task=self._next_task_value,
-            failure=fail,
+            failure=self._store_snapshot.failure,
         )
         self.changed.emit()
 

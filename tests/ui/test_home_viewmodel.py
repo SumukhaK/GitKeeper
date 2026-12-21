@@ -73,10 +73,11 @@ OFF = {"autopilot_on": False}
 
 
 class FakeStore:
-    def __init__(self, active=(), fail=False, focus=None, resting=None):
+    def __init__(self, active=(), fail=False, focus=None, resting=None, failure=None):
         self.settings, self.active, self.fail = {}, list(active), fail
         self.focus = focus
         self.resting = resting or {}
+        self.failure = failure
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -97,6 +98,9 @@ class FakeStore:
 
     def focus_pr(self):
         return self.focus
+
+    def last_build_failure(self):
+        return self.failure
 
 
 def make(auth="", store=None, times=None, **kwargs):

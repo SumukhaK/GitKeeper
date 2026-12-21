@@ -23,7 +23,10 @@ def seal(repository: str) -> str:
 
 
 def _card(**values) -> dict:
-    return {f: "" for f in _FIELDS} | {"state": "empty", "edge": "none", "number": 0, **values}
+    card = {f: "" for f in _FIELDS} | dict(state="empty", edge="none", number=0)
+    if repository := values.get("repository"):
+        values["seal"] = seal(repository)
+    return card | values
 
 
 def _text(translate, key, **values) -> str:
@@ -33,66 +36,47 @@ def _text(translate, key, **values) -> str:
     return text
 
 
-def _running_card(translate, now, build) -> dict:
+def _running(translate, now, build) -> dict:
     elapsed = max(0, int((now - build.started_at).total_seconds()))
     ago = max(0, int((now - build.at).total_seconds()))
-    ago_key = "builder.secondsAgo" if ago < 60 else "builder.minutesAgo"
-    ago_text = _text(translate, ago_key, n=ago if ago < 60 else ago // 60)
+    key = "builder.secondsAgo" if ago < 60 else "builder.minutesAgo"
+    ago_text = _text(translate, key, n=ago if ago < 60 else ago // 60)
+    stuck, repo, num = build.stale(now), build.repository, build.number
     note = ""
     if build.took_over_from:
         note = _text(translate, "builder.tookOver", model=short_name(build.took_over_from))
-    common = {
-        "model": short_name(build.model),
-        "modelNote": note,
-        "seal": seal(build.repository),
-        "repository": build.repository,
-        "number": build.number,
-        "timer": f"{elapsed // 60}:{elapsed % 60:02d}",
-    }
-    if build.stale(now):
-        return _card(
-            **common,
-            state="stuck",
-            headline=_text(translate, "builder.stuck", n=build.number),
-            line=_text(translate, "builder.stuckLine", timeout=_TIMEOUT),
-            edge="problem",
+    values = dict(model=short_name(build.model), modelNote=note, seal=seal(repo))
+    values |= dict(repository=repo, number=num, timer=f"{elapsed // 60}:{elapsed % 60:02d}")
+    if stuck:
+        values |= dict(
+            state="stuck", edge="problem", headline=_text(translate, "builder.stuck", n=num)
         )
-    return _card(
-        **common,
-        state="building",
-        headline=_text(translate, "builder.building", n=build.number, title=build.title),
-        line=f"{build.text} · {ago_text}",
-        edge="working",
-    )
+        values |= dict(line=_text(translate, "builder.stuckLine", timeout=_TIMEOUT))
+    else:
+        values |= dict(state="building", edge="working", line=f"{build.text} · {ago_text}")
+        values |= dict(headline=_text(translate, "builder.building", n=num, title=build.title))
+    return _card(**values)
 
 
-def _task_card(translate, next_task, first) -> dict:
-    if next_task.blocked_by:
+def _task(translate, next_task, first) -> dict:
+    repo, num = next_task.repository, next_task.number
+    values = dict(repository=repo, number=num, seal=seal(repo))
+    blocked = bool(next_task.blocked_by)
+    if blocked:
         blocker = min(next_task.blocked_by)
-        return _card(
-            state="waiting",
-            repository=next_task.repository,
-            number=next_task.number,
-            headline=_text(translate, "nextTask.waitingOn", n=f"#{blocker}"),
-            line=_text(
-                translate,
-                "builder.waitingLine",
-                repo=next_task.repository,
-                n=next_task.number,
-                blocker=blocker,
-            ),
+        values |= dict(
+            state="waiting", headline=_text(translate, "nextTask.waitingOn", n=f"#{blocker}")
         )
-    return _card(
-        state="ready",
-        model=first,
-        seal=seal(next_task.repository),
-        repository=next_task.repository,
-        number=next_task.number,
-        headline=_text(translate, "builder.ready", n=next_task.number, title=next_task.title),
-        line=_text(translate, "builder.readyLine", branch=next_task.branch),
-        primary=translate("nextTask.start"),
-        secondary=translate("reviews.action.workerPrompt"),
-    )
+        key, args = "builder.waitingLine", dict(repo=repo, n=num, blocker=blocker)
+    else:
+        values |= dict(state="ready", model=first, primary=translate("nextTask.start"))
+        values |= dict(secondary=translate("reviews.action.workerPrompt"))
+        key = "builder.ready"
+        args = dict(n=num, title=next_task.title)
+        values |= dict(headline=_text(translate, "builder.ready", **args))
+        key = "builder.readyLine"
+        args = dict(branch=next_task.branch)
+    return _card(**values, line=_text(translate, key, **args))
 
 
 def builder_card(
@@ -110,28 +94,22 @@ def builder_card(
     build = live if live is not None and live.kind == "build" else None
     first = short_name(build_models[0]) if build_models else ""
     if build is not None:
-        return _running_card(translate, now, build)
+        return _running(translate, now, build)
     if failure is not None:
-        repository, number, message = failure
+        repo, num, message = failure
         lines = message.splitlines()
-        return _card(
-            state="stopped",
-            seal=seal(repository),
-            repository=repository,
-            number=number,
-            headline=_text(translate, "builder.stopped", n=number),
-            line=lines[0] if lines else "",
-            edge="problem",
-        )
+        values = dict(state="stopped", repository=repo, number=num, edge="problem")
+        values |= dict(headline=_text(translate, "builder.stopped", n=num))
+        return _card(**values, line=lines[0] if lines else "")
     if build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
+        values = dict(state="resting", line=translate("builder.restingLine"))
         return _card(
-            state="resting",
+            **values,
             headline=_text(translate, "builder.resting", time=until.astimezone().strftime("%H:%M")),
-            line=translate("builder.restingLine"),
         )
     if next_task is not None:
-        return _task_card(translate, next_task, first)
+        return _task(translate, next_task, first)
     return _card(
         model=first, headline=translate("builder.empty"), line=translate("builder.emptyLine")
     )

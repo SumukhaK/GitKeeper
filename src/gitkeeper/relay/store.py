@@ -187,6 +187,14 @@ class RelayStore:
         ).fetchone()
         return int(row[0])
 
+    def last_build_failure(self) -> tuple[str, int, str] | None:
+        row = self._db.execute(
+            "SELECT repository, number, detail FROM events WHERE rowid = ("
+            "SELECT MAX(rowid) FROM events WHERE kind IN ('builder_start', 'builder_failed'))"
+            " AND kind = 'builder_failed'"
+        ).fetchone()
+        return tuple(row) if row is not None else None
+
     def list_active(self) -> list[PrRecord]:
         rows = self._db.execute(
             f"SELECT {_RECORD_COLUMNS} FROM pull_requests "

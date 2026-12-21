@@ -45,6 +45,8 @@ def main(
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
     translator = translator or Translator(store=store)
+    if home_view_model is not None:
+        home_view_model.translate = translator.text
     context.setContextProperty("i18n", translator)
 
     qml_path = Path(__file__).parent / "qml" / "Main.qml"
