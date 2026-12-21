@@ -1,7 +1,6 @@
 """Pure builders for the Home role cards."""
 
 import re
-from dataclasses import replace
 
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
@@ -70,28 +69,10 @@ def _task(translate, next_task, first) -> dict:
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(
-    translate,
-    now,
-    live,
-    active_builds=(),
-    build_models=(),
-    resting=None,
-    next_task=None,
-    failure=None,
-):
+def builder_card(translate, now, live, build_models=(), resting=None, next_task=None, failure=None):
     """The Builder card's state, first match wins, in the current language."""
     resting = resting or {}
-    live = live if live is not None and live.kind == "build" else None
-    build = active_builds[0] if active_builds else live
-    if build is not None and live is not None and build is not live:
-        build = replace(
-            build,
-            **{
-                key: getattr(live, key)
-                for key in ("text", "took_over_from", "at", "model", "title")
-            },
-        )
+    build = live if live is not None and live.kind == "build" else None
     first = short_name(build_models[0]) if build_models else ""
     if build is not None:
         return _running(translate, now, build)

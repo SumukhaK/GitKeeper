@@ -10,7 +10,6 @@ import time
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -154,7 +153,7 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
 
 class HomeViewModel(QObject):
     changed = Signal()
-    _quota_loaded = Signal(object, object)
+    _quota_loaded = Signal(object)
     _next_task_loaded = Signal(object, str)
     _builder_progress = Signal(str)
     _builder_finished = Signal(str, str)
@@ -224,6 +223,7 @@ class HomeViewModel(QObject):
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
         self.translate = translate or self._translator.text
+        self._build_models, self._resting, self._build_failure = (), {}, None
         self._quota = usage.UsageSnapshot()
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
@@ -243,18 +243,7 @@ class HomeViewModel(QObject):
         self._builder_state = "idle"
         self._builder_message = ""
         self._builder_started = None
-        self._builder_task = ("", 0)
         self._headline = ""
-        self._store_snapshot = SimpleNamespace(
-            active=(),
-            builds=(),
-            resting={},
-            failure=None,
-            review_models=(),
-            build_models=(),
-            focus=None,
-            no_models=False,
-        )
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -270,8 +259,6 @@ class HomeViewModel(QObject):
                 self._state, self._status = "working", "Working"
             else:
                 self._state, self._status = "paused", "Autopilot off"
-        self._builder_card = builder_card(translate=self.translate, now=self._utcnow(), live=None)
-        self._apply_usage(self._load_usage())
         self.tick()
 
     state = Property(str, lambda self: self._state, notify=changed)
@@ -396,49 +383,28 @@ class HomeViewModel(QObject):
     def setUsagePeriod(self, period: str) -> None:
         if period in _USAGE_PERIODS and period != self._usage_period:
             self._usage_period = period
-            self._apply_usage(self._load_usage())
+            self._load_usage()
 
-    def _load_usage(self):
-        """GitKeeper's own runs per model that ran, for any provider; off the UI thread."""
+    def _load_usage(self) -> None:
+        """GitKeeper's own runs per model that ran, for any provider."""
         now = self._utcnow()
         if self._usage_period == "week":
             since = now - timedelta(days=7)
         else:
             since = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-        totals, resting, snapshot = {}, {}, self._store_snapshot
+        totals, resting = {}, {}
         if self._store is not None:
             with suppress(sqlite3.Error):
                 totals = {row.model: row for row in self._store.usage_since(since)}
                 resting = self._store.resting_models(now)
-                review, worker = self._ladder_pair()
-                step = live_steps.current("builder")
-                snapshot = SimpleNamespace(
-                    active=tuple(self._store.list_active()),
-                    builds=(step,) if step is not None else (),
-                    resting=resting,
-                    failure=self._store.last_build_failure(),
-                    review_models=review,
-                    build_models=worker,
-                    focus=self._store.focus_pr(),
-                    no_models=self._no_models_for(review, worker),
-                )
-        rows = [
+                self._build_failure = self._store.last_build_failure()
+        review, worker = self._ladder_pair()
+        self._build_models, self._resting = worker, resting
+        self._usage_rows = [
             self._usage_row(model, totals[model], resting.get(model))
-            for model in dict.fromkeys((*snapshot.review_models, *snapshot.build_models, *totals))
+            for model in dict.fromkeys((*review, *worker, *totals))
             if model in totals
         ]
-        return SimpleNamespace(snapshot=snapshot, rows=rows)
-
-    def _no_models_for(self, review, worker) -> bool:
-        with suppress(sqlite3.Error, ValueError):
-            return any(
-                models and ladder.all_unavailable(models, self._store)
-                for models in (review, worker)
-            )
-        return False
-
-    def _apply_usage(self, data) -> None:
-        self._store_snapshot, self._usage_rows = data.snapshot, data.rows
         self._usage_loaded_at = self._now()
         self.changed.emit()
 
@@ -468,28 +434,23 @@ class HomeViewModel(QObject):
             return usage.UsageSnapshot(error="unreachable")
 
     def _fetch_quota(self, refresh: bool) -> None:
-        self._usage_loaded_at = self._now()
-        if self._quota_loading:
+        self._load_usage()
+        if self._quota_provider is None or self._quota_loading or not self._tracks_go():
             return
         key = self._quota_key() if self._quota_key is not None else None
         self._quota_loading = True
         self.changed.emit()
         if not self._quota_async:
-            return self._apply_quota(*self._quota_work(refresh, key))
+            return self._apply_quota(self._snapshot(refresh, key))
         self._quota_thread = threading.Thread(
-            target=lambda: self._quota_loaded.emit(*self._quota_work(refresh, key)),
+            target=lambda: self._quota_loaded.emit(self._snapshot(refresh, key)),
             name="gitkeeper-quota",
             daemon=True,
         )
         self._quota_thread.start()
 
-    def _quota_work(self, refresh, key):
-        go = self._quota_provider is not None and self._tracks_go()
-        return (self._snapshot(refresh, key) if go else usage.UsageSnapshot(), self._load_usage())
-
-    def _apply_quota(self, snapshot, data) -> None:
+    def _apply_quota(self, snapshot) -> None:
         self._quota_loading = False
-        self._apply_usage(data)
         if snapshot.error:
             self._quota_error = self._translator.text(
                 _ERROR_KEYS.get(snapshot.error, "quota.error.unreachable")
@@ -498,7 +459,7 @@ class HomeViewModel(QObject):
             self._quota, self._quota_error = snapshot, ""
             self._quota_source = snapshot.source
             self._quota_updated = self._now().strftime("%H:%M:%S")
-        self.tick()
+        self.changed.emit()
 
     @Slot()
     def refreshQuota(self) -> None:
@@ -571,7 +532,6 @@ class HomeViewModel(QObject):
             self.changed.emit()
             return
         self._builder_state, self._builder_message = "starting", ""
-        self._builder_task = (repository, number)
         self.changed.emit()
         if not self._builder_async:
             self._apply_builder(*self._run_builder(task))
@@ -612,8 +572,7 @@ class HomeViewModel(QObject):
             self.append("OK" if done else "WARN", f"Builder: {status}")
             if done:
                 self.reloadNextTask()
-        fail = (*self._builder_task, self._builder_message)
-        self._store_snapshot.failure = fail if self._builder_state == "failed" else None
+        self._usage_loaded_at = None
         self.tick()
 
     @Slot(str, str)
@@ -635,7 +594,8 @@ class HomeViewModel(QObject):
             for record in active:
                 if record.number == int(number):
                     return record
-        focus = self._store_snapshot.focus
+        with suppress(sqlite3.Error):
+            focus = self._store.focus_pr()
         if focus is not None:
             for record in active:
                 if (record.repository, record.number) == focus:
@@ -652,7 +612,11 @@ class HomeViewModel(QObject):
         self._current_phase = record.phase.value
 
     def _active(self):
-        return self._store_snapshot.active
+        active = []
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):
+                active = self._store.list_active()
+        return active
 
     def _timer(self, started) -> str:
         seconds = max(0, int((self._now() - started).total_seconds()))
@@ -670,21 +634,29 @@ class HomeViewModel(QObject):
         return f"Working · {text}"
 
     def _no_models(self) -> bool:
-        return self._store_snapshot.no_models
+        if self._store is None or self._ladders is None:
+            return False
+        with suppress(sqlite3.Error, ValueError):
+            return any(
+                models and ladder.all_unavailable(models, self._store)
+                for models in self._ladder_pair()
+            )
+        return False
 
     def _resting_until(self, active):
-        snap = self._store_snapshot
-        needed = [
-            models
-            for phases, models in (
-                (_REVIEW_PHASES, snap.review_models),
-                (_FIX_PHASES, snap.build_models),
-            )
-            if any(record.phase in phases for record in active)
-        ]
-        for models in needed:
-            if models and all(model in snap.resting for model in models):
-                return min(snap.resting[model] for model in models)
+        if self._store is None or self._ladders is None:
+            return None
+        review, worker = self._ladder_pair()
+        needed = []
+        if any(record.phase in _REVIEW_PHASES for record in active):
+            needed.append(review)
+        if any(record.phase in _FIX_PHASES for record in active):
+            needed.append(worker)
+        with suppress(sqlite3.Error, ValueError):
+            resting = self._store.resting_models(self._utcnow())
+            for models in needed:
+                if models and all(model in resting for model in models):
+                    return min(resting[model] for model in models)
         return None
 
     def _waiting_headline(self, active) -> str:
@@ -726,20 +698,19 @@ class HomeViewModel(QObject):
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
         loaded = self._usage_loaded_at
         if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
-            self._fetch_quota(False)
+            self._load_usage()
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
         self._builder_card = builder_card(
-            translate=self.translate,
-            now=self._utcnow(),
-            live=live_steps.current("builder"),
-            active_builds=self._store_snapshot.builds,
-            build_models=self._store_snapshot.build_models,
-            resting=self._store_snapshot.resting,
+            self.translate,
+            self._utcnow(),
+            live_steps.current("builder"),
+            build_models=self._build_models,
+            resting=self._resting,
             next_task=self._next_task_value,
-            failure=self._store_snapshot.failure,
+            failure=self._build_failure,
         )
         self.changed.emit()
 
