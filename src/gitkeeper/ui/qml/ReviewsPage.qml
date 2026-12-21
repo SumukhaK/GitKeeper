@@ -20,6 +20,7 @@ Item {
     }
     Connections {
         target: reviewsViewModel
+        function onItemsChanged() { root.pruneByHand() }
         function onActionCompleted(action, repository, prNumber, result) {
             var item = { repository: repository, pr_number: prNumber }
             var text = result ? result : ""
@@ -103,6 +104,20 @@ Item {
     }
     function byHandOpen(item) { return root.byHand[root.itemKey(item)] === item.phase }
     function openByHand(item) { root.remember("byHand", root.itemKey(item), item.phase) }
+    function pruneByHand() {
+        var eligible = {}
+        var items = reviewsViewModel ? reviewsViewModel.items : []
+        for (var i = 0; i < items.length; i++) {
+            var entry = items[i]
+            if (entry.owner === "gitkeeper" && entry.phase !== "ci_pending")
+                eligible[root.itemKey(entry)] = entry.phase
+        }
+        var next = {}
+        for (var key in root.byHand) {
+            if (eligible[key] === root.byHand[key]) next[key] = root.byHand[key]
+        }
+        root.byHand = next
+    }
     function ownerColor(item) {
         if (item.owner === "running") return theme.pass
         if (item.owner === "gitkeeper") return theme.hairline
@@ -117,8 +132,15 @@ Item {
         if (item.phase === "ci_pending") return t["reviews.chip.ciRunning"]
         return t["reviews.chip.upNext"]
     }
+    function blockedReason(item) {
+        // "checks_missing: lint, test" is a code and its details.
+        var reason = item.blocked_reason.split(": ")
+        return (t["blocked." + reason[0]] || item.blocked_reason)
+            .replace("{checks}", reason.slice(1).join(": "))
+            .replace("{asks}", reason.slice(1).join(": "))
+    }
     function accessibleName(item) {
-        var line = item.ownerLine
+        var line = item.phase === "blocked" ? blockedReason(item) : item.ownerLine
         if (item.owner === "running") {
             var live = reviewsViewModel.liveReviewer
             var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(live.startedAt)) / 60000))
@@ -288,13 +310,9 @@ Item {
                     color: theme.text; font.pixelSize: 11
                 }
                 Text {
-                    // "checks_missing: lint, test" is a code and its details.
-                    readonly property var reason: item.blocked_reason.split(": ")
                     objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
                     visible: item.phase === "blocked" && text !== ""
-                    text: (t["blocked." + reason[0]] || item.blocked_reason)
-                        .replace("{checks}", reason.slice(1).join(": "))
-                        .replace("{asks}", reason.slice(1).join(": "))
+                    text: root.blockedReason(item)
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.text; font.pixelSize: 11
                 }
