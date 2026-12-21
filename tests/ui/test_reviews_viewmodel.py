@@ -1,17 +1,25 @@
+import ast
+import os
 import sqlite3
 import threading
 from collections import namedtuple
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import call as mock_call
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.ui.i18n import Translator
 
 REPO = "SumukhaK/Setu-mobile"
 TEMPLATES = {
@@ -48,6 +56,11 @@ Pr = namedtuple(
 )
 Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
+
+
+@pytest.fixture(autouse=True)
+def qt_application():
+    return QApplication.instance() or QApplication([])
 
 
 def test_build_items_uses_the_store_it_is_given(tmp_path):
@@ -155,6 +168,9 @@ def make(
     autopilot=False,
     translator=None,
     review_status=(),
+    review_models=(),
+    fix_models=(),
+    resting=None,
 ):
     from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
@@ -193,7 +209,7 @@ def make(
     relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
     relay.set_setting.side_effect = lambda key, value: relay.settings.__setitem__(key, value)
     relay.focus_pr.return_value = None
-    relay.resting_models.return_value = {}
+    relay.resting_models.return_value = {} if resting is None else resting
     relay.last_model.return_value = ""
     templates = TEMPLATES if templates is None else templates
     checks = {REPO: ("unit-tests", "detekt")} if required_checks is None else required_checks
@@ -205,6 +221,7 @@ def make(
         autopilot_enabled=autopilot,
         review_status=review_status,
         translator=translator,
+        ladders=lambda store: (review_models, fix_models),
     )
 
 
@@ -213,6 +230,19 @@ def call(view_model, method, text=CHANGES):
     if method == "submit_verdict":
         args.append(text)
     return getattr(view_model, method)(*args)
+
+
+STOPPED = "GitKeeper is stopped. Start it on Home, or do this by hand."
+OWNERS = {
+    Phase.ci_pending: ("gitkeeper", "Waiting for CI"),
+    Phase.ready_to_merge: ("you", ""),
+    Phase.blocked: ("you", Translator().text("blocked.ci_infrastructure")),
+    Phase.done: ("gitkeeper", ""),
+    R: ("you", STOPPED),
+    A: ("you", STOPPED),
+    Phase.changes_requested: ("you", STOPPED),
+    C: ("you", STOPPED),
+}
 
 
 @pytest.mark.parametrize("phase", list(Phase))
@@ -236,6 +266,7 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
         HEAD if phase is Phase.ready_to_merge else None,
         "",
         "",
+        *OWNERS[phase],
     )
     assert view_model.review_waiting is (phase in (R, A))
 
@@ -504,3 +535,196 @@ def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
     assert call(view_model, "submit_verdict", APPROVE) == ""
     assert not relay.post_pr_comment.called
     assert view_model.error_message
+
+
+def live_step(kind="fix", model="opencode-go/hy4", number=56):
+    started = datetime.now(timezone.utc) - timedelta(minutes=4, seconds=12)
+    return SimpleNamespace(
+        kind=kind,
+        model=model,
+        repository=REPO,
+        number=number,
+        title="Add fox pet",
+        started_at=started,
+        at=started,
+        took_over_from="",
+        text="Starting",
+    )
+
+
+def set_live(monkeypatch, value):
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    monkeypatch.setattr(reviews_module.live_steps, "current", lambda role: value)
+
+
+def test_only_runs_reviews_reads_the_autopilot_switch():
+    import gitkeeper.ui.viewmodels.reviews as reviews_module
+
+    tree = ast.parse(Path(reviews_module.__file__).read_text(encoding="utf-8"))
+    readers = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef)
+        and any(
+            isinstance(child, ast.Attribute)
+            and child.attr in ("autopilotEnabled", "autopilotPaused")
+            for child in ast.walk(node)
+        )
+    }
+    assert readers == {"_runs_reviews"}
+
+
+def test_runs_reviews_needs_the_autopilot_on_and_not_paused():
+    relay, view_model = make(autopilot=True)
+    assert view_model._runs_reviews() is True
+    relay.settings["autopilot_paused"] = "true"
+    view_model.setAutopilotOn(True)
+    assert view_model._runs_reviews() is False
+    view_model.setAutopilotOn(False)
+    assert view_model._runs_reviews() is False
+
+
+def test_live_reviewer_slot_makes_the_card_running(monkeypatch):
+    _, view_model = make(R)
+    view_model.refresh()
+    assert view_model.liveReviewer == {}
+    assert view_model._live_timer.isActive() is False
+    set_live(monkeypatch, live_step())
+    view_model._poll_live_reviewer()
+    assert view_model.liveReviewer["kind"] == "fix"
+    assert view_model.liveReviewer["model"] == "hy4"
+    assert view_model.liveReviewer["repository"] == REPO
+    assert view_model.liveReviewer["number"] == 56
+    assert view_model._live_timer.isActive() is True
+    assert view_model.items[0]["owner"] == "running"
+    assert view_model.items[0]["ownerLine"].startswith("hy4 is fixing this now · 4:")
+    set_live(monkeypatch, None)
+    view_model._poll_live_reviewer()
+    assert view_model.liveReviewer == {}
+    assert view_model._live_timer.isActive() is False
+    assert view_model.items[0]["owner"] == "you"
+
+
+def test_review_needed_with_a_live_fix_slot_is_running(monkeypatch):
+    _, view_model = make(R, autopilot=True)
+    view_model.refresh()
+    assert view_model.items[0]["owner"] == "gitkeeper"
+    set_live(monkeypatch, live_step())
+    view_model._poll_live_reviewer()
+    assert view_model.items[0]["owner"] == "running"
+    assert "hy4 is fixing this now" in view_model.items[0]["ownerLine"]
+    set_live(monkeypatch, None)
+    view_model._poll_live_reviewer()
+    assert view_model.items[0]["owner"] == "gitkeeper"
+
+
+def test_a_reviewing_slot_names_the_reviewer(monkeypatch):
+    _, view_model = make(A)
+    view_model.refresh()
+    set_live(monkeypatch, live_step("review", "opencode-go/step-5"))
+    view_model._poll_live_reviewer()
+    assert view_model.items[0]["owner"] == "running"
+    assert view_model.items[0]["ownerLine"].startswith("step-5 is reviewing this now · 4:")
+
+
+def test_stopped_versus_running_gitkeeper():
+    _, stopped = make(R)
+    _, running = make(R, autopilot=True)
+    stopped.refresh()
+    running.refresh()
+    assert (stopped.items[0]["owner"], stopped.items[0]["ownerLine"]) == ("you", STOPPED)
+    assert (running.items[0]["owner"], running.items[0]["ownerLine"]) == (
+        "gitkeeper",
+        "GitKeeper reviews this next · round 2 of 3",
+    )
+
+
+@pytest.mark.parametrize("phase", [M, B])
+def test_merge_and_blocked_cards_are_yours(phase):
+    _, view_model = make(phase, autopilot=True)
+    view_model.refresh()
+    assert view_model.items[0]["owner"] == "you"
+    assert view_model.items[0]["ownerLine"] == OWNERS[phase][1]
+
+
+def test_ci_pending_belongs_to_gitkeeper_and_waits():
+    _, view_model = make(Phase.ci_pending, autopilot=True)
+    view_model.refresh()
+    assert (view_model.items[0]["owner"], view_model.items[0]["ownerLine"]) == (
+        "gitkeeper",
+        "Waiting for CI",
+    )
+
+
+@pytest.mark.parametrize(
+    ("phase", "line"),
+    [
+        (R, "GitKeeper reviews this next · round 2 of 3"),
+        (A, "GitKeeper reviews this next · round 2 of 3"),
+        (Phase.changes_requested, "GitKeeper fixes this next · 2 review points"),
+        (C, "GitKeeper fixes the failing checks next · attempt 2 of 3"),
+    ],
+)
+def test_gitkeeper_cards_name_the_next_step(phase, line):
+    prompt = "Fix this.\n\nEarlier asks that are still open:\nAsk 1: one\n\nAsk 2: two"
+    _, view_model = make(
+        phase,
+        autopilot=True,
+        worker_prompt=prompt if phase is Phase.changes_requested else None,
+    )
+    view_model.refresh()
+    assert (view_model.items[0]["owner"], view_model.items[0]["ownerLine"]) == (
+        "gitkeeper",
+        line,
+    )
+
+
+def later(minutes=40):
+    return datetime.now(timezone.utc) + timedelta(minutes=minutes)
+
+
+@pytest.mark.parametrize("phase", [R, A])
+def test_resting_review_list_gives_the_card_to_you(phase):
+    models = ("opencode-go/hy4", "opencode-go/step-5")
+    earliest = later(30)
+    _, view_model = make(
+        phase,
+        autopilot=True,
+        review_models=models,
+        resting={models[0]: later(40), models[1]: earliest},
+    )
+    view_model.refresh()
+    assert view_model.items[0]["owner"] == "you"
+    assert view_model.items[0]["ownerLine"] == (
+        f"Every review model is resting until {earliest.astimezone():%H:%M}. "
+        "Wait, or do this by hand."
+    )
+
+
+@pytest.mark.parametrize("phase", [Phase.changes_requested, C])
+def test_resting_build_list_only_applies_to_fix_phases(phase):
+    models = ("opencode-go/glm-5.3",)
+    until = later(25)
+    _, view_model = make(phase, autopilot=True, fix_models=models, resting={models[0]: until})
+    view_model.refresh()
+    assert view_model.items[0]["owner"] == "you"
+    assert f"until {until.astimezone():%H:%M}" in view_model.items[0]["ownerLine"]
+    assert "Every build model is resting" in view_model.items[0]["ownerLine"]
+    _, review = make(R, autopilot=True, fix_models=models, resting={models[0]: until})
+    review.refresh()
+    assert review.items[0]["owner"] == "gitkeeper"
+
+
+def test_you_count_counts_only_you_cards():
+    relay, view_model = make(autopilot=True)
+    relay.list_active.return_value = [
+        relay.record,
+        replace(relay.record, number=57, phase=M),
+    ]
+    view_model.refresh()
+    assert [item["owner"] for item in view_model.items] == ["gitkeeper", "you"]
+    assert view_model.youCount == 1
+    view_model.setAutopilotOn(False)
+    view_model.refresh()
+    assert view_model.youCount == 2
