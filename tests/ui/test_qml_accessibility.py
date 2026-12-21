@@ -1753,13 +1753,16 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch):
     from tests.ui.test_reviews_viewmodel import live_step, set_live
 
     application, _, window, reviews = open_reviews(autopilot=True)
+    click(window, "reviewByHand56Button")
     set_live(monkeypatch, live_step("fix", "opencode-go/hy4"))
     reviews._poll_live_reviewer()
     application.processEvents()
 
     assert find_control(window, "reviewsPhase56").property("text") == "Fixing"
-    assert find_control(window, "reviewsOwnerLine56").property("text").startswith(
-        "hy4 is fixing this now · 4:"
+    assert (
+        find_control(window, "reviewsOwnerLine56")
+        .property("text")
+        .startswith("hy4 is fixing this now · 4:")
     )
     assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["pass"])
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
@@ -1838,6 +1841,18 @@ def test_reviews_tab_badge_counts_only_you_cards():
     reviews.refresh()
     application.processEvents()
     assert tab.property("badge") == "2"
+
+
+def test_owner_chip_and_by_hand_button_follow_the_chosen_language():
+    translator = Translator()
+    application, _, window, _ = open_reviews(autopilot=True, translator=translator)
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+
+    translator.select_language(1)
+    application.processEvents()
+
+    assert find_control(window, "reviewsPhase56").property("text") == "A continuación"
+    assert find_control(window, "reviewByHand56Button").property("text") == "Hazlo a mano"
 
 
 def test_owner_strings_are_in_every_language():

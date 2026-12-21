@@ -7,6 +7,7 @@ Item {
     property var reviewsViewModel
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
     property var workerPromptExpanded: ({})
+    property var byHand: ({})
     readonly property var t: i18n.strings
 
     Theme { id: theme }
@@ -100,6 +101,36 @@ Item {
         if (action === "reviewReset") return "danger"
         return "ghost"
     }
+    function byHandOpen(item) { return root.byHand[root.itemKey(item)] === item.phase }
+    function openByHand(item) { root.remember("byHand", root.itemKey(item), item.phase) }
+    function ownerColor(item) {
+        if (item.owner === "running") return theme.pass
+        if (item.owner === "gitkeeper") return theme.hairline
+        if (item.phase === "blocked") return theme.fail
+        return theme.accent
+    }
+    function chipText(item) {
+        if (item.owner === "you") return t["phase." + item.phase]
+        if (item.owner === "running")
+            return reviewsViewModel.liveReviewer.kind === "fix"
+                ? t["reviews.chip.fixing"] : t["reviews.chip.reviewing"]
+        if (item.phase === "ci_pending") return t["reviews.chip.ciRunning"]
+        return t["reviews.chip.upNext"]
+    }
+    function accessibleName(item) {
+        var line = item.ownerLine
+        if (item.owner === "running") {
+            var live = reviewsViewModel.liveReviewer
+            var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(live.startedAt)) / 60000))
+            var key = live.kind === "fix" ? "reviews.owner.runningFix" : "reviews.owner.runningReview"
+            line = t[key].replace("{model}", live.model)
+                .replace("{time}", t["reviews.owner.minutes"].replace("{n}", minutes))
+        }
+        if (line === "") line = t["reviews.owner.youTurn"]
+        return t["reviews.owner.accessible"].replace("{pr}", item.pr_number)
+            .replace("{chip}", chipText(item).toLowerCase())
+            .replace("{line}", line.replace(" · ", ", "))
+    }
 
     ColumnLayout {
         id: autopilotBar
@@ -165,7 +196,9 @@ Item {
         delegate: Rectangle {
             id: card
             property var item: modelData; property string key: root.itemKey(item)
-            property string accessibleLabel: "Review for " + item.repository + " PR #" + item.pr_number
+            readonly property bool byHandExpanded: item.owner === "gitkeeper" && root.byHandOpen(item)
+            readonly property bool buttonsVisible: item.owner === "you" || card.byHandExpanded
+            readonly property string accessibleLabel: root.accessibleName(item)
             readonly property string prompt: item.worker_prompt !== ""
                 ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
             readonly property bool promptOpen: root.promptIsOpen(item)
@@ -177,6 +210,7 @@ Item {
             Accessible.name: accessibleLabel
 
             Rectangle {
+                objectName: "reviewsEdge" + item.pr_number
                 width: 2
                 radius: 1
                 anchors.left: parent.left
@@ -184,7 +218,7 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.topMargin: 11
                 anchors.bottomMargin: 11
-                color: root.phaseColor(item)
+                color: root.ownerColor(item)
             }
 
             ColumnLayout {
@@ -206,7 +240,7 @@ Item {
                             id: phaseChip
                             objectName: "reviewsPhase" + item.pr_number
                             anchors.centerIn: parent
-                            text: card.busyAction === "merge" ? t["reviews.action.merging"] : t["phase." + item.phase]
+                            text: card.busyAction === "merge" ? t["reviews.action.merging"] : root.chipText(item)
                             textFormat: Text.PlainText; Accessible.name: text
                             color: root.phaseColor(item)
                             font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
@@ -247,6 +281,13 @@ Item {
                     font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textStrong
                 }
                 Text {
+                    objectName: "reviewsOwnerLine" + item.pr_number; Layout.fillWidth: true
+                    visible: item.ownerLine !== "" && item.phase !== "blocked"
+                    text: item.ownerLine
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+                    color: theme.text; font.pixelSize: 11
+                }
+                Text {
                     // "checks_missing: lint, test" is a code and its details.
                     readonly property var reason: item.blocked_reason.split(": ")
                     objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
@@ -259,7 +300,7 @@ Item {
                 }
                 Text {
                     objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
-                    visible: item.last_model !== ""
+                    visible: item.last_model !== "" && item.owner !== "running"
                     text: t["reviews.lastModel"].replace("{model}", item.last_model)
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
@@ -276,7 +317,7 @@ Item {
                     objectName: "reviewVerdict" + item.pr_number + "Scroll"; Layout.fillWidth: true
                     // Grows with the text up to about eight lines, then scrolls.
                     Layout.preferredHeight: Math.max(54, Math.min(verdictInput.implicitHeight, 140))
-                    visible: root.allows(item, "submit_verdict")
+                    visible: root.allows(item, "submit_verdict") && card.buttonsVisible
                     ScrollBar.vertical: ScrollBar {
                         objectName: "reviewVerdict" + item.pr_number + "ScrollBar"
                         parent: verdictScroll
@@ -309,7 +350,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: promptOpen ? promptColumn.implicitHeight + 18 : 42
-                    visible: prompt !== ""
+                    visible: prompt !== "" && card.buttonsVisible
                     radius: theme.radiusSmall
                     color: theme.inset
                     border.width: 1
@@ -353,6 +394,13 @@ Item {
                         }
                     }
                 }
+                Text {
+                    objectName: "reviewByHandWarning" + item.pr_number; Layout.fillWidth: true
+                    visible: card.byHandExpanded
+                    text: t["reviews.byHandWarning"]
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+                    color: theme.dim; font.pixelSize: 10
+                }
                 Flow {
                     Layout.fillWidth: true; spacing: 8
                     Repeater {
@@ -371,7 +419,8 @@ Item {
                         ]
                         model: actions
                         delegate: GkButton {
-                            objectName: modelData[0] + item.pr_number + "Button"; visible: modelData[2]
+                            objectName: modelData[0] + item.pr_number + "Button"
+                            visible: modelData[2] && card.buttonsVisible
                             readonly property bool merging: modelData[0] === "reviewMerge" && card.busyAction === "merge"
                             property string accessibleLabel: text + " for PR #" + item.pr_number
                             text: merging ? t["reviews.action.merging"] : modelData[1]
@@ -390,6 +439,16 @@ Item {
                                 else if (modelData[0] === "reviewReset") reviewsViewModel.reset(item.repository, item.pr_number)
                             }
                         }
+                    }
+                    GkButton {
+                        objectName: "reviewByHand" + item.pr_number + "Button"
+                        visible: item.owner === "gitkeeper" && item.phase !== "ci_pending"
+                            && !card.byHandExpanded
+                        text: t["reviews.action.byHand"]
+                        property string accessibleLabel: text + " for PR #" + item.pr_number
+                        Accessible.name: accessibleLabel
+                        tone: "ghost"; compact: true
+                        onClicked: root.openByHand(item)
                     }
                     Text {
                         objectName: "reviewCopyFeedback" + item.pr_number

@@ -146,7 +146,8 @@ Rectangle {
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
-                    badge: root.queueCount > 0 ? String(root.queueCount) : ""
+                    badge: root.reviewsModel && root.reviewsModel.youCount > 0
+                        ? String(root.reviewsModel.youCount) : ""
                     readonly property bool current: pageStack.currentIndex === 1
                     foreground: current ? theme.text : theme.muted
                     onClicked: pageStack.currentIndex = 1
