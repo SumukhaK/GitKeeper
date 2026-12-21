@@ -203,7 +203,7 @@ class Composition:
         self._stop.set()
         self.wake.set()
         self._step_wanted.set()
-        for thread in (self._thread, self._stepper):
+        for thread in (self._thread, self._stepper, self.reviews._refresh_thread):
             if thread is not None:
                 thread.join()
         self.store.close()
