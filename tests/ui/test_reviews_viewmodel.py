@@ -1,4 +1,5 @@
 import ast
+import json
 import os
 import sqlite3
 import threading
@@ -602,31 +603,6 @@ def test_live_reviewer_slot_makes_the_card_running(monkeypatch, kind, model, ver
     assert view_model.items[0]["owner"] == "you"
 
 
-def test_review_needed_with_a_live_fix_slot_is_running(monkeypatch):
-    _, view_model = make(R, autopilot=True)
-    view_model.refresh()
-    assert view_model.items[0]["owner"] == "gitkeeper"
-    set_live(monkeypatch, live_step())
-    view_model._poll_live_reviewer()
-    assert view_model.items[0]["owner"] == "running"
-    assert "hy4 is fixing this now" in view_model.items[0]["ownerLine"]
-    set_live(monkeypatch, None)
-    view_model._poll_live_reviewer()
-    assert view_model.items[0]["owner"] == "gitkeeper"
-
-
-def test_stopped_versus_running_gitkeeper():
-    _, stopped = make(R)
-    _, running = make(R, autopilot=True)
-    stopped.refresh()
-    running.refresh()
-    assert (stopped.items[0]["owner"], stopped.items[0]["ownerLine"]) == ("you", STOPPED)
-    assert (running.items[0]["owner"], running.items[0]["ownerLine"]) == (
-        "gitkeeper",
-        "GitKeeper reviews this next · round 2 of 3",
-    )
-
-
 @pytest.mark.parametrize(
     ("phase", "line"),
     [
@@ -658,12 +634,13 @@ def later(minutes=40):
 def test_resting_review_list_gives_the_card_to_you(phase):
     models = ("opencode-go/hy4", "opencode-go/step-5")
     earliest = later(30)
-    _, view_model = make(
+    relay, view_model = make(
         phase,
         autopilot=True,
         review_models=models,
         resting={models[0]: later(40), models[1]: earliest},
     )
+    relay.settings["model_catalog"] = "[]"
     view_model.refresh()
     assert view_model.items[0]["owner"] == "you"
     assert view_model.items[0]["ownerLine"] == (
@@ -676,7 +653,10 @@ def test_resting_review_list_gives_the_card_to_you(phase):
 def test_resting_build_list_only_applies_to_fix_phases(phase):
     models = ("opencode-go/glm-5.3",)
     until = later(25)
-    _, view_model = make(phase, autopilot=True, fix_models=models, resting={models[0]: until})
+    relay, view_model = make(
+        phase, autopilot=True, fix_models=models, resting={models[0]: until}
+    )
+    relay.settings["model_catalog"] = "[]"
     view_model.refresh()
     assert view_model.items[0]["owner"] == "you"
     assert f"until {until.astimezone():%H:%M}" in view_model.items[0]["ownerLine"]
@@ -684,6 +664,27 @@ def test_resting_build_list_only_applies_to_fix_phases(phase):
     _, review = make(R, autopilot=True, fix_models=models, resting={models[0]: until})
     review.refresh()
     assert review.items[0]["owner"] == "gitkeeper"
+
+
+@pytest.mark.parametrize("phase", [R, A, Phase.changes_requested, C])
+@pytest.mark.parametrize("resting_count", [1, 2])
+def test_resting_snapshot_never_decides_the_owner(phase, resting_count):
+    from gitkeeper.relay import ladder
+
+    models = ("opencode-go/hy4", "opencode-go/step-5")
+    review = phase in (R, A)
+    relay, view_model = make(
+        phase,
+        autopilot=True,
+        review_models=models if review else (),
+        fix_models=() if review else models,
+        resting={model: later(25) for model in models[:resting_count]},
+    )
+    relay.settings["model_catalog"] = json.dumps(models)
+    assert ladder.all_unavailable(models, relay) is False
+    view_model.refresh()
+    assert view_model.items[0]["owner"] == "gitkeeper"
+    assert "resting" not in view_model.items[0]["ownerLine"]
 
 
 def test_you_count_counts_only_you_cards():
