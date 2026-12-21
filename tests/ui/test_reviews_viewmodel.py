@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
+from gitkeeper.relay import ladder
 from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.ui.i18n import Translator
@@ -669,8 +670,6 @@ def test_resting_build_list_only_applies_to_fix_phases(phase):
 @pytest.mark.parametrize("phase", [R, A, Phase.changes_requested, C])
 @pytest.mark.parametrize("resting_count", [1, 2])
 def test_resting_snapshot_never_decides_the_owner(phase, resting_count):
-    from gitkeeper.relay import ladder
-
     models = ("opencode-go/hy4", "opencode-go/step-5")
     review = phase in (R, A)
     relay, view_model = make(

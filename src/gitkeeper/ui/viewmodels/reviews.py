@@ -88,7 +88,7 @@ def _owner_context(items, store, now, ladders):
             models, kind = (), ""
         times = [resting[model] for model in models if model in resting]
         resting_key, resting_time = "", ""
-        if times and (unavailable.get(kind) or len(times) == len(models)):
+        if times and unavailable.get(kind):
             resting_key = f"reviews.owner.resting{'Fix' if kind == 'fix' else 'Review'}"
             resting_time = f"{min(times).astimezone():%H:%M}"
         code, _, asks = item["blocked_reason"].partition(":")
