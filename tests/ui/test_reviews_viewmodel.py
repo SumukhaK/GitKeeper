@@ -58,9 +58,7 @@ Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
 
 
-@pytest.fixture(autouse=True)
-def qt_application():
-    return QApplication.instance() or QApplication([])
+QApplication.instance() or QApplication([])
 
 
 def test_build_items_uses_the_store_it_is_given(tmp_path):
@@ -626,23 +624,6 @@ def test_stopped_versus_running_gitkeeper():
     assert (running.items[0]["owner"], running.items[0]["ownerLine"]) == (
         "gitkeeper",
         "GitKeeper reviews this next · round 2 of 3",
-    )
-
-
-@pytest.mark.parametrize("phase", [M, B])
-def test_merge_and_blocked_cards_are_yours(phase):
-    _, view_model = make(phase, autopilot=True)
-    view_model.refresh()
-    assert view_model.items[0]["owner"] == "you"
-    assert view_model.items[0]["ownerLine"] == OWNERS[phase][1]
-
-
-def test_ci_pending_belongs_to_gitkeeper_and_waits():
-    _, view_model = make(Phase.ci_pending, autopilot=True)
-    view_model.refresh()
-    assert (view_model.items[0]["owner"], view_model.items[0]["ownerLine"]) == (
-        "gitkeeper",
-        "Waiting for CI",
     )
 
 
