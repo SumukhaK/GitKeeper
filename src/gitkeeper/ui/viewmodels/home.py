@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 
@@ -14,10 +15,11 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, process, state, usage
+from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.role_cards import builder_card
 
 _MAX_ENTRIES = 200
 AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -179,6 +181,7 @@ class HomeViewModel(QObject):
         quota_key=None,
         ladders=None,
         translator=None,
+        translate: Callable[[str], str] | None = None,
         quota_async=True,
         next_task=None,
         next_task_async=True,
@@ -219,6 +222,8 @@ class HomeViewModel(QObject):
         self._quota_async, self._quota_thread = quota_async, None
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
+        self.translate = translate or self._translator.text
+        self._build_models, self._resting, self._build_failure = (), {}, None
         self._quota = usage.UsageSnapshot()
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
@@ -310,6 +315,7 @@ class HomeViewModel(QObject):
     hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
+    builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -391,7 +397,9 @@ class HomeViewModel(QObject):
             with suppress(sqlite3.Error):
                 totals = {row.model: row for row in self._store.usage_since(since)}
                 resting = self._store.resting_models(now)
+                self._build_failure = self._store.last_build_failure()
         review, worker = self._ladder_pair()
+        self._build_models, self._resting = worker, resting
         self._usage_rows = [
             self._usage_row(model, totals[model], resting.get(model))
             for model in dict.fromkeys((*review, *worker, *totals))
@@ -564,8 +572,8 @@ class HomeViewModel(QObject):
             self.append("OK" if done else "WARN", f"Builder: {status}")
             if done:
                 self.reloadNextTask()
-        self._headline = self._headline_text(self._active())
-        self.changed.emit()
+        self._usage_loaded_at = None
+        self.tick()
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
@@ -695,6 +703,15 @@ class HomeViewModel(QObject):
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
+        self._builder_card = builder_card(
+            self.translate,
+            self._utcnow(),
+            live_steps.current("builder"),
+            build_models=self._build_models,
+            resting=self._resting,
+            next_task=self._next_task_value,
+            failure=self._build_failure,
+        )
         self.changed.emit()
 
     def _set_autopilot(self, enabled: bool) -> bool:

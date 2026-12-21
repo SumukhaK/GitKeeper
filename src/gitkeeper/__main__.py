@@ -357,6 +357,7 @@ def compose(
         start_builder=_builder_starter(config, github, store, runtime, wake),
         connections_async=True,
         translator=translator,
+        translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
     home.account_seen.connect(settings.followAccount)
