@@ -312,6 +312,10 @@ def compose(
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
+        ladders=lambda ladder_store: (
+            ladder.review_models(config, ladder_store),
+            ladder.worker_models(config, ladder_store),
+        ),
     )
     settings = SettingsViewModel(
         store,

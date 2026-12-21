@@ -540,15 +540,7 @@ def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
 def live_step(kind="fix", model="opencode-go/hy4", number=56):
     started = datetime.now(timezone.utc) - timedelta(minutes=4, seconds=12)
     return SimpleNamespace(
-        kind=kind,
-        model=model,
-        repository=REPO,
-        number=number,
-        title="Add fox pet",
-        started_at=started,
-        at=started,
-        took_over_from="",
-        text="Starting",
+        kind=kind, model=model, repository=REPO, number=number, started_at=started
     )
 
 
@@ -562,15 +554,12 @@ def test_only_runs_reviews_reads_the_autopilot_switch():
     import gitkeeper.ui.viewmodels.reviews as reviews_module
 
     tree = ast.parse(Path(reviews_module.__file__).read_text(encoding="utf-8"))
+    attrs = ("autopilotEnabled", "autopilotPaused")
     readers = {
         node.name
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef)
-        and any(
-            isinstance(child, ast.Attribute)
-            and child.attr in ("autopilotEnabled", "autopilotPaused")
-            for child in ast.walk(node)
-        )
+        and any(isinstance(c, ast.Attribute) and c.attr in attrs for c in ast.walk(node))
     }
     assert readers == {"_runs_reviews"}
 
@@ -585,20 +574,29 @@ def test_runs_reviews_needs_the_autopilot_on_and_not_paused():
     assert view_model._runs_reviews() is False
 
 
-def test_live_reviewer_slot_makes_the_card_running(monkeypatch):
+@pytest.mark.parametrize(
+    ("kind", "model", "verb"),
+    [("fix", "opencode-go/hy4", "fixing"), ("review", "opencode-go/step-5", "reviewing")],
+)
+def test_live_reviewer_slot_makes_the_card_running(monkeypatch, kind, model, verb):
     _, view_model = make(R)
     view_model.refresh()
     assert view_model.liveReviewer == {}
     assert view_model._live_timer.isActive() is False
-    set_live(monkeypatch, live_step())
+    set_live(monkeypatch, live_step(kind, model))
     view_model._poll_live_reviewer()
-    assert view_model.liveReviewer["kind"] == "fix"
-    assert view_model.liveReviewer["model"] == "hy4"
-    assert view_model.liveReviewer["repository"] == REPO
-    assert view_model.liveReviewer["number"] == 56
+    live = view_model.liveReviewer
+    short = model.rsplit("/", 1)[-1]
+    assert (live["kind"], live["model"], live["repository"], live["number"]) == (
+        kind,
+        short,
+        REPO,
+        56,
+    )
+    assert live["startedAt"]
     assert view_model._live_timer.isActive() is True
     assert view_model.items[0]["owner"] == "running"
-    assert view_model.items[0]["ownerLine"].startswith("hy4 is fixing this now · 4:")
+    assert view_model.items[0]["ownerLine"].startswith(f"{short} is {verb} this now · 4:")
     set_live(monkeypatch, None)
     view_model._poll_live_reviewer()
     assert view_model.liveReviewer == {}
@@ -617,15 +615,6 @@ def test_review_needed_with_a_live_fix_slot_is_running(monkeypatch):
     set_live(monkeypatch, None)
     view_model._poll_live_reviewer()
     assert view_model.items[0]["owner"] == "gitkeeper"
-
-
-def test_a_reviewing_slot_names_the_reviewer(monkeypatch):
-    _, view_model = make(A)
-    view_model.refresh()
-    set_live(monkeypatch, live_step("review", "opencode-go/step-5"))
-    view_model._poll_live_reviewer()
-    assert view_model.items[0]["owner"] == "running"
-    assert view_model.items[0]["ownerLine"].startswith("step-5 is reviewing this now · 4:")
 
 
 def test_stopped_versus_running_gitkeeper():
