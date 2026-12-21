@@ -261,7 +261,7 @@ class HomeViewModel(QObject):
                 self._state, self._status = "working", "Working"
             else:
                 self._state, self._status = "paused", "Autopilot off"
-        self._builder_card = builder_card(translate=self.translate, now=self._utcnow())
+        self._builder_card = builder_card(translate=self.translate, now=self._utcnow(), live=None)
         self._load_usage()
         self.tick()
 

@@ -1,25 +1,20 @@
 """Pure builders for the Home role cards."""
 
 import re
-from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
 
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
 
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
 _WORDS = re.compile(r"[-_]|(?<=[a-z0-9])(?=[A-Z])")
-_FIELD_NAMES = (
-    "state model modelNote seal repository number headline line timer edge primary secondary"
-)
-_FIELDS = _FIELD_NAMES.split()
+_NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
+_FIELDS = _NAMES.split()
 
 
 def seal(repository: str) -> str:
     name = repository.rsplit("/", 1)[-1]
     words = [word for word in _WORDS.split(name) if word]
-    letters = "".join(word[0] for word in words[:2]) if len(words) > 1 else name[:2]
-    return letters.upper()
+    return ("".join(word[0] for word in words[:2]) if len(words) > 1 else name[:2]).upper()
 
 
 def _card(**values) -> dict:
@@ -30,10 +25,7 @@ def _card(**values) -> dict:
 
 
 def _text(translate, key, **values) -> str:
-    text = translate(key)
-    for name, value in values.items():
-        text = text.replace("{" + name + "}", str(value))
-    return text
+    return translate(key).format(**values)
 
 
 def _running(translate, now, build) -> dict:
@@ -61,8 +53,7 @@ def _running(translate, now, build) -> dict:
 def _task(translate, next_task, first) -> dict:
     repo, num = next_task.repository, next_task.number
     values = dict(repository=repo, number=num, seal=seal(repo))
-    blocked = bool(next_task.blocked_by)
-    if blocked:
+    if next_task.blocked_by:
         blocker = min(next_task.blocked_by)
         values |= dict(
             state="waiting", headline=_text(translate, "nextTask.waitingOn", n=f"#{blocker}")
@@ -71,7 +62,6 @@ def _task(translate, next_task, first) -> dict:
     else:
         values |= dict(state="ready", model=first, primary=translate("nextTask.start"))
         values |= dict(secondary=translate("reviews.action.workerPrompt"))
-        key = "builder.ready"
         args = dict(n=num, title=next_task.title)
         values |= dict(headline=_text(translate, "builder.ready", **args))
         key = "builder.readyLine"
@@ -79,16 +69,7 @@ def _task(translate, next_task, first) -> dict:
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(
-    *,
-    translate: Callable[[str], str],
-    now: datetime,
-    live=None,
-    build_models: Sequence[str] = (),
-    resting: Mapping[str, datetime] | None = None,
-    next_task=None,
-    failure=None,
-) -> dict:
+def builder_card(translate, now, live, build_models=(), resting=None, next_task=None, failure=None):
     """The Builder card's state, first match wins, in the current language."""
     resting = resting or {}
     build = live if live is not None and live.kind == "build" else None
@@ -97,17 +78,14 @@ def builder_card(
         return _running(translate, now, build)
     if failure is not None:
         repo, num, message = failure
-        lines = message.splitlines()
         values = dict(state="stopped", repository=repo, number=num, edge="problem")
         values |= dict(headline=_text(translate, "builder.stopped", n=num))
-        return _card(**values, line=lines[0] if lines else "")
+        return _card(**values, line=message.splitlines()[0] if message else "")
     if build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
+        time = until.astimezone().strftime("%H:%M")
         values = dict(state="resting", line=translate("builder.restingLine"))
-        return _card(
-            **values,
-            headline=_text(translate, "builder.resting", time=until.astimezone().strftime("%H:%M")),
-        )
+        return _card(**values, headline=_text(translate, "builder.resting", time=time))
     if next_task is not None:
         return _task(translate, next_task, first)
     return _card(

@@ -15,10 +15,8 @@ NOW = datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc)
 BACK_AT = datetime(2026, 12, 21, 22, 40).astimezone()
 LADDERS = (("opencode-go/step-5",), ("opencode-go/hy4", "opencode-go/step-5"))
 RESTING = {"opencode-go/hy4": BACK_AT + timedelta(minutes=15), "opencode-go/step-5": BACK_AT}
-_FIELD_NAMES = (
-    "state model modelNote seal repository number headline line timer edge primary secondary"
-)
-FIELDS = _FIELD_NAMES.split()
+_NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
+FIELDS = _NAMES.split()
 STEP = LiveStep(
     "build",
     "opencode-go/hy4",
@@ -34,6 +32,9 @@ STUCK = replace(
     STEP, at=NOW - timedelta(minutes=5), started_at=NOW - timedelta(minutes=11, seconds=2)
 )
 FAILURE = ("setu-desktop", 58, "Every build model ran out of time\nSecond line")
+LINE = "Every build model ran out of time"
+CALL = ("setu-mobile", 306)
+BAD = ("setu-mobile", 999)
 
 
 def task(number=306, blocked_by=()):
@@ -74,9 +75,7 @@ SETUP = {
     "ready": {"next_task": task()},
     "empty": {},
 }
-EXPECTED = dict(
-    row.split("|", 1)
-    for row in """\
+ROWS = """\
 stuck|stuck|hy4||SD|setu-desktop|58|#58 may be stuck|\
 No sign of life for 5 min · stops at 30 min|11:02|problem||
 building|building|hy4||SD|setu-desktop|58|Building #58 · Show a pairing QR code|\
@@ -88,21 +87,15 @@ waiting|waiting|||SM|setu-mobile|63|Waiting on #61|setu-mobile #63 is blocked by
 ready|ready|hy4||SM|setu-mobile|306|Next up #306 · Connected desktops|\
 On branch feature/306-connected-desktops||none|Start builder|Copy worker prompt
 empty|empty|hy4||||0|Nothing to build|Label an issue “task” and it joins the queue||none||\
-""".splitlines()
-)
+"""
+EXPECTED = dict(row.split("|", 1) for row in ROWS.splitlines())
 
 
 @pytest.mark.parametrize("state", SETUP)
 def test_builder_card_state(card, state):
     result = card(**SETUP[state]).builderCard
-    assert set(result) == set(FIELDS)
-    assert isinstance(result["number"], int)
+    assert set(result) == set(FIELDS) and isinstance(result["number"], int)
     assert "|".join(str(result[key]) for key in FIELDS) == EXPECTED[state]
-
-
-@pytest.mark.parametrize("state", SETUP)
-def test_every_card_with_a_repository_has_its_seal(card, state):
-    result = card(**SETUP[state]).builderCard
     assert result["seal"] == (seal(result["repository"]) if result["repository"] else "")
 
 
@@ -114,7 +107,7 @@ def test_seal(repository, letters):
     assert seal(repository) == letters
 
 
-def test_running_card_branches(card):
+def test_running_card_branches_and_language(card):
     live = replace(STEP, at=NOW - timedelta(minutes=2))
     assert card(live=live).builderCard["line"] == "Editing DevicesPage.tsx · 2 min ago"
     almost = replace(STEP, at=NOW - timedelta(minutes=4, seconds=59))
@@ -123,20 +116,13 @@ def test_running_card_branches(card):
     took = replace(STEP, model="opencode-go/qwen3.7-plus", took_over_from="opencode-go/hy4")
     result = card(live=took).builderCard
     assert (result["model"], result["modelNote"]) == ("qwen3.7-plus", "took over from hy4")
-
-
-def test_every_text_field_uses_the_current_language(card):
     german = Translator()
     german.set_language("de")
     ready = card(next_task=task(), translator=german).builderCard
-    assert ready["headline"] == german.message(
-        "builder.ready", {"n": 306, "title": "Connected desktops"}
-    )
+    assert ready["headline"] == german.message("builder.ready", {"n": 306, "title": task().title})
     assert ready["line"] == german.message("builder.readyLine", {"branch": task().branch})
-    assert (ready["primary"], ready["secondary"]) == (
-        german.text("nextTask.start"),
-        german.text("reviews.action.workerPrompt"),
-    )
+    assert ready["primary"] == german.text("nextTask.start")
+    assert ready["secondary"] == german.text("reviews.action.workerPrompt")
     live = replace(STEP, at=NOW - timedelta(minutes=5), took_over_from="opencode-go/hy4")
     stuck = card(live=live, translator=german).builderCard
     assert stuck["line"] == german.message("builder.stuckLine", {"timeout": 30})
@@ -148,7 +134,7 @@ def test_every_text_field_uses_the_current_language(card):
     ("translate", "expected"),
     [(None, "Nothing to build"), (lambda key: f"[{key}]", "[builder.empty]")],
 )
-def test_translate_defaults_to_english_and_accepts_a_callback(translate, expected):
+def test_translate_defaults_to_english_and_accepts_a_callback(translate, expected, monkeypatch):
     assert make(translate=translate, utcnow=lambda: NOW).builderCard["headline"] == expected
     translator = Translator()
     translator.set_language("de")
@@ -156,9 +142,6 @@ def test_translate_defaults_to_english_and_accepts_a_callback(translate, expecte
     home.translate = translator.text
     home.tick()
     assert home.builderCard["headline"] == translator.text("builder.empty")
-
-
-def test_the_card_is_complete_before_the_first_tick(monkeypatch):
     monkeypatch.setattr(HomeViewModel, "tick", lambda self: None)
     card = make(utcnow=lambda: NOW).builderCard
     assert set(card) == set(FIELDS) and isinstance(card["number"], int)
@@ -174,20 +157,13 @@ def test_tick_reads_an_injected_snapshot_without_store_io(monkeypatch):
     home._store_snapshot = SimpleNamespace(active=(), resting=RESTING, failure=FAILURE)
     monkeypatch.setattr(home, "_active", lambda: home._store_snapshot.active)
     home.tick()
-    assert calls == []
-    assert (home.builderCard["state"], home.builderCard["line"]) == (
-        "stopped",
-        "Every build model ran out of time",
-    )
+    assert calls == [] and home.builderCard["state"] == "stopped"
+    assert home.builderCard["line"] == LINE
 
 
 @pytest.mark.parametrize(
     ("failure", "failing", "call", "line"),
-    [
-        (None, True, ("setu-mobile", 306), "no branch"),
-        (FAILURE, False, None, "Every build model ran out of time"),
-        (FAILURE, False, ("setu-mobile", 999), "Every build model ran out of time"),
-    ],
+    [(None, True, CALL, "no branch"), (FAILURE, False, None, LINE), (FAILURE, False, BAD, LINE)],
 )
 def test_stopped_card_survives_failures_restarts_and_rejected_starts(failure, failing, call, line):
     def broken(task, progress):
