@@ -203,7 +203,7 @@ class Composition:
         self._stop.set()
         self.wake.set()
         self._step_wanted.set()
-        for thread in (self._thread, self._stepper):
+        for thread in (self._thread, self._stepper, self.reviews._refresh_thread):
             if thread is not None:
                 thread.join()
         self.store.close()
@@ -312,6 +312,10 @@ def compose(
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
+        ladders=lambda ladder_store: (
+            ladder.review_models(config, ladder_store),
+            ladder.worker_models(config, ladder_store),
+        ),
     )
     settings = SettingsViewModel(
         store,

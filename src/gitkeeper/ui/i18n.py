@@ -151,6 +151,17 @@ _ENGLISH = {
     "reviews.copied": "Copied",
     "reviews.focus": "focus",
     "reviews.lastModel": "Last autopilot model: {model}",
+    "reviews.owner.runningFix": "{model} is fixing this now · {time}",
+    "reviews.owner.runningReview": "{model} is reviewing this now · {time}",
+    "reviews.owner.stopped": "GitKeeper is stopped. Start it on Home, or do this by hand.",
+    "reviews.owner.restingReview": "Every review model is resting until {time}. "
+    "Wait, or do this by hand.",
+    "reviews.owner.restingFix": "Every build model is resting until {time}. "
+    "Wait, or do this by hand.",
+    "reviews.owner.waitingCi": "Waiting for CI",
+    "reviews.owner.nextReview": "GitKeeper reviews this next · round {n} of {max}",
+    "reviews.owner.nextFix": "GitKeeper fixes this next · {n} review points",
+    "reviews.owner.nextCiFix": "GitKeeper fixes the failing checks next · attempt {n} of {max}",
     "reviews.verdictPlaceholder": "Paste the reviewer's reply — the VERDICT: line is read",
     "reviews.workerPrompt": "Worker prompt",
     "reviews.action.packet": "Copy review packet",
@@ -438,6 +449,18 @@ _SPANISH = {
     "reviews.copied": "Copiado",
     "reviews.focus": "foco",
     "reviews.lastModel": "Último modelo del piloto automático: {model}",
+    "reviews.owner.runningFix": "{model} está arreglando esto ahora · {time}",
+    "reviews.owner.runningReview": "{model} está revisando esto ahora · {time}",
+    "reviews.owner.stopped": "GitKeeper está detenido. Inícialo en Inicio o hazlo a mano.",
+    "reviews.owner.restingReview": "Todos los modelos de revisión descansan hasta las {time}. "
+    "Espera o hazlo a mano.",
+    "reviews.owner.restingFix": "Todos los modelos de arreglo descansan hasta las {time}. "
+    "Espera o hazlo a mano.",
+    "reviews.owner.waitingCi": "Esperando la CI",
+    "reviews.owner.nextReview": "GitKeeper revisará esto a continuación · ronda {n} de {max}",
+    "reviews.owner.nextFix": "GitKeeper arreglará esto a continuación · {n} puntos de revisión",
+    "reviews.owner.nextCiFix": "GitKeeper arreglará las comprobaciones fallidas a continuación · "
+    "intento {n} de {max}",
     "reviews.verdictPlaceholder": "Pega la respuesta del revisor: se lee la línea VERDICT:",
     "reviews.workerPrompt": "Instrucción para el trabajador",
     "reviews.action.packet": "Copiar paquete de revisión",
@@ -736,6 +759,19 @@ _FRENCH = {
     "reviews.copied": "Copié",
     "reviews.focus": "suivi",
     "reviews.lastModel": "Dernier modèle du pilote : {model}",
+    "reviews.owner.runningFix": "{model} corrige ceci maintenant · {time}",
+    "reviews.owner.runningReview": "{model} relit ceci maintenant · {time}",
+    "reviews.owner.stopped": "GitKeeper est arrêté. Démarrez-le sur l'accueil ou "
+    "faites-le à la main.",
+    "reviews.owner.restingReview": "Tous les modèles de revue sont en pause jusqu'à {time}. "
+    "Attendez ou faites-le à la main.",
+    "reviews.owner.restingFix": "Tous les modèles de correction sont en pause jusqu'à {time}. "
+    "Attendez ou faites-le à la main.",
+    "reviews.owner.waitingCi": "En attente de la CI",
+    "reviews.owner.nextReview": "GitKeeper s'occupe de la revue ensuite · ronde {n} sur {max}",
+    "reviews.owner.nextFix": "GitKeeper corrige ensuite · {n} points de revue",
+    "reviews.owner.nextCiFix": "GitKeeper corrige les vérifications en échec ensuite · "
+    "tentative {n} sur {max}",
     "reviews.verdictPlaceholder": "Collez la réponse du relecteur — la ligne VERDICT: est lue",
     "reviews.workerPrompt": "Consigne pour l'agent",
     "reviews.action.packet": "Copier le dossier de revue",
@@ -1028,6 +1064,19 @@ _GERMAN = {
     "reviews.copied": "Kopiert",
     "reviews.focus": "Fokus",
     "reviews.lastModel": "Letztes Autopilot-Modell: {model}",
+    "reviews.owner.runningFix": "{model} behebt das gerade · {time}",
+    "reviews.owner.runningReview": "{model} prüft das gerade · {time}",
+    "reviews.owner.stopped": "GitKeeper ist gestoppt. Starte es auf der Startseite oder "
+    "mach es von Hand.",
+    "reviews.owner.restingReview": "Alle Review-Modelle pausieren bis {time}. "
+    "Warte oder mach es von Hand.",
+    "reviews.owner.restingFix": "Alle Fix-Modelle pausieren bis {time}. "
+    "Warte oder mach es von Hand.",
+    "reviews.owner.waitingCi": "Warten auf CI",
+    "reviews.owner.nextReview": "GitKeeper prüft als Nächstes · Runde {n} von {max}",
+    "reviews.owner.nextFix": "GitKeeper behebt als Nächstes · {n} Review-Punkte",
+    "reviews.owner.nextCiFix": "GitKeeper behebt die fehlgeschlagenen Checks als Nächstes · "
+    "Versuch {n} von {max}",
     "reviews.verdictPlaceholder": "Reviewer-Antwort einfügen – die VERDICT:-Zeile zählt",
     "reviews.workerPrompt": "Worker-Prompt",
     "reviews.action.packet": "Review-Paket kopieren",
@@ -1311,6 +1360,15 @@ _CHINESE = {
     "reviews.copied": "已复制",
     "reviews.focus": "焦点",
     "reviews.lastModel": "上次的自动驾驶模型：{model}",
+    "reviews.owner.runningFix": "{model} 正在修复 · {time}",
+    "reviews.owner.runningReview": "{model} 正在审查 · {time}",
+    "reviews.owner.stopped": "GitKeeper 已停止。请在“主页”启动，或手动处理。",
+    "reviews.owner.restingReview": "所有审查模型都在休息，直到 {time}。请等待或手动处理。",
+    "reviews.owner.restingFix": "所有构建模型都在休息，直到 {time}。请等待或手动处理。",
+    "reviews.owner.waitingCi": "等待 CI",
+    "reviews.owner.nextReview": "GitKeeper 接下来审查 · 第 {n} 轮，共 {max} 轮",
+    "reviews.owner.nextFix": "GitKeeper 接下来修复 · {n} 个审查意见",
+    "reviews.owner.nextCiFix": "GitKeeper 接下来修复失败的检查 · 第 {n} 次，共 {max} 次",
     "reviews.verdictPlaceholder": "粘贴审查者的回复 — 会读取 VERDICT: 行",
     "reviews.workerPrompt": "工作提示",
     "reviews.action.packet": "复制审查包",
