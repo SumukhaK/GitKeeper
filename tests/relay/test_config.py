@@ -333,13 +333,62 @@ def test_config_path_is_the_data_directory_file(tmp_path, monkeypatch):
         ("SumukhaK/GitKeeper", None),
         ("https://github.com/SumukhaK/GitKeeper.git/tree/main", None),
         ("https://github.com/SumukhaK/GitKeeper/pull/123/files?diff=split", 123),
+        ("https://github.com/SumukhaK/GitKeeper", None),
+        ("https://www.github.com/SumukhaK/GitKeeper", None),
+        ("https://www.github.com/SumukhaK/GitKeeper/pull/5", 5),
+        ("https://GitHub.com/SumukhaK/GitKeeper/pull/5", 5),
         ("github.com/SumukhaK/GitKeeper", None),
         ("github.com/SumukhaK/GitKeeper/pull/5", 5),
+        ("www.github.com/SumukhaK/GitKeeper", None),
+        ("www.github.com/SumukhaK/GitKeeper/pull/5", 5),
+        ("GitHub.com/SumukhaK/GitKeeper", None),
+        ("GitHub.com/SumukhaK/GitKeeper/pull/5", 5),
+        ("www.GitHub.com/SumukhaK/GitKeeper/pull/5", 5),
     ],
 )
 def test_parse_repository_input_normalizes(text, pr):
     parsed = parse_repository_input(text)
     assert (parsed.repository, parsed.pr_number) == ("SumukhaK/GitKeeper", pr)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "github.com/SumukhaK/GitKeeper",
+        "www.github.com/SumukhaK/GitKeeper",
+        "github.com/SumukhaK/GitKeeper/pull/5",
+        "www.github.com/SumukhaK/GitKeeper/pull/5",
+        "GitHub.com/SumukhaK/GitKeeper",
+        "GitHub.com/SumukhaK/GitKeeper/pull/5",
+    ],
+)
+def test_scheme_less_address_matches_its_https_equivalent(text):
+    assert parse_repository_input(text) == parse_repository_input(f"https://{text}")
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("github.community/repo", "config.invalidRepository"),
+        ("github.community/repo/pull/5", "config.enterOwnerRepo"),
+        ("www.github.community/repo", "config.invalidRepository"),
+        ("GITHUB.COMMUNITY/repo", "config.invalidRepository"),
+        ("github.computer/SumukhaK/GitKeeper", "config.enterOwnerRepo"),
+    ],
+)
+def test_lookalike_hosts_keep_owner_repo_handling(text, key):
+    with pytest.raises(ConfigError) as caught:
+        parse_repository_input(text)
+    assert caught.value.key == key
+
+
+@pytest.mark.parametrize("text", ["github.com", "github.com?tab=repositories", "github.com#readme"])
+def test_scheme_less_host_boundaries_match_https(text):
+    with pytest.raises(ConfigError) as caught:
+        parse_repository_input(text)
+    with pytest.raises(ConfigError) as https:
+        parse_repository_input(f"https://{text}")
+    assert caught.value.key == https.value.key == "config.urlNeedsRepository"
 
 
 @pytest.mark.parametrize(
