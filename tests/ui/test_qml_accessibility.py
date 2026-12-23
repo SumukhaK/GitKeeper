@@ -101,7 +101,7 @@ def load_main_window(
         auth_check=lambda: "",
         connection_check=home_connection_check,
         quota_provider=quota_provider,
-        ladders=lambda: quota_ladders,
+        ladders=lambda _store: quota_ladders,
         quota_async=False,
         next_task=home_next_task,
         next_task_async=home_next_task is None,
@@ -627,19 +627,19 @@ def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
     assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
 
     store.active = [home_record(56, Phase.changes_requested, 1, 2)]
-    window._home_view_model.tick()
+    window._home_view_model.refreshStore()
     application.processEvents()
     assert text.property("text") == "Re-review 2 / 3"
     assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
 
     store.active = [home_record(56, Phase.blocked, 3, 2)]
-    window._home_view_model.tick()
+    window._home_view_model.refreshStore()
     application.processEvents()
     assert text.property("text") == "Re-review 3 / 3"
     assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
 
     store.active = []
-    window._home_view_model.tick()
+    window._home_view_model.refreshStore()
     application.processEvents()
     assert chip.property("visible") is False
     engine.deleteLater()

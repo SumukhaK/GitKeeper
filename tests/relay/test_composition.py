@@ -422,6 +422,7 @@ def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypa
         app.home._auth_check = lambda: ""
         app.home._connection_check = lambda: {}
         app.home._connections_async = False
+        app.home._quota_async = False
 
         app.home.start()
         assert app.home.state == "working"
