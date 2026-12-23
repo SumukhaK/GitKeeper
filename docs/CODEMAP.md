@@ -54,6 +54,7 @@
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
 - `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
+- `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
 - `src/gitkeeper/ui/viewmodels/review_points.py`: How many points a fix has to answer, in one place for Home and Reviews. `def review_points`, `def points_text`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def owner`, `class ReviewsViewModel`
