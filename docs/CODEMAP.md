@@ -37,7 +37,7 @@
 - `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`, `def archive_for`, `def record_run`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class Problem`, `class RelayStore`
-- `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `class TasksUnavailable`, `def all_candidates`, `def pick_next`
+- `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
 - `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`
@@ -53,7 +53,9 @@
 - `src/gitkeeper/ui/tray.py`: The system-tray icon: the way back to a window that is hidden or behind others. `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
 - `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
-- `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def review_points`, `def read_snapshot`, `def read_snapshot_from`
-- `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `class ReviewsViewModel`
+- `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
+- `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
+- `src/gitkeeper/ui/viewmodels/review_points.py`: How many points a fix has to answer, in one place for Home and Reviews. `def review_points`, `def points_text`
+- `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def owner`, `class ReviewsViewModel`
 - `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def seal`, `def builder_card`, `def reviewer_card`
 - `src/gitkeeper/ui/viewmodels/settings.py`: Settings and first-run setup state: repositories, connections, models, updates. `def translated_error`, `class SettingsViewModel`, `class SetupViewModel`
