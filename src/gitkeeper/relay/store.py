@@ -298,6 +298,21 @@ class RelayStore:
         ).fetchone()
         return "" if row is None else row["run_id"]
 
+    def models_of(self, problem: Problem) -> list[str]:
+        """The models that were tried up to the problem's run, in the order they were tried.
+
+        One pass through a ladder ends within 3 hours; an older call belongs to an earlier try.
+        """
+        since = datetime.fromisoformat(problem.last_at) - timedelta(hours=3)
+        rows = self._db.execute(
+            "SELECT tried.model FROM run_usage AS run JOIN run_usage AS tried "
+            "ON tried.repository = run.repository AND tried.number = run.number "
+            "AND tried.kind = run.kind AND tried.rowid <= run.rowid "
+            "WHERE run.run_id = ? AND run.run_id != '' AND tried.at >= ? ORDER BY tried.rowid",
+            (problem.run_id, _utc(since)),
+        ).fetchall()
+        return list(dict.fromkeys(row["model"] for row in rows))
+
     def usage_since(self, since: datetime) -> list[ModelTotals]:
         rows = self._db.execute(
             "SELECT model, COUNT(*), SUM(outcome = 'limit'), SUM(input), SUM(output), "

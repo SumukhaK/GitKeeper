@@ -14,6 +14,7 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.diagnostics import logs_dir
 from gitkeeper.relay.explain import explain
+from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.store import Problem, RelayStore
 
 _log = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ class ProblemsViewModel(QObject):
         self._async = reads_async
         self._open_count = 0
         self._problem: Problem | None = None
+        self._models: list[str] = []
         self._waiting: list[Callable[[RelayStore], dict]] = []
         self.thread: threading.Thread | None = None
         self._read.connect(self._apply)
@@ -65,6 +67,7 @@ class ProblemsViewModel(QObject):
             "time": self._time(problem.last_at),
             "repository": problem.repository,
             "number": problem.number,
+            "models": ", ".join(short_name(model) for model in self._models),
             "count": problem.count,
             "detail": problem.detail,
             "runId": problem.run_id,
@@ -86,7 +89,8 @@ class ProblemsViewModel(QObject):
         def read(store: RelayStore) -> dict:
             newest = store.problems(limit=1) or [None]
             problem = store.problem(problem_id) if problem_id else newest[0]
-            return {"problem": problem, **self._count(store)}
+            models = store.models_of(problem) if problem else []
+            return {"problem": problem, "models": models, **self._count(store)}
 
         self._start(read)
 
@@ -151,6 +155,7 @@ class ProblemsViewModel(QObject):
         self.thread = None
         self._open_count = data.get("count", self._open_count)
         self._problem = data.get("problem", self._problem)
+        self._models = data.get("models", self._models)
         self.changed.emit()
         if self._waiting:
             self._start(self._waiting.pop(0))
