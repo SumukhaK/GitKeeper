@@ -612,6 +612,19 @@ def test_resolving_by_code_leaves_other_problems_open(tmp_path) -> None:
         assert store.problem(solved).resolved_at == later(3).isoformat()
 
 
+def test_a_finished_pull_request_has_no_open_problems(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        solved = {fail(store), fail(store, "ci.infra")}
+        kept = {fail(store, number=57), fail(store, repository="o/r")}
+        record = PrRecord(REPO, 56, "a" * 40, Phase.blocked, 3, 0, None, "review_failing")
+        store.put(record)
+        assert {problem.id for problem in store.problems()} == solved | kept
+
+        store.put(replace(record, phase=Phase.done))
+        assert {problem.id for problem in store.problems()} == kept
+        assert all(store.problem(problem).resolved_at for problem in solved)
+
+
 def test_problems_are_listed_newest_first_and_filtered(tmp_path) -> None:
     with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
         one, two = fail(store, number=1), fail(store, number=2, minutes=1)
