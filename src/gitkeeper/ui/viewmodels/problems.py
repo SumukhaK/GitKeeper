@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import threading
 from collections.abc import Callable, Mapping
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -129,7 +129,7 @@ class ProblemsViewModel(QObject):
     def _start(self, read: Callable[[RelayStore], dict]) -> None:
         """Run one request after the other, each with its own store on a worker thread."""
         if not self._async:
-            self._apply(read(self._store))
+            self._apply(self._result(read, nullcontext(self._store)))
         elif self.thread is None:
             self.thread = threading.Thread(
                 target=self._work, args=(read,), name="gitkeeper-problems", daemon=True
@@ -139,13 +139,16 @@ class ProblemsViewModel(QObject):
             self._waiting.append(read)
 
     def _work(self, read: Callable[[RelayStore], dict]) -> None:
-        data = {}
+        self._read.emit(self._result(read))
+
+    def _result(self, read: Callable[[RelayStore], dict], opened=None) -> dict:
+        """What a request found; nothing when it failed, so that the last answer stays."""
         try:
-            with closing(RelayStore(self._store.path)) as store:
-                data = read(store)
+            with opened or closing(RelayStore(self._store.path)) as store:
+                return read(store)
         except (sqlite3.Error, QueueError, OSError):
             _log.exception("Could not read the problems")
-        self._read.emit(data)
+            return {}
 
     def _apply(self, data: dict) -> None:
         self.thread = None
