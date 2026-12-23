@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import islice
 
 from gitkeeper.queue.errors import ErrorCategory, QueueError
 from gitkeeper.relay.github_reads import TaskCandidate
@@ -27,6 +28,8 @@ class NextTask:
     prompt: str
     prompt_available: bool
     skipped_blocked: tuple[tuple[str, int], ...] = ()
+    following: tuple[tuple[str, int], ...] = ()  # at most two ready tasks after this one
+    queue_count: int = 0  # every task in the queue, this one and the blocked ones included
 
 
 def _branch(number: int, title: str) -> str:
@@ -92,14 +95,25 @@ def blockers(task: TaskCandidate, github) -> tuple[int, ...]:
 
 def pick_next(candidates: Iterable[TaskCandidate], github, templates: Mapping) -> NextTask | None:
     """The first task that can start, or the first of all when every one is blocked."""
+    candidates = tuple(candidates)
     blocked: list[tuple[TaskCandidate, tuple[int, ...]]] = []
-    for task in candidates:
+    for index, task in enumerate(candidates):
         blocked_by = blockers(task, github)
         if not blocked_by:
             skipped = tuple((item.repository, item.number) for item, _ in blocked)
-            return _next_task(task, (), skipped, github, templates)
+            found = _next_task(task, (), skipped, github, templates)
+            following = _ready(candidates[index + 1 :])
+            return replace(found, following=following, queue_count=len(candidates))
         blocked.append((task, blocked_by))
-    return _next_task(*blocked[0], (), github, templates) if blocked else None
+    if not blocked:
+        return None
+    return replace(_next_task(*blocked[0], (), github, templates), queue_count=len(candidates))
+
+
+def _ready(candidates: Iterable[TaskCandidate]) -> tuple[tuple[str, int], ...]:
+    """The first two tasks known to be ready, without asking GitHub again."""
+    ready = (task for task in candidates if task.blockers_known and not task.open_blockers)
+    return tuple((task.repository, task.number) for task in islice(ready, 2))
 
 
 def _next_task(

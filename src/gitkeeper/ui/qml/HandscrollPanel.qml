@@ -254,6 +254,7 @@ Rectangle {
             Layout.bottomMargin: 16
 
             HomePage {
+                onQueueRequested: if (root.queueModel) pageStack.currentIndex = 3
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
                 onProblemWanted: (id) => root.problemsModel.open(id)
@@ -282,10 +283,9 @@ Rectangle {
                 queueViewModel: root.queueModel
                 builderCard: root.homeModel ? root.homeModel.builderCard : ({})
                 active: root.panelVisible && pageStack.currentIndex === 3
-                onBackRequested: {
-                    pageStack.currentIndex = 0
-                    if (root.homeModel) root.homeModel.reloadNextTask()
-                }
+                onBackRequested: pageStack.currentIndex = 0
+                // However the owner leaves, Home shows the task that is first now.
+                onActiveChanged: if (!active) root.homeModel?.reloadNextTask()
             }
 
             DiagnosticsPage {
