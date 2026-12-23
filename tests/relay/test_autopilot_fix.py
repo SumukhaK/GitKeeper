@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
@@ -576,3 +577,20 @@ def test_start_pressed_before_the_old_process_has_gone_still_costs_nothing(env, 
     assert outcome == ["fix stopped"]
     assert env.store.get(REPO, 18) == before
     assert event_kinds(env.store) == [] and env.github.comments == []
+
+
+@pytest.mark.parametrize(
+    ("phase", "kind"), [(Phase.ci_failed, "fix_ci"), (Phase.changes_requested, "fix")]
+)
+def test_the_live_step_says_what_the_fix_is_for(env, phase, kind):
+    env.store.put(replace(env.store.get(REPO, 18), phase=phase, ci_attempts=1))
+    seen = []
+
+    def note():
+        seen.append(live_steps.current("reviewer").kind)
+        env.github.head = NEW_HEAD
+        return ok("done")
+
+    run(env, FakeRunner(note))
+    assert seen == [kind]
+    assert live_steps.current("reviewer") is None
