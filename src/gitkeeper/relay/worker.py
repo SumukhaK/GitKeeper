@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gitkeeper.relay import ladder
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv
+from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.worker_token import worker_environment
 
 
@@ -72,10 +73,8 @@ def run_worker(
             limit_patterns=autopilot.limit_patterns,
             env=env,
         )
-        at = tick()
-        store.record_run_usage(
-            at, repository, number, kind, candidate, result.usage, result.error_kind
-        )
+        started, at = at, tick()
+        record_run(store, kind, repository, number, candidate, argv, result, started, at)
         if result.error_kind == INTERRUPTED:
             return None, earlier, INTERRUPTED
         if result.error_kind == "limit":

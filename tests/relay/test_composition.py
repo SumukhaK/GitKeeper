@@ -225,7 +225,7 @@ def test_a_finished_builder_wakes_the_poller(relay, monkeypatch):
 
 def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
     config, store = relay
-    hurried = threading.Event()
+    polled, hurried = threading.Event(), threading.Event()
 
     class FakePoller:
         def __init__(self, *args, **kwargs):
@@ -235,6 +235,7 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
             pass
 
         def poll_once(self):
+            polled.set()
             return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
 
         def hurry(self):
@@ -252,6 +253,8 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
     ) as app:
         monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
         app.start()
+        # The loop clears an earlier wake just before it polls.
+        assert polled.wait(5)
         assert not hurried.wait(0.1)
         app.wake.set()
         assert hurried.wait(2), "a wake did not reset the poll interval"
@@ -286,6 +289,20 @@ def test_autopilot_off_runs_the_poller_loop_unchanged(relay, monkeypatch):
         app._thread.join(0.25)
     assert made == []
     assert app.autopilot_status == "autopilot off"
+
+
+def test_old_model_runs_are_deleted_once_the_app_starts(relay):
+    config, store = relay
+    runs = store.path.parent / "runs"
+    old, new = "20200101T000000-review-pr1-0a1b2c", "29990101T000000-review-pr1-0a1b2c"
+    for name in (old, new):
+        (runs / name).mkdir(parents=True)
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.start()
+        deadline = time.monotonic() + 5
+        while (runs / old).exists() and time.monotonic() < deadline:
+            QApplication.processEvents()
+    assert [folder.name for folder in runs.iterdir()] == [new]
 
 
 def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
@@ -837,7 +854,6 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         reviews_view_model=composition.reviews,
         settings_view_model=composition.settings,
         home_view_model=composition.home,
-        queue_view_model=composition.queue,
         store=composition.store,
         translator=composition.translator,
     )
