@@ -51,7 +51,7 @@ def redact(text: str) -> str:
 class ProblemRecorder:
     """Saves each failure as a problem in plain words, for the thread that owns the store."""
 
-    def __init__(self, store: RelayStore, text: Callable[[str], str]) -> None:
+    def __init__(self, store: RelayStore, text: Callable[[str], str] = str) -> None:
         self._store, self._text = store, text
 
     def title(self, error: BaseException | None = None, reason: str = "") -> str:
@@ -68,14 +68,23 @@ class ProblemRecorder:
         run_id: str = "",
         severity: str,
         code: str = "",
+        otherwise: str = "unknown",
+        since: datetime | None = None,
     ) -> int:
-        """Return the problem's id, or 0 when it could not be saved."""
+        """Return the problem's id, or 0 when it could not be saved.
+
+        A code replaces the one the error or reason gives; otherwise is for when they give none.
+        With since, the problem names the newest run of this PR or issue from then on.
+        """
         code = code or classify(error, reason)
+        code = otherwise if code == "unknown" else code
         summary = self._text(explain(code).title_key)
         detail = redact("".join(traceback.format_exception(error)) if error else reason)
         level = logging.WARNING if severity == "warning" else logging.ERROR
         _log.log(level, "%s: %s", source, summary)
         try:
+            if since is not None:
+                run_id = self._store.last_run_id(repository, number, since)
             return self._store.record_problem(
                 source,
                 severity,

@@ -3,7 +3,7 @@ import re
 import sys
 import threading
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -218,3 +218,30 @@ def test_a_crashed_loop_leaves_its_traceback_in_the_log(tmp_path) -> None:
     assert "in loop" in text
     assert "RuntimeError: boom [redacted]" in text
     assert TOKENS["personal token"] not in text
+
+
+def test_a_problem_names_the_newest_run_since_the_step_began(tmp_path) -> None:
+    now = datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        recorder = ProblemRecorder(store, Translator().text)
+        for minutes, number, run_id in ((-5, 5, "old"), (1, 5, "a"), (2, 5, "b"), (3, 6, "other")):
+            at = now + timedelta(minutes=minutes)
+            store.record_run_usage(at, "o/r", number, "fix", "m", None, "other", run_id)
+
+        def record(number: int, severity: str):
+            return store.problem(
+                recorder.record(
+                    "fix",
+                    reason="exit code 1",
+                    repository="o/r",
+                    number=number,
+                    severity=severity,
+                    otherwise="worker.failed",
+                    since=now,
+                )
+            )
+
+        problem = record(5, "warning")
+        assert (problem.code, problem.severity, problem.run_id) == ("worker.failed", "warning", "b")
+        assert record(7, "warning").run_id == ""
+        assert (record(5, "stopped").severity, record(5, "stopped").count) == ("stopped", 3)
