@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QMetaObject, QObject, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
@@ -170,3 +170,66 @@ def test_without_runs_the_table_says_so(window):  # noqa: F811
     assert rows(window, "runsTable", "runRow") == []
     assert shown(window, "runsEmpty") == "No model runs kept yet."
     assert find_control(window, "runsEmpty").property("visible")
+
+
+def test_new_rows_leave_the_reader_and_the_chosen_row_alone(window):  # noqa: F811
+    store, start = window.problems._store, datetime.now(timezone.utc)
+
+    def arrive(number):
+        at = start + timedelta(seconds=number)
+        values = dict(repository="o/setu", number=number, at=at)
+        store.record_problem("review", "warning", "model.timeout", "", "", **values)
+        result = RunResult(f"Reply {number}", "none", "")
+        record_run(store, "fix", "o/setu", number, "go/hy4", ["opencode"], result, at, at)
+
+    for number in range(100, 140):
+        arrive(number)
+    go(window)
+    draw(window)
+    lists = [find_control(window, name) for name in ("diagnosticsList", "runsTable")]
+    for each in lists:
+        each.setProperty("currentIndex", 10)
+        each.setProperty("contentY", 200)
+    draw(window)
+    click(window, "runRow10")
+    draw(window)
+    text = find_control(window, "runText")
+    text.forceActiveFocus()
+    QMetaObject.invokeMethod(text, "selectAll")
+
+    arrive(140)
+    window.problems.refresh()
+    draw(window)
+
+    assert [each.property("contentY") for each in lists] == [200, 200]
+    assert [each.property("currentIndex") for each in lists] == [11, 11]
+    assert find_control(window, "runText").property("selectedText") == "Reply 129"
+    lists[0].forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Return)
+    window.app.processEvents()
+    assert window.problems.current["number"] == 129
+
+
+def test_solving_a_problem_goes_on_from_the_next_row(window):  # noqa: F811
+    for number in range(100, 104):
+        window.problems._store.record_problem(
+            "review",
+            "warning",
+            "model.timeout",
+            "",
+            "",
+            repository="o/setu",
+            number=number,
+            at=datetime.now(timezone.utc) + timedelta(seconds=number),
+        )
+    go(window)
+    draw(window)
+    problems = find_control(window, "diagnosticsList")
+    problems.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    for number in (102, 101):  # 102 is solved, and Enter then opens the one below it.
+        QTest.keyClick(window, Qt.Key.Key_Return)
+        window.app.processEvents()
+        assert window.problems.current["number"] == number
+        click(window, "problemSolve")
+        draw(window)
