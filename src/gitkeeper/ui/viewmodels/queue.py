@@ -11,8 +11,9 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
-from gitkeeper.queue.errors import QueueError, StorageUnavailable
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError, StorageUnavailable
 from gitkeeper.relay import queue_order
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState, TaskKey, merge
@@ -22,6 +23,7 @@ from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.role_cards import seal
 
 _HUES = 4
+_UNDO_STEPS = 20
 _STORAGE = ""  # the errors entry that belongs to this computer, not to a repository
 
 
@@ -32,10 +34,16 @@ class _Loaded:
     tasks: list[TaskCandidate]
     errors: dict[str, str]
     unreadable: frozenset[str]
+    offline: bool = False  # nothing could be read, only because GitHub was out of reach
     state: QueueState | None = None
     unseen: set[TaskKey] = field(default_factory=set)
     blocked_by: dict[TaskKey, tuple[int, ...]] = field(default_factory=dict)
     parked: dict[str, list[dict]] = field(default_factory=dict)
+
+
+def _key(key: str) -> TaskKey:
+    repository, number = key.rsplit("#", 1)
+    return repository, int(number)
 
 
 def _name(repository: str) -> str:
@@ -45,7 +53,9 @@ def _name(repository: str) -> str:
 class QueueViewModel(QObject):
     changed = Signal()
     _loaded = Signal(object, int)
+    _stored = Signal()
     _save_failed = Signal(str)
+    _prompt_ready = Signal(str, str)
 
     def __init__(
         self,
@@ -54,13 +64,14 @@ class QueueViewModel(QObject):
         open_store: Callable[[], RelayStore],
         translator: Translator | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        prompt: Callable[[TaskCandidate], str] = lambda task: "",
         run_async: bool = True,
     ) -> None:
         super().__init__()
         self._repositories, self._github = tuple(repositories), github
         self._open_store = open_store  # sqlite connections stay on their own thread
         self._translator = translator or Translator()
-        self._now, self._run_async = now, run_async
+        self._now, self._prompt, self._run_async = now, prompt, run_async
         self._state, self._edits = QueueState(), 0
         self._tasks: dict[TaskKey, TaskCandidate] = {}
         self._blocked_by: dict[TaskKey, tuple[int, ...]] = {}
@@ -71,10 +82,15 @@ class QueueViewModel(QObject):
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
         self._filter, self._loading = "", False
+        self._undo: deque[QueueState] = deque(maxlen=_UNDO_STEPS)
+        self._announcement = self._last_move = ""
+        self._updated, self._offline, self._notice = "", False, ""
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
         self._loaded.connect(self._apply)
+        self._stored.connect(self._show_saved)
         self._save_failed.connect(self._show_save_failure)
+        self._prompt_ready.connect(self._copy_prompt)
         self._translator.changed.connect(self.changed.emit)
 
     rows = Property("QVariantList", lambda self: self._rows(), notify=changed)
@@ -83,6 +99,12 @@ class QueueViewModel(QObject):
     groups = Property("QVariantList", lambda self: self._groups(), notify=changed)
     loading = Property(bool, lambda self: self._loading, notify=changed)
     parked = Property("QVariantList", lambda self: self._parked_rows(), notify=changed)
+    waiting = Property(int, lambda self: self._can_start(), notify=changed)
+    updated = Property(str, lambda self: self._updated, notify=changed)
+    announcement = Property(str, lambda self: self._announcement, notify=changed)
+    lastMove = Property(str, lambda self: self._last_move, notify=changed)
+    notice = Property(str, lambda self: self._notice, notify=changed)
+    offline = Property(bool, lambda self: self._offline, notify=changed)
     errors = Property(
         "QVariantList",
         lambda self: [{"repository": r, "message": m} for r, m in self._errors.items()],
@@ -100,7 +122,47 @@ class QueueViewModel(QObject):
     @Slot(str)
     def setMode(self, mode: str) -> None:
         if mode in (MIXED, GROUPED) and mode != self._state.mode:
-            self._edit(lambda state: replace(state, mode=mode))
+            # Undo takes back an order, not this choice.
+            chosen = [replace(state, mode=mode) for state in self._undo]
+            self._undo = deque(chosen, maxlen=_UNDO_STEPS)
+            self._edit(replace(self._state, mode=mode))
+
+    @Slot(str)
+    def moveUp(self, key: str) -> None:
+        self._move(key, self._place(key) - 1)
+
+    @Slot(str)
+    def moveDown(self, key: str) -> None:
+        self._move(key, self._place(key) + 1)
+
+    @Slot(str)
+    def moveToTop(self, key: str) -> None:
+        self._move(key, 0)
+
+    @Slot(str)
+    def moveToBottom(self, key: str) -> None:
+        self._move(key, len(self._order()) - 1)
+
+    @Slot(str, int)
+    def moveTo(self, key: str, index: int) -> None:
+        self._move(key, index)
+
+    @Slot(str, int)
+    def moveGroup(self, repository: str, index: int) -> None:
+        if self._reorder(queue_order.move_group(self._state, repository, index)):
+            groups = list(dict.fromkeys(name for name, _ in self._order()))
+            self._say_moved(_name(repository), groups.index(repository) + 1, len(groups))
+
+    @Slot(str)
+    def arrange(self, how: str) -> None:
+        if self._reorder(queue_order.arrange(self._state, how, self._tasks.values())):
+            self._say(self._translator.text("queuePage.arranged"))
+
+    @Slot()
+    def undo(self) -> None:
+        if self._undo:
+            self._edit(queue_order.adopt(self._state, self._undo.pop()))
+            self._say(self._translator.text("queuePage.undone"), "")
 
     @Slot(str)
     def toggleRepository(self, repository: str) -> None:
@@ -115,9 +177,27 @@ class QueueViewModel(QObject):
     @Slot()
     def markSeen(self) -> None:
         """The owner has seen the queue: tasks shown until now are no longer new."""
-        tasks, self._new = self._order(), set()
+        tasks, self._new, self._notice = self._order(), set(), ""
         self._seen.update(tasks)
         self._save(lambda store: store.mark_seen(tasks))
+        self.changed.emit()
+
+    @Slot(str, int)
+    def copyPrompt(self, repository: str, number: int) -> None:
+        task = self._tasks[repository, number]
+        self._start(lambda: self._prompt_ready.emit(*self._load_prompt(task)), "gitkeeper-prompt")
+
+    def _load_prompt(self, task: TaskCandidate) -> tuple[str, str]:
+        try:
+            return self._prompt(task), ""
+        except QueueError as error:
+            return "", str(error)
+
+    def _copy_prompt(self, prompt: str, error: str) -> None:
+        if prompt:
+            QGuiApplication.clipboard().setText(prompt)
+        key = "queuePage.copied" if prompt else "queuePage.noPrompt"
+        self._notice = error or self._translator.text(key)
         self.changed.emit()
 
     def _start(self, work: Callable[[], None], name: str) -> None:
@@ -127,8 +207,11 @@ class QueueViewModel(QObject):
             work()
 
     def _load(self) -> _Loaded:
-        tasks, errors = all_candidates(self._repositories, self._github)
+        tasks, failures = all_candidates(self._repositories, self._github)
+        errors = {repository: str(error) for repository, error in failures.items()}
         loaded = _Loaded(tasks, errors, frozenset(errors))
+        offline = [name for name, e in failures.items() if isinstance(e, GitHubUnavailable)]
+        loaded.offline = bool(offline) and len(offline) == len(self._repositories)
         try:
             with closing(self._open_store()) as store:
                 loaded.state = store.update_queue(
@@ -160,6 +243,9 @@ class QueueViewModel(QObject):
         self._blocked_by |= loaded.blocked_by
         self._parked |= loaded.parked
         self._stale, self._errors = loaded.unreadable, loaded.errors
+        self._offline = loaded.offline
+        if len(self._stale) < len(self._repositories):
+            self._updated = self._now().astimezone().strftime("%H:%M")
         if loaded.state is not None and edits == self._edits:
             self._state = loaded.state
         else:  # the order on screen is newer than the one that was read
@@ -170,10 +256,50 @@ class QueueViewModel(QObject):
         self._loading = False
         self.changed.emit()
 
-    def _edit(self, change: Callable[[QueueState], QueueState]) -> None:
+    def _place(self, key: str) -> int:
+        order, key = self._order(), _key(key)
+        return order.index(key) if key in order else -1
+
+    def _move(self, name: str, index: int) -> None:
+        """Move a task to the place of the task that is now at index of the list."""
+        key, order = _key(name), self._order()
+        if key not in order:  # a refresh took it off the list
+            return
+        there = order[max(0, min(index, len(order) - 1))]
+        to_index = queue_order.effective_order(self._state).index(there)
+        if self._reorder(queue_order.move(self._state, key, to_index)):
+            task = f"{_name(key[0])} #{key[1]}"
+            self._say_moved(task, self._place(name) + 1, len(order))
+
+    def _reorder(self, state: QueueState) -> bool:
+        if state == self._state:
+            self._announcement = self._last_move = ""
+            return False
+        self._undo.append(self._state)
+        self._edit(state)
+        return True
+
+    def _say_moved(self, what: str, position: int, total: int) -> None:
+        place = {"task": what, "position": position, "total": total}
+        self._say(
+            self._translator.message("queuePage.movedTo", place),
+            self._translator.message("queuePage.moved", place),
+        )
+
+    def _say(self, announcement: str, last_move: str | None = None) -> None:
+        self._announcement = announcement
+        self._last_move = announcement if last_move is None else last_move
+        self.changed.emit()
+
+    def _edit(self, state: QueueState) -> None:
         """Change the order on screen now, and the saved one in the background."""
-        self._state, self._edits = change(self._state), self._edits + 1
-        self._save(lambda store: store.update_queue(change))
+        self._state, self._edits, self._notice = state, self._edits + 1, ""
+
+        def save(store: RelayStore) -> None:
+            store.update_queue(lambda saved: queue_order.adopt(saved, state))
+            self._stored.emit()
+
+        self._save(save)
         self.changed.emit()
 
     def _save(self, save: Callable[[RelayStore], object]) -> None:
@@ -189,6 +315,10 @@ class QueueViewModel(QObject):
             except (sqlite3.Error, StorageUnavailable):
                 self._save_failed.emit(str(StorageUnavailable()))
 
+    def _show_saved(self) -> None:
+        self._notice = self._translator.text("queuePage.saved")
+        self.changed.emit()
+
     def _show_save_failure(self, message: str) -> None:
         self._errors = self._errors | {_STORAGE: message}
         self.changed.emit()
@@ -203,6 +333,9 @@ class QueueViewModel(QObject):
         if self._blocked_by.get(key, task.open_blockers or not task.blockers_known):
             return "blocked"
         return "new" if key in self._new else "ready"
+
+    def _can_start(self) -> int:
+        return sum(self._task_state(key) != "blocked" for key in self._order())
 
     def _rows(self) -> list[dict]:
         rows, has_next = [], False
