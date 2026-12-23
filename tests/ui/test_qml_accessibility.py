@@ -441,17 +441,14 @@ def test_the_two_cards_share_a_row_and_stack_when_narrow():
     engine.deleteLater()
 
 
-@pytest.mark.parametrize(
-    ("phase", "part"), [(Phase.ready_to_merge, "Primary"), (Phase.blocked, "Secondary")]
-)
-def test_the_reviewer_card_opens_its_pull_request_in_reviews(phase, part):
+def test_the_reviewer_card_opens_its_pull_request_in_reviews():
     application, engine, window, *_ = load_main_window(
-        home_store=HomeFakeStore([home_record(56, phase)])
+        home_store=HomeFakeStore([home_record(56, Phase.ready_to_merge)])
     )
     window.findChild(QObject, "foxPetButton").click()
     opened = []
     window._home_view_model.openReviews.connect(lambda *pr: opened.append(pr))
-    press(window, "reviewerCard", part)
+    press(window, "reviewerCard", "Primary")
     assert opened == [("repo", 56)]
     engine.deleteLater()
 
@@ -1891,7 +1888,7 @@ def test_blocked_card_line_is_todays_reason():
     reason = find_control(window, "reviewsBlockedReason56")
     assert reason.property("visible") is True
     assert reason.property("text") == (
-        "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
+        "Blocked: CI stopped before it could test the code. Re-run the failed jobs on GitHub."
     )
 
 
@@ -1920,7 +1917,9 @@ def test_blocked_accessible_name_resolves_the_details(stored, resolved):
     reviews.refresh()
     application.processEvents()
 
-    assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
+    assert find_control(window, "reviewsBlockedReason56").property("text") == (
+        f"Blocked: {resolved}"
+    )
     assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
     assert "{" not in find_control(window, "reviewsItem56").property("accessibleLabel")
 

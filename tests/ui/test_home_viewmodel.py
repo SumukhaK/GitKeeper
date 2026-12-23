@@ -112,7 +112,7 @@ class FakeStore:
     def last_build_failure(self):
         return self.failure
 
-    def problems(self, *, repository, number):
+    def problems(self, *, repository, number, limit=200):
         return self.open_problems
 
 
