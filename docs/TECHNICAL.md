@@ -481,8 +481,9 @@ guess until more are recorded.
 ### UI
 
 The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
-"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. A
-Pause switch stops every model call and merge; it is stored, so it survives a restart.
+"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. The
+**Autopilot** switch in the header panel, like Start and Stop on Home, turns every model call and
+merge on or off; it is stored, so it survives a restart.
 
 ### Model settings (A11, A12)
 

@@ -68,7 +68,7 @@ The same relay still runs the loop: read-only review, a fix on the same branch, 
   removed first. Runs are deleted after 14 days or beyond 200 MB.
 
 > **Updating from v0.1.6:** the first start upgrades the local database, and v0.1.6 can't open it afterwards.
-> Copy `%LOCALAPPDATA%\GitKeeper` first if you may want to go back.
+> Close GitKeeper and copy `%LOCALAPPDATA%\GitKeeper` first if you may want to go back.
 
 ## Home, first run and connections
 
@@ -196,9 +196,9 @@ and can fast-forward a clean tree; it never forces and never restarts itself. A 
 without `.git` checks the latest GitHub Release and opens its release page instead. No path
 installs or restarts an update without the user.
 
-Home → **Start** checks authentication and starts the loop at runtime; **Stop** pauses new
-actions without a restart. The Reviews page
-Pause switch is the immediate per-session control.
+Home → **Start** checks authentication and starts the loop at runtime; **Stop** ends the
+running model and starts nothing new. The **Autopilot** switch in the header panel does the same.
+GitKeeper remembers the choice after a restart.
 
 ## Repository layout
 
