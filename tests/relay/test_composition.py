@@ -1236,3 +1236,23 @@ def test_the_window_counts_and_acts_on_open_problems(relay):
         app.problems.open(problem_id)
         app.problems.runAction()
         assert store.get(REPO, 19).phase is Phase.ci_pending  # From there to a review.
+
+
+def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
+    config, store = relay
+
+    def broken(self):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("gitkeeper.__main__.Poller.poll_once", broken)
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        app.start()
+        app._thread.join(5)
+        assert not app._thread.is_alive()
+        QApplication.processEvents()
+        assert store.open_problem_count() == 1
+        assert app.problems.openCount == 1
