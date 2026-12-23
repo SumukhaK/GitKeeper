@@ -14,6 +14,7 @@ Rectangle {
     property var settingsViewModel
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
     readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
+    readonly property var queueModel: typeof appQueueViewModel !== "undefined" ? appQueueViewModel : null
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
     signal closeRequested()
@@ -29,6 +30,17 @@ Rectangle {
     }
 
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
+
+    Shortcut {
+        sequence: "Ctrl+Shift+Q"
+        enabled: root.panelVisible && !!root.queueModel
+        onActivated: pageStack.currentIndex = 3
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: queuePage.active
+        onActivated: queuePage.backRequested()
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -131,7 +143,7 @@ Rectangle {
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
-                    readonly property bool current: pageStack.currentIndex === 0
+                    readonly property bool current: pageStack.currentIndex === 0 || queuePage.active
                     foreground: current ? theme.text : theme.muted
                     onClicked: pageStack.currentIndex = 0
                 }
@@ -225,6 +237,16 @@ Rectangle {
             SettingsPage {
                 settingsViewModel: root.settingsViewModel
                 active: root.panelVisible && pageStack.currentIndex === 2
+            }
+
+            QueuePage {
+                id: queuePage
+                queueViewModel: root.queueModel
+                active: root.panelVisible && pageStack.currentIndex === 3
+                onBackRequested: {
+                    pageStack.currentIndex = 0
+                    if (root.homeModel) root.homeModel.reloadNextTask()
+                }
             }
         }
 
