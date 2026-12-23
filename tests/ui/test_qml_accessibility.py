@@ -329,6 +329,9 @@ def test_next_task_card_blocked_disables_start_with_the_reason():
 def test_home_checks_the_next_task_again_only_while_active_and_not_building():
     application, engine, window, *_ = load_main_window()
     home, timer = window._home_view_model, window.findChild(QObject, "nextTaskTimer")
+    assert timer.property("running") is False
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
     assert timer.property("running") is True
 
     for builder_state, running in (("starting", False), ("running", False), ("failed", True)):
@@ -337,7 +340,8 @@ def test_home_checks_the_next_task_again_only_while_active_and_not_building():
         application.processEvents()
         assert timer.property("running") is running
 
-    window.findChild(QObject, "homePage").setProperty("active", False)
+    window.findChild(QObject, "reviewsTabButton").click()
+    application.processEvents()
     assert timer.property("running") is False
     engine.deleteLater()
 
