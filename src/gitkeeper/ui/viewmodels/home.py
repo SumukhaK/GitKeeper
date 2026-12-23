@@ -1015,9 +1015,10 @@ class HomeViewModel(QObject):
         if not status:
             return
         lowered = status.lower()
+        stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         level = (
             "ERROR"
-            if "error" in lowered
+            if stopped or "error" in lowered
             else "OK"
             if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
             else "INFO"
@@ -1040,7 +1041,6 @@ class HomeViewModel(QObject):
         else:
             self._progress_label = ""
             self._progress_started = None
-        stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
         self._current_pr = f"#{found.group(1)}" if found else self._current_pr
