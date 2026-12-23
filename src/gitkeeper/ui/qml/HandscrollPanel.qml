@@ -38,6 +38,8 @@ Rectangle {
         onModelsWanted: { settingsPage.section = "models"; pageStack.currentIndex = 2 }
     }
 
+    ExportDialog { id: exportDialog; settingsViewModel: root.settingsViewModel }
+
     // Clearing solves every problem, so the counts and lists follow.
     readonly property bool diagnosticsBusy: settingsViewModel?.diagnosticsBusy ?? false
     onDiagnosticsBusyChanged: if (!diagnosticsBusy) problemsModel?.refresh()
@@ -263,6 +265,7 @@ Rectangle {
                 id: settingsPage
                 settingsViewModel: root.settingsViewModel
                 onFolderWanted: root.problemsModel?.openLogs()
+                onExportWanted: exportDialog.open()
                 active: root.panelVisible && pageStack.currentIndex === 2
             }
 
@@ -271,6 +274,7 @@ Rectangle {
                 problems: root.problemsModel
                 active: root.panelVisible && StackLayout.isCurrentItem
                 onBackRequested: pageStack.currentIndex = root.pageBefore
+                onExportWanted: exportDialog.open()
             }
         }
 

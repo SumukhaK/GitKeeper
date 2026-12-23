@@ -8,6 +8,7 @@ Item {
     property string section: "models"
     onSectionChanged: settingsScroll.contentY = 0
     signal folderWanted()
+    signal exportWanted()
     property var settingsViewModel: null
     property bool active: false
     readonly property var t: i18n.strings
@@ -301,6 +302,7 @@ Item {
                 Layout.fillWidth: true
                 settingsViewModel: root.settingsViewModel
                 onFolderWanted: root.folderWanted()
+                onExportWanted: root.exportWanted()
             }
 
             Label {

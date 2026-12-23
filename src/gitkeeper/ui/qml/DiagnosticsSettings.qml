@@ -2,13 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// What GitKeeper keeps about its runs on this computer, and how to delete it.
+// What GitKeeper keeps about its runs on this computer, and how to hand it over or delete it.
 ColumnLayout {
     id: root
     property var settingsViewModel: null
     readonly property var t: i18n.strings
     readonly property var days: [3, 7, 14, 30]
     signal folderWanted()
+    signal exportWanted()
 
     spacing: theme.space12
     onVisibleChanged: if (visible) settingsViewModel?.refreshDiagnostics()
@@ -63,6 +64,11 @@ ColumnLayout {
             objectName: "diagnosticsOpenFolder"; text: t["settings.diagnostics.folder"]
             Accessible.name: text
             onClicked: root.folderWanted()
+        }
+        GkButton {
+            objectName: "diagnosticsSettingsExport"; text: t["diagnostics.export"]
+            Accessible.name: text
+            onClicked: root.exportWanted()
         }
         Item { Layout.fillWidth: true }
         GkButton {

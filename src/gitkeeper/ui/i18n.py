@@ -123,7 +123,6 @@ _ENGLISH = {
     "diagnostics.title": "Diagnostics",
     "diagnostics.folder": "Open log folder",
     "diagnostics.export": "Export",
-    "diagnostics.exportLater": "Export comes with a later update.",
     "settings.diagnostics.keep": "Keep model replies and logs",
     "settings.diagnostics.keepHint": "Only on this PC. Keys and tokens are removed first.",
     "settings.diagnostics.keepFor": "Keep for",
@@ -136,7 +135,14 @@ _ENGLISH = {
         "This deletes the saved model runs and the logs, and marks every problem as solved."
     ),
     "settings.diagnostics.cleared": "Cleared.",
+    "settings.diagnostics.exported": "Exported.",
     "settings.diagnostics.failed": "That didn't work: {error}",
+    "settings.diagnostics.exportTitle": "Export diagnostics",
+    "settings.diagnostics.exportHint": (
+        "One zip file with the logs, the problems and facts about the model runs. Nothing is sent."
+    ),
+    "settings.diagnostics.exportReplies": "Include model replies",
+    "settings.diagnostics.saveAs": "Save as",
     "diagnostics.problems": "Problems",
     "diagnostics.open": "Open {n}",
     "diagnostics.solved": "Solved",
@@ -639,7 +645,6 @@ _SPANISH = {
     "diagnostics.title": "Diagnóstico",
     "diagnostics.folder": "Abrir la carpeta de registros",
     "diagnostics.export": "Exportar",
-    "diagnostics.exportLater": "La exportación llegará en una próxima actualización.",
     "settings.diagnostics.keep": "Guardar respuestas y registros de los modelos",
     "settings.diagnostics.keepHint": "Solo en este PC. Las claves y los tokens se quitan antes.",
     "settings.diagnostics.keepFor": "Guardar durante",
@@ -653,7 +658,15 @@ _SPANISH = {
         "como resueltos."
     ),
     "settings.diagnostics.cleared": "Borrado.",
+    "settings.diagnostics.exported": "Exportado.",
     "settings.diagnostics.failed": "No ha funcionado: {error}",
+    "settings.diagnostics.exportTitle": "Exportar diagnósticos",
+    "settings.diagnostics.exportHint": (
+        "Un archivo zip con los registros, los problemas y datos de las ejecuciones. No se "
+        "envía nada."
+    ),
+    "settings.diagnostics.exportReplies": "Incluir respuestas de los modelos",
+    "settings.diagnostics.saveAs": "Guardar como",
     "diagnostics.problems": "Problemas",
     "diagnostics.open": "Abiertos {n}",
     "diagnostics.solved": "Resueltos",
@@ -1184,7 +1197,6 @@ _FRENCH = {
     "diagnostics.title": "Diagnostic",
     "diagnostics.folder": "Ouvrir le dossier des journaux",
     "diagnostics.export": "Exporter",
-    "diagnostics.exportLater": "L'export arrivera dans une prochaine mise à jour.",
     "settings.diagnostics.keep": "Conserver les réponses et journaux des modèles",
     "settings.diagnostics.keepHint": (
         "Seulement sur ce PC. Les clés et les jetons sont retirés avant."
@@ -1200,7 +1212,15 @@ _FRENCH = {
         "comme résolus."
     ),
     "settings.diagnostics.cleared": "Effacé.",
+    "settings.diagnostics.exported": "Exporté.",
     "settings.diagnostics.failed": "Échec : {error}",
+    "settings.diagnostics.exportTitle": "Exporter les diagnostics",
+    "settings.diagnostics.exportHint": (
+        "Un fichier zip avec les journaux, les problèmes et des informations sur les "
+        "exécutions. Rien n'est envoyé."
+    ),
+    "settings.diagnostics.exportReplies": "Inclure les réponses des modèles",
+    "settings.diagnostics.saveAs": "Enregistrer sous",
     "diagnostics.problems": "Problèmes",
     "diagnostics.open": "Ouverts {n}",
     "diagnostics.solved": "Résolus",
@@ -1734,7 +1754,6 @@ _GERMAN = {
     "diagnostics.title": "Diagnose",
     "diagnostics.folder": "Protokollordner öffnen",
     "diagnostics.export": "Exportieren",
-    "diagnostics.exportLater": "Der Export kommt mit einem späteren Update.",
     "settings.diagnostics.keep": "Modellantworten und Protokolle aufbewahren",
     "settings.diagnostics.keepHint": (
         "Nur auf diesem PC. Schlüssel und Tokens werden vorher entfernt."
@@ -1750,7 +1769,15 @@ _GERMAN = {
         "Probleme als gelöst."
     ),
     "settings.diagnostics.cleared": "Gelöscht.",
+    "settings.diagnostics.exported": "Exportiert.",
     "settings.diagnostics.failed": "Das hat nicht geklappt: {error}",
+    "settings.diagnostics.exportTitle": "Diagnose exportieren",
+    "settings.diagnostics.exportHint": (
+        "Eine Zip-Datei mit den Protokollen, den Problemen und Angaben zu den Modellläufen. "
+        "Nichts wird gesendet."
+    ),
+    "settings.diagnostics.exportReplies": "Modellantworten einschließen",
+    "settings.diagnostics.saveAs": "Speichern unter",
     "diagnostics.problems": "Probleme",
     "diagnostics.open": "Offen {n}",
     "diagnostics.solved": "Gelöst",
@@ -2284,7 +2311,6 @@ _CHINESE = {
     "diagnostics.title": "诊断",
     "diagnostics.folder": "打开日志文件夹",
     "diagnostics.export": "导出",
-    "diagnostics.exportLater": "导出功能将在后续更新中提供。",
     "settings.diagnostics.keep": "保留模型回复和日志",
     "settings.diagnostics.keepHint": "仅保存在这台电脑上，密钥和令牌会先被移除。",
     "settings.diagnostics.keepFor": "保留时间",
@@ -2295,7 +2321,12 @@ _CHINESE = {
     "settings.diagnostics.clearTitle": "清除诊断数据？",
     "settings.diagnostics.clearWarning": "这会删除保存的模型运行和日志，并把所有问题标记为已解决。",
     "settings.diagnostics.cleared": "已清除。",
+    "settings.diagnostics.exported": "已导出。",
     "settings.diagnostics.failed": "操作失败：{error}",
+    "settings.diagnostics.exportTitle": "导出诊断数据",
+    "settings.diagnostics.exportHint": "包含日志、问题和模型运行信息的 zip 文件，不会被发送。",
+    "settings.diagnostics.exportReplies": "包含模型回复",
+    "settings.diagnostics.saveAs": "另存为",
     "diagnostics.problems": "问题",
     "diagnostics.open": "未解决 {n}",
     "diagnostics.solved": "已解决",

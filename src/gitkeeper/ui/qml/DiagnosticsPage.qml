@@ -9,8 +9,8 @@ ColumnLayout {
     property bool active: false
     readonly property var t: i18n.strings
     readonly property bool solved: !!problems && problems.showSolved
-    readonly property string exportHint: t["diagnostics.exportLater"]
     signal backRequested()
+    signal exportWanted()
 
     objectName: "diagnosticsPage"
     spacing: theme.space12
@@ -48,13 +48,7 @@ ColumnLayout {
         }
         BarButton {
             objectName: "diagnosticsExport"; text: t["diagnostics.export"]
-            enabled: false
-            Accessible.description: root.exportHint
-            HoverHandler { id: exportHover }
-            ToolTip {
-                objectName: "diagnosticsExportTip"
-                visible: exportHover.hovered; text: root.exportHint
-            }
+            onClicked: root.exportWanted()
         }
     }
 
