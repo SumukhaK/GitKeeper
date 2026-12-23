@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import subprocess
@@ -20,6 +21,9 @@ from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
 from gitkeeper.ui.viewmodels.role_cards import builder_card, reviewer_card
+
+_log = logging.getLogger(__name__)
+_LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
 
 _MAX_ENTRIES = 200
 AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -626,6 +630,10 @@ class HomeViewModel(QObject):
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
+        _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", message)
+        self._add_entry(level, message)
+
+    def _add_entry(self, level: str, message: str) -> None:
         entry = {"time": self._now().strftime("%H:%M:%S"), "level": level, "message": message}
         self._entries = (self._entries + [entry])[-_MAX_ENTRIES:]
         self.changed.emit()
@@ -731,18 +739,6 @@ class HomeViewModel(QObject):
         """Ask the window to show one pull request in Reviews."""
         self.openReviews.emit(repository, number)
 
-    def _make_reviewer_card(self, active) -> dict:
-        live = live_steps.current("reviewer")
-        key = (live.repository, live.number) if live else None
-        return reviewer_card(
-            self.translate,
-            self._utcnow(),
-            live,
-            review_models=self._data.review,
-            record=next((r for r in active if (r.repository, r.number) == key), None),
-            points=self._data.points.get(key, 1),
-        )
-
     @Slot()
     def tick(self) -> None:
         if self._now() - self._usage_loaded_at >= _USAGE_REFRESH:
@@ -769,7 +765,13 @@ class HomeViewModel(QObject):
             next_task=self._next_task_value,
             failure=self._data.failure,
         )
-        self._reviewer_card = self._make_reviewer_card(active)
+        self._reviewer_card = reviewer_card(
+            self.translate,
+            self._utcnow(),
+            live_steps.current("reviewer"),
+            self._data,
+            self._state,
+        )
         self.changed.emit()
         self._report_stopped()
 
@@ -971,12 +973,23 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def autopilotStatus(self, status: str) -> None:
-        if not status or status == _NOTHING_RUNS:
+        if not status:
+            return
+        lowered = status.lower()
+        level = (
+            "ERROR"
+            if "error" in lowered
+            else "OK"
+            if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
+            else "INFO"
+        )
+        # Logged here, not with the entry: Home leaves some lines out of its list.
+        _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", status)
+        if status == _NOTHING_RUNS:
             return
         if self._state == "paused" and _STEP_LINE.match(status):
             self._say_when_stopped = True  # The step that Stop ended has the status line again.
         self._refresh()  # A status line follows a change in the store.
-        lowered = status.lower()
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
         )
@@ -988,13 +1001,6 @@ class HomeViewModel(QObject):
         else:
             self._progress_label = ""
             self._progress_started = None
-        level = (
-            "ERROR"
-            if "error" in lowered
-            else "OK"
-            if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
-            else "INFO"
-        )
         stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
@@ -1009,5 +1015,5 @@ class HomeViewModel(QObject):
         ):
             self._state, self._status = "working", "Working"
         if lowered != "idle: nothing to do" or self._headline_text(self._data.active) == _IDLE:
-            self.append(level, status)
+            self._add_entry(level, status)
         self.tick()

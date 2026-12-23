@@ -640,7 +640,7 @@ def test_live_reviewer_slot_makes_the_card_running(monkeypatch, kind, model, ver
     [
         (R, "GitKeeper reviews this next · round 2 of 3"),
         (A, "GitKeeper reviews this next · round 2 of 3"),
-        (Phase.changes_requested, "GitKeeper fixes this next · 2 review points"),
+        (Phase.changes_requested, "GitKeeper fixes this next · 3 review points"),
         (C, "GitKeeper fixes the failing checks next · attempt 2 of 3"),
     ],
 )
