@@ -17,7 +17,7 @@ from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
 from tests.relay.test_opencode import in_thread
 
@@ -276,6 +276,35 @@ def test_no_push_rotates_once_then_blocks_for_worker_no_progress(env):
         f"GitKeeper autopilot fix · {PRO} · blocked · no push"
     )
     assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 2
+
+
+def test_reset_after_two_no_push_fixes_runs_a_fix_and_never_a_second_review(env):
+    """PR #628 on 21 Dec 2026: each Reset sent the same head back to a review."""
+    env.store.put(PrRecord(REPO, 18, HEAD, Phase.review_needed, 0, 0, None, None))
+    runner = FakeRunner(*[ok("Too big, pushed nothing.")] * 4)
+    autopilot, reviews = pilot(env, runner)
+
+    def review(*args, **kwargs):
+        reviews.append(args[3])
+        record = replace(env.store.get(REPO, 18), phase=Phase.changes_requested, review_rounds=1)
+        env.store.put(record, worker_prompt="1. Fix the host.")
+        return "changes requested"
+
+    autopilot.review = review
+    later = [NOW + timedelta(hours=n) for n in range(5)]
+    for at in later[:3]:
+        autopilot.step(at)
+    assert env.store.get(REPO, 18).blocked_reason == "worker_no_progress"
+
+    env.actions.reset(REPO, 18)
+    polled = advance(env.store.get(REPO, 18), PrFacts(HEAD, True, False, False, "passed"))
+    env.store.put(polled)
+
+    assert "no push by" in autopilot.step(later[3])
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert autopilot.step(later[4]) == "#18: blocked: worker_no_progress"
+    assert reviews == [18]
+    assert len(runner.calls) == 4
 
 
 def test_first_model_limit_rests_it_and_the_second_pushes(env):
