@@ -625,7 +625,7 @@ def problems(store):
 
 
 def test_a_failed_review_call_is_a_problem_and_the_third_one_names_the_block(env):
-    failure = RunResult("", "other", "exit code 1")
+    failure = RunResult("A reply", "other", "a long log\nexit code 1\n")
     run(env, FakeRunner(failure))
     assert problems(env.store) == [("review.model_failed", "warning", 18, True)]
 
