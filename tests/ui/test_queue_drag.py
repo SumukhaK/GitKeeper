@@ -7,7 +7,7 @@ from PySide6.QtTest import QTest
 from tests.ui.test_qml_accessibility import find_control
 from tests.ui.test_queue_page import focused, open_window, visible  # noqa: F401 - the fixture
 from tests.ui.test_queue_reorder import KEY, opened, press, toast  # noqa: F401
-from tests.ui.test_queue_viewmodel import A, B, numbers, queue, saved  # noqa: F401
+from tests.ui.test_queue_viewmodel import A, B, numbers, queue, saved, task  # noqa: F401
 
 ROWS = {1: f"queueRow{A}#1", 2: f"queueRow{B}#2", 3: f"queueRow{A}#3", 4: f"queueRow{B}#4"}
 
@@ -93,15 +93,27 @@ def test_by_repository_a_row_moves_in_its_group_and_a_header_moves_the_group(ope
     assert numbers(model) == [2, 4, 3, 1]
 
 
-def test_new_rows_and_leaving_the_page_end_a_drag(opened):  # noqa: F811
+def test_a_drag_goes_on_when_only_the_notice_changes_and_puts_down_a_held_task(opened):  # noqa: F811
+    model, window = opened
+    press(window, KEY.Key_Space)
+    at = center(window, ROWS[1])
+    pull(window, f"queueGrip{B}#4", at)
+    model.changed.emit()  # what a finished save does
+    let_go(window, at)
+    assert numbers(model) == [4, 1, 2, 3]
+    assert not find_control(window, ROWS[1]).property("held")
+
+
+def test_new_rows_and_leaving_the_page_end_a_drag(opened, queue):  # noqa: F811
     model, window = opened
     at = center(window, ROWS[1])
     pull(window, f"queueGrip{B}#4", at)
+    queue.github.tasks[A].append(task(A, 7, 23))
     model.refresh()
     let_go(window, at)
-    assert numbers(model) == [1, 2, 3, 4]
+    assert numbers(model) == [1, 2, 3, 4, 7]
 
     pull(window, f"queueGrip{B}#4", at)
     press(window, KEY.Key_Escape)
     let_go(window, at)
-    assert numbers(model) == [1, 2, 3, 4]
+    assert numbers(model) == [1, 2, 3, 4, 7]
