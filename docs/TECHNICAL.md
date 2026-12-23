@@ -167,7 +167,7 @@ project's own wording is used; copies bundled in `relay/default_prompts/` are th
 | Review packet | `review_needed` | `prompts/review.md` + §5 |
 | Changes | `changes_requested` | `prompts/changes.md` + the verdict's worker prompt |
 | CI fix | `ci_failed` | failing checks + up to 20 annotations each + summary (≤ 4,000 chars), "attempt N of 3" |
-| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue of all repositories that no open issue blocks and no open PR links to; `queued` issues are never picked |
+| Next task | after `done` | `prompts/task.md` + the first `task` issue in the saved queue order (new ones last, oldest first) that no open issue blocks and no open PR links to; `queued` issues are never picked |
 
 ## 8. GitHub API
 
@@ -202,8 +202,8 @@ stores it: not config, SQLite, logs, exceptions or QML. A missing or logged-out 
 
 ## 10. Storage
 
-`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 4`.
-The path must not be inside a git checkout. Opening an older version (1 to 3) upgrades it in
+`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 5`.
+The path must not be inside a git checkout. Opening an older version (1 to 4) upgrades it in
 place and keeps its data; any other version is refused.
 
 - `pull_requests(repository, number, head_sha, phase, review_rounds, ci_attempts,
@@ -218,10 +218,15 @@ place and keeps its data; any other version is refused.
   cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older
   rows are deleted when the store opens). `usage_since(since)` totals it per model.
 
+- `task_queue(repository, number, rank, first_seen, seen)`: the owner's order of the open
+  tasks. All ranks are rewritten in one transaction; a closed task loses its row. The layout
+  and the order of the groups are the settings `queue.mode` and `queue.group_order`. The rules
+  are in `relay/queue_order.py`.
+
 It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
-**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Schema
-v5 will add `problems(id, first_at, last_at, count, source, severity, code, repository,
+**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). The
+next schema version will add `problems(id, first_at, last_at, count, source, severity, code, repository,
 number, summary, detail, run_id, resolved_at)` and `run_usage.run_id`. Beside the database:
 `logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
 `events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
