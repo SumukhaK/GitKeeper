@@ -124,6 +124,13 @@ judges it. GitKeeper never summarises or edits the diff. Each earlier review tha
 worker prompt is one numbered **Ask**, even when its prompt holds a list. The diff's fence is
 longer than any backtick run inside it, so the diff can't close it.
 
+**Re-reviews are narrower.** Recording a verdict saves the reviewed commit in the store. When the
+head has new commits on top of it, the packet starts with a **Re-review scope** section and gets a
+**Changes since the last review** diff before the full one. Only an open ask, a problem in the fix,
+or something serious anywhere may block; the rest goes in `FOLLOW-UPS:` (§6) and costs no round.
+The packet stays a full review for a first review, the same commit, a rewritten branch, or a diff
+that GitHub can't give or that doesn't fit whole. PR comments never narrow it: anyone can write one.
+
 ## 6. Verdict format
 
 The reviewer ends its reply with exactly one block (defined in `prompts/review.md`):
@@ -145,6 +152,11 @@ When the packet has Asks, the review also ends with an `ASKS:` list just before 
 one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
 refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
+A review may also carry a `FOLLOW-UPS:` list, one point per line, for small points that don't
+block. It ends at a blank line or the next block. Follow-ups never change the verdict and never
+reach the worker; the next packet lists them under their review as already noted, and an
+approval's `gitkeeper/review` status counts them.
+
 ## 7. Prompts
 
 Templates are read from the watched repo's `prompts/` folder on its default branch, so each
@@ -155,7 +167,7 @@ project's own wording is used; copies bundled in `relay/default_prompts/` are th
 | Review packet | `review_needed` | `prompts/review.md` + §5 |
 | Changes | `changes_requested` | `prompts/changes.md` + the verdict's worker prompt |
 | CI fix | `ci_failed` | failing checks + up to 20 annotations each + summary (≤ 4,000 chars), "attempt N of 3" |
-| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue no open PR links to |
+| Next task | after `done` | `prompts/task.md` + the first `task` issue in the saved queue order (new ones last, oldest first) that no open issue blocks and no open PR links to; `queued` issues are never picked |
 
 ## 8. GitHub API
 
@@ -190,8 +202,8 @@ stores it: not config, SQLite, logs, exceptions or QML. A missing or logged-out 
 
 ## 10. Storage
 
-`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 4`.
-The path must not be inside a git checkout. Opening an older version (1 to 3) upgrades it in
+`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 5`.
+The path must not be inside a git checkout. Opening an older version (1 to 4) upgrades it in
 place and keeps its data; any other version is refused.
 
 - `pull_requests(repository, number, head_sha, phase, review_rounds, ci_attempts,
@@ -200,18 +212,28 @@ place and keeps its data; any other version is refused.
 - `events(repository, number, at, kind, detail)`, append-only, for the PRD metrics (review
   rounds, CI attempts, and later revert detection).
 - `model_rest(model, until)` and `settings(key, value)` (pause switch, saved ladders, the last
-  good model catalog, focus PR). Secrets are not kept here: the optional Go key lives in
+  good model catalog, focus PR, last reviewed commit per PR). Secrets are not kept here: the optional Go key lives in
   Windows Credential Manager (below).
 - `run_usage(at, repository, number, kind, model, input, output, reasoning, cache_read,
   cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older
   rows are deleted when the store opens). `usage_since(since)` totals it per model.
 
+- `task_queue(repository, number, rank, first_seen, seen)`: the owner's order of the open
+  tasks. All ranks are rewritten in one transaction; a closed task loses its row. The layout
+  and the order of the groups are the settings `queue.mode` and `queue.group_order`. The rules
+  are in `relay/queue_order.py`.
+
 It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
-**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Schema
-v5 will add `problems(id, first_at, last_at, count, source, severity, code, repository,
+`logs/gitkeeper.log` beside the database (`relay/diagnostics.py`) holds every status line and
+activity entry, and the full traceback of a crashed loop or an uncaught error. It is UTF-8,
+2 MB with 5 backups. GitHub tokens, `sk-` keys, `Bearer` values and the saved Go key become
+`[redacted]` before a line is written.
+
+**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). The
+next schema version will add `problems(id, first_at, last_at, count, source, severity, code, repository,
 number, summary, detail, run_id, resolved_at)` and `run_usage.run_id`. Beside the database:
-`logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
+`runs/<run_id>/` (`meta.json`, `reply.md`,
 `events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
 replies are kept only in the run archive, locally, and every file is redacted before it is
 written. This paragraph becomes the description of the shipped behaviour when ED2 and ED4

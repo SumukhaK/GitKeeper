@@ -144,6 +144,7 @@ def test_addendum_makes_the_reviewer_the_owner():
     text = autopilot_review_addendum()
     assert "For the owner" in text
     assert "decide" in text.lower()
+    assert "Re-review scope" in text
 
 
 def test_approve_path_posts_headed_review_and_records_verdict(env):

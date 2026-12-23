@@ -1,0 +1,102 @@
+"""The local log file: rotating, and free of secrets (ADR 0005)."""
+
+from __future__ import annotations
+
+import logging
+import re
+import sys
+import threading
+from collections.abc import Iterable
+from datetime import datetime
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+from gitkeeper.relay.config import data_dir
+
+_MAX_BYTES = 2_000_000
+_BACKUPS = 5
+_REDACTED = "[redacted]"
+# A short sk- match must not follow a letter, so that "task-queue" stays readable. An escaped
+# line end, as in a repr, is not a letter.
+_TOKEN = re.compile(
+    r"gh[pousr]_[\w.-]+|github_pat_\w+|(?:(?<![A-Za-z])|(?<=\\[nrt]))sk-[\w-]+|sk-[\w-]{32,}"
+    r"|(?<=Bearer )[\w.~+/=-]+",
+    re.IGNORECASE,
+)
+
+_log = logging.getLogger(__name__)
+_secrets: set[str] = set()
+
+
+def logs_dir() -> Path:
+    return data_dir() / "logs"
+
+
+def add_secret(secret: str) -> None:
+    """Keep a value that has no recognisable pattern out of the log from now on."""
+    if secret.strip():
+        _secrets.add(secret.strip())
+
+
+def redact(text: str) -> str:
+    for secret in sorted(_secrets, key=len, reverse=True):
+        text = text.replace(secret, _REDACTED)
+    return _TOKEN.sub(_REDACTED, text)
+
+
+class _Redact(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg, record.args = redact(record.getMessage()), None
+        if record.exc_info:
+            # The formatter prints exc_text as it is when it is already set.
+            record.exc_text = redact(logging.Formatter().formatException(record.exc_info))
+        if record.stack_info:
+            record.stack_info = redact(record.stack_info)
+        return True
+
+
+class _Line(logging.Formatter):
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        return datetime.fromtimestamp(record.created).astimezone().isoformat(timespec="seconds")
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        name = record.name.rpartition(".")[2]
+        return f"{record.asctime} {record.levelname} {name} {record.message}"
+
+    def usesTime(self) -> bool:
+        return True
+
+
+def setup_logging(directory: Path, secrets: Iterable[str] = ()) -> RotatingFileHandler:
+    """Write GitKeeper's log, and every uncaught error, to a file in the directory."""
+    for secret in secrets:
+        add_secret(secret)
+    directory.mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(
+        directory / "gitkeeper.log", maxBytes=_MAX_BYTES, backupCount=_BACKUPS, encoding="utf-8"
+    )
+    handler.addFilter(_Redact())
+    handler.setFormatter(_Line())
+    logger = logging.getLogger("gitkeeper")
+    logger.setLevel(logging.INFO)
+    logger.addHandler(handler)
+    _log_uncaught_errors()
+    return handler
+
+
+def _log_uncaught_errors() -> None:
+    app_hook, thread_hook = sys.excepthook, threading.excepthook
+
+    def in_app(kind, error, trace) -> None:
+        if issubclass(kind, Exception):
+            _log.error("Uncaught error in the app", exc_info=(kind, error, trace))
+        app_hook(kind, error, trace)
+
+    def in_thread(args) -> None:
+        if issubclass(args.exc_type, Exception):
+            name = args.thread.name if args.thread else "a thread"
+            info = (args.exc_type, args.exc_value, args.exc_traceback)
+            _log.error("Uncaught error in %s", name, exc_info=info)
+        thread_hook(args)
+
+    sys.excepthook, threading.excepthook = in_app, in_thread

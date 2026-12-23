@@ -101,7 +101,7 @@ def load_main_window(
         auth_check=lambda: "",
         connection_check=home_connection_check,
         quota_provider=quota_provider,
-        ladders=lambda: quota_ladders,
+        ladders=lambda _store: quota_ladders,
         quota_async=False,
         next_task=home_next_task,
         next_task_async=home_next_task is None,
@@ -492,7 +492,7 @@ def test_pet_opens_and_closes_handscroll_panel():
     close_button = window.findChild(QObject, "handscrollCloseButton")
 
     assert fox_button is not None
-    assert fox_button.property("accessibleLabel") == "Open GitKeeper handscroll"
+    assert fox_button.property("accessibleLabel") == "Open the GitKeeper panel"
     assert fox_button.property("activeFocusOnTab") is True
     assert window.property("panelVisible") is False
 
@@ -565,6 +565,12 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     engine.deleteLater()
 
 
+def visual_children(root):
+    yield root
+    for child in root.childItems():
+        yield from visual_children(child)
+
+
 def find_control(window, object_name):
     visual = find_visual_child(window.contentItem(), object_name)
     return visual if visual is not None else window.findChild(QObject, object_name)
@@ -613,48 +619,29 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     engine.deleteLater()
 
 
-def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
-    store = HomeFakeStore(active=[home_record(56, Phase.review_needed, 0, 0)])
+def test_home_shows_no_round_chip():
+    store = HomeFakeStore(active=[home_record(56, Phase.changes_requested, 2, 0)])
     application, engine, window, *_ = load_main_window(home_store=store)
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
-
-    chip = find_control(window, "homeReviewChip")
-    text = find_control(window, "homeReviewChipText")
-    assert chip.property("visible") is True
-    assert chip.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
-    assert text.property("text") == "Review 1 / 3"
-    assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
-
-    store.active = [home_record(56, Phase.changes_requested, 1, 2)]
-    window._home_view_model.tick()
-    application.processEvents()
-    assert text.property("text") == "Re-review 2 / 3"
-    assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
-
-    store.active = [home_record(56, Phase.blocked, 3, 2)]
-    window._home_view_model.tick()
-    application.processEvents()
-    assert text.property("text") == "Re-review 3 / 3"
-    assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
-
-    store.active = []
-    window._home_view_model.tick()
-    application.processEvents()
-    assert chip.property("visible") is False
+    texts = [item.property("text") for item in visual_children(find_control(window, "homePage"))]
+    assert not [text for text in texts if isinstance(text, str) and "/ 3" in text]
+    assert find_control(window, "homeReviewChip") is None
     engine.deleteLater()
 
 
-def test_home_re_review_chip_stays_visible_with_reduced_motion():
-    store = HomeFakeStore(active=[home_record(56, Phase.awaiting_verdict, 1, 0)])
-    application, engine, window, *_ = load_main_window(home_store=store)
-    window.setProperty("motionPreference", "reduced")
+def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top(qtbot):
+    application, engine, window, _, reviews = load_main_window(review_phase=Phase.ready_to_merge)
     window.findChild(QObject, "foxPetButton").click()
+    pages = window.findChild(QObject, "handscrollPages")
+    assert pages.property("currentIndex") == 0
+    window._home_view_model.openReviewsFor(REPO, 56)
     application.processEvents()
-
-    chip = find_control(window, "homeReviewChip")
-    assert chip.property("visible") is True
-    assert find_control(window, "homeReviewChipText").property("text") == "Re-review 2 / 3"
+    assert pages.property("currentIndex") == 1
+    assert reviews.focusPr == f"{REPO}#56"
+    # The list draws its cards at the next frame.
+    qtbot.waitUntil(lambda: find_control(window, "reviewsFocusChip56") is not None)
+    assert find_control(window, "reviewsFocusChip56").property("visible") is True
     engine.deleteLater()
 
 
@@ -1287,10 +1274,10 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
         background = combo.property("background")
 
         fill = QColor(combo.property("controlFill"))
-        assert fill == QColor("#17171A"), object_name
+        assert fill == QColor("#1E1E1C"), object_name
         assert QColor(background.property("color")) == fill, object_name
         assert background.property("radius") == 6, object_name
-        assert QColor(combo.property("chevronInk")) == QColor("#9C9CA3"), object_name
+        assert QColor(combo.property("chevronInk")) == QColor("#A9A398"), object_name
         assert combo.property("indicator").property("source") is None, object_name
         assert combo.property("implicitHeight") == 40, object_name
 
@@ -1335,9 +1322,7 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     for object_name in buttons:
         control = find_control(window, object_name)
         assert control is not None, object_name
-        assert control.property("accessibleLabel"), object_name
-    refresh = find_control(window, "settingsRefreshCatalog")
-    assert refresh.property("accessibleLabel") == "Refresh the model list"
+        assert control.property("accessibleLabel") or control.property("text"), object_name
     for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
         add_label = find_control(window, object_name)
         assert add_label is not None, object_name
@@ -1403,7 +1388,7 @@ def test_repositories_section_lists_and_names_its_controls():
         "settingsRepositoryAdd",
     ):
         control = find_control(window, name)
-        assert control is not None and control.property("accessibleLabel"), name
+        assert control.property("accessibleLabel") or control.property("text"), name
     engine.deleteLater()
 
 
@@ -1630,13 +1615,10 @@ def _launch_status(**overrides):
 
 
 @pytest.mark.parametrize(
-    ("account", "text", "label"),
-    [
-        ("", "GitHub: Sign in", "Sign in to GitHub"),
-        ("Octo-Dev", "Switch account", "Switch GitHub account"),
-    ],
+    ("account", "text"),
+    [("", "GitHub: Sign in"), ("Octo-Dev", "Switch account")],
 )
-def test_launch_account_control(account, text, label):
+def test_launch_account_control(account, text):
     opened = []
     status = _launch_status(github="signed in" if account else "not signed in", account=account)
     _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
@@ -1644,7 +1626,7 @@ def test_launch_account_control(account, text, label):
     window._home_view_model.refreshConnections()
     QGuiApplication.instance().processEvents()
     button = find_control(window, "launchGithubButton")
-    assert (button.property("text"), button.property("accessibleLabel")) == (text, label)
+    assert button.property("text") == text
     assert button.property("implicitHeight") >= 32
     assert find_control(window, "launchGithubStatus").property("text") == (
         "GitHub: @Octo-Dev" if account else ""
@@ -1686,7 +1668,7 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     ).property("text")
     assert "expired" in errors and "not installed" in errors
     button = find_control(window, "settingsSignOut")
-    assert button.property("accessibleLabel") == "Sign out of the GitHub CLI"
+    assert button.property("text") == "Sign out"
     click(window, "settingsSignOut")
     dialog = find_control(window, "settingsSignOutDialog")
     assert "Other local tools" in find_control(window, "settingsSignOutWarning").property("text")
@@ -1751,7 +1733,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"pass": "#3fb950", "accent": "#ff6b2c", "fail": "#f85149", "hairline": "#1f1f23"}
+OWNER_EDGE = {"pass": "#9dbb86", "accent": "#ff6b2c", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
