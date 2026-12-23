@@ -17,6 +17,8 @@ Rectangle {
     readonly property var queueModel: typeof appQueueViewModel !== "undefined" ? appQueueViewModel : null
     readonly property var repositories: (settingsViewModel?.repositories ?? []).map(
         function(entry) { return entry.name })
+    readonly property var problemsModel: typeof appProblemsViewModel !== "undefined" ? appProblemsViewModel : null
+    readonly property int problemCount: problemsModel ? problemsModel.openCount : 0
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
     signal closeRequested()
@@ -29,6 +31,11 @@ Rectangle {
             if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
             pageStack.currentIndex = 1
         }
+    }
+
+    ProblemSheet {
+        problems: root.problemsModel
+        onModelsWanted: pageStack.currentIndex = 2
     }
 
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
@@ -228,6 +235,7 @@ Rectangle {
             HomePage {
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
+                onProblemWanted: (id) => root.problemsModel.open(id)
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
                 repositories: root.repositories
@@ -279,6 +287,16 @@ Rectangle {
                 maximumLineCount: 1
                 elide: Text.ElideRight
                 Accessible.name: text
+            }
+
+            GkButton {
+                objectName: "panelProblemCount"
+                visible: root.problemCount > 0
+                text: root.problemCount === 1 ? t["details.one"]
+                    : t["details.many"].replace("{n}", root.problemCount)
+                tone: "ghost"; compact: true
+                foreground: theme.fail
+                onClicked: root.problemsModel.open(0)
             }
 
             Text {
