@@ -67,22 +67,22 @@ def worker_prompt(task, github, templates: Mapping) -> str:
 class TasksUnavailable(QueueError):
     """No task was found and at least one repository could not be read."""
 
-    def __init__(self, errors: Mapping[str, str]) -> None:
+    def __init__(self, errors: Mapping[str, QueueError]) -> None:
         super().__init__(ErrorCategory.github_unavailable)
         self.args = ("; ".join(f"{name}: {text}" for name, text in errors.items()),)
 
 
 def all_candidates(
     repositories: Iterable[str], github
-) -> tuple[list[TaskCandidate], dict[str, str]]:
+) -> tuple[list[TaskCandidate], dict[str, QueueError]]:
     """Every repository's tasks, oldest first, and why a repository could not be read."""
     candidates: list[TaskCandidate] = []
-    errors: dict[str, str] = {}
+    errors: dict[str, QueueError] = {}
     for repository in repositories:
         try:
             candidates.extend(github.task_candidates(repository))
         except QueueError as error:
-            errors[repository] = str(error)
+            errors[repository] = error
     return sorted(candidates, key=lambda task: task.created_at), errors
 
 

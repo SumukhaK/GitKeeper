@@ -121,7 +121,8 @@ def test_a_failing_repository_does_not_hide_the_others():
     found, errors = all_candidates((REPO, OTHER), github(tasks=tasks))
 
     assert [task.number for task in found] == [7]
-    assert errors == {REPO: "GitHub authorization failed."}
+    assert list(errors) == [REPO]
+    assert isinstance(errors[REPO], GitHubAuthorizationError)
 
 
 def test_pick_next_surfaces_github_errors():

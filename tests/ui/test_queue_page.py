@@ -1,12 +1,14 @@
 """QueuePage.qml in the real window, on the view model of test_queue_viewmodel."""
 
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QObject, QPointF, Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtTest import QTest
 
+from gitkeeper.queue.errors import GitHubAuthorizationError, StorageUnavailable
 from gitkeeper.relay import live_steps
 from tests.ui.test_home_viewmodel import next_task
 from tests.ui.test_qml_accessibility import find_control, load_main_window
@@ -305,6 +307,51 @@ def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa:
     QTest.qWait(20)
     assert rows.property("contentY") == 600
     assert find_control(window, f"queueRow{A}#12").isVisible()
+
+
+def test_a_failed_sign_in_is_not_offline(queue, open_window):  # noqa: F811
+    queue.github.down, queue.github.failure = {A}, GitHubAuthorizationError
+    model = queue.make(repositories=(A,))
+    window = open_window(model)
+    assert not visible(window, "queueOffline")
+    assert visible(window, f"queueError{A}")
+    assert find_control(window, f"queueError{A}").property("text") == (
+        "alpha-app: GitHub authorization failed."
+    )
+    assert model.updated == ""
+
+
+def test_offline_does_not_hide_a_problem_on_this_computer(queue, open_window):  # noqa: F811
+    queue.github.down = {A, B}
+    model = queue.make()
+    model._open_store = Mock(side_effect=StorageUnavailable)
+    window = open_window(model)
+    assert visible(window, "queueOffline")
+    assert visible(window, "queueError")
+    assert not visible(window, f"queueError{A}")
+
+
+def test_without_repositories_there_is_nothing_to_do(queue, open_window):  # noqa: F811
+    window = open_window(queue.make(repositories=()))
+    assert not visible(window, "queueOffline")
+    assert note(window).startswith("No open tasks.")
+
+
+def test_a_chip_keeps_the_keyboard_focus(queue, open_window):  # noqa: F811
+    model = queue.make()
+    window = open_window(model)
+    find_control(window, f"queueChip{A}").forceActiveFocus(Qt.TabFocusReason)
+    for shown in (False, True):
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        QTest.qWait(20)
+        chip = window.activeFocusItem()
+        assert chip.objectName() == f"queueChip{A}"
+        assert chip.property("checked") is shown
+        assert (f"queueRow{A}#1" in shown_rows(window)) is shown
+
+    model.refresh()
+    QTest.qWait(20)
+    assert window.activeFocusItem().objectName() == f"queueChip{A}"
 
 
 @pytest.mark.parametrize("part", ["roleCardSecondary", "roleCardLine"])

@@ -53,7 +53,7 @@ ColumnLayout {
         visible: root.model.offline; text: root.offlineText
     }
     Repeater {
-        model: root.model.offline ? [] : root.model.errors
+        model: root.model.errors.filter(e => !root.model.offline || e.repository === "")
         Banner {
             required property var modelData
             objectName: "queueError" + modelData.repository
