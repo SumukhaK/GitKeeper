@@ -15,10 +15,11 @@ from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
+from tests.relay.test_opencode import in_thread
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -134,7 +135,7 @@ def run(env, runner, config=CONFIG, on_push=None):
         REPO,
         18,
         config=config,
-        runner=runner,
+        runner=runner or run_opencode,
         now=NOW,
         **({} if on_push is None else {"on_push": on_push}),
     )
@@ -463,3 +464,51 @@ def test_every_fix_call_records_its_usage(env):
     finally:
         db.close()
     assert rows == [(18, "fix", FLASH, "limit"), (18, "fix", PRO, "other")]
+
+
+def event_kinds(store):
+    db = sqlite3.connect(store.path)
+    try:
+        return [kind for (kind,) in db.execute("SELECT kind FROM events")]
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("phase", [Phase.changes_requested, Phase.ci_failed])
+def test_stop_during_a_fix_costs_nothing_and_the_same_fix_runs_again(env, phase):
+    before = PrRecord(REPO, 18, HEAD, phase, 1, 1, None, None)
+    env.store.put(before, worker_prompt="1. Fix the host.")
+
+    for _ in range(3):
+        assert run(env, FakeRunner(RunResult("", "interrupted", ""))) == "fix stopped"
+
+    assert env.store.get(REPO, 18) == before
+    assert event_kinds(env.store) == [] and env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+
+    assert run(env, FakeRunner(pushed(env))).startswith("pushed by")
+
+
+def test_start_pressed_before_the_old_process_has_gone_still_costs_nothing(env, held_model):
+    before = env.store.get(REPO, 18)
+    held_model.exits.clear()
+    path = env.store.path
+
+    def fix():
+        store = RelayStore(path)  # sqlite connections stay on their own thread
+        try:
+            actions = RelayActions(env.github, store, {REPO: {}}, {REPO: ("Android CI",)})
+            return run(SimpleNamespace(**{**vars(env), "store": store, "actions": actions}), None)
+        finally:
+            store.close()
+
+    thread, outcome = in_thread(fix)
+    assert held_model.started.wait(5)
+    interrupt_runs()
+    allow_runs()
+    held_model.exits.set()
+    thread.join(5)
+
+    assert outcome == ["fix stopped"]
+    assert env.store.get(REPO, 18) == before
+    assert event_kinds(env.store) == [] and env.github.comments == []
