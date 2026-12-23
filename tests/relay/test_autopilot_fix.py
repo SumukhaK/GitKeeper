@@ -306,6 +306,41 @@ def test_reset_after_two_no_push_fixes_runs_a_fix_and_never_a_second_review(env)
     assert len(runner.calls) == 4
 
 
+def test_a_fix_that_cannot_fit_the_size_limit_blocks_after_one_run(env):
+    reply = "The full change is too big.\n\nBLOCKED: size_cap 624/400\n"
+    runner = FakeRunner(ok(reply))
+
+    assert run(env, runner) == "blocked: size_cap 624/400"
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "size_cap: 624/400")
+    assert len(runner.calls) == 1
+    assert env.store.resting_models(NOW) == {}
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · blocked · size_cap 624/400\n\n{reply.strip()}"
+    ]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "BLOCKED: size_cap about 624/400",
+        "BLOCKED: size_cap 624",
+        "`BLOCKED: size_cap 624/400`",
+        "BLOCKED: size_cap 624/400\nI pushed nothing.",
+    ],
+)
+def test_a_malformed_size_cap_line_is_an_ordinary_run_without_a_push(env, reply):
+    assert run(env, FakeRunner(ok(reply))) == "no push by deepseek-v4.1-flash"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
+def test_a_run_that_pushed_is_not_blocked_by_a_size_cap_line(env):
+    runner = FakeRunner(pushed(env, "BLOCKED: size_cap 624/400"))
+    assert run(env, runner) == "pushed by deepseek-v4.1-flash"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
 def test_first_model_limit_rests_it_and_the_second_pushes(env):
     runner = FakeRunner(LIMIT, pushed(env))
     status = run(env, runner)

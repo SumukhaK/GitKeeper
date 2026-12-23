@@ -271,6 +271,16 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
     assert view_model.review_waiting is (phase in (R, A))
 
 
+def test_a_size_cap_block_names_both_numbers():
+    relay, view_model = make(Phase.blocked)
+    relay.list_active.return_value = [replace(relay.record, blocked_reason="size_cap: 624/400")]
+    assert view_model.refresh() is True
+    assert view_model.items[0]["ownerLine"] == (
+        "The fix needs about 624 lines; the limit is 400. Split the work into a second issue, "
+        "or push a smaller fix yourself."
+    )
+
+
 def test_refresh_includes_the_stored_worker_prompt():
     _, view_model = make(Phase.changes_requested, worker_prompt="Fix the stored request.")
     assert view_model.refresh() is True
