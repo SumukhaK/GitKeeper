@@ -1,6 +1,7 @@
 # 5. Problem details: local log file, Problems table and model run archive
 
-**Status:** Proposed (2026-12-18). The log file is built (#557, #672); the rest is planned.
+**Status:** Proposed (2026-12-18). Built: the log file (#557, #672), the Problems
+table (#558) and the run archive (#560, #675). The rest is planned.
 Work: issues #557–#565 (ED1–ED9). Design: #556 and
 [`design/problem-details/`](../design/problem-details/index.html).
 
