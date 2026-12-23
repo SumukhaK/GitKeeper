@@ -5,7 +5,7 @@ from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
 
 from tests.ui.test_qml_accessibility import find_control, load_main_window
-from tests.ui.test_queue_viewmodel import A, B, queue  # noqa: F401 - the fixture
+from tests.ui.test_queue_viewmodel import A, B, queue, task  # noqa: F401 - the fixture
 
 PAGES = {"home": 0, "queue": 3}
 
@@ -96,3 +96,17 @@ def test_a_row_says_its_place_and_its_state(queue, open_window):  # noqa: F811
 
 def test_without_a_queue_the_shortcut_does_nothing(open_window):
     assert page(open_window(None)) == PAGES["home"]
+
+
+def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa: F811
+    queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 41)], B: []}
+    model = queue.make()
+    window = open_window(model)
+    rows = find_control(window, "queueList")
+    rows.setProperty("contentY", 600)
+    QTest.qWait(20)
+
+    model.refresh()
+    QTest.qWait(20)
+    assert rows.property("contentY") == 600
+    assert find_control(window, f"queueRow{A}#12").isVisible()
