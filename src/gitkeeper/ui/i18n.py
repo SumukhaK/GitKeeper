@@ -228,6 +228,10 @@ _ENGLISH = {
     "blocked.worker_no_progress": (
         "The worker tried twice and pushed no fix. Push one yourself, or press Reset to try again."
     ),
+    "blocked.size_cap": (
+        "The fix needs about {size} lines; the limit is {limit}. Split the work into a second "
+        "issue, or push a smaller fix yourself."
+    ),
     "blocked.review_failing": (
         "The automatic review failed 3 times. Check the review models in Settings, then press "
         "Reset."
@@ -288,6 +292,14 @@ _ENGLISH = {
     "config.prNumber": "The pull request number is missing or invalid.",
     "config.checksPerRepository": (
         "required_checks must contain non-empty names for every repository."
+    ),
+    "config.checksUnwatched": (
+        "required_checks names {repository}, which is not watched. In config.toml, add it "
+        "to repositories or delete its line under [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks has no line for {repository}, so its checks are missing. In "
+        "config.toml, add one under [required_checks]; [] means no checks."
     ),
     "config.ownerLogin": "owner must be a valid GitHub login.",
     "config.models": "{field} must be non-empty unique provider/model strings.",
@@ -550,6 +562,10 @@ _SPANISH = {
         "El agente lo intentó dos veces sin subir nada. Sube una corrección o pulsa "
         "Restablecer para reintentar."
     ),
+    "blocked.size_cap": (
+        "La corrección necesita unas {size} líneas; el límite es {limit}. Divide el trabajo en "
+        "un segundo issue o sube tú una corrección más pequeña."
+    ),
     "blocked.review_failing": (
         "La revisión automática falló 3 veces. Comprueba los modelos de revisión en Ajustes y "
         "pulsa Restablecer."
@@ -620,6 +636,14 @@ _SPANISH = {
     "config.prNumber": "Falta el número de pull request o no es válido.",
     "config.checksPerRepository": (
         "required_checks debe contener nombres no vacíos para cada repositorio."
+    ),
+    "config.checksUnwatched": (
+        "required_checks nombra {repository}, que no se vigila. En config.toml, añádelo "
+        "a repositories o borra su línea en [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks no tiene ninguna línea para {repository}: faltan sus comprobaciones. "
+        "En config.toml, añade una en [required_checks]; [] significa sin comprobaciones."
     ),
     "config.ownerLogin": "owner debe ser un inicio de sesión de GitHub válido.",
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
@@ -881,6 +905,10 @@ _FRENCH = {
         "L'agent a essayé deux fois sans rien pousser. Poussez un correctif ou cliquez sur "
         "Réinitialiser."
     ),
+    "blocked.size_cap": (
+        "Le correctif demande environ {size} lignes ; la limite est de {limit}. Répartissez le "
+        "travail dans un second ticket ou poussez vous-même un correctif plus petit."
+    ),
     "blocked.review_failing": (
         "La revue automatique a échoué 3 fois. Vérifiez les modèles de revue dans les "
         "réglages, puis cliquez sur Réinitialiser."
@@ -950,6 +978,14 @@ _FRENCH = {
     "config.prNumber": "Le numéro de pull request manque ou n'est pas valide.",
     "config.checksPerRepository": (
         "required_checks doit contenir des noms non vides pour chaque dépôt."
+    ),
+    "config.checksUnwatched": (
+        "required_checks cite {repository}, qui n’est pas surveillé. Dans config.toml, "
+        "ajoutez-le à repositories ou supprimez sa ligne sous [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks n’a pas de ligne pour {repository} : ses vérifications manquent. "
+        "Dans config.toml, ajoutez-en une sous [required_checks] ; [] signifie aucune."
     ),
     "config.ownerLogin": "owner doit être un identifiant GitHub valide.",
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
@@ -1207,6 +1243,10 @@ _GERMAN = {
         "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst eine Korrektur "
         "oder klicke auf Zurücksetzen."
     ),
+    "blocked.size_cap": (
+        "Die Korrektur braucht etwa {size} Zeilen; das Limit ist {limit}. Teile die Arbeit in "
+        "ein zweites Issue auf oder pushe selbst eine kleinere Korrektur."
+    ),
     "blocked.review_failing": (
         "Das automatische Review schlug 3-mal fehl. Prüfe die Review-Modelle in den "
         "Einstellungen und klicke auf Zurücksetzen."
@@ -1278,6 +1318,14 @@ _GERMAN = {
     "config.urlKinds": "Nur Repository-, tree- oder Pull-Request-URLs werden akzeptiert.",
     "config.prNumber": "Die Pull-Request-Nummer fehlt oder ist ungültig.",
     "config.checksPerRepository": "required_checks braucht nicht-leere Namen für jedes Repository.",
+    "config.checksUnwatched": (
+        "required_checks nennt {repository}, das nicht überwacht wird. Trage es in config.toml "
+        "unter repositories ein oder lösche seine Zeile unter [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks hat keine Zeile für {repository}, seine Prüfungen fehlen. Ergänze in "
+        "config.toml eine unter [required_checks]; [] heißt keine Prüfungen."
+    ),
     "config.ownerLogin": "owner muss ein gültiger GitHub-Login sein.",
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
@@ -1509,6 +1557,10 @@ _CHINESE = {
         "以下必需检查从未运行：{checks}。请将设置中的名称与 GitHub 工作流核对。"
     ),
     "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
+    "blocked.size_cap": (
+        "修复大约需要 {size} 行，上限是 {limit} 行。请把工作拆分到第二个 issue，"
+        "或自行推送更小的修复。"
+    ),
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
@@ -1558,6 +1610,14 @@ _CHINESE = {
     "config.urlKinds": "只接受仓库、tree 或 pull request URL。",
     "config.prNumber": "缺少 pull request 编号或编号无效。",
     "config.checksPerRepository": "required_checks 必须为每个仓库提供非空名称。",
+    "config.checksUnwatched": (
+        "required_checks 中的 {repository} 未被监视。请在 config.toml 中将其加入 repositories，"
+        "或删除 [required_checks] 下对应的行。"
+    ),
+    "config.checksMissing": (
+        "required_checks 中没有 {repository} 的行，缺少其检查。请在 config.toml 的 "
+        "[required_checks] 下添加一行；[] 表示没有检查。"
+    ),
     "config.ownerLogin": "owner 必须是有效的 GitHub 登录名。",
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",

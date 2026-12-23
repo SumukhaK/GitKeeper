@@ -232,6 +232,26 @@ def _toml_array(values: Sequence[str]) -> str:
     return "[" + ", ".join(quoted) + "]"
 
 
+def _match_checks(required_checks: dict[str, object], repositories: Sequence[str]) -> None:
+    """Every repository needs its own checks entry, and every entry a watched repository."""
+    for repository in required_checks:
+        if repository not in repositories:
+            raise ConfigError(
+                f"required_checks names {repository}, which is not watched. In config.toml, add it "
+                "to repositories or delete its line under [required_checks].",
+                key="config.checksUnwatched",
+                values={"repository": repository},
+            )
+    for repository in repositories:
+        if repository not in required_checks:
+            raise ConfigError(
+                f"required_checks has no line for {repository}, so its checks are missing. In "
+                "config.toml, add one under [required_checks]; [] means no checks.",
+                key="config.checksMissing",
+                values={"repository": repository},
+            )
+
+
 def save_repositories(
     path: str | Path,
     repositories: Sequence[str],
@@ -239,11 +259,7 @@ def save_repositories(
 ) -> None:
     path = Path(path)
     original = path.read_text(encoding="utf-8")
-    if set(required_checks) != set(repositories):
-        raise ConfigError(
-            "required_checks must contain non-empty names for every repository.",
-            key="config.checksPerRepository",
-        )
+    _match_checks(required_checks, repositories)
     entries = [f'"{repo}" = {_toml_array(required_checks[repo])}' for repo in repositories]
     text = re.sub(
         r"(?m)^repositories\s*=\s*\[[^\]]*\]",
@@ -297,11 +313,7 @@ def create_config(
     repositories = tuple(repositories)
     if not isinstance(owner, str) or not _LOGIN.fullmatch(owner):
         raise ConfigError("owner must be a valid GitHub login.", key="config.ownerLogin")
-    if set(required_checks) != set(repositories):
-        raise ConfigError(
-            "required_checks must contain non-empty names for every repository.",
-            key="config.checksPerRepository",
-        )
+    _match_checks(required_checks, repositories)
     text = (
         "\n".join(
             [
@@ -353,10 +365,10 @@ def load_config(path: str | Path | None = None) -> Config:
         raise ConfigError("owner must be a valid GitHub login without surrounding whitespace.")
     if not _names(repositories) or any(not _repository(repo) for repo in repositories):
         raise ConfigError("repositories must be unique, non-empty owner/repository values.")
-    if (
-        not isinstance(checks, dict)
-        or set(checks) != set(repositories)
-        or not all(_names(checks[repo], allow_empty=True) for repo in repositories)
+    if isinstance(checks, dict):
+        _match_checks(checks, repositories)
+    if not isinstance(checks, dict) or not all(
+        _names(value, allow_empty=True) for value in checks.values()
     ):
         raise ConfigError(
             "required_checks must contain non-empty names for every repository.",

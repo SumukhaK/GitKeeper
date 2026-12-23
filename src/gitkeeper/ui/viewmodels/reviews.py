@@ -51,8 +51,10 @@ def _owner(item, live, context, runs, text, now):
         return "you", ""
     if phase is state.Phase.blocked:
         key = context.get("blockedKey", "")
-        line = text(key).replace("{asks}", context.get("blockedAsks", "")) if key else ""
-        return "you", line
+        details = context.get("blockedAsks", "")
+        size, _, limit = details.partition("/")
+        line = text(key).replace("{asks}", details) if key else ""
+        return "you", line.replace("{size}", size).replace("{limit}", limit)
     if not runs and phase in _YOU_PHASES:
         return "you", text("reviews.owner.stopped")
     if context.get("restingKey"):
@@ -128,6 +130,7 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    refreshed = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     actionCompleted = Signal(str, str, int, str)
@@ -349,6 +352,7 @@ class ReviewsViewModel(QObject):
         self._resting = data["resting"]
         self._owner_context = data["owner_context"]
         self._poll_live_reviewer()
+        self.refreshed.emit()
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
         for key in self._merged - listed:
             self._busy.pop(key, None)
