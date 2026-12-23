@@ -1,5 +1,6 @@
 import json
 import re
+import time
 import zipfile
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -209,6 +210,19 @@ def test_a_failed_export_leaves_the_old_file_and_no_half_one(tmp_path, evidence,
         export_diagnostics(store, logs, target, START)
     assert target.read_text(encoding="utf-8") == "older"
     assert not list(tmp_path.glob("*.part"))
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="Windows cannot change its zone in a test")
+def test_the_export_is_named_after_the_owners_day(tmp_path, evidence, monkeypatch) -> None:
+    store, logs = evidence
+    monkeypatch.setenv("TZ", "IST-5:30")
+    time.tzset()
+    try:
+        target = export_diagnostics(store, logs, tmp_path, START.replace(hour=20))
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert target.name == "gitkeeper-diagnostics-2026-12-19.zip"
 
 
 def test_clear_empties_the_log_and_solves_every_problem(tmp_path, evidence) -> None:

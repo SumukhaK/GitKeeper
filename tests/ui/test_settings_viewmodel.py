@@ -937,6 +937,10 @@ def test_export_and_clear_run_off_the_ui_thread_and_say_how_it_went(diagnostics,
     finish_diagnostics(view_model)
     assert view_model.diagnosticsState == "failed"
     assert "missing" in view_model.diagnosticsError
+    view_model.refreshDiagnostics()
+    finish_diagnostics(view_model)
+    assert view_model.diagnosticsState == "failed"
+    assert "missing" in view_model.diagnosticsError
 
     view_model.clearDiagnostics()
     finish_diagnostics(view_model)
