@@ -150,6 +150,28 @@ def test_tab_reaches_the_headers(opened):
     assert {f"queueGroup{A}", f"queueGroup{B}"} <= seen
 
 
+@pytest.mark.parametrize("why", ["new task", "undo"])
+def test_a_header_keeps_the_focus_when_the_rows_are_new(opened, queue, why):  # noqa: F811
+    model, window = opened
+    model.setMode("grouped")
+    QTest.qWait(20)
+    find_control(window, f"queueGroup{B}").forceActiveFocus()
+    if why == "undo":
+        press(window, KEY.Key_Up, modifiers=ALT)
+        press(window, KEY.Key_Z, modifiers=CTRL)
+    else:
+        queue.github.tasks[A].append(task(A, 7, 23))
+        model.refresh()
+        QTest.qWait(20)
+    assert numbers(model) == ([1, 3, 2, 4] if why == "undo" else [1, 3, 7, 2, 4])
+    assert focused(window) == f"queueGroup{B}"
+
+    queue.github.tasks[B] = []
+    model.refresh()
+    QTest.qWait(20)
+    assert focused(window) == A1
+
+
 def test_a_long_queue_stays_where_the_moved_task_is(queue, open_window):  # noqa: F811
     queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 31)], B: []}
     window = open_window(queue.make())
