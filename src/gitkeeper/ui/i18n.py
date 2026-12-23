@@ -381,8 +381,8 @@ _ENGLISH = {
     ),
     "problem.review.asks_missing.title": "A review reply skipped an earlier ask",
     "problem.review.asks_missing.step": (
-        "Press Start to resume. If it keeps happening with this model, move it down the review "
-        "ladder."
+        "Press Reset to review again. If it keeps happening with this model, move it down the "
+        "review ladder."
     ),
     "problem.review.failing.title": "The automatic review failed 3 times",
     "problem.review.failing.step": "Check the review models in Settings, then press Reset.",
@@ -415,6 +415,46 @@ _ENGLISH = {
     "problem.worker.no_push.step": (
         "Open the pull request to see what is still asked. Push a fix yourself, or press Reset if "
         "the pull request is blocked."
+    ),
+    "problem.crash.thread.title": "GitKeeper's background work stopped",
+    "problem.crash.thread.step": (
+        "Press Start to resume. If it stops again, open the log to see why."
+    ),
+    "problem.ci.infra.title": "CI failed for a reason outside the code",
+    "problem.ci.infra.step": (
+        "Open the pull request and run the failed checks again on GitHub. Then press Reset."
+    ),
+    "problem.github.auth.title": "GitHub did not accept your sign-in",
+    "problem.github.auth.step": "Sign in to GitHub again, then press Start.",
+    "problem.github.unavailable.title": "GitHub could not be reached",
+    "problem.github.unavailable.step": (
+        "Check your internet connection. GitKeeper tries again on its own."
+    ),
+    "problem.github.stale_head.title": "The pull request got new commits in the meantime",
+    "problem.github.stale_head.step": (
+        "Wait for its checks to finish. GitKeeper then reviews the newest commit."
+    ),
+    "problem.github.merge_refused.title": "GitHub refused the merge",
+    "problem.github.merge_refused.step": (
+        "Open the pull request to see what is missing, for example a check or a conflict. Fix it, "
+        "then merge again."
+    ),
+    "problem.workspace.error.title": "GitKeeper could not prepare its copy of the repository",
+    "problem.workspace.error.step": (
+        "Open the log to see what failed. Check your disk space and your GitHub sign-in, then "
+        "press Start."
+    ),
+    "problem.storage.error.title": "GitKeeper could not read or save its data",
+    "problem.storage.error.step": (
+        "Check your disk space and close any other GitKeeper window, then press Start."
+    ),
+    "problem.builder.failed.title": "The build of a task failed",
+    "problem.builder.failed.step": (
+        "Open the log to see why, then press Start builder to try again."
+    ),
+    "problem.unknown.title": "Something went wrong",
+    "problem.unknown.step": (
+        "Open the log to see the details. If work has stopped, press Start to resume."
     ),
     "reviewer.fixingCi": "Fixing CI on #{n}",
     "reviewer.fixing": "Fixing #{n} · {points}",
@@ -833,8 +873,8 @@ _SPANISH = {
     ),
     "problem.review.asks_missing.title": "Una respuesta de revisión omitió una petición anterior",
     "problem.review.asks_missing.step": (
-        "Pulsa Iniciar para continuar. Si vuelve a pasar con este modelo, bájalo en la lista de "
-        "modelos de revisión."
+        "Pulsa Restablecer para revisar de nuevo. Si vuelve a pasar con este modelo, bájalo en la "
+        "lista de modelos de revisión."
     ),
     "problem.review.failing.title": "La revisión automática falló 3 veces",
     "problem.review.failing.step": (
@@ -869,6 +909,48 @@ _SPANISH = {
     "problem.worker.no_push.step": (
         "Abre el PR para ver qué falta. Sube tú una corrección o pulsa Restablecer si el PR está "
         "bloqueado."
+    ),
+    "problem.crash.thread.title": "El trabajo en segundo plano de GitKeeper se detuvo",
+    "problem.crash.thread.step": (
+        "Pulsa Iniciar para continuar. Si vuelve a detenerse, abre el registro para ver el motivo."
+    ),
+    "problem.ci.infra.title": "La CI falló por un motivo ajeno al código",
+    "problem.ci.infra.step": (
+        "Abre el PR y vuelve a ejecutar en GitHub las comprobaciones fallidas. Después pulsa "
+        "Restablecer."
+    ),
+    "problem.github.auth.title": "GitHub no aceptó tu inicio de sesión",
+    "problem.github.auth.step": "Inicia sesión en GitHub de nuevo y pulsa Iniciar.",
+    "problem.github.unavailable.title": "No se pudo contactar con GitHub",
+    "problem.github.unavailable.step": (
+        "Comprueba tu conexión a internet. GitKeeper lo reintenta solo."
+    ),
+    "problem.github.stale_head.title": "El PR recibió commits nuevos mientras tanto",
+    "problem.github.stale_head.step": (
+        "Espera a que terminen sus comprobaciones. Después GitKeeper revisa el commit más reciente."
+    ),
+    "problem.github.merge_refused.title": "GitHub rechazó la fusión",
+    "problem.github.merge_refused.step": (
+        "Abre el PR para ver qué falta, por ejemplo una comprobación o un conflicto. Arréglalo y "
+        "fusiona de nuevo."
+    ),
+    "problem.workspace.error.title": "GitKeeper no pudo preparar su copia del repositorio",
+    "problem.workspace.error.step": (
+        "Abre el registro para ver qué falló. Comprueba el espacio en disco y tu sesión de "
+        "GitHub, y pulsa Iniciar."
+    ),
+    "problem.storage.error.title": "GitKeeper no pudo leer o guardar sus datos",
+    "problem.storage.error.step": (
+        "Comprueba el espacio en disco, cierra cualquier otra ventana de GitKeeper y pulsa Iniciar."
+    ),
+    "problem.builder.failed.title": "La construcción de una tarea falló",
+    "problem.builder.failed.step": (
+        "Abre el registro para ver el motivo y pulsa Iniciar constructor para reintentar."
+    ),
+    "problem.unknown.title": "Algo salió mal",
+    "problem.unknown.step": (
+        "Abre el registro para ver los detalles. Si el trabajo se detuvo, pulsa Iniciar para "
+        "continuar."
     ),
     "reviewer.fixingCi": "Arreglando la CI de #{n}",
     "reviewer.fixing": "Arreglando #{n} · {points}",
@@ -1285,8 +1367,8 @@ _FRENCH = {
     ),
     "problem.review.asks_missing.title": "Une réponse de revue a oublié une demande précédente",
     "problem.review.asks_missing.step": (
-        "Cliquez sur Démarrer pour reprendre. Si cela se répète avec ce modèle, descendez-le dans "
-        "la liste des modèles de revue."
+        "Cliquez sur Réinitialiser pour relancer la revue. Si cela se répète avec ce modèle, "
+        "descendez-le dans la liste des modèles de revue."
     ),
     "problem.review.failing.title": "La revue automatique a échoué 3 fois",
     "problem.review.failing.step": (
@@ -1327,6 +1409,50 @@ _FRENCH = {
     "problem.worker.no_push.step": (
         "Ouvrez la PR pour voir ce qui reste demandé. Poussez vous-même une correction, ou "
         "cliquez sur Réinitialiser si la PR est bloquée."
+    ),
+    "problem.crash.thread.title": "Le travail en arrière-plan de GitKeeper s'est arrêté",
+    "problem.crash.thread.step": (
+        "Cliquez sur Démarrer pour reprendre. S'il s'arrête encore, ouvrez le journal pour voir "
+        "pourquoi."
+    ),
+    "problem.ci.infra.title": "La CI a échoué pour une raison extérieure au code",
+    "problem.ci.infra.step": (
+        "Ouvrez la PR et relancez sur GitHub les vérifications en échec. Cliquez ensuite sur "
+        "Réinitialiser."
+    ),
+    "problem.github.auth.title": "GitHub a refusé votre connexion",
+    "problem.github.auth.step": "Reconnectez-vous à GitHub, puis cliquez sur Démarrer.",
+    "problem.github.unavailable.title": "GitHub est injoignable",
+    "problem.github.unavailable.step": (
+        "Vérifiez votre connexion internet. GitKeeper réessaie tout seul."
+    ),
+    "problem.github.stale_head.title": "La PR a reçu de nouveaux commits entre-temps",
+    "problem.github.stale_head.step": (
+        "Attendez la fin de ses vérifications. GitKeeper relit ensuite le dernier commit."
+    ),
+    "problem.github.merge_refused.title": "GitHub a refusé la fusion",
+    "problem.github.merge_refused.step": (
+        "Ouvrez la PR pour voir ce qui manque, par exemple une vérification ou un conflit. "
+        "Corrigez-le, puis fusionnez à nouveau."
+    ),
+    "problem.workspace.error.title": "GitKeeper n'a pas pu préparer sa copie du dépôt",
+    "problem.workspace.error.step": (
+        "Ouvrez le journal pour voir ce qui a échoué. Vérifiez l'espace disque et votre connexion "
+        "à GitHub, puis cliquez sur Démarrer."
+    ),
+    "problem.storage.error.title": "GitKeeper n'a pas pu lire ou enregistrer ses données",
+    "problem.storage.error.step": (
+        "Vérifiez l'espace disque et fermez toute autre fenêtre GitKeeper, puis cliquez sur "
+        "Démarrer."
+    ),
+    "problem.builder.failed.title": "La construction d'une tâche a échoué",
+    "problem.builder.failed.step": (
+        "Ouvrez le journal pour voir pourquoi, puis cliquez sur Démarrer le builder pour réessayer."
+    ),
+    "problem.unknown.title": "Un problème est survenu",
+    "problem.unknown.step": (
+        "Ouvrez le journal pour voir les détails. Si le travail s'est arrêté, cliquez sur "
+        "Démarrer pour reprendre."
     ),
     "reviewer.fixingCi": "Correction de la CI de #{n}",
     "reviewer.fixing": "Correction de #{n} · {points}",
@@ -1740,8 +1866,8 @@ _GERMAN = {
     ),
     "problem.review.asks_missing.title": "Eine Review-Antwort ließ eine frühere Bitte aus",
     "problem.review.asks_missing.step": (
-        "Klicke auf Starten, um fortzufahren. Passiert es mit diesem Modell öfter, setze es bei "
-        "den Review-Modellen weiter nach unten."
+        "Klicke auf Zurücksetzen, um das Review zu wiederholen. Passiert es mit diesem Modell "
+        "öfter, setze es bei den Review-Modellen weiter nach unten."
     ),
     "problem.review.failing.title": "Das automatische Review schlug 3-mal fehl",
     "problem.review.failing.step": (
@@ -1780,6 +1906,52 @@ _GERMAN = {
     "problem.worker.no_push.step": (
         "Öffne den PR, um zu sehen, was noch verlangt wird. Pushe selbst einen Fix oder klicke "
         "auf Zurücksetzen, wenn der PR blockiert ist."
+    ),
+    "problem.crash.thread.title": "Die Hintergrundarbeit von GitKeeper wurde gestoppt",
+    "problem.crash.thread.step": (
+        "Klicke auf Starten, um fortzufahren. Stoppt sie erneut, öffne das Protokoll, um den "
+        "Grund zu sehen."
+    ),
+    "problem.ci.infra.title": "Die CI schlug aus einem Grund außerhalb des Codes fehl",
+    "problem.ci.infra.step": (
+        "Öffne den PR und starte die fehlgeschlagenen Checks auf GitHub neu. Klicke danach auf "
+        "Zurücksetzen."
+    ),
+    "problem.github.auth.title": "GitHub hat deine Anmeldung nicht akzeptiert",
+    "problem.github.auth.step": "Melde dich erneut bei GitHub an und klicke dann auf Starten.",
+    "problem.github.unavailable.title": "GitHub war nicht erreichbar",
+    "problem.github.unavailable.step": (
+        "Prüfe deine Internetverbindung. GitKeeper versucht es von selbst erneut."
+    ),
+    "problem.github.stale_head.title": "Der PR hat inzwischen neue Commits bekommen",
+    "problem.github.stale_head.step": (
+        "Warte, bis seine Checks fertig sind. Danach prüft GitKeeper den neuesten Commit."
+    ),
+    "problem.github.merge_refused.title": "GitHub hat den Merge abgelehnt",
+    "problem.github.merge_refused.step": (
+        "Öffne den PR, um zu sehen, was fehlt, zum Beispiel ein Check oder ein Konflikt. Behebe "
+        "es und merge dann erneut."
+    ),
+    "problem.workspace.error.title": (
+        "GitKeeper konnte seine Kopie des Repositorys nicht vorbereiten"
+    ),
+    "problem.workspace.error.step": (
+        "Öffne das Protokoll, um zu sehen, was fehlschlug. Prüfe den Speicherplatz und deine "
+        "GitHub-Anmeldung und klicke dann auf Starten."
+    ),
+    "problem.storage.error.title": "GitKeeper konnte seine Daten nicht lesen oder speichern",
+    "problem.storage.error.step": (
+        "Prüfe den Speicherplatz, schließe andere GitKeeper-Fenster und klicke dann auf Starten."
+    ),
+    "problem.builder.failed.title": "Das Bauen einer Aufgabe schlug fehl",
+    "problem.builder.failed.step": (
+        "Öffne das Protokoll, um den Grund zu sehen, und klicke dann auf Builder starten, um es "
+        "erneut zu versuchen."
+    ),
+    "problem.unknown.title": "Etwas ist schiefgelaufen",
+    "problem.unknown.step": (
+        "Öffne das Protokoll, um die Details zu sehen. Wurde die Arbeit gestoppt, klicke auf "
+        "Starten, um fortzufahren."
     ),
     "reviewer.fixingCi": "Behebt die CI von #{n}",
     "reviewer.fixing": "Behebt #{n} · {points}",
@@ -2145,7 +2317,7 @@ _CHINESE = {
     ),
     "problem.review.asks_missing.title": "审查回复漏掉了之前的一项要求",
     "problem.review.asks_missing.step": (
-        "点击“开始”继续。如果这个模型经常这样，请在审查模型列表中把它下移。"
+        "点击“重置”重新审查。如果这个模型经常这样，请在审查模型列表中把它下移。"
     ),
     "problem.review.failing.title": "自动审查失败了 3 次",
     "problem.review.failing.step": "请在设置中检查审查模型，然后点击“重置”。",
@@ -2171,6 +2343,28 @@ _CHINESE = {
     "problem.worker.no_push.step": (
         "打开 PR 查看还需要什么。请自行推送修复；如果 PR 被阻塞，请点击“重置”。"
     ),
+    "problem.crash.thread.title": "GitKeeper 的后台工作已停止",
+    "problem.crash.thread.step": "点击“开始”继续。如果再次停止，请打开日志查看原因。",
+    "problem.ci.infra.title": "CI 因代码以外的原因失败",
+    "problem.ci.infra.step": "打开 PR，在 GitHub 上重新运行失败的检查，然后点击“重置”。",
+    "problem.github.auth.title": "GitHub 未接受你的登录",
+    "problem.github.auth.step": "请重新登录 GitHub，然后点击“开始”。",
+    "problem.github.unavailable.title": "无法连接 GitHub",
+    "problem.github.unavailable.step": "请检查网络连接。GitKeeper 会自动重试。",
+    "problem.github.stale_head.title": "PR 在此期间有了新提交",
+    "problem.github.stale_head.step": "请等待检查完成。之后 GitKeeper 会审查最新的提交。",
+    "problem.github.merge_refused.title": "GitHub 拒绝了合并",
+    "problem.github.merge_refused.step": "打开 PR 查看缺少什么，例如检查或冲突。解决后再次合并。",
+    "problem.workspace.error.title": "GitKeeper 无法准备仓库副本",
+    "problem.workspace.error.step": (
+        "打开日志查看失败原因。请检查磁盘空间和 GitHub 登录，然后点击“开始”。"
+    ),
+    "problem.storage.error.title": "GitKeeper 无法读取或保存数据",
+    "problem.storage.error.step": "请检查磁盘空间，关闭其他 GitKeeper 窗口，然后点击“开始”。",
+    "problem.builder.failed.title": "任务构建失败",
+    "problem.builder.failed.step": "打开日志查看原因，然后点击“启动构建器”重试。",
+    "problem.unknown.title": "出了点问题",
+    "problem.unknown.step": "打开日志查看详情。如果工作已停止，请点击“开始”继续。",
     "reviewer.fixingCi": "正在修复 #{n} 的 CI",
     "reviewer.fixing": "正在修复 #{n} · {points}",
     "reviewer.point": "{n} 个审查意见",
