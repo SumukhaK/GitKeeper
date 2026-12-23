@@ -27,16 +27,16 @@ def task(repository, number, day, blocked=0):
 class GitHub:
     def __init__(self):
         self.tasks = {A: [task(A, 1, 1), task(A, 3, 22)], B: [task(B, 2, 14, 1), task(B, 4, 23)]}
-        self.down = set()
+        self.down, self.failure = set(), GitHubUnavailable
 
     def task_candidates(self, repository):
         if repository in self.down:
-            raise GitHubUnavailable()
+            raise self.failure()
         return self.tasks[repository]
 
     def parked_issues(self, repository):
         if repository in self.down:
-            raise GitHubUnavailable()
+            raise self.failure()
         return [SimpleNamespace(number=9, title="Later")] if repository == B else []
 
     def blocked_by_issue_numbers(self, repository, number):
@@ -49,9 +49,14 @@ def queue(tmp_path):
     path = tmp_path / "relay.sqlite3"
     github = GitHub()
 
-    def make(run_async=False):
+    def make(run_async=False, repositories=(A, B), **kwargs):
         return QueueViewModel(
-            (A, B), github, lambda: RelayStore(path), now=lambda: NOW, run_async=run_async
+            repositories,
+            github,
+            lambda: RelayStore(path),
+            now=lambda: NOW,
+            run_async=run_async,
+            **kwargs,
         )
 
     return SimpleNamespace(make=make, github=github, path=path)
@@ -250,3 +255,18 @@ def test_loading_and_saving_run_off_the_ui_thread(queue):
     assert numbers(model) == [1, 2, 3, 4]
     model.setMode(GROUPED)
     wait_for(lambda: saved(queue).mode == GROUPED)
+
+
+def test_copying_a_prompt_says_what_happened(queue):
+    def unavailable(found):
+        raise GitHubUnavailable()
+
+    for prompt, notice in (
+        (lambda found: "Do it", "Worker prompt copied"),
+        (lambda found: "", "This repository has no task prompt"),
+        (unavailable, str(GitHubUnavailable())),
+    ):
+        model = queue.make(prompt=prompt)
+        model.refresh()
+        model.copyPrompt(A, 1)
+        assert model.notice == notice
