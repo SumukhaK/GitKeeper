@@ -130,6 +130,9 @@ class ReviewsViewModel(QObject):
     refreshed = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
+    # Emitted right after the status line that names the problem.
+    problem_posted = Signal(int)
+    lastProblemChanged = Signal()
     actionCompleted = Signal(str, str, int, str)
     _items_loaded = Signal(object)
 
@@ -183,6 +186,8 @@ class ReviewsViewModel(QObject):
         if translator is not None:
             translator.changed.connect(self._apply_owners)
         self.autopilot_status_posted.connect(self._show_autopilot_status)
+        self._last_problem = 0
+        self.problem_posted.connect(self._show_problem)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
     review_waiting = Property(
@@ -194,6 +199,8 @@ class ReviewsViewModel(QObject):
     # because changed rebuilds the cards and would clear a half-typed verdict.
     busyActions = Property("QVariantMap", lambda self: dict(self._busy), notify=busyChanged)
     error_message = Property(str, lambda self: self._error, notify=changed)
+    # 0 while the newest status line is not about a problem.
+    lastProblemId = Property(int, lambda self: self._last_problem, notify=lastProblemChanged)
     autopilotEnabled = Property(bool, lambda self: self._autopilot_enabled, notify=changed)
 
     @Property(str, notify=changed)
@@ -245,7 +252,13 @@ class ReviewsViewModel(QObject):
     @Slot(str)
     def _show_autopilot_status(self, status: str) -> None:
         self._autopilot_status = status
+        self._show_problem(0)
         self._poll_live_reviewer()
+
+    @Slot(int)
+    def _show_problem(self, problem_id: int) -> None:
+        self._last_problem = problem_id
+        self.lastProblemChanged.emit()
 
     @_safe
     @Slot(bool, result=bool)

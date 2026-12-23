@@ -260,6 +260,27 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
         assert hurried.wait(2), "a wake did not reset the poll interval"
 
 
+def test_closing_just_before_the_loop_clears_its_wake_still_ends_it(relay):
+    config, store = relay
+
+    class ClosedFirst(threading.Event):
+        def clear(self):
+            app._stop.set()  # What close() does, at the worst moment.
+            self.set()
+            super().clear()
+
+    forever = SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait())
+    app = compose(config, github=github_client(), store=store, clock=forever, database=store.path)
+    app.wake = ClosedFirst()
+    app.start()
+    app._thread.join(5)
+    ended = not app._thread.is_alive()
+    app.wake.set()
+    app._step_wanted.set()
+    app._thread.join(5)
+    assert ended, "the relay loop went on after close"
+
+
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
     config, store = relay
     errors = []
@@ -664,7 +685,66 @@ def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monk
         app._stepper.join(5)
         assert not app._stepper.is_alive()
 
-    assert "Autopilot stopped: RuntimeError: boom. Restart GitKeeper." in lines
+        QApplication.processEvents()
+        problem_id = app.reviews.lastProblemId
+
+        assert "Autopilot stopped: Something went wrong." in lines
+        problem = store.problem(problem_id)
+        assert (problem.code, problem.source, problem.severity) == (
+            "crash.thread",
+            "Autopilot",
+            "stopped",
+        )
+        assert problem.summary == "GitKeeper's background work stopped"
+        assert problem.detail.startswith("Traceback")
+        assert "RuntimeError: boom" in problem.detail
+
+
+def test_a_github_error_is_one_problem_until_a_poll_succeeds(relay, monkeypatch):
+    config, store = relay
+    outcomes = [GitHubUnavailable(), GitHubUnavailable(), None]
+    seen, lines, done = [], [], threading.Event()
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            with closing(RelayStore(store.path)) as reader:
+                seen.append([(p.code, p.severity, p.count) for p in reader.problems()])
+            if not outcomes:
+                done.set()
+            error = outcomes.pop(0) if outcomes else None
+            return SimpleNamespace(delay=300, changed=(), error=error, ignored={})
+
+        def hurry(self):
+            pass
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, _: done.wait(0.01)),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        app.reviews.autopilot_status_posted.connect(
+            lines.append, Qt.ConnectionType.DirectConnection
+        )
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+        assert done.wait(5)
+
+    code = "github.unavailable"
+    assert seen[:4] == [[], [(code, "warning", 1)], [(code, "warning", 2)], []]
+    assert [line for line in lines if "poll" in line] == [
+        "poll failed: GitHub could not be reached"
+    ]
 
 
 def test_a_merge_seen_by_the_poller_is_logged_in_the_activity_log(relay):
