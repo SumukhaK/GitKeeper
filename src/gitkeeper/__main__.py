@@ -282,6 +282,7 @@ def _builder_starter(
     store: RelayStore,
     runtime: threading.Event,
     wake: threading.Event,
+    text: Callable[[str], str],
 ) -> Callable[..., str]:
     def start_builder(task, progress):
         worker_store = RelayStore(store.path)  # sqlite connections stay on their own thread
@@ -296,6 +297,7 @@ def _builder_starter(
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
                 clock=lambda: datetime.now(timezone.utc),
+                problems=ProblemRecorder(worker_store, text),
             )
         finally:
             worker_store.close()
@@ -311,6 +313,7 @@ def _autopilot_factory(
     runtime: threading.Event,
     progress: Callable[[str], None],
     wake: threading.Event,
+    text: Callable[[str], str],
 ) -> Callable[[RelayStore], Autopilot]:
     def build(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(
@@ -330,6 +333,7 @@ def _autopilot_factory(
             progress=progress,
             clock=lambda: datetime.now(timezone.utc),
             wake=wake,
+            problems=ProblemRecorder(worker_store, text),
         )
 
     return build
@@ -352,9 +356,9 @@ def compose(
     owns_store = store is None
     store = store or RelayStore(database or store_path())
     database = Path(database or store.path)
-    for repository in config.repositories:
-        end_cut_off_build(store, repository)
     translator = Translator(store=store)
+    for repository in config.repositories:
+        end_cut_off_build(store, repository, ProblemRecorder(store, translator.text))
     go_key = GoKey()
     go_key.migrate(store)
     autopilot_on = ladder.is_on(config, store)
@@ -416,7 +420,7 @@ def compose(
             ladder.worker_models(config, ladder_store),
         ),
         next_task=_next_task_finder(config, github, templates, database),
-        start_builder=_builder_starter(config, github, store, runtime, wake),
+        start_builder=_builder_starter(config, github, store, runtime, wake, translator.text),
         connections_async=True,
         translator=translator,
         translate=translator.text,
@@ -445,7 +449,13 @@ def compose(
         raise
 
     factory = autopilot_factory or _autopilot_factory(
-        config, github, templates, runtime, reviews.autopilot_status_posted.emit, wake
+        config,
+        github,
+        templates,
+        runtime,
+        reviews.autopilot_status_posted.emit,
+        wake,
+        translator.text,
     )
     composition = Composition(
         github,

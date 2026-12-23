@@ -42,7 +42,7 @@
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`
 - `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Verdict`, `class VerdictError`, `def parse_follow_up_asks`, `def parse_verdict`, `def parse_earlier_review`, `def count_changes_requested`
-- `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def run_worker`
+- `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def error_line`, `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: The worker-only GitHub token: workers push and open PRs, but cannot merge. `def worker_environment`
 - `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`: PySide6 companion UI.

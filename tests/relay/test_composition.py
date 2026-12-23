@@ -190,8 +190,10 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         paused=None,
         runner=None,
         clock=None,
+        problems=None,
     ):
         seen.append((worker_store is not store, now.tzinfo is not None))
+        problems.record("build", severity="stopped", code="builder.failed")
         return f"opened {worker_store.get_setting('marker', '')}"
 
     monkeypatch.setattr("gitkeeper.__main__.build_once", fake_build_once)
@@ -210,7 +212,8 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         thread.start()
         thread.join(2)
 
-    assert not thread.is_alive()
+        assert not thread.is_alive()
+        assert [problem.summary for problem in store.problems()] == ["The build of a task failed"]
     assert seen == [(True, True)]
 
 
