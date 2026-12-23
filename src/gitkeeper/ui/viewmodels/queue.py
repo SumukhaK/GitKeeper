@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from gitkeeper.queue.errors import QueueError, StorageUnavailable
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError, StorageUnavailable
 from gitkeeper.relay import queue_order
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState, TaskKey, merge
@@ -32,6 +32,7 @@ class _Loaded:
     tasks: list[TaskCandidate]
     errors: dict[str, str]
     unreadable: frozenset[str]
+    offline: bool = False  # nothing could be read, only because GitHub was out of reach
     state: QueueState | None = None
     unseen: set[TaskKey] = field(default_factory=set)
     blocked_by: dict[TaskKey, tuple[int, ...]] = field(default_factory=dict)
@@ -71,6 +72,7 @@ class QueueViewModel(QObject):
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
         self._filter, self._loading = "", False
+        self._updated, self._offline = "", False
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
         self._loaded.connect(self._apply)
@@ -83,6 +85,9 @@ class QueueViewModel(QObject):
     groups = Property("QVariantList", lambda self: self._groups(), notify=changed)
     loading = Property(bool, lambda self: self._loading, notify=changed)
     parked = Property("QVariantList", lambda self: self._parked_rows(), notify=changed)
+    waiting = Property(int, lambda self: self._can_start(), notify=changed)
+    updated = Property(str, lambda self: self._updated, notify=changed)
+    offline = Property(bool, lambda self: self._offline, notify=changed)
     errors = Property(
         "QVariantList",
         lambda self: [{"repository": r, "message": m} for r, m in self._errors.items()],
@@ -127,8 +132,11 @@ class QueueViewModel(QObject):
             work()
 
     def _load(self) -> _Loaded:
-        tasks, errors = all_candidates(self._repositories, self._github)
+        tasks, failures = all_candidates(self._repositories, self._github)
+        errors = {repository: str(error) for repository, error in failures.items()}
         loaded = _Loaded(tasks, errors, frozenset(errors))
+        offline = [name for name, e in failures.items() if isinstance(e, GitHubUnavailable)]
+        loaded.offline = bool(offline) and len(offline) == len(self._repositories)
         try:
             with closing(self._open_store()) as store:
                 loaded.state = store.update_queue(
@@ -160,6 +168,9 @@ class QueueViewModel(QObject):
         self._blocked_by |= loaded.blocked_by
         self._parked |= loaded.parked
         self._stale, self._errors = loaded.unreadable, loaded.errors
+        self._offline = loaded.offline
+        if len(self._stale) < len(self._repositories):
+            self._updated = self._now().astimezone().strftime("%H:%M")
         if loaded.state is not None and edits == self._edits:
             self._state = loaded.state
         else:  # the order on screen is newer than the one that was read
@@ -203,6 +214,9 @@ class QueueViewModel(QObject):
         if self._blocked_by.get(key, task.open_blockers or not task.blockers_known):
             return "blocked"
         return "new" if key in self._new else "ready"
+
+    def _can_start(self) -> int:
+        return sum(self._task_state(key) != "blocked" for key in self._order())
 
     def _rows(self) -> list[dict]:
         rows, has_next = [], False
