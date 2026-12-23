@@ -500,11 +500,13 @@ def problems(store):
         (RunResult("", "other", "timeout"), "head", "model.timeout"),
         (RunResult("", "limit", "429"), "head", "model.limit"),
         (RunResult("I looked around.", "none", ""), "base", "builder.failed"),
+        (RunResult("I looked around.", "other", ""), "head", "builder.failed"),
     ],
 )
 def test_a_failed_build_is_one_problem_until_a_build_opens_a_pr(store, result, head, code):
     run(store, FakeWorkspace(head=head), runner=FakeRunner(result))
     assert problems(store) == [(code, "stopped", 308, True)]
+    assert "I looked around" not in store.problems()[0].detail  # Replies stay in the run's files.
 
     with sqlite3.connect(store.path) as db:
         db.execute("DELETE FROM model_rest")
