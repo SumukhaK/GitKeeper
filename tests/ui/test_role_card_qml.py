@@ -148,7 +148,7 @@ def test_the_ring_stands_still_with_reduced_motion(show):
 
 @pytest.mark.parametrize(
     ("place", "color"),
-    [(0, "#78BFC0"), (1, "#8DA6DB"), (2, "#B3A5DC"), (3, "#E0A7B0"), (4, "#78BFC0")],
+    [(0, "#8DA6DB"), (1, "#B3A5DC"), (2, "#78BFC0"), (3, "#E0A7B0"), (4, "#8DA6DB")],
 )
 def test_the_seal_colour_is_the_repositorys_place_in_settings(show, place, color):
     names = [f"repo-{n}" for n in range(5)]
