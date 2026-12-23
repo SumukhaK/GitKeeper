@@ -134,7 +134,7 @@ Dialog {
                     anchors.centerIn: parent
                     text: "建"; color: "#F4F7FD"
                     font.family: "MS Gothic"; font.pixelSize: 23
-                    Accessible.name: "Hanko seal"
+                    Accessible.ignored: true
                 }
             }
             Column {

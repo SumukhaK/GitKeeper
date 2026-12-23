@@ -8,7 +8,7 @@ import gc
 import threading
 import weakref
 
-from worker_tracker import WorkerTracker
+from tests.worker_tracker import WorkerTracker
 
 
 class Owner:
@@ -54,3 +54,16 @@ def test_other_threads_are_not_tracked():
 
     assert tracker.finish(timeout=0.05) == []
     release.set()
+
+
+def test_a_worker_never_collects_the_garbage_of_a_test():
+    owner, collected_on = Owner(), []
+    owner.itself = owner  # Composed view models refer to each other in a cycle like this.
+    weakref.finalize(owner, lambda: collected_on.append(threading.current_thread().name))
+    del owner
+
+    worker = threading.Thread(target=lambda: [[] for _ in range(100_000)], name="unit-allocates")
+    worker.start()
+    worker.join()
+
+    assert collected_on == []
