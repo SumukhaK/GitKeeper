@@ -339,6 +339,11 @@ without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
 
+**Stop** also ends the model that is running: `interrupt_runs()` refuses new runs at once and
+kills the process tree on its own thread. The run returns `interrupted`, which counts as nothing:
+no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
+and CI attempts, so Start runs the same review or fix again.
+
 ### OpenCode runs
 
 `relay/opencode.py` builds and runs one command, with an injected `run` for tests:

@@ -44,9 +44,8 @@ def held_model(monkeypatch):
         killed.set()
         return completed()
 
-    def popen(argv, **kwargs):
-        return _fake_process(4242, runs_until_killed, event_lines("success.jsonl"))
-
-    monkeypatch.setattr(opencode.subprocess, "Popen", popen)
+    reply = event_lines("success.jsonl")
+    processes = [_fake_process(4242, runs_until_killed, reply) for _ in range(2)]
+    monkeypatch.setattr(opencode.subprocess, "Popen", lambda argv, **_: processes.pop())
     monkeypatch.setattr(opencode.subprocess, "run", fake_kill)
     return SimpleNamespace(started=started, killed=killed, exits=exits, kills=kills)
