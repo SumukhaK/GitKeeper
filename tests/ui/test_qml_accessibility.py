@@ -1997,3 +1997,36 @@ def test_the_footer_follows_a_run_under_every_tab():
     font = footer.property("font")
     assert (font.pixelSize(), font.letterSpacing()) == (12, 0)
     assert font.family() == application.font().family()
+
+
+def test_a_build_is_on_its_way_in_reviews_until_its_pull_request_opens():
+    _, _, window, _ = open_reviews()
+    section = find_control(window, "onItsWay")
+    assert section.property("visible") is False
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu-desktop", 58, "Pair by QR")
+    try:
+        window._home_view_model.followRun()
+        QTest.qWait(50)
+        assert section.property("visible") is True
+        card = find_control(window, "reviewsItem56")
+        below = card.mapToItem(section, QPointF(0, card.height())).y()
+        assert below < 0
+        texts = {
+            "Title": "#58 · Pair by QR",
+            "Line": "hy4 is building this one. Its PR appears here when it is done.",
+            "Count": "1",
+            "Timer": "0:00",
+        }
+        for name, text in texts.items():
+            assert find_control(window, f"onItsWay{name}").property("text") == text
+        steps = [find_control(window, f"onItsWayStep{n}") for n in range(4)]
+        assert [s.property("text") for s in steps] == ["Build", "CI", "Review", "Merge"]
+        assert [s.property("font").bold() for s in steps] == [True, False, False, False]
+        assert find_control(window, "onItsWayRow").property("accessibleLabel") == (
+            "On its way, setu-desktop issue 58, Pair by QR, building with hy4, 0 minutes"
+        )
+    finally:
+        live_steps.end("builder")
+    window._home_view_model.followRun()
+    QApplication.processEvents()
+    assert section.property("visible") is False
