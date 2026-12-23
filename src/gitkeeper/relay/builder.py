@@ -10,6 +10,7 @@ from functools import partial
 
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
 from gitkeeper.relay.prompts import builder_addendum
 from gitkeeper.relay.tasks import NextTask
@@ -17,6 +18,8 @@ from gitkeeper.relay.worker import run_worker
 
 _CLAIM = "builder_claim/"
 _MAX_RESUMES = 2  # in a row, so a bad attempt can't stick for ever
+# What a build that opened its PR proves to be over.
+_SETTLED = ("builder.failed", "model.limit", "model.timeout", "workspace.error")
 _MAX_BODY = 60_000  # GitHub refuses a body over 65,536 characters
 
 
@@ -35,7 +38,7 @@ def reset_claim(store, repository: str) -> None:
     store.set_setting(_CLAIM + repository, "")
 
 
-def end_cut_off_build(store, repository: str) -> None:
+def end_cut_off_build(store, repository: str, problems: ProblemRecorder | None = None) -> None:
     """At startup no build can be running, so a claim is one that GitKeeper's exit cut off."""
     claimed = claim(store, repository) or {}
     number = claimed.get("number")
@@ -46,7 +49,20 @@ def end_cut_off_build(store, repository: str) -> None:
             started = f" (started {at.astimezone():%Y-%m-%d %H:%M})"
         reason = f"GitKeeper closed while this build was running{started}."
         store.record_event(repository, number, "builder_failed", reason)
+        _failed(problems or ProblemRecorder(store), repository, number, reason=reason)
     reset_claim(store, repository)
+
+
+def _failed(problems: ProblemRecorder, repository: str, number: int, *args, **kwargs) -> None:
+    problems.record(
+        "build",
+        *args,
+        repository=repository,
+        number=number,
+        severity="stopped",
+        otherwise="builder.failed",
+        **kwargs,
+    )
 
 
 def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
@@ -104,8 +120,10 @@ def build_once(
     progress: Callable[[str], None] | None = None,
     paused: Callable[[], bool] | None = None,
     clock: Callable[[], datetime] | None = None,
+    problems: ProblemRecorder | None = None,
 ) -> str:
     repository, number = task.repository, task.number
+    problems = problems or ProblemRecorder(store)
     tick = clock or (lambda: now)
     notify = progress or (lambda _: None)
     if paused is not None and paused():
@@ -145,6 +163,7 @@ def build_once(
             output_kind="builder_output",
             paused=paused,
             clock=tick,
+            problems=problems,
         )
         at = tick()
         if model is None:
@@ -162,6 +181,8 @@ def build_once(
             store.record_event(
                 repository, number, "builder_no_commit", f"{model}: {output[-700:]}", at=at
             )
+            reason = f"no commit: {output}"
+            _failed(problems, repository, number, reason=reason, code="builder.failed", since=now)
             return f"no commit: {(output or 'the worker said nothing').splitlines()[-1][:200]}"
 
         workspace.push(worktree, branch)
@@ -174,9 +195,11 @@ def build_once(
         )
         store.set_setting(_resumes_key(task), "0")
         store.record_event(repository, number, "builder_pr", url, at=at)
+        problems.resolve(*_SETTLED, repository=repository, number=number)
         return f"opened {url}"
     except Exception as error:
         store.record_event(repository, number, "builder_failed", str(error)[-800:], at=tick())
+        _failed(problems, repository, number, error, since=now)
         raise
     finally:
         live_steps.end("builder")

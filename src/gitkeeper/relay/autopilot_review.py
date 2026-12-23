@@ -6,11 +6,14 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.diagnostics import ProblemRecorder
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
@@ -22,6 +25,14 @@ from gitkeeper.relay.verdict import (
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
+# What a review that was read and posted proves to be over.
+_SETTLED = (
+    *(code for code in CODES if code.startswith("review.")),
+    "model.limit",
+    "model.timeout",
+    "github.stale_head",
+    "github.unavailable",
+)
 _DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
 _ALLOW = ("read", "glob", "grep")
 
@@ -53,21 +64,27 @@ def review_once(
     folder_root: Path,
     progress: Callable[[str], None] | None = None,
     clock: Callable[[], datetime] | None = None,
+    problems: ProblemRecorder | None = None,
 ) -> str:
     tick = clock or (lambda: now)
+    problems = problems or ProblemRecorder(store)
+    # Every problem of this review names the PR and the run it came from.
+    report = partial(problems.record, "review", repository=repository, number=number, since=now)
     models = ladder.review_models(config, store)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return ladder.waiting("review", store, models, now)
 
     packet, head_sha = actions.pinned_review_packet(repository, number)
 
-    def give_back(reason: str) -> bool:
+    def give_back(reason: str, error: str = "") -> bool:
         """Requeue the PR, or block it once this head has failed too often; True if blocked."""
         if store.get(repository, number).head_sha != head_sha:
             return False  # A new push already restarted the PR.
         store.record_event(repository, number, "review_failed", head_sha, at=tick())
         if store.count_events(repository, number, "review_failed", head_sha) >= MAX_FAILURES:
             actions.block(repository, number, "review_failing")
+            detail = f"{reason}: {error}" if error else reason
+            report(reason=detail, code="review.failing", severity="stopped")
             return True
         actions.review_failed(repository, number, reason)
         return False
@@ -90,6 +107,8 @@ def review_once(
                 notify=progress or (lambda _: None),
                 give_back=give_back,
                 tick=tick,
+                report=report,
+                settle=partial(problems.resolve, *_SETTLED, repository=repository, number=number),
             )
             return review.run_ladder(models)
         except Exception:
@@ -163,8 +182,10 @@ class _Review:
     runner: Callable[..., RunResult]
     autopilot: AutopilotConfig
     notify: Callable[[str], None]
-    give_back: Callable[[str], bool]
+    give_back: Callable[..., bool]
     tick: Callable[[], datetime]
+    report: Callable[..., int]
+    settle: Callable[[], None]
 
     def _call(self, model: str, argv: list[str]) -> _CallOutcome:
         record = self.store.get(self.repository, self.number)
@@ -188,13 +209,17 @@ class _Review:
             return _CallOutcome(limit=f"{name}: {result.raw_error or 'limit'}")
         self.store.set_last_model(self.repository, self.number, model)
         if result.error_kind != "none":
-            if self.give_back(f"{name} failed"):
+            self.report(
+                reason=result.raw_error, otherwise="review.model_failed", severity="warning"
+            )
+            if self.give_back(f"{name} failed", result.raw_error):
                 return _CallOutcome(status=f"blocked: review_failing ({result.raw_error})")
             return _CallOutcome(status=f"review failed on {name}: {result.raw_error}")
         return _CallOutcome(result=result)
 
     def _block(self, reason: str) -> str:
         self.actions.block(self.repository, self.number, reason)
+        self.report(reason=reason, severity="stopped")
         return f"blocked: {reason}"
 
     def _submit(self, model: str, reply: str) -> str:
@@ -204,6 +229,7 @@ class _Review:
         self.actions.submit_verdict(
             self.repository, self.number, reply, byline=byline, reviewed_sha=self.head_sha
         )
+        self.settle()
         outcome = "approved" if verdict.approved else "changes requested"
         return f"{outcome} by {ladder.short_name(model)}"
 
@@ -266,5 +292,6 @@ class _Review:
         if limit_reason is not None:
             reason += f": {limit_reason}"
         self.actions.review_failed(self.repository, self.number, reason)
+        self.report(reason=reason, severity="warning")
         status = ladder.waiting("review", self.store, models, self.tick())
         return status if limit_reason is None else f"{status} ({limit_reason})"

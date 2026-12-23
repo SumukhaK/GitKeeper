@@ -460,7 +460,7 @@ def test_a_pushed_fix_asks_for_a_poll_at_once(store, pushed):
 
 def test_the_production_factory_passes_the_wake_event_to_the_autopilot(store):
     wake = threading.Event()
-    build = _autopilot_factory(config(), {}, {}, threading.Event(), lambda _: None, wake)
+    build = _autopilot_factory(config(), {}, {}, threading.Event(), lambda _: None, wake, str)
 
     autopilot = build(store)
 

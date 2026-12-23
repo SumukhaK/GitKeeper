@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from gitkeeper.relay import ladder
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.worker_token import worker_environment
@@ -41,6 +42,7 @@ def run_worker(
     paused: Callable[[], bool] | None = None,
     environment: Callable[[], dict[str, str] | None] = worker_environment,
     clock: Callable[[], datetime] | None = None,
+    problems: ProblemRecorder | None = None,
 ) -> tuple[str | None, str, str]:
     """Try each worker once; return (model, output, failure).
 
@@ -54,7 +56,7 @@ def run_worker(
         env = os.environ
     env = _keep_installs_out(env, Path(worktree))
     tried: set[str] = set()
-    failure = earlier = ""
+    failure = earlier = code = ""
     while True:
         at = tick()
         if paused is not None and paused():
@@ -63,6 +65,17 @@ def run_worker(
             [m for m in models if m not in tried], store.resting_models(at), at
         )
         if candidate is None:
+            if failure or kind == "build":
+                (problems or ProblemRecorder(store)).record(
+                    kind,
+                    reason=failure or "no worker ran",
+                    repository=repository,
+                    number=number,
+                    severity="stopped" if kind == "build" else "warning",
+                    code=code,
+                    otherwise="builder.failed" if kind == "build" else "worker.failed",
+                    since=now,
+                )
             return None, "", failure
         tried.add(candidate)
         notify(f"#{number}: {action} with {ladder.short_name(candidate)}")
@@ -79,10 +92,11 @@ def run_worker(
             return None, earlier, INTERRUPTED
         if result.error_kind == "limit":
             failure = earlier = f"{ladder.short_name(candidate)}: {result.raw_error or 'limit'}"
+            code = "model.limit"
             ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
-            failure = result.raw_error or result.text or "worker error"
+            failure, code = result.raw_error or result.text or "worker error", ""
             earlier = f"{ladder.short_name(candidate)}: {failure}"
             store.record_event(
                 repository,
