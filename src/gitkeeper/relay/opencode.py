@@ -71,6 +71,9 @@ class RunUsage:
     cost: float | None
 
 
+INTERRUPTED = "interrupted"  # the owner pressed Stop; not a failure of the model
+
+
 @dataclass(frozen=True)
 class RunResult:
     text: str
@@ -247,9 +250,12 @@ def parse_events(
     return RunResult(text, "other", error_text, usage)
 
 
-_live: set[subprocess.Popen[str]] = set()
+# Each live process, with the event that marks its model run as cut off by Stop.
+_live: dict[subprocess.Popen[str], threading.Event | None] = {}
+_runs: set[threading.Event] = set()
 _live_lock = threading.Lock()
 _closing = threading.Event()
+_stopped = threading.Event()  # Unlike _closing, Start clears it.
 
 
 def _kill_tree(process: subprocess.Popen[str]) -> None:
@@ -270,10 +276,36 @@ def stop_all() -> None:
         _kill_tree(process)
 
 
-def _stop_if_closing() -> None:
+def interrupt_runs() -> None:
+    """Refuse new model runs, and end the live ones on a thread: taskkill can take seconds."""
+    with _live_lock:
+        _stopped.set()
+        for cut in _runs:
+            cut.set()
+        running = [process for process, cut in _live.items() if cut is not None]
+
+    def kill() -> None:
+        for process in running:
+            _kill_tree(process)
+
+    threading.Thread(target=kill, name="gitkeeper-stop", daemon=True).start()
+
+
+def allow_runs() -> None:
+    """Let model runs start again; a run that was cut off stays cut off."""
+    _stopped.clear()
+
+
+class _CutOff(Exception):
+    """Stop was pressed before this model run's process started."""
+
+
+def _refuse_if_ended(cut: threading.Event | None = None) -> None:
     # An OSError, so a cut-off run is reported as an error and never as the model's result.
     if _closing.is_set():
         raise InterruptedError("GitKeeper is closing.")
+    if cut is not None and cut.is_set():
+        raise _CutOff
 
 
 def _safe(callback, value, warned) -> None:
@@ -302,6 +334,7 @@ def run_process(
     timeout: int,
     env: Mapping[str, str] | None = None,
     on_line: Callable[[str], None] | None = None,
+    cut: threading.Event | None = None,
     **_: Any,
 ) -> subprocess.CompletedProcess[str]:
     """Run one CLI command; end it early once its log says the plan is used up."""
@@ -309,7 +342,7 @@ def run_process(
     if command:
         command[0] = _resolve_executable(command[0])
     with _live_lock:
-        _stop_if_closing()
+        _refuse_if_ended(cut)
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -320,7 +353,7 @@ def run_process(
             creationflags=NO_WINDOW,
             env=env,
         )
-        _live.add(process)
+        _live[process] = cut
     errors, lines, out, log, warned = [], [], process.stdout, process.stderr, [False]
     process.stdout = None  # reading a pipe on a thread shows each line as it arrives
     process.stderr = None
@@ -356,8 +389,8 @@ def run_process(
         raise
     finally:
         with _live_lock:
-            _live.discard(process)
-    _stop_if_closing()
+            _live.pop(process, None)
+    _refuse_if_ended()
     return subprocess.CompletedProcess(argv, process.returncode, "".join(lines), "".join(errors))
 
 
@@ -370,7 +403,24 @@ def run_opencode(
     env: Mapping[str, str] | None = None,
     on_step: Callable[[str], None] | None = None,
 ) -> RunResult:
-    execute = run_process if run is None else run
+    """Run one model. Stop ends it as `interrupted`, whatever it had printed by then."""
+    with _live_lock:
+        if _stopped.is_set():
+            return RunResult("", INTERRUPTED, "")
+        cut = threading.Event()
+        _runs.add(cut)
+    try:
+        execute = partial(run_process, cut=cut) if run is None else run
+        result = _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
+    except _CutOff:
+        result = RunResult("", INTERRUPTED, "")
+    finally:
+        with _live_lock:
+            _runs.discard(cut)
+    return RunResult("", INTERRUPTED, "", result.usage) if cut.is_set() else result
+
+
+def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunResult:
     extra = {} if env is None else {"env": env}
     if on_step is not None:
         extra["on_line"] = partial(_on_line, on_step=on_step, warned=[False])

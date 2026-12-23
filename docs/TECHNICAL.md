@@ -339,6 +339,11 @@ without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
 
+**Stop** also ends the model that is running: `interrupt_runs()` refuses new runs at once and
+kills the process tree on its own thread. The run returns `interrupted`, which counts as nothing:
+no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
+and CI attempts, so Start runs the same review or fix again.
+
 ### OpenCode runs
 
 `relay/opencode.py` builds and runs one command, with an injected `run` for tests:
@@ -512,6 +517,14 @@ It never merges, never pushes the default branch, and never edits docs/status or
 Paused/off refuses; a worker error or no commit opens no PR and reports the
 reason. The claim exists only while a build runs; evidence (branch, model, PR, reason) lives in
 the event log.
+
+A build that was cut off, for example by the time limit, keeps its folder. The next Start on the
+same issue carries on from those files and commits, and the worker is told so (`builder_resumed`).
+That happens at most twice in a row; a build that opens a PR sets the count back. Before the folder
+is wiped, for another issue or after two resumes, unfinished work is committed to a local
+`saved/<branch>-<date and time>` branch, which is never pushed. If saving fails, the build stops
+and the folder stays as it is.
+
 `relay/worker.py` is the shared ladder pass; `relay/builder.py` is the orchestration.
 
 ## 17. Decisions

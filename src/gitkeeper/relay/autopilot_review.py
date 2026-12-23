@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
-from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.verdict import (
     VerdictError,
@@ -179,6 +179,9 @@ class _Review:
         self.store.record_run_usage(
             at, self.repository, self.number, "review", model, result.usage, result.error_kind
         )
+        if result.error_kind == INTERRUPTED:
+            self.actions.review_failed(self.repository, self.number, "stopped by the owner")
+            return _CallOutcome(status="review stopped")
         name = ladder.short_name(model)
         if result.error_kind == "limit":
             ladder.on_result(self.store, model, result, at, self.autopilot.retry_after_minutes)

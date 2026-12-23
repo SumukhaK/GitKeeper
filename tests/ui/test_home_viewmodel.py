@@ -1057,6 +1057,69 @@ def test_next_task_refreshes_are_throttled_until_forced():
     assert calls == [1, 1, 1]
 
 
+def polled_home(load, now, **kwargs):
+    return make(next_task=load, next_task_clock=lambda: now[0], **kwargs)
+
+
+def test_a_waiting_task_becomes_ready_by_itself_once_its_blocker_closes():
+    now, blocked_by, loading = [0.0], [632], []
+
+    def load():
+        loading.append(home.nextTaskLoading)
+        return next_task(633, "blocked" if blocked_by else "ready", tuple(blocked_by))
+
+    home = polled_home(load, now, next_task_async=False)
+    home.refreshNextTask()
+    assert (home.nextTaskState, list(home.nextTaskBlockedBy)) == ("blocked", [632])
+
+    blocked_by.clear()
+    now[0] = 59.0
+    home.refreshNextTask()
+    assert home.nextTaskState == "blocked"
+
+    now[0] = 60.0
+    home.refreshNextTask()
+    assert home.nextTaskState == "ready"
+    assert loading == [True, False], "a repeat lookup must not hide the card"
+
+
+def test_no_next_task_lookup_while_a_build_starts_or_runs():
+    calls = []
+    home = polled_home(lambda: calls.append(1), [0.0], next_task_async=False)
+    for builder_state in ("starting", "running"):
+        home._builder_state = builder_state
+        home.refreshNextTask()
+    assert calls == []
+
+    home._builder_state = "failed"
+    home.refreshNextTask()
+    assert calls == [1]
+
+
+def test_a_lookup_that_ends_during_a_build_does_not_replace_its_task():
+    home = make()
+    home._next_task_value, home._builder_state = next_task(633), "running"
+    home._apply_next_task(None, "")
+    assert home.nextTaskNumber == 633
+
+
+def test_only_one_next_task_lookup_runs_at_a_time():
+    now, calls, release = [0.0], [], threading.Event()
+
+    def load():
+        calls.append(1)
+        release.wait(5)
+
+    home = polled_home(load, now)
+    home.refreshNextTask()
+    lookup = home._next_task_thread
+    now[0] = 120.0
+    home.refreshNextTask()
+    release.set()
+    lookup.join(5)
+    assert calls == [1]
+
+
 def test_start_reports_the_signed_in_account():
     status = {"github": "signed in", "account": "Rakeshcool", "opencode": "signed in"}
     home = make(connection_check=lambda: status)

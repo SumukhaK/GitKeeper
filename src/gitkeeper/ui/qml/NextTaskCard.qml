@@ -157,8 +157,8 @@ Item {
             font.pixelSize: 11; wrapMode: Text.Wrap
         }
         GkButton {
-            objectName: root.state === "none" ? "nextTaskRefresh" : "nextTaskRetry"
-            visible: (root.state === "none" || root.state === "error") && !root.activeReview
+            objectName: root.state === "error" ? "nextTaskRetry" : "nextTaskRefresh"
+            visible: root.state !== "ready" && !root.activeReview
             text: t["quota.refresh"]
             tone: "ghost"; compact: true
             onClicked: root.homeViewModel.reloadNextTask()
@@ -191,6 +191,15 @@ Item {
     Dialog {
         id: dialog
         objectName: "nextTaskDialog"
+        // Kept from when it opens: a refresh must not swap the task being confirmed.
+        property string repository: ""
+        property int number: 0
+        property string body: ""
+        onAboutToShow: {
+            repository = root.homeViewModel.nextTaskRepository
+            number = root.homeViewModel.nextTaskNumber
+            body = root.dialogText
+        }
         modal: true
         title: t["nextTask.dialogTitle"]
         parent: Overlay.overlay; anchors.centerIn: parent
@@ -331,7 +340,7 @@ Item {
                 objectName: "nextTaskDialogText"
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                 anchors.leftMargin: 30; anchors.rightMargin: 30; anchors.topMargin: 2
-                text: root.dialogText
+                text: dialog.body
                 textFormat: Text.PlainText; wrapMode: Text.Wrap
                 color: "#CDD8E8"
                 font.family: "Georgia"; font.pixelSize: 13; lineHeight: 1.35
@@ -357,8 +366,7 @@ Item {
                     text: t["home.start"]; tone: "primary"; compact: true
                     fill: "#4F7CC9"; foreground: "#F4F7FD"
                     onClicked: {
-                        root.startRequested(root.homeViewModel.nextTaskRepository,
-                            root.homeViewModel.nextTaskNumber)
+                        root.startRequested(dialog.repository, dialog.number)
                         dialog.close()
                     }
                 }
