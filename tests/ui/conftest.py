@@ -21,6 +21,12 @@ class MemoryCredentials:
         self.entries.pop(target, None)
 
 
+@pytest.fixture(autouse=True, scope="session")
+def application():
+    """Signals from a worker thread arrive only while an application exists."""
+    return QApplication.instance() or QApplication([])
+
+
 @pytest.fixture(autouse=True)
 def credentials(monkeypatch):
     memory = MemoryCredentials()
