@@ -14,6 +14,7 @@ from gitkeeper.relay.autopilot_fix import fix_once
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.opencode import RunResult, run_opencode
 from gitkeeper.relay.state import Phase, PrRecord, infra_rerun_due
 from gitkeeper.relay.workspace import WorkspaceError
@@ -60,6 +61,7 @@ class Autopilot:
         progress: Callable[[str], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         wake: threading.Event | None = None,
+        problems: ProblemRecorder | None = None,
     ) -> None:
         self.actions = actions
         self.store = store
@@ -73,6 +75,7 @@ class Autopilot:
         self.review_root = review_root or data_dir() / "review"
         self._progress = progress or (lambda _: None)
         self.clock = clock
+        self._problems = problems or ProblemRecorder(store)
         self.wake = wake
         self._on_push = wake.set if wake is not None else (lambda: None)
         self._removals: dict[tuple[str, int], tuple[int, datetime | None]] = {}
@@ -98,6 +101,7 @@ class Autopilot:
         except _HANDLED as error:
             if reserved is not None:
                 self._reviews_in_progress.discard(reserved)
+            self._problems.record("autopilot", error, severity="warning")
             return f"autopilot error: {error}"
         if chosen is None:
             status = ladder.PICK_MODELS if waiting else self._waiting_status(records)
@@ -228,6 +232,7 @@ class Autopilot:
             "runner": self.runner,
             "now": now,
             "progress": self._progress,
+            "problems": self._problems,
         }
         if self.clock is not None:
             common["clock"] = self.clock
@@ -254,5 +259,8 @@ class Autopilot:
                     **common,
                 )
         except _HANDLED as error:
+            self._problems.record(
+                kind, error, repository=repository, number=number, severity="warning", since=now
+            )
             return f"#{record.number}: {kind} failed: {error}"
         return f"#{record.number}: {status}"

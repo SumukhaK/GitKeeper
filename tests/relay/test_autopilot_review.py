@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
@@ -613,3 +615,59 @@ def test_stop_during_a_review_costs_nothing_and_the_same_review_runs_again(env):
     assert event_kinds(env.store) == [] and env.github.comments == []
 
     assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")
+
+
+def problems(store):
+    """(code, severity, number) of each open problem, oldest first, and that it names the run."""
+    runs = [run_id for run_id, _ in saved_runs(store)]
+    open_ones = [problem for problem in store.problems() if problem.resolved_at is None]
+    assert all(problem.run_id in ("", runs[-1]) for problem in open_ones)
+    return sorted((p.code, p.severity, p.number, bool(p.run_id)) for p in open_ones)
+
+
+def test_a_failed_review_call_is_a_problem_and_the_third_one_names_the_block(env):
+    failure = RunResult("A reply", "other", "a long log\nexit code 1\n")
+    run(env, FakeRunner(failure))
+    assert problems(env.store) == [("review.model_failed", "warning", 18, True)]
+
+    run(env, FakeRunner(failure))
+    run(env, FakeRunner(failure))
+
+    assert problems(env.store) == [
+        ("review.failing", "stopped", 18, True),
+        ("review.model_failed", "warning", 18, True),
+    ]
+    detail = next(p.detail for p in env.store.problems() if p.code == "review.failing")
+    assert detail == "claude-opus-5-5 failed: exit code 1"
+
+
+def test_a_review_that_timed_out_is_named_as_such(env):
+    run(env, FakeRunner(RunResult("", "other", "timeout")))
+    assert problems(env.store) == [("model.timeout", "warning", 18, True)]
+
+
+def test_an_unreadable_review_is_a_problem_that_a_later_good_review_resolves(env):
+    run(env, FakeRunner(*[ok("no verdict")] * 4))
+    assert problems(env.store) == [("review.unreadable", "stopped", 18, True)]
+
+    env.actions.reset(REPO, 18)
+    record = env.store.get(REPO, 18)
+    env.store.put(replace(record, phase=Phase.review_needed, blocked_reason=None))
+    assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")
+
+    assert problems(env.store) == []
+
+
+def test_a_good_review_closes_every_problem_of_its_pr_only(env):
+    for code in CODES:
+        for number in (18, 999):
+            env.store.record_problem(
+                "review", "stopped", code, "", "", repository=REPO, number=number, at=NOW
+            )
+    assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")
+    assert {p.number for p in env.store.problems()} == {999}
+
+
+def test_all_review_models_reaching_a_limit_is_a_problem(env):
+    run(env, FakeRunner(LIMIT, LIMIT))
+    assert problems(env.store) == [("review.models_resting", "warning", 18, True)]

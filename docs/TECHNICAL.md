@@ -225,7 +225,7 @@ place and keeps its data; any other version is refused.
 - `problems(id, first_at, last_at, count, source, severity, code, repository, number, summary,
   detail, run_id, resolved_at)`: one row per open failure. A repeat (same code and PR) counts
   up; `detail` keeps its last 20,000 characters; resolved rows are deleted after 30 days, when
-  the store opens. Nothing records problems yet (#561).
+  the store opens.
 
 It holds metadata only: no diffs, model replies or GitHub tokens.
 

@@ -4,10 +4,12 @@ import threading
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from gitkeeper.__main__ import _autopilot_factory
+from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_review import review_once
@@ -458,7 +460,7 @@ def test_a_pushed_fix_asks_for_a_poll_at_once(store, pushed):
 
 def test_the_production_factory_passes_the_wake_event_to_the_autopilot(store):
     wake = threading.Event()
-    build = _autopilot_factory(config(), {}, {}, threading.Event(), lambda _: None, wake)
+    build = _autopilot_factory(config(), {}, {}, threading.Event(), lambda _: None, wake, str)
 
     autopilot = build(store)
 
@@ -649,3 +651,23 @@ def test_a_forgotten_folder_that_stays_locked_is_logged_once(store, tmp_path, mo
     assert [line for line in log if "could not remove the old worktree" in line] == [
         "#7: could not remove the old worktree: file in use. idle: nothing to do"
     ]
+
+
+def test_an_error_in_a_run_and_in_a_step_is_a_problem(store, monkeypatch):
+    put(store, 1, Phase.changes_requested)
+
+    def broken(*args, **kwargs):
+        store.record_run_usage(NOW, REPO, 1, "fix", OPUS, None, "none", "run-1")
+        raise WorkspaceError("fatal: branch is already used by worktree")
+
+    pilot(store, fix=broken)[0].step(NOW)
+    monkeypatch.setattr(store, "list_active", Mock(side_effect=GitHubUnavailable()))
+    pilot(store)[0].step(NOW)
+
+    found = {
+        (p.code, p.source, p.severity, p.repository, p.number, p.run_id) for p in store.problems()
+    }
+    assert found == {
+        ("workspace.error", "fix", "warning", REPO, 1, "run-1"),
+        ("github.unavailable", "autopilot", "warning", "", 0, ""),
+    }
