@@ -101,6 +101,10 @@ _ENGLISH = {
     "details.logs": "Open logs",
     "details.openPr": "Open PR",
     "settings.repositories": "Repositories",
+    "settings.models": "Models",
+    "settings.notifications": "Notifications",
+    "settings.general": "General",
+    "settings.noNotifications": "No notifications yet.",
     "settings.repositoriesNote": "All configured repositories are watched.",
     "settings.ownerHint": (
         "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
@@ -571,6 +575,10 @@ _SPANISH = {
     "details.logs": "Abrir los registros",
     "details.openPr": "Abrir el PR",
     "settings.repositories": "Repositorios",
+    "settings.models": "Modelos",
+    "settings.notifications": "Notificaciones",
+    "settings.general": "General",
+    "settings.noNotifications": "Aún no hay notificaciones.",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
     "settings.ownerHint": (
         "El autor de los PR que GitKeeper vigila. Ajustes sigue la cuenta de GitHub "
@@ -1069,6 +1077,10 @@ _FRENCH = {
     "details.logs": "Ouvrir les journaux",
     "details.openPr": "Ouvrir la PR",
     "settings.repositories": "Dépôts",
+    "settings.models": "Modèles",
+    "settings.notifications": "Notifications",
+    "settings.general": "Général",
+    "settings.noNotifications": "Aucune notification pour l'instant.",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
     "settings.ownerHint": (
         "L'auteur des PR que GitKeeper surveille. Les réglages suivent le compte GitHub "
@@ -1570,6 +1582,10 @@ _GERMAN = {
     "details.logs": "Protokolle öffnen",
     "details.openPr": "PR öffnen",
     "settings.repositories": "Repositories",
+    "settings.models": "Modelle",
+    "settings.notifications": "Benachrichtigungen",
+    "settings.general": "Allgemein",
+    "settings.noNotifications": "Noch keine Benachrichtigungen.",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
     "settings.ownerHint": (
         "Der Autor der PRs, die GitKeeper beobachtet. Die Einstellungen folgen dem "
@@ -2071,6 +2087,10 @@ _CHINESE = {
     "details.logs": "打开日志",
     "details.openPr": "打开 PR",
     "settings.repositories": "仓库",
+    "settings.models": "模型",
+    "settings.notifications": "通知",
+    "settings.general": "通用",
+    "settings.noNotifications": "还没有通知。",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
     "settings.ownerHint": (
         "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
