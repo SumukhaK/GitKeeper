@@ -75,7 +75,8 @@ def all_candidates(
     return sorted(candidates, key=lambda task: task.created_at), errors
 
 
-def _blockers(task: TaskCandidate, github) -> tuple[int, ...]:
+def blockers(task: TaskCandidate, github) -> tuple[int, ...]:
+    """The open issues that block a task; asks GitHub only when there may be some."""
     if task.blockers_known and task.open_blockers == 0:
         return ()
     return tuple(github.blocked_by_issue_numbers(task.repository, task.number))
@@ -85,7 +86,7 @@ def pick_next(candidates: Iterable[TaskCandidate], github, templates: Mapping) -
     """The first task that can start, or the first of all when every one is blocked."""
     blocked: list[tuple[TaskCandidate, tuple[int, ...]]] = []
     for task in candidates:
-        blocked_by = _blockers(task, github)
+        blocked_by = blockers(task, github)
         if not blocked_by:
             skipped = tuple((item.repository, item.number) for item, _ in blocked)
             return _next_task(task, (), skipped, github, templates)

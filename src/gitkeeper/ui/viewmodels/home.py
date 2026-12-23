@@ -42,6 +42,12 @@ _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 _LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
 _NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
+_BUILD_WAITS = {
+    "authenticating": "nextTask.signingIn",
+    "auth_needed": "nextTask.signIn",
+    "paused": "nextTask.paused",
+    "idle": "nextTask.paused",
+}
 _IDLE = "Idle · nothing to do"
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
@@ -739,18 +745,6 @@ class HomeViewModel(QObject):
         """Ask the window to show one pull request in Reviews."""
         self.openReviews.emit(repository, number)
 
-    def _make_reviewer_card(self, active) -> dict:
-        live = live_steps.current("reviewer")
-        key = (live.repository, live.number) if live else None
-        return reviewer_card(
-            self.translate,
-            self._utcnow(),
-            live,
-            review_models=self._data.review,
-            record=next((r for r in active if (r.repository, r.number) == key), None),
-            points=self._data.points.get(key, 1),
-        )
-
     @Slot()
     def tick(self) -> None:
         if self._now() - self._usage_loaded_at >= _USAGE_REFRESH:
@@ -776,8 +770,16 @@ class HomeViewModel(QObject):
             resting=self._data.resting,
             next_task=self._next_task_value,
             failure=self._data.failure,
+            wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
+            error=self._next_task_error,
         )
-        self._reviewer_card = self._make_reviewer_card(active)
+        self._reviewer_card = reviewer_card(
+            self.translate,
+            self._utcnow(),
+            live_steps.current("reviewer"),
+            self._data,
+            self._state,
+        )
         self.changed.emit()
         self._report_stopped()
 
