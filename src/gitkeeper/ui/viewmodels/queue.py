@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from collections import deque
 from collections.abc import Callable, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.relay import queue_order
 from gitkeeper.relay.github_reads import TaskCandidate
-from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState, TaskKey, merge
+from gitkeeper.relay.queue_order import QueueState, TaskKey, merge
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import all_candidates, blockers
 from gitkeeper.ui.viewmodels.role_cards import seal
@@ -40,8 +39,7 @@ def _name(repository: str) -> str:
 
 class QueueViewModel(QObject):
     changed = Signal()
-    _loaded = Signal(object, int)
-    _save_failed = Signal(str)
+    _loaded = Signal(object)
 
     def __init__(
         self,
@@ -54,16 +52,13 @@ class QueueViewModel(QObject):
         self._repositories, self._github = tuple(repositories), github
         self._open_store = open_store  # sqlite connections stay on their own thread
         self._run_async = run_async
-        self._state, self._edits = QueueState(), 0
+        self._state = QueueState()
         self._tasks: dict[TaskKey, TaskCandidate] = {}
         self._blocked_by: dict[TaskKey, tuple[int, ...]] = {}
         self._stale: frozenset[str] = frozenset()
         self._errors: dict[str, str] = {}
         self._loading = False
-        self._saves: deque[Callable[[RelayStore], object]] = deque()
-        self._saving = threading.Lock()
         self._loaded.connect(self._apply)
-        self._save_failed.connect(self._show_save_failure)
 
     rows = Property("QVariantList", lambda self: self._rows(), notify=changed)
     count = Property(int, lambda self: len(self._order()), notify=changed)
@@ -80,20 +75,16 @@ class QueueViewModel(QObject):
     def refresh(self) -> None:
         if self._loading:
             return
-        self._loading, edits = True, self._edits
+        self._loading = True
         self.changed.emit()
-        self._start(lambda: self._loaded.emit(self._load(), edits), "gitkeeper-queue-load")
-
-    @Slot(str)
-    def setMode(self, mode: str) -> None:
-        if mode in (MIXED, GROUPED) and mode != self._state.mode:
-            self._edit(lambda state: replace(state, mode=mode))
-
-    def _start(self, work: Callable[[], None], name: str) -> None:
         if self._run_async:
-            threading.Thread(target=work, name=name, daemon=True).start()
+            threading.Thread(
+                target=lambda: self._loaded.emit(self._load()),
+                name="gitkeeper-queue-load",
+                daemon=True,
+            ).start()
         else:
-            work()
+            self._apply(self._load())
 
     def _load(self) -> _Loaded:
         tasks, errors = all_candidates(self._repositories, self._github)
@@ -112,39 +103,16 @@ class QueueViewModel(QObject):
                 errors[task.repository] = str(error)
         return loaded
 
-    def _apply(self, loaded: _Loaded, edits: int) -> None:
+    def _apply(self, loaded: _Loaded) -> None:
         kept = {key: task for key, task in self._tasks.items() if key[0] in loaded.unreadable}
         self._tasks = kept | {(task.repository, task.number): task for task in loaded.tasks}
         self._blocked_by |= loaded.blocked_by
         self._stale, self._errors = loaded.unreadable, loaded.errors
-        if loaded.state is not None and edits == self._edits:
-            self._state = loaded.state
-        else:  # the order on screen is newer than the one that was read
-            self._state, _ = merge(self._state, loaded.tasks, self._repositories, self._stale)
+        # Without the saved order, the one on screen takes in what GitHub said.
+        self._state = (
+            loaded.state or merge(self._state, loaded.tasks, self._repositories, self._stale)[0]
+        )
         self._loading = False
-        self.changed.emit()
-
-    def _edit(self, change: Callable[[QueueState], QueueState]) -> None:
-        """Change the order on screen now, and the saved one in the background."""
-        self._state, self._edits = change(self._state), self._edits + 1
-        self._save(lambda store: store.update_queue(change))
-        self.changed.emit()
-
-    def _save(self, save: Callable[[RelayStore], object]) -> None:
-        self._saves.append(save)
-        self._start(self._run_saves, "gitkeeper-queue-save")
-
-    def _run_saves(self) -> None:
-        with self._saving:  # one at a time, in the order they were made
-            try:
-                with closing(self._open_store()) as store:
-                    while self._saves:
-                        self._saves.popleft()(store)
-            except (sqlite3.Error, StorageUnavailable):
-                self._save_failed.emit(str(StorageUnavailable()))
-
-    def _show_save_failure(self, message: str) -> None:
-        self._errors = self._errors | {_STORAGE: message}
         self.changed.emit()
 
     def _order(self) -> list[TaskKey]:
