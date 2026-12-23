@@ -17,12 +17,12 @@ from gitkeeper.queue.errors import (
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.relay.workspace import WorkspaceError
 
-ACTIONS = ("start", "sign_in", "open_models", "re_review", "open_pr", "open_logs", "none")
+ACTIONS = ("start", "sign_in", "open_models", "reset", "open_pr", "open_logs", "none")
 
 _ACTION_FOR = {
     "crash.thread": "start",
-    "review.unreadable": "re_review",
-    "review.asks_missing": "start",
+    "review.unreadable": "reset",
+    "review.asks_missing": "reset",
     "review.failing": "open_models",
     "review.model_failed": "open_models",
     "review.models_resting": "open_models",
@@ -34,7 +34,7 @@ _ACTION_FOR = {
     "ci.infra": "open_pr",
     "github.auth": "sign_in",
     "github.unavailable": "none",
-    "github.stale_head": "re_review",
+    "github.stale_head": "none",
     "github.merge_refused": "open_pr",
     "workspace.error": "open_logs",
     "storage.error": "open_logs",

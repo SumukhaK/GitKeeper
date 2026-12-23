@@ -2,6 +2,18 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2026-12-23
+
+- v0.1.7 prepared from `develop` (59d6024) and tested on Windows with real models, on a copy of the data folder
+  that could only see the test's own issue and PR.
+- Stop ended a real build and a real fix within a second. No process was left and no try was counted.
+- On #772, round 1 found the three planted gaps. Round 2 checked only those and the fix, and approved. A planted
+  duplicate test then became a follow-up instead of a new round.
+- If GitKeeper itself crashes or is ended in Task Manager, `opencode.exe` keeps running. Closing the window
+  normally ends it.
+- Two tests in `tests/ui/test_role_card_qml.py` fail on Windows with `QT_QPA_PLATFORM=offscreen`, which has no
+  fonts. They pass in CI and with the real Windows platform.
+
 ## 2026-12-20
 
 - v0.1.6 prepared from `develop`: 1373 tests pass, and the trial Windows build starts.
