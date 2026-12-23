@@ -25,7 +25,7 @@ Rectangle {
         anchors.leftMargin: theme.space12; anchors.rightMargin: theme.space12
         spacing: theme.space12
         Words { id: now; text: i18n.strings["queuePage.now"]; color: theme.ink2 }
-        RepositorySeal { task: ({seal: root.card.seal || "", hue: root.hue}) }
+        Seal { letters: root.card.seal || ""; place: root.hue; size: 24 }
         Words {
             Layout.fillWidth: true
             text: root.card.headline || ""

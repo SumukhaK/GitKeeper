@@ -159,7 +159,10 @@ ColumnLayout {
                     onClicked: root.queueViewModel.toggleRepository(modelData.repository)
                     contentItem: Row {
                         spacing: theme.space8
-                        RepositorySeal { task: chip.modelData; anchors.verticalCenter: parent.verticalCenter }
+                        Seal {
+                            letters: chip.modelData.seal; place: chip.modelData.hue; size: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                         Caption {
                             text: chip.text; anchors.verticalCenter: parent.verticalCenter
                             font.strikeout: !chip.modelData.shown
@@ -323,7 +326,7 @@ ColumnLayout {
                     onDropped: root.drop()
                     onCanceled: root.drag = null
                 }
-                RepositorySeal { task: entry.modelData }
+                Seal { letters: entry.modelData.seal; place: entry.modelData.hue; size: 24 }
                 Caption {
                     text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold
                     font.underline: header.activeFocus
