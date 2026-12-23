@@ -76,6 +76,7 @@ def github_client():
     )
     client.get_pr_comments.return_value = ()
     client.task_candidates.return_value = []
+    client.parked_issues.return_value = []
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"
     return client

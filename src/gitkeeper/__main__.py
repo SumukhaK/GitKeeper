@@ -425,7 +425,7 @@ def compose(
         runtime=runtime,
         wake=wake,
         translator=translator,
-        queue=QueueViewModel(config.repositories, github, lambda: RelayStore(database)),
+        queue=QueueViewModel(config.repositories, github, lambda: RelayStore(database), translator),
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)

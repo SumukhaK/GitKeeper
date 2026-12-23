@@ -2,14 +2,14 @@
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.opencode import RunUsage
-from gitkeeper.relay.queue_order import MIXED, QueueState
+from gitkeeper.relay.queue_order import MIXED, QueueState, TaskKey
 from gitkeeper.relay.state import Phase, PrRecord
 
 _USAGE_DAYS = 90
@@ -313,6 +313,16 @@ class RelayStore:
             if state != saved:
                 self.save_queue(state)
         return state
+
+    def unseen_tasks(self) -> set[TaskKey]:
+        rows = self._db.execute("SELECT repository, number FROM task_queue WHERE seen = 0")
+        return {(row["repository"], row["number"]) for row in rows}
+
+    def mark_seen(self, tasks: Iterable[TaskKey]) -> None:
+        with self._db:
+            self._db.executemany(
+                "UPDATE task_queue SET seen = 1 WHERE repository = ? AND number = ?", tasks
+            )
 
     def forget_setting(self, key: str) -> None:
         """Delete a setting and leave no copy of its value in the file or the WAL."""
