@@ -29,16 +29,30 @@ ColumnLayout {
         rowMenu.popup(row, row.width - rowMenu.width, row.height)
     }
 
+    // New rows make every row again: stay on the same task, or on the nearest when it is gone.
+    onRowsChanged: {
+        const at = list.currentIndex
+        const old = list.model ? list.model[at] : null
+        const key = held || (old ? old.key : "")
+        const now = rows.findIndex(row => row.key === key)
+        if (now < 0) held = ""
+        list.model = rows
+        list.currentIndex = Math.max(0, now < 0 ? Math.min(at, rows.length - 1) : now)
+        if (list.activeFocus && lostHeader) focusHeader(lostHeader)
+        lostHeader = ""
+    }
     // Every change of the order goes through here: say it, show it, stay on the same task.
     function change(edit) {
-        const key = list.currentItem ? list.currentItem.row.task.key : ""
         edit()
-        list.currentIndex = Math.max(0, rows.findIndex(row => row.key === key))
         list.Accessible.announce(queueViewModel.announcement)
         toast.show(queueViewModel.lastMove)
     }
     function move(how) {
-        change(() => queueViewModel[how](list.currentItem.row.task.key))
+        change(() => queueViewModel[how](held || list.currentItem.row.task.key))
+    }
+    function undo() {
+        held = ""
+        change(() => queueViewModel.undo())
     }
     function moveGroup(repository, key) {
         const at = groups.findIndex(group => group.repository === repository)
@@ -195,7 +209,7 @@ ColumnLayout {
     Shortcut {
         sequences: [StandardKey.Undo]
         enabled: root.active && !filter.activeFocus
-        onActivated: root.change(() => root.queueViewModel.undo())
+        onActivated: root.undo()
     }
     Shortcut {
         sequence: "Esc"
@@ -271,11 +285,6 @@ ColumnLayout {
         }
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: root.rows
-        onModelChanged: {
-            if (activeFocus && root.lostHeader) root.focusHeader(root.lostHeader)
-            root.lostHeader = ""
-        }
         Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
         delegate: FocusScope {
@@ -356,6 +365,6 @@ ColumnLayout {
         id: toast
         parent: list; z: 2
         anchors { bottom: parent.bottom; bottomMargin: theme.space12; horizontalCenter: parent.horizontalCenter }
-        onUndoRequested: root.change(() => root.queueViewModel.undo())
+        onUndoRequested: root.undo()
     }
 }
