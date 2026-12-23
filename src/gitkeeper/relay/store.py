@@ -62,6 +62,21 @@ CREATE TABLE IF NOT EXISTS task_queue (
 
 
 @dataclass(frozen=True)
+class ModelRun:
+    """One model call; its run id is empty when nothing was saved."""
+
+    at: str
+    repository: str
+    number: int
+    kind: str
+    model: str
+    tokens: int
+    cost: float | None
+    outcome: str
+    run_id: str
+
+
+@dataclass(frozen=True)
 class ModelTotals:
     """One model's runs and usage over a period; cost is None when never reported."""
 
@@ -312,6 +327,15 @@ class RelayStore:
             (problem.run_id, _utc(since)),
         ).fetchall()
         return list(dict.fromkeys(row["model"] for row in rows))
+
+    def model_runs(self, limit: int = 200) -> list[ModelRun]:
+        """The newest model calls first."""
+        rows = self._db.execute(
+            "SELECT at, repository, number, kind, model, input + output, cost, outcome, run_id "
+            "FROM run_usage ORDER BY rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [ModelRun(*row) for row in rows]
 
     def usage_since(self, since: datetime) -> list[ModelTotals]:
         rows = self._db.execute(

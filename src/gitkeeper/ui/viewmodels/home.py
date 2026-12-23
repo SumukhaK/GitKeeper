@@ -94,7 +94,7 @@ def _off_headline(active) -> str:
     return "Autopilot off"
 
 
-def _compact(count: int) -> str:
+def compact(count: int) -> str:
     if count < 1000:
         return str(count)
     if count < 1_000_000:
@@ -102,7 +102,7 @@ def _compact(count: int) -> str:
     return f"{count / 1_000_000:.1f}M"
 
 
-def _dollars(cost: float) -> str:
+def dollars(cost: float) -> str:
     return f"${cost:.2f}" if cost == 0 or cost >= 0.01 else f"${cost:.4f}"
 
 
@@ -483,11 +483,11 @@ class HomeViewModel(QObject):
             "runs": t("usage.runs")
             .replace("{runs}", str(totals.runs))
             .replace("{limited}", str(totals.limited)),
-            "tokens": t("usage.tokens").replace("{tokens}", _compact(totals.input + totals.output)),
+            "tokens": t("usage.tokens").replace("{tokens}", compact(totals.input + totals.output)),
             "cached": t("usage.cached")
-            .replace("{read}", _compact(totals.cache_read))
-            .replace("{write}", _compact(totals.cache_write)),
-            "cost": t("usage.costUnknown") if totals.cost is None else _dollars(totals.cost),
+            .replace("{read}", compact(totals.cache_read))
+            .replace("{write}", compact(totals.cache_write)),
+            "cost": t("usage.costUnknown") if totals.cost is None else dollars(totals.cost),
             "resting": resting,
         }
 
