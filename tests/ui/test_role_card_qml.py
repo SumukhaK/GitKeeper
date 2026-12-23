@@ -195,6 +195,8 @@ def test_the_then_line_opens_with_a_click_or_enter_and_other_lines_do_not(show):
         assert line.property("activeFocus") is bool(then)
         if then:
             QTest.keyClick(view, Qt.Key.Key_Return)
+            root.setProperty("card", BUILDING)  # the build starts; the line is no link any more
+            QTest.keyClick(view, Qt.Key.Key_Return)
         assert len(clicks) == count
 
 
