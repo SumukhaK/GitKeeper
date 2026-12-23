@@ -891,7 +891,7 @@ def test_next_task_refresh_publishes_the_contract():
     home.tick()
     assert (home.builderCard["state"], home.builderCard["secondary"]) == (
         "ready",
-        "Copy worker prompt",
+        "Queue",
     )
     assert (home.nextTaskLoading, home.nextTaskError) == (False, "")
 
