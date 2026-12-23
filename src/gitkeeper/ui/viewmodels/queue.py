@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from gitkeeper.queue.errors import QueueError, StorageUnavailable
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError, StorageUnavailable
 from gitkeeper.relay import queue_order
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState, TaskKey, merge
@@ -33,6 +33,7 @@ class _Loaded:
     tasks: list[TaskCandidate]
     errors: dict[str, str]
     unreadable: frozenset[str]
+    offline: bool = False  # nothing could be read, only because GitHub was out of reach
     state: QueueState | None = None
     unseen: set[TaskKey] = field(default_factory=set)
     blocked_by: dict[TaskKey, tuple[int, ...]] = field(default_factory=dict)
@@ -154,8 +155,11 @@ class QueueViewModel(QObject):
             work()
 
     def _load(self) -> _Loaded:
-        tasks, errors = all_candidates(self._repositories, self._github)
+        tasks, failures = all_candidates(self._repositories, self._github)
+        errors = {repository: str(error) for repository, error in failures.items()}
         loaded = _Loaded(tasks, errors, frozenset(errors))
+        offline = [name for name, e in failures.items() if isinstance(e, GitHubUnavailable)]
+        loaded.offline = bool(offline) and len(offline) == len(self._repositories)
         try:
             with closing(self._open_store()) as store:
                 loaded.state = store.update_queue(
@@ -187,8 +191,8 @@ class QueueViewModel(QObject):
         self._blocked_by |= loaded.blocked_by
         self._parked |= loaded.parked
         self._stale, self._errors = loaded.unreadable, loaded.errors
-        self._offline = loaded.unreadable == frozenset(self._repositories)
-        if not self._offline:
+        self._offline = loaded.offline
+        if len(self._stale) < len(self._repositories):
             self._updated = self._now().astimezone().strftime("%H:%M")
         if loaded.state is not None and edits == self._edits:
             self._state = loaded.state
