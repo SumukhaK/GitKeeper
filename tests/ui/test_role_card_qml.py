@@ -105,6 +105,12 @@ def test_each_part_shows_only_when_its_text_is_set(show, sample):
     assert part(root, "Headline").property("text") == card["headline"]
     assert part(root, "Line").property("text") == card["line"]
     assert root.property("implicitHeight") == 90
+    assert part(root, "Model").property("truncated") is False
+    last = [n for n in ("Timer", "Primary", "Secondary") if part(root, n).property("visible")]
+    if last:
+        end = part(root, last[-1])
+        right = end.mapToItem(root, QPoint(0, 0)).x() + end.property("width")
+        assert right == pytest.approx(600 - 16, abs=1)
 
 
 def rgba(color):
@@ -177,9 +183,16 @@ def test_tab_goes_from_the_card_to_its_buttons_and_a_click_is_a_signal(show):
     assert clicks == ["primary", "secondary"]
 
 
-def test_a_long_headline_stays_on_one_line_and_leaves_the_buttons_whole(show):
-    _, root = show(card=NEXT_UP | {"headline": "Next up #306 · " + "long title " * 20}, width=420)
+def test_the_narrowest_card_keeps_its_buttons_inside(show):
+    """Half of a 760 px window: long texts give way, and the two buttons stack."""
+    long = {"headline": "Next up #306 · " + "long title " * 20, "model": "deepseek-v4.1-flash" * 2}
+    _, root = show(card=NEXT_UP | long, width=350)
     assert part(root, "Headline").property("truncated") is True
-    secondary = part(root, "Secondary")
-    right = secondary.mapToItem(root, QPoint(0, 0)).x() + secondary.property("width")
-    assert right <= root.property("width") - 16
+    edges = []
+    for name in ("Primary", "Secondary"):
+        button = part(root, name)
+        corner = button.mapToItem(root, QPoint(0, 0))
+        assert button.property("width") >= button.property("implicitWidth")
+        assert corner.x() + button.property("width") <= root.property("width") - 16
+        edges.append((corner.y(), corner.y() + button.property("height")))
+    assert edges[0][1] < edges[1][0] and edges[1][1] <= root.property("implicitHeight") - 11

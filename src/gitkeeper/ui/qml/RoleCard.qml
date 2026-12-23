@@ -84,13 +84,18 @@ Item {
                 Rectangle {
                     objectName: "roleCardChip"
                     visible: modelText.text !== ""
-                    implicitWidth: modelText.implicitWidth + 16
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    implicitWidth: Math.ceil(modelText.implicitWidth) + 17
                     implicitHeight: modelText.implicitHeight + 2
                     radius: 6
                     color: theme.raised
                     Label {
                         id: modelText
-                        anchors.centerIn: parent
+                        objectName: "roleCardModel"
+                        anchors.fill: parent
+                        anchors.leftMargin: 8; anchors.rightMargin: 8
+                        verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
                         text: root.card.model || ""
                         color: theme.text; font.family: theme.mono; font.pixelSize: 12
                     }
@@ -140,21 +145,29 @@ Item {
             text: root.card.timer || ""
             color: theme.text; font.family: theme.mono; font.pixelSize: 13
         }
-        GkButton {
-            objectName: "roleCardPrimary"
-            visible: text !== ""
-            Layout.preferredHeight: 32
-            text: root.card.primary || ""; tone: "primary"
-            Accessible.name: text
-            onClicked: root.primaryClicked()
-        }
-        GkButton {
-            objectName: "roleCardSecondary"
-            visible: text !== ""
-            Layout.preferredHeight: 32
-            text: root.card.secondary || ""; tone: "secondary"
-            Accessible.name: text
-            onClicked: root.secondaryClicked()
+        GridLayout {
+            Layout.fillWidth: false
+            visible: !!(root.card.primary || root.card.secondary)
+            columns: root.width < 560 ? 1 : 2
+            columnSpacing: 13; rowSpacing: 4
+            GkButton {
+                objectName: "roleCardPrimary"
+                visible: text !== ""
+                Layout.alignment: Qt.AlignRight
+                Layout.preferredHeight: 32
+                text: root.card.primary || ""; tone: "primary"
+                Accessible.name: text
+                onClicked: root.primaryClicked()
+            }
+            GkButton {
+                objectName: "roleCardSecondary"
+                visible: text !== ""
+                Layout.alignment: Qt.AlignRight
+                Layout.preferredHeight: 32
+                text: root.card.secondary || ""; tone: "secondary"
+                Accessible.name: text
+                onClicked: root.secondaryClicked()
+            }
         }
     }
 }
