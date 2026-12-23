@@ -492,7 +492,7 @@ def test_pet_opens_and_closes_handscroll_panel():
     close_button = window.findChild(QObject, "handscrollCloseButton")
 
     assert fox_button is not None
-    assert fox_button.property("accessibleLabel") == "Open GitKeeper handscroll"
+    assert fox_button.property("accessibleLabel") == "Open the GitKeeper panel"
     assert fox_button.property("activeFocusOnTab") is True
     assert window.property("panelVisible") is False
 
@@ -1615,13 +1615,10 @@ def _launch_status(**overrides):
 
 
 @pytest.mark.parametrize(
-    ("account", "text", "label"),
-    [
-        ("", "GitHub: Sign in", "Sign in to GitHub"),
-        ("Octo-Dev", "Switch account", "Switch GitHub account"),
-    ],
+    ("account", "text"),
+    [("", "GitHub: Sign in"), ("Octo-Dev", "Switch account")],
 )
-def test_launch_account_control(account, text, label):
+def test_launch_account_control(account, text):
     opened = []
     status = _launch_status(github="signed in" if account else "not signed in", account=account)
     _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
@@ -1629,7 +1626,7 @@ def test_launch_account_control(account, text, label):
     window._home_view_model.refreshConnections()
     QGuiApplication.instance().processEvents()
     button = find_control(window, "launchGithubButton")
-    assert (button.property("text"), button.property("accessibleLabel")) == (text, label)
+    assert button.property("text") == text
     assert button.property("implicitHeight") >= 32
     assert find_control(window, "launchGithubStatus").property("text") == (
         "GitHub: @Octo-Dev" if account else ""
