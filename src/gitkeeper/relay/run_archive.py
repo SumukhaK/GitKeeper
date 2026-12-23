@@ -91,10 +91,13 @@ class RunArchive:
             folder.mkdir(parents=True)
             for name, text in files.items():
                 (folder / name).write_text(text, encoding="utf-8", errors="replace", newline="")
-            self.prune(finished)
         except OSError as error:  # A full disk must not end a review or a build.
             _log.warning("Could not save a model run: %s", error)
             return ""
+        try:
+            self.prune(finished)
+        except OSError as error:  # Such as a file that another program has open.
+            _log.warning("Could not delete old model runs: %s", error)
         return run_id
 
     def reply(self, run_id: str) -> str | None:

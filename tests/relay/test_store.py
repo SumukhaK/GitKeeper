@@ -528,6 +528,15 @@ def test_no_one_else_can_write_the_queue_while_it_is_being_changed(tmp_path) -> 
         assert store.load_queue() == replace(QUEUE, mode=MIXED)
 
 
+def test_a_task_stays_unseen_until_it_is_marked(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+        assert store.unseen_tasks() == set(QUEUE.sequence)
+        store.mark_seen([(REPO, 7), ("o/r", 1)])
+        store.save_queue(replace(QUEUE, mode=MIXED))
+        assert store.unseen_tasks() == {(REPO, 3)}
+
+
 def test_a_version_four_database_gains_the_queue_and_keeps_its_data(tmp_path) -> None:
     path = tmp_path / "relay.sqlite3"
     with closing(RelayStore(path)) as store:
