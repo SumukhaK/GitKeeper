@@ -24,7 +24,8 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
-from gitkeeper.relay.diagnostics import logs_dir, setup_logging
+from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
+from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
@@ -153,11 +154,38 @@ class Composition:
                 loop()
             except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
                 _log.exception("%s stopped", what)
-                self.reviews.autopilot_status_posted.emit(
-                    f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
-                )
+                self._report_crash(what, error)
 
         return threading.Thread(target=run, name=name, daemon=True)
+
+    def _text(self, key: str) -> str:
+        return (self.translator or Translator()).text(key)
+
+    def _report_crash(self, what: str, error: Exception) -> None:
+        problem_id = 0
+        cause = self._text(explain(classify(error)).title_key)
+        try:
+            # The loop's own store is closed by now.
+            with closing(RelayStore(self._database)) as store:
+                problem_id = ProblemRecorder(store, self._text).record(
+                    what, error, severity="stopped", code="crash.thread"
+                )
+        except (sqlite3.Error, QueueError, OSError):
+            _log.exception("Could not save why %s stopped", what)
+        self.reviews.autopilot_status_posted.emit(f"{what} stopped: {cause}.")
+        self.reviews.problem_posted.emit(problem_id)
+
+    def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
+        problem_id = 0
+        if error is None:
+            recorder.resolve("github.unavailable", "github.auth")
+        else:
+            problem_id = recorder.record("Watching GitHub", error, severity="warning")
+        title = recorder.title(error) if error else None
+        line, self._last_poll_error = poll_error_line(title, self._last_poll_error)
+        if line:
+            self.reviews.autopilot_status_posted.emit(line)
+            self.reviews.problem_posted.emit(problem_id)
 
     def _run(self) -> None:
         # Each poller connection is created and closed by the thread that uses it.
@@ -170,13 +198,14 @@ class Composition:
             )
             if self._owner:
                 self.poller.set_owner(self._owner)
+            recorder = ProblemRecorder(worker_store, self._text)
             wait = self._clock.wait if self._clock else self.wake.wait
-            while not self._stop.is_set():
-                self.wake.clear()
+            while True:
+                self.wake.clear()  # Before the check: close() stops first, then wakes.
+                if self._stop.is_set():
+                    break
                 result = self.poller.poll_once()
-                line, self._last_poll_error = poll_error_line(result.error, self._last_poll_error)
-                if line:
-                    self.reviews.autopilot_status_posted.emit(line)
+                self._report_poll(recorder, result.error)
                 owner = self._owner or self._config.owner
                 line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
                 if line:
@@ -253,6 +282,7 @@ def _builder_starter(
     store: RelayStore,
     runtime: threading.Event,
     wake: threading.Event,
+    text: Callable[[str], str],
 ) -> Callable[..., str]:
     def start_builder(task, progress):
         worker_store = RelayStore(store.path)  # sqlite connections stay on their own thread
@@ -267,6 +297,7 @@ def _builder_starter(
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
                 clock=lambda: datetime.now(timezone.utc),
+                problems=ProblemRecorder(worker_store, text),
             )
         finally:
             worker_store.close()
@@ -282,6 +313,7 @@ def _autopilot_factory(
     runtime: threading.Event,
     progress: Callable[[str], None],
     wake: threading.Event,
+    text: Callable[[str], str],
 ) -> Callable[[RelayStore], Autopilot]:
     def build(worker_store: RelayStore) -> Autopilot:
         actions = RelayActions(
@@ -301,6 +333,7 @@ def _autopilot_factory(
             progress=progress,
             clock=lambda: datetime.now(timezone.utc),
             wake=wake,
+            problems=ProblemRecorder(worker_store, text),
         )
 
     return build
@@ -323,9 +356,9 @@ def compose(
     owns_store = store is None
     store = store or RelayStore(database or store_path())
     database = Path(database or store.path)
-    for repository in config.repositories:
-        end_cut_off_build(store, repository)
     translator = Translator(store=store)
+    for repository in config.repositories:
+        end_cut_off_build(store, repository, ProblemRecorder(store, translator.text))
     go_key = GoKey()
     go_key.migrate(store)
     autopilot_on = ladder.is_on(config, store)
@@ -387,7 +420,7 @@ def compose(
             ladder.worker_models(config, ladder_store),
         ),
         next_task=_next_task_finder(config, github, templates, database),
-        start_builder=_builder_starter(config, github, store, runtime, wake),
+        start_builder=_builder_starter(config, github, store, runtime, wake, translator.text),
         connections_async=True,
         translator=translator,
         translate=translator.text,
@@ -416,7 +449,13 @@ def compose(
         raise
 
     factory = autopilot_factory or _autopilot_factory(
-        config, github, templates, runtime, reviews.autopilot_status_posted.emit, wake
+        config,
+        github,
+        templates,
+        runtime,
+        reviews.autopilot_status_posted.emit,
+        wake,
+        translator.text,
     )
     composition = Composition(
         github,
