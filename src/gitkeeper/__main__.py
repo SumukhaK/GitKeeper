@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any
 
 from PySide6.QtCore import QMetaObject, Qt
 
-from gitkeeper.queue.errors import QueueError, SchemaMismatch
+from gitkeeper.queue.errors import QueueError, SchemaMismatch, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
@@ -25,6 +26,7 @@ from gitkeeper.relay.config import Config, ConfigError, config_path, load_config
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
+from gitkeeper.relay.queue_order import effective_order, merge
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next
@@ -209,10 +211,26 @@ class Composition:
         self.store.close()
 
 
-def _next_task_finder(config: Config, github: Any, templates: Any) -> Callable[[], Any]:
+def _next_task_finder(
+    config: Config, github: Any, templates: Any, database: Path
+) -> Callable[[], Any]:
+    def queue_order(candidates, unreadable):
+        try:
+            # sqlite connections stay on their own thread
+            with closing(RelayStore(database)) as store:
+                saved = store.load_queue()
+                state, _ = merge(saved, candidates, config.repositories, unreadable)
+                if state != saved:
+                    store.save_queue(state)
+        except sqlite3.Error:
+            raise StorageUnavailable() from None
+        return effective_order(state)
+
     def next_task():
         candidates, errors = all_candidates(config.repositories, github)
-        task = pick_next(candidates, github, templates)
+        tasks = {(task.repository, task.number): task for task in candidates}
+        ordered = [tasks[key] for key in queue_order(candidates, errors) if key in tasks]
+        task = pick_next(ordered, github, templates)
         if task is None and errors:
             raise TasksUnavailable(errors)
         return task
@@ -359,7 +377,7 @@ def compose(
             ladder.review_models(config, store),
             ladder.worker_models(config, store),
         ),
-        next_task=_next_task_finder(config, github, templates),
+        next_task=_next_task_finder(config, github, templates, database),
         start_builder=_builder_starter(config, github, store, runtime, wake),
         connections_async=True,
         translator=translator,

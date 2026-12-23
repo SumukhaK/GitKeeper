@@ -19,7 +19,7 @@ from gitkeeper.__main__ import (
     main,
 )
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch, StorageUnavailable
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
@@ -1032,6 +1032,15 @@ def test_the_queue_is_saved_only_when_it_changed(relay, monkeypatch):
     next_task()
 
     assert [state.sequence for state in saves] == [((REPO, 1),)]
+
+
+def test_an_unreadable_queue_is_an_error_the_home_page_can_show(relay, monkeypatch):
+    _, store = relay
+    monkeypatch.setattr(RelayStore, "load_queue", Mock(side_effect=sqlite3.OperationalError()))
+    next_task = _next_task_finder(Config(OWNER, (REPO,), {}), github_client(), {}, store.path)
+
+    with pytest.raises(StorageUnavailable):
+        next_task()
 
 
 def test_the_next_task_names_an_unreadable_repository_only_when_nothing_else_is_found(relay):
