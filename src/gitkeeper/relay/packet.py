@@ -25,6 +25,7 @@ class EarlierReview:
     verdict: str
     head_sha: str
     worker_prompt: str | None
+    follow_ups: tuple[str, ...] = ()
 
 
 def _issue_section(issue: PacketIssue | None) -> str:
@@ -71,6 +72,9 @@ def _earlier_reviews_section(earlier_reviews: tuple[EarlierReview, ...]) -> str:
             )
             lines.append("WORKER PROMPT:")
             lines.append(review.worker_prompt)
+        if review.follow_ups:
+            lines.append("Follow-ups already noted (not asks, so they need no ASKS line):")
+            lines.extend(f"- {point}" for point in review.follow_ups)
     return "\n".join(lines)
 
 

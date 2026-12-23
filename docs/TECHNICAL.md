@@ -145,6 +145,11 @@ When the packet has Asks, the review also ends with an `ASKS:` list just before 
 one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
 refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
+A review may also carry a `FOLLOW-UPS:` list, one point per line, for small points that don't
+block. It ends at a blank line or the next block. Follow-ups never change the verdict and never
+reach the worker; the next packet lists them under their review as already noted, and an
+approval's `gitkeeper/review` status counts them.
+
 ## 7. Prompts
 
 Templates are read from the watched repo's `prompts/` folder on its default branch, so each
@@ -155,7 +160,7 @@ project's own wording is used; copies bundled in `relay/default_prompts/` are th
 | Review packet | `review_needed` | `prompts/review.md` + §5 |
 | Changes | `changes_requested` | `prompts/changes.md` + the verdict's worker prompt |
 | CI fix | `ci_failed` | failing checks + up to 20 annotations each + summary (≤ 4,000 chars), "attempt N of 3" |
-| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue no open PR links to |
+| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue of all repositories that no open issue blocks and no open PR links to; `queued` issues are never picked |
 
 ## 8. GitHub API
 
