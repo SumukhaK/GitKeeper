@@ -92,6 +92,48 @@ def test_undo_drops_a_task_that_is_picked_up(opened):
     assert (numbers(model), page(window)) == ([1, 2, 3, 4], PAGES["home"])
 
 
+def test_undo_keeps_the_layout_that_was_chosen_since(opened):
+    model, window = opened
+    press(window, KEY.Key_End, modifiers=ALT)
+    model.setMode("grouped")
+    press(window, KEY.Key_Z, modifiers=CTRL)
+    assert (model.mode, numbers(model)) == ("grouped", [1, 3, 2, 4])
+
+
+def refresh_without(queue, model, number):  # noqa: F811
+    queue.github.tasks[A] = [one for one in queue.github.tasks[A] if one.number != number]
+    model.refresh()
+    QTest.qWait(20)
+
+
+@pytest.mark.parametrize("gone, row", [(1, A3), (3, B4)])
+def test_a_refresh_keeps_the_focus_on_the_task_or_the_nearest(opened, queue, gone, row):  # noqa: F811
+    model, window = opened
+    press(window, KEY.Key_Down, KEY.Key_Down)
+    refresh_without(queue, model, gone)
+    assert focused(window) == row
+
+
+def test_a_refresh_does_not_change_which_task_is_picked_up(opened, queue):  # noqa: F811
+    model, window = opened
+    press(window, KEY.Key_Down, KEY.Key_Down, KEY.Key_Space)
+    refresh_without(queue, model, 1)
+    press(window, KEY.Key_Up)
+    assert (numbers(model), focused(window)) == ([3, 2, 4], A3)
+
+
+def test_a_picked_up_task_that_is_gone_is_let_go(opened, queue):  # noqa: F811
+    model, window = opened
+    press(window, KEY.Key_Space)
+    refresh_without(queue, model, 1)
+    for change in (model.moveUp, model.moveDown, model.moveToTop, model.moveToBottom):
+        change(f"{A}#1")
+    model.moveTo(f"{A}#1", 0)
+    assert (numbers(model), toast(window)) == ([2, 3, 4], "")
+    press(window, KEY.Key_Escape)
+    assert page(window) == PAGES["home"]
+
+
 def test_a_move_that_changes_nothing_shows_no_toast(opened):
     _, window = opened
     press(window, KEY.Key_Up, modifiers=ALT)
