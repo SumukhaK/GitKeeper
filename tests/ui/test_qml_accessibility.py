@@ -20,6 +20,7 @@ from PySide6.QtCore import (
     QPointF,
     Qt,
     QUrl,
+    qInstallMessageHandler,
 )
 from PySide6.QtGui import QAccessible, QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
@@ -524,8 +525,6 @@ def test_the_reviewer_card_starts_gitkeeper():
 
 
 def test_settings_shows_the_current_version():
-    from types import SimpleNamespace
-
     application, engine, window, *_ = load_main_window(
         settings_updates=SimpleNamespace(mode="source", version="0.1.4")
     )
@@ -611,6 +610,7 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     assert window.property("panelVisible") is True
     settings_button = window.findChild(QObject, "settingsTabButton")
     settings_button.click()
+    show_section(window, "general")
     assert window.findChild(QObject, "settingsMotionPreference").property("visible") is True
     engine.deleteLater()
 
@@ -1247,6 +1247,18 @@ def test_autopilot_line_shows_status_without_a_second_switch():
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
 
 
+def test_an_empty_reviews_page_lays_out_without_a_binding_loop():
+    warnings = []
+    previous = qInstallMessageHandler(lambda kind, context, text: warnings.append(text))
+    try:
+        _, _, window, _ = open_reviews(Phase.done)
+        window.grabWindow()
+    finally:
+        qInstallMessageHandler(previous)
+    assert find_control(window, "reviewsEmptyText").property("height") > 0
+    assert [text for text in warnings if "Binding loop" in text] == []
+
+
 def test_reviews_empty_state_and_absent_model_are_safe():
     _, _, window, _ = open_reviews(Phase.done)
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 1
@@ -1273,7 +1285,7 @@ def test_settings_page_motion_preference(motion_preference):
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
     window.findChild(QObject, "settingsTabButton").click()
-    application.processEvents()
+    show_section(window, "general")
     combo = window.findChild(QObject, "settingsMotionPreference")
     assert combo is not None
     assert combo.property("visible") is True
@@ -1334,6 +1346,61 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
     motion = window.findChild(QObject, "settingsMotionPreference")
     assert motion.property("implicitWidth") == 140
     application.processEvents()
+    engine.deleteLater()
+
+
+SETTINGS_SECTIONS = {
+    "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
+    "repositories": ("settingsRepositories",),
+    "notifications": ("settingsNoNotifications",),
+    "general": (
+        "settingsVersion",
+        "settingsLanguage",
+        "settingsMotionPreference",
+        "settingsUpdates",
+    ),
+}
+
+
+def show_section(window, section):
+    find_control(window, "settingsPage").setProperty("section", section)
+    QApplication.processEvents()
+
+
+def visible_sections(window):
+    names = [name for controls in SETTINGS_SECTIONS.values() for name in controls]
+    return [name for name in names if find_control(window, name).property("visible")]
+
+
+@pytest.mark.parametrize("section", SETTINGS_SECTIONS)
+def test_each_settings_section_shows_its_own_cards(section):
+    updates = SimpleNamespace(mode="source", version="0.1.7")
+    application, engine, window, _ = open_settings(settings_updates=updates)
+    row = find_control(window, f"settingsMenu_{section}")
+    QTest.mouseClick(
+        window, Qt.LeftButton, pos=row.mapToScene(QPointF(row.width() / 2, 10)).toPoint()
+    )
+    assert visible_sections(window) == list(SETTINGS_SECTIONS[section])
+    assert row.property("current") is True
+    engine.deleteLater()
+
+
+def test_the_settings_menu_follows_the_arrow_keys_and_keeps_its_section():
+    application, engine, window, _ = open_settings()
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["models"])
+    menu = find_control(window, "settingsMenu")
+    assert menu.width() == 160
+    window.requestActivate()
+    menu.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key_Down)
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["models"])  # Enter shows it.
+    QTest.keyClick(window, Qt.Key_Return)
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["repositories"])
+
+    window.findChild(QObject, "homeTabButton").click()
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["repositories"])
     engine.deleteLater()
 
 
@@ -1426,6 +1493,7 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
 
 def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
+    show_section(window, "repositories")
     assert find_control(window, "settingsRepositories").property("visible") is True
     assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
     note = find_control(window, "settingsRepositoryWatchedNote")
@@ -1632,6 +1700,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
 
 def test_settings_update_section_is_named_and_unavailable_without_a_checker():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
+    show_section(window, "general")
 
     assert find_control(window, "settingsUpdates").property("visible") is True
     check = find_control(window, "settingsCheckUpdates")
