@@ -12,7 +12,6 @@ ColumnLayout {
     property string lostHeader: ""  // the repository whose header had the focus when the rows went
     // While dragging: the task, whether its whole repository moves, and the row it would land on.
     property var drag: null
-    onRowsChanged: drag = null
     readonly property bool usesEsc: rowMenu.visible || arrangeMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
@@ -66,6 +65,7 @@ ColumnLayout {
     }
     function dragTo(task, whole, scenePoint) {
         const at = list.mapFromItem(null, scenePoint)
+        held = ""
         drag = { task: task, whole: whole, to: -1 }
         if (!list.contains(at)) return
         const under = list.indexAt(1, at.y + list.contentY)
@@ -302,6 +302,7 @@ ColumnLayout {
         clip: true; boundsBehavior: Flickable.StopAtBounds
         model: root.rows
         onModelChanged: {
+            root.drag = null
             if (activeFocus && root.lostHeader) root.focusHeader(root.lostHeader)
             root.lostHeader = ""
         }
