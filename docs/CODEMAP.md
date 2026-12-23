@@ -18,7 +18,7 @@
 - `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def is_runner_notice`, `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: Validated local configuration for the review relay. `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
 - `src/gitkeeper/relay/credentials.py`: Read and write secrets in Windows Credential Manager with ctypes (no new dependency). `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
-- `src/gitkeeper/relay/diagnostics.py`: The local log file: rotating, and free of secrets (ADR 0005). `def logs_dir`, `def add_secret`, `def redact`, `def setup_logging`
+- `src/gitkeeper/relay/diagnostics.py`: The local log file: rotating, and free of secrets (ADR 0005). `def logs_dir`, `def add_secret`, `def redact`, `class ProblemRecorder`, `def setup_logging`
 - `src/gitkeeper/relay/explain.py`: Name every failure GitKeeper knows with a code, its texts and at most one action. `class Explanation`, `def explain`, `def classify`
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class TaskCandidate`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
@@ -42,7 +42,7 @@
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`
 - `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Verdict`, `class VerdictError`, `def parse_follow_up_asks`, `def parse_verdict`, `def parse_earlier_review`, `def count_changes_requested`
-- `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def run_worker`
+- `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def error_line`, `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: The worker-only GitHub token: workers push and open PRs, but cannot merge. `def worker_environment`
 - `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`: PySide6 companion UI.
@@ -54,6 +54,7 @@
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
 - `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
+- `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
 - `src/gitkeeper/ui/viewmodels/review_points.py`: How many points a fix has to answer, in one place for Home and Reviews. `def review_points`, `def points_text`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def owner`, `class ReviewsViewModel`
