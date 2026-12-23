@@ -9,7 +9,7 @@ from datetime import datetime
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder
 from gitkeeper.relay.state import Phase
-from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.store import Problem, RelayStore
 from gitkeeper.ui.viewmodels.review_points import review_points
 
 
@@ -24,16 +24,16 @@ class HomeSnapshot:
     no_models: bool = False
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
-    failure_problem: int = 0
+    failure_problem: Problem | None = None
     usage: dict = field(default_factory=dict)
 
 
-def _build_problem(store, failure) -> int:
-    """The id of the open problem that a failed build left; 0 when there is none."""
+def _build_problem(store, failure) -> Problem | None:
+    """The open problem that a failed build left."""
     if failure is None:
-        return 0
+        return None
     problems = store.problems(repository=failure[0], number=failure[1])
-    return next((problem.id for problem in problems if problem.source == "build"), 0)
+    return next((problem for problem in problems if problem.source == "build"), None)
 
 
 def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapshot | None:
