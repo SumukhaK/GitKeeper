@@ -14,7 +14,8 @@ from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
-from gitkeeper.relay.workspace import WorkspaceError
+from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
+from tests.relay.test_workspace import seed_bare_remote
 
 REPO = "SumukhaK/GitKeeper"
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
@@ -40,10 +41,13 @@ class FakeWorkspace:
         self.head_sha = head
         self.prepared = []
         self.pushed = []
+        self.unfinished = False
+        self.resumes = []
 
-    def prepare_new(self, repository, branch, base):
+    def prepare_new(self, repository, branch, base, *, resume, progress):
         self.prepared.append((repository, branch, base))
-        return Path("worktree"), "base"
+        self.resumes.append(resume)
+        return Path("worktree"), "base", self.unfinished and resume
 
     def head(self, worktree):
         return self.head_sha
@@ -92,7 +96,7 @@ def store(tmp_path):
     store.close()
 
 
-def run(store, workspace=None, github=None, runner=None, paused=None):
+def run(store, workspace=None, github=None, runner=None, paused=None, progress=None):
     return build_once(
         task(),
         store,
@@ -102,6 +106,7 @@ def run(store, workspace=None, github=None, runner=None, paused=None):
         runner=runner or FakeRunner(RunResult("Implemented.", "none", "")),
         now=NOW,
         paused=paused,
+        progress=progress,
     )
 
 
@@ -164,7 +169,7 @@ def test_no_commit_says_why_opens_no_pr_and_the_next_start_runs(store):
 
 def test_a_git_failure_is_recorded_and_the_next_start_runs(store):
     class Broken(FakeWorkspace):
-        def prepare_new(self, repository, branch, base):
+        def prepare_new(self, repository, branch, base, **kwargs):
             raise WorkspaceError("disk full")
 
     with pytest.raises(WorkspaceError):
@@ -316,3 +321,70 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
     assert store.count_events(REPO, 308, "builder_failed", reason) == 1
     assert store.resting_models(end) == {FLASH: end + timedelta(days=2, hours=12)}
     assert workspace.pushed == [] and github.pulls == []
+
+
+def timed_out():
+    return FakeRunner(RunResult("", "other", "timeout"))
+
+
+def test_a_timed_out_build_is_carried_on_with_its_files(store, tmp_path):
+    remote, _ = seed_bare_remote(tmp_path)
+    clone_url = f"https://github.com/{REPO}.git"
+
+    def git(argv):
+        return _git([str(remote) if part == clone_url else part for part in argv])
+
+    workspace = Workspace(tmp_path / "root", run=git)
+    github = FakeGitHub()
+    github.integration_branch = lambda repository: "main"
+    folder = workspace.root / "SumukhaK__GitKeeper__build"
+
+    def cut_off(argv, **kwargs):
+        (folder / "half.txt").write_text("half", encoding="utf-8")
+        return RunResult("", "other", "timeout")
+
+    seen = []
+
+    def second(argv, **kwargs):
+        seen.append(((folder / "half.txt").read_text(encoding="utf-8"), argv[-1]))
+        return RunResult("", "other", "timeout")
+
+    assert run(store, workspace, github, cut_off) == "failed: timeout"
+    lines = []
+    run(store, workspace, github, second, progress=lines.append)
+
+    ((text, message),) = seen
+    assert text == "half" and "An earlier run was cut off" in message
+    assert "#308: carrying on from the last build's files" in lines
+    assert store.count_events(REPO, 308, "builder_resumed", BRANCH) == 1
+
+
+def test_a_fresh_build_says_nothing_about_an_earlier_run(store):
+    runner = FakeRunner(RunResult("Implemented.", "none", ""))
+
+    run(store, runner=runner)
+
+    assert "An earlier run" not in runner.calls[0][-1]
+    assert store.count_events(REPO, 308, "builder_resumed", BRANCH) == 0
+
+
+def test_the_start_after_two_resumes_is_fresh_and_the_count_begins_again(store):
+    workspace = FakeWorkspace()
+    workspace.unfinished = True
+
+    for _ in range(4):
+        run(store, workspace, runner=timed_out())
+
+    assert workspace.resumes == [True, True, False, True]
+
+
+def test_a_build_that_opens_a_pr_sets_the_resume_count_back(store):
+    workspace = FakeWorkspace()
+    workspace.unfinished = True
+    run(store, workspace, runner=timed_out())
+
+    assert run(store, workspace).startswith("opened ")
+    for _ in range(3):
+        run(store, workspace, runner=timed_out())
+
+    assert workspace.resumes == [True, True, True, True, False]

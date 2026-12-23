@@ -236,6 +236,7 @@ class HomeViewModel(QObject):
         self._next_task_thread = None
         self._next_task_value = None
         self._next_task_loading = False
+        self._next_task_quiet = False
         self._next_task_error = ""
         self._start_builder = start_builder
         self._builder_async = builder_async
@@ -310,7 +311,9 @@ class HomeViewModel(QObject):
     nextTaskPromptAvailable = Property(
         bool, lambda self: self._task("prompt_available", False), notify=changed
     )
-    nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
+    nextTaskLoading = Property(
+        bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
+    )
     nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
     hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
@@ -487,6 +490,8 @@ class HomeViewModel(QObject):
             and now - self._next_task_fetched_at < self._next_task_interval
         ):
             return
+        # The card hides while it loads, so a repeat lookup keeps showing the last answer.
+        self._next_task_quiet = not force and self._next_task_fetched_at is not None
         self._next_task_fetched_at = now
         self._next_task_loading = True
         self.changed.emit()
@@ -500,9 +505,14 @@ class HomeViewModel(QObject):
         )
         self._next_task_thread.start()
 
+    def _building(self) -> bool:
+        return self._builder_state in ("starting", "running")
+
     def _apply_next_task(self, task, error: str) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
+        if self._building():
+            return  # the card and headline name the task being built
         if error:
             self._next_task_error = error
         else:
@@ -511,8 +521,9 @@ class HomeViewModel(QObject):
 
     @Slot()
     def refreshNextTask(self) -> None:
-        """Poll-tick refresh: at most one lookup per configured interval."""
-        self._fetch_next_task()
+        """Poll-tick refresh: at most one lookup per configured interval, none during a build."""
+        if not self._building():
+            self._fetch_next_task()
 
     @Slot()
     def reloadNextTask(self) -> None:
@@ -674,7 +685,7 @@ class HomeViewModel(QObject):
         action = _running_action(self._progress_label, active) if self._progress_started else ""
         if action:
             return f"Working · {action}{self._timer(self._progress_started)}"
-        if self._builder_state in ("starting", "running"):
+        if self._building():
             return self._builder_headline()
         if self._state == "paused":
             return _off_headline(active)
