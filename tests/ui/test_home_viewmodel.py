@@ -889,14 +889,14 @@ def test_next_task_refresh_publishes_the_contract():
         306,
         "Home next task",
     )
-    assert home.nextTaskUrl == "https://github.com/repo/issues/306"
-    assert (home.nextTaskState, list(home.nextTaskBlockedBy), home.nextTaskPromptAvailable) == (
-        "ready",
-        [],
-        True,
-    )
+    assert (home.nextTaskState, list(home.nextTaskBlockedBy)) == ("ready", [])
     assert (home.nextTaskBranch, home.nextTaskPrompt) == ("feature/home-next-task", "# 306")
-    assert (home.hasNextTask, home.nextTaskLoading, home.nextTaskError) == (True, False, "")
+    home.tick()
+    assert (home.builderCard["state"], home.builderCard["secondary"]) == (
+        "ready",
+        "Copy worker prompt",
+    )
+    assert (home.nextTaskLoading, home.nextTaskError) == (False, "")
 
     blocked = make(
         next_task=lambda: next_task(state="blocked", blocked_by=(300, 305)),
@@ -907,7 +907,20 @@ def test_next_task_refresh_publishes_the_contract():
 
     empty = make(next_task=lambda: None, next_task_async=False)
     empty.refreshNextTask()
-    assert (empty.nextTaskState, empty.hasNextTask, empty.nextTaskNumber) == ("none", False, 0)
+    empty.tick()
+    assert (empty.nextTaskState, empty.builderCard["state"], empty.nextTaskNumber) == (
+        "none",
+        "empty",
+        0,
+    )
+
+
+@pytest.mark.parametrize("name", ("nextTaskUrl", "nextTaskPromptAvailable", "hasNextTask"))
+def test_an_unread_next_task_property_is_not_published(name):
+    home = make()
+    meta = home.metaObject()
+    published = {meta.property(i).name() for i in range(meta.propertyCount())}
+    assert name not in published
 
 
 def test_next_task_error_is_inline_and_keeps_the_last_task():
@@ -924,7 +937,7 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
     home.refreshNextTask()
 
     assert (home.nextTaskError, home.nextTaskState) == ("GitHub is unavailable.", "error")
-    assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
+    assert home.nextTaskTitle == "Home next task"
 
 
 def test_next_task_model_handles_short_ladders():

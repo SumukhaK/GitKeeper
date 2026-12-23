@@ -327,7 +327,6 @@ class HomeViewModel(QObject):
     nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
     nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
     nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
-    nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
     nextTaskState = Property(
         str,
         lambda self: "error" if self._next_task_error else self._task("state", "none"),
@@ -339,14 +338,10 @@ class HomeViewModel(QObject):
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
     nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
     nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
-    nextTaskPromptAvailable = Property(
-        bool, lambda self: self._task("prompt_available", False), notify=changed
-    )
     nextTaskLoading = Property(
         bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
     )
     nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
-    hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
