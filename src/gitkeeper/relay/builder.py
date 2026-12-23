@@ -15,6 +15,7 @@ from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.worker import run_worker
 
 _CLAIM = "builder_claim/"
+_MAX_RESUMES = 2  # in a row, so a bad attempt can't stick for ever
 _MAX_BODY = 60_000  # GitHub refuses a body over 65,536 characters
 
 
@@ -55,6 +56,27 @@ def _live_runner(runner, repo, num, title):
     return run_model
 
 
+def _resumes_key(task: NextTask) -> str:
+    return f"builder_resumes/{task.repository}#{task.number}"
+
+
+def _open_folder(store, workspace, task: NextTask, base: str, notify, now: datetime):
+    """The build folder as (path, base sha, resumed); counts how often a task was resumed."""
+    resumes = int(store.get_setting(_resumes_key(task), "0"))
+    worktree, base_sha, resumed = workspace.prepare_new(
+        task.repository,
+        task.branch,
+        base,
+        resume=resumes < _MAX_RESUMES,
+        progress=lambda line: notify(f"#{task.number}: {line}"),
+    )
+    store.set_setting(_resumes_key(task), str(resumes + 1 if resumed else 0))
+    if resumed:
+        notify(f"#{task.number}: carrying on from the last build's files")
+        store.record_event(task.repository, task.number, "builder_resumed", task.branch, at=now)
+    return worktree, base_sha, resumed
+
+
 def build_once(
     task: NextTask,
     store,
@@ -89,8 +111,8 @@ def build_once(
     store.set_setting(_CLAIM + repository, json.dumps(claimed))
     store.record_event(repository, number, "builder_start", branch, at=now)
     try:
-        worktree, base_sha = workspace.prepare_new(repository, branch, base)
-        message = f"{task.prompt}\n\n{builder_addendum(branch, base)}"
+        worktree, base_sha, resumed = _open_folder(store, workspace, task, base, notify, now)
+        message = f"{task.prompt}\n\n{builder_addendum(branch, base, resumed=resumed)}"
         run_model = _live_runner(runner, repository, number, task.title)
         model, output, failure = run_worker(
             store,
@@ -132,6 +154,7 @@ def build_once(
             head=branch,
             base=base,
         )
+        store.set_setting(_resumes_key(task), "0")
         store.record_event(repository, number, "builder_pr", url, at=at)
         return f"opened {url}"
     except Exception as error:

@@ -85,7 +85,8 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | `changes_requested`, `ci_failed`, `ready_to_merge`, `review_needed`, `awaiting_verdict` | **new head SHA** | from checks: `ci_pending` / `review_needed` / `ci_failed` | any verdict for the old SHA is void; a failure counts as an attempt and the CI cap applies (4th failure → `blocked`) |
 | `ready_to_merge` | owner clicks Merge | (merge call) → `done` on next poll | merge pinned with `sha = reviewed_sha` |
 | `blocked` | new head SHA | `blocked` | head updated; still needs the owner |
-| `blocked` | owner Reset | `ci_pending` | counters reset to 0; recomputed next poll |
+| `blocked`, a verdict on this head asked for changes (stored worker prompt) | owner Reset | `changes_requested` | counters reset to 0; prompt kept, so the fix runs next and the commit is not reviewed again; two new tries |
+| `blocked`, no stored worker prompt | owner Reset | `ci_pending` | counters reset to 0; recomputed next poll |
 
 Illegal owner actions raise `ValueError` and the UI shows why. Merge is allowed only in
 `ready_to_merge` **and** when the current head equals `reviewed_sha`.
@@ -339,6 +340,11 @@ without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
 
+**Stop** also ends the model that is running: `interrupt_runs()` refuses new runs at once and
+kills the process tree on its own thread. The run returns `interrupted`, which counts as nothing:
+no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
+and CI attempts, so Start runs the same review or fix again.
+
 ### OpenCode runs
 
 `relay/opencode.py` builds and runs one command, with an injected `run` for tests:
@@ -512,6 +518,14 @@ It never merges, never pushes the default branch, and never edits docs/status or
 Paused/off refuses; a worker error or no commit opens no PR and reports the
 reason. The claim exists only while a build runs; evidence (branch, model, PR, reason) lives in
 the event log.
+
+A build that was cut off, for example by the time limit, keeps its folder. The next Start on the
+same issue carries on from those files and commits, and the worker is told so (`builder_resumed`).
+That happens at most twice in a row; a build that opens a PR sets the count back. Before the folder
+is wiped, for another issue or after two resumes, unfinished work is committed to a local
+`saved/<branch>-<date and time>` branch, which is never pushed. If saving fails, the build stops
+and the folder stays as it is.
+
 `relay/worker.py` is the shared ladder pass; `relay/builder.py` is the orchestration.
 
 ## 17. Decisions

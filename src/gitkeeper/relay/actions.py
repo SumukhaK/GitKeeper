@@ -167,7 +167,7 @@ class RelayActions:
         comment_url = self.github.post_pr_comment(repository, pr_number, comment)
         status = verdict_status(verdict.approved, text, verdict.worker_prompt, comment_url)
         self._post_status(record, status)
-        self.store.put(updated, worker_prompt=prompt or None)
+        self.store.put(updated, worker_prompt=prompt)
         return prompt
 
     def ci_fix_prompt(self, repository: str, pr_number: int) -> str:
@@ -222,7 +222,11 @@ class RelayActions:
         return f"Merged #{pr_number} into {pr.base_ref} ({sha[:7]})"
 
     def reset(self, repository: str, pr_number: int) -> bool:
-        self.store.put(state.owner_reset(self._record(repository, pr_number)))
+        record = self._record(repository, pr_number)
+        changes_open = bool(self.store.get_prompt(repository, pr_number))
+        restarted = state.owner_reset(record, changes_open=changes_open)
+        self.store.record_event(repository, pr_number, "owner_reset", record.head_sha)
+        self.store.put(restarted)
         return True
 
     def re_review(self, repository: str, pr_number: int) -> bool:

@@ -5,6 +5,7 @@ import pytest
 from gitkeeper.relay.prompts import (
     CiFailure,
     autopilot_push_addendum,
+    builder_addendum,
     changes_prompt,
     ci_fix_prompt,
     task_prompt,
@@ -329,3 +330,13 @@ def test_ci_fix_prompt_shows_the_log_excerpt_of_each_check() -> None:
     )
     assert "From the job log:\n```\nAdbdRecoveryTest > p10 FAILED\n" in prompt
     assert "java.lang.AssertionError: boom\n```" in prompt
+
+
+def test_builder_addendum_tells_a_resumed_worker_to_carry_on() -> None:
+    fresh = builder_addendum("feature/x", "develop")
+    resumed = builder_addendum("feature/x", "develop", resumed=True)
+
+    assert "cut off" not in fresh and resumed.startswith(fresh)
+    added = resumed.removeprefix(fresh)
+    assert "An earlier run was cut off" in added and "unfinished work is in this folder" in added
+    assert "`git status`" in added and "`git diff`" in added and "carry on" in added

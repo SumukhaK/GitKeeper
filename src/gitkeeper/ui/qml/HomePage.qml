@@ -34,6 +34,14 @@ Item {
         onTriggered: root.homeViewModel?.pollQuota()
     }
 
+    // Ticks faster than the lookup interval, which the view model enforces: a timer of
+    // the same length can fire just early and skip every other lookup.
+    Timer {
+        objectName: "nextTaskTimer"; interval: 1000; repeat: true
+        running: root.active && root.homeViewModel !== null && !nextTaskCard.busy
+        onTriggered: root.homeViewModel?.refreshNextTask()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         RowLayout {
@@ -294,6 +302,7 @@ Item {
         }
 
         NextTaskCard {
+            id: nextTaskCard
             Layout.fillWidth: true
             homeViewModel: root.homeViewModel
             onStartRequested: function(repository, number) {
