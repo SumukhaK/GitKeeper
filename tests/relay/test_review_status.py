@@ -32,6 +32,19 @@ def test_approval_without_prose_still_says_approved():
     assert status.description == "Approved"
 
 
+@pytest.mark.parametrize(
+    ("review", "count", "description"),
+    [
+        ("Meets it.", 2, "Approved, 2 follow-ups: Meets it."),
+        ("FOLLOW-UPS:\n- Rename x.", 1, "Approved, 1 follow-up: Rename x."),
+        ("VERDICT: APPROVE", 1, "Approved, 1 follow-up"),
+    ],
+)
+def test_an_approval_counts_its_follow_ups(review, count, description):
+    status = verdict_status(True, review, None, COMMENT, follow_ups=count)
+    assert (status.state, status.description) == ("success", description)
+
+
 def test_changes_requested_gives_the_first_instruction_as_the_reason():
     status = verdict_status(False, "Two fixes.", "\n1. Stop the host.\n2. Add a test.", COMMENT)
     assert status == ReviewStatus("failure", "Changes requested: Stop the host.", COMMENT)

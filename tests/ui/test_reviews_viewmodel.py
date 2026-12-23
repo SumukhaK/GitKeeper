@@ -603,7 +603,11 @@ def test_runs_reviews_needs_the_autopilot_on_and_not_paused():
 
 @pytest.mark.parametrize(
     ("kind", "model", "verb"),
-    [("fix", "opencode-go/hy4", "fixing"), ("review", "opencode-go/step-5", "reviewing")],
+    [
+        ("fix", "opencode-go/hy4", "fixing"),
+        ("fix_ci", "opencode-go/hy4", "fixing"),
+        ("review", "opencode-go/step-5", "reviewing"),
+    ],
 )
 def test_live_reviewer_slot_makes_the_card_running(monkeypatch, kind, model, verb):
     _, view_model = make(R)
@@ -615,7 +619,7 @@ def test_live_reviewer_slot_makes_the_card_running(monkeypatch, kind, model, ver
     live = view_model.liveReviewer
     short = model.rsplit("/", 1)[-1]
     assert (live["kind"], live["model"], live["repository"], live["number"]) == (
-        kind,
+        kind.removesuffix("_ci"),
         short,
         REPO,
         56,

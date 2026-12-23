@@ -277,3 +277,15 @@ def test_parked_issues_lists_the_open_queued_issues_without_pull_requests():
         f"{API}/repos/{REPOSITORY}/issues"
         "?state=open&labels=queued&sort=created&direction=asc&per_page=100"
     ]
+
+
+@pytest.mark.parametrize(
+    ("status", "adds"),
+    [("ahead", True), ("diverged", False), ("behind", False), ("identical", False)],
+)
+def test_adds_to_is_true_only_for_new_commits_on_top(status, adds):
+    opener = _Opener(_Response({"status": status}))
+    client = GitHubRestClient(API, lambda: TOKEN, opener=opener)
+
+    assert client.adds_to(REPOSITORY, SHA, "b" * 40) is adds
+    assert opener.urls == [f"{API}/repos/{REPOSITORY}/compare/{SHA}...{'b' * 40}?per_page=1"]
