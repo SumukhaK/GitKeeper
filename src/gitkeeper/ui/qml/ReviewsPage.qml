@@ -196,7 +196,6 @@ Item {
     Text {
         id: reviewsMessage
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: autopilotBar.bottom
-        height: visible ? implicitHeight : 0
         visible: !reviewsViewModel || reviewsViewModel.error_message !== ""
             || reviewsViewModel.focusNotice !== "" || reviewsViewModel.items.length === 0
         objectName: !reviewsViewModel ? "reviewsUnavailableText"
@@ -214,7 +213,7 @@ Item {
     ListView {
         id: reviewList
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        anchors.top: reviewsMessage.bottom; clip: true
+        anchors.top: reviewsMessage.visible ? reviewsMessage.bottom : autopilotBar.bottom; clip: true
         spacing: 10
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {

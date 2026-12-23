@@ -228,11 +228,6 @@ class GitHubReads:
             return None
         return text
 
-    def next_task_issue(self, repository: str) -> IssueDetails | None:
-        for task in self.task_candidates(repository):
-            return IssueDetails(task.number, task.title, task.body, True)
-        return None
-
     def task_candidates(self, repository: str) -> list[TaskCandidate]:
         """Every open task, oldest first, that is not parked, in an open PR or shipped."""
         base = self._repository_url(repository)
