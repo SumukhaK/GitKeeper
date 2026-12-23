@@ -76,6 +76,7 @@ def github_client():
     )
     client.get_pr_comments.return_value = ()
     client.task_candidates.return_value = []
+    client.parked_issues.return_value = []
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"
     return client
@@ -288,6 +289,20 @@ def test_autopilot_off_runs_the_poller_loop_unchanged(relay, monkeypatch):
         app._thread.join(0.25)
     assert made == []
     assert app.autopilot_status == "autopilot off"
+
+
+def test_old_model_runs_are_deleted_once_the_app_starts(relay):
+    config, store = relay
+    runs = store.path.parent / "runs"
+    old, new = "20200101T000000-review-pr1-0a1b2c", "29990101T000000-review-pr1-0a1b2c"
+    for name in (old, new):
+        (runs / name).mkdir(parents=True)
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.start()
+        deadline = time.monotonic() + 5
+        while (runs / old).exists() and time.monotonic() < deadline:
+            QApplication.processEvents()
+    assert [folder.name for folder in runs.iterdir()] == [new]
 
 
 def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
