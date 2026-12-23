@@ -93,7 +93,6 @@ Rectangle {
             GkButton {
                 objectName: "handscrollCloseButton"
                 text: t["panel.close"]
-                Accessible.name: "Close handscroll"
                 tone: "ghost"
                 compact: true
                 onClicked: root.closeRequested()
@@ -118,8 +117,6 @@ Rectangle {
                     id: homeTab
                     objectName: "homeTabButton"
                     text: t["nav.home"]
-                    property string accessibleLabel: "Show home"
-                    Accessible.name: accessibleLabel
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
@@ -141,8 +138,6 @@ Rectangle {
                     id: reviewsTab
                     objectName: "reviewsTabButton"
                     text: t["nav.reviews"]
-                    property string accessibleLabel: "Show reviews"
-                    Accessible.name: accessibleLabel
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
@@ -167,8 +162,6 @@ Rectangle {
                     id: settingsTab
                     objectName: "settingsTabButton"
                     text: t["nav.settings"]
-                    property string accessibleLabel: "Show settings"
-                    Accessible.name: accessibleLabel
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal

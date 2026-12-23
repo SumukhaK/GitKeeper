@@ -237,8 +237,7 @@ Item {
                 ]
                 delegate: GkButton {
                     objectName: modelData.name; text: modelData.label; tone: modelData.tone
-                    property string accessibleLabel: modelData.label + " GitKeeper"
-                    Accessible.name: accessibleLabel; compact: true
+                    compact: true
                     onClicked: root.homeViewModel[modelData.action]()
                 }
             }
@@ -261,7 +260,7 @@ Item {
             GkButton {
                 objectName: "homeAutoFollow"; tone: "ghost"; compact: true
                 text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
-                Accessible.name: "Toggle auto-follow"; onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
+                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
             }
         }
         ColumnLayout {
@@ -270,7 +269,7 @@ Item {
             Label { text: t["home.signInCommands"]; color: theme.text; font.pixelSize: 12 }
             TextArea {
                 objectName: "homeAuthCommands"
-                property string accessibleLabel: "Sign-in commands"
+                property string accessibleLabel: t["home.signInCommands"]
                 Accessible.name: accessibleLabel
                 readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
                 Layout.fillWidth: true; Layout.preferredHeight: 64
@@ -279,15 +278,14 @@ Item {
             }
             GkButton {
                 objectName: "homeOpenTerminal"; text: t["home.openTerminal"]; tone: "secondary"
-                property string accessibleLabel: "Open a terminal for sign-in"
-                Accessible.name: accessibleLabel; compact: true
+                compact: true
                 onClicked: root.homeViewModel.openTerminal()
             }
             Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 11 }
             TextField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
-                property string accessibleLabel: "Command for the third retry"
+                property string accessibleLabel: t["home.thirdRetry"]
                 Accessible.name: accessibleLabel
                 Layout.fillWidth: true; placeholderText: "gh auth login"
                 color: theme.text; placeholderTextColor: theme.dim
@@ -295,8 +293,7 @@ Item {
             }
             GkButton {
                 objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"
-                property string accessibleLabel: "Run the third auth retry"
-                Accessible.name: accessibleLabel; compact: true
+                compact: true
                 onClicked: root.homeViewModel.retryAuth(retryCommand.text)
             }
         }
@@ -318,7 +315,7 @@ Item {
             ListView {
                 id: activity
                 objectName: "homeActivity"
-                property string accessibleLabel: "Activity log"
+                property string accessibleLabel: t["home.activityLog"]
                 Accessible.name: accessibleLabel
                 Layout.row: root.quotaStacked ? 1 : 0
                 Layout.column: 0

@@ -200,7 +200,15 @@ def test_no_screen_reader_label_is_english_only():
     assert english == {}
 
 
-def test_the_auto_follow_button_tells_a_screen_reader_its_state():
+@pytest.fixture
+def screen_reader():
+    """Qt names a button after its text only while a screen reader is on."""
+    QAccessible.setActive(True)
+    yield
+    QAccessible.setActive(False)
+
+
+def test_the_auto_follow_button_tells_a_screen_reader_its_state(screen_reader):
     translator = Translator()
     application, engine, window, *_ = load_main_window(translator=translator)
     button = find_control(window, "homeAutoFollow")
