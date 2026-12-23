@@ -9,7 +9,7 @@ ColumnLayout {
     property var builderCard: ({})
     property string held: ""  // the key of the task that Space picked up
     property int heldFrom: 0
-    readonly property bool usesEsc: rowMenu.visible || held !== ""
+    readonly property bool usesEsc: rowMenu.visible || arrangeMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
     readonly property var rows: queueViewModel ? queueViewModel.rows : []
@@ -36,6 +36,16 @@ ColumnLayout {
     }
     function move(how) {
         change(() => queueViewModel[how](list.currentItem.row.task.key))
+    }
+    function moveGroup(repository, key) {
+        const at = groups.findIndex(group => group.repository === repository)
+        const to = ({ [Qt.Key_Up]: at - 1, [Qt.Key_Down]: at + 1,
+                      [Qt.Key_Home]: 0, [Qt.Key_End]: groups.length - 1 })[key]
+        if (!groups[to]) return
+        change(() => queueViewModel.moveGroup(repository, to))
+        const first = rows.findIndex(row => row.repository === repository)
+        list.positionViewAtIndex(first, ListView.Contain)
+        list.itemAtIndex(first).header.forceActiveFocus()
     }
     function pickUpOrDrop(task) {
         held = held ? "" : task.key
@@ -144,6 +154,10 @@ ColumnLayout {
                 border.color: parent.activeFocus ? theme.ink : theme.controlLine
             }
         }
+        BarButton {
+            objectName: "queueArrange"; text: t["queuePage.arrange"]
+            onClicked: arrangeMenu.popup(this, width - arrangeMenu.width, height)
+        }
     }
 
     QueueNowRow {
@@ -178,11 +192,26 @@ ColumnLayout {
         }
     }
 
+    component PageMenu: Menu {
+        palette { window: theme.s2; windowText: theme.ink; light: theme.s3; midlight: theme.s3 }
+    }
     component Entry: MenuItem { Accessible.name: text }
-    Menu {
+    PageMenu {
+        id: arrangeMenu
+        objectName: "queueArrangeMenu"
+        Repeater {
+            model: ["oldest", "take_turns", "by_repository", "ready_first"]
+            Entry {
+                required property string modelData
+                objectName: "queueArrange_" + modelData
+                text: t["queuePage.arrange." + modelData]
+                onTriggered: root.change(() => root.queueViewModel.arrange(modelData))
+            }
+        }
+    }
+    PageMenu {
         id: rowMenu
         objectName: "queueMenu"
-        palette { window: theme.s2; windowText: theme.ink; light: theme.s3; midlight: theme.s3 }
         onClosed: if (root.active) list.forceActiveFocus()  // a move redraws the row that had it
         property var task
         Entry {
@@ -234,6 +263,7 @@ ColumnLayout {
         delegate: FocusScope {
             id: entry
             readonly property alias row: queueRow
+            readonly property alias header: header
             required property var modelData
             required property int index
             readonly property bool startsGroup: root.grouped
@@ -244,9 +274,20 @@ ColumnLayout {
                 id: header
                 objectName: "queueGroup" + entry.modelData.repository
                 visible: entry.startsGroup
+                activeFocusOnTab: visible
+                Accessible.role: Accessible.Heading; Accessible.name: entry.modelData.name
+                Accessible.focusable: true
+                Keys.onPressed: event => {
+                    if (!(event.modifiers & Qt.AltModifier)) return
+                    root.moveGroup(entry.modelData.repository, event.key)
+                    event.accepted = true
+                }
                 height: 44; spacing: theme.space12
                 RepositorySeal { task: entry.modelData }
-                Caption { text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold }
+                Caption {
+                    text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold
+                    font.underline: header.activeFocus
+                }
                 Caption {
                     text: root.groups.filter(g => g.repository === entry.modelData.repository).map(g => g.count).join()
                     font.pixelSize: theme.fontCaption
