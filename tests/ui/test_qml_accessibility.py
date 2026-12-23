@@ -303,18 +303,6 @@ def test_the_builder_card_follows_a_build():
     engine.deleteLater()
 
 
-def test_copy_worker_prompt_copies_it_and_says_so():
-    application, engine, window, *_ = load_main_window()
-    window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task())
-    copy = card_part(window, "builderCard", "Secondary")
-    assert copy.property("text") == "Copy worker prompt"
-    press(window, "builderCard", "Secondary")
-    assert application.clipboard().text() == "# prompt"
-    assert copy.property("text") == "Copied"
-    engine.deleteLater()
-
-
 @pytest.mark.parametrize(
     ("state", "reason"),
     [
@@ -335,7 +323,11 @@ def test_the_builder_card_shows_what_start_waits_for(state, reason):
 @pytest.mark.parametrize(
     ("task", "error", "headline"),
     [
-        (dict(state="blocked", blocked_by=(300, 305)), "", "Waiting on #300"),
+        (
+            dict(state="blocked", blocked_by=(300, 305)),
+            "",
+            "Waiting on #300 · every task is blocked",
+        ),
         (None, "", "Nothing to build"),
         (None, "GitHub is unavailable.", "GitHub is unavailable."),
     ],

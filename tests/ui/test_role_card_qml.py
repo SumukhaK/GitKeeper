@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject, QPoint, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QAccessible, QColor
 from PySide6.QtQml import QQmlProperty
 from PySide6.QtQuick import QQuickView
@@ -24,6 +24,7 @@ EMPTY = dict(
     edge="none",
     primary="",
     secondary="",
+    queue="",
 )
 BUILDING = EMPTY | dict(
     model="hy4",
@@ -44,7 +45,7 @@ NEXT_UP = EMPTY | dict(
     headline="Next up #306 · Connected desktops",
     line="On branch feature/306-connected-desktops",
     primary="Start builder",
-    secondary="Copy worker prompt",
+    queue="Queue · 7",
 )
 MERGE = EMPTY | dict(
     model="step-5",
@@ -97,7 +98,12 @@ def part(root, name):
 def test_each_part_shows_only_when_its_text_is_set(show, sample):
     role, card = SAMPLES[sample]
     _, root = show(role, card)
-    for name, key in (("Primary", "primary"), ("Secondary", "secondary"), ("Timer", "timer")):
+    for name, key in (
+        ("Primary", "primary"),
+        ("Secondary", "secondary"),
+        ("Queue", "queue"),
+        ("Timer", "timer"),
+    ):
         assert part(root, name).property("text") == card[key]
         assert part(root, name).property("visible") is bool(card[key])
     assert part(root, "Chip").property("visible") is bool(card["model"])
@@ -106,7 +112,9 @@ def test_each_part_shows_only_when_its_text_is_set(show, sample):
     assert part(root, "Line").property("text") == card["line"]
     assert root.property("implicitHeight") == 90
     assert part(root, "Model").property("truncated") is False
-    last = [n for n in ("Timer", "Primary", "Secondary") if part(root, n).property("visible")]
+    last = [
+        n for n in ("Timer", "Primary", "Secondary", "Queue") if part(root, n).property("visible")
+    ]
     if last:
         end = part(root, last[-1])
         right = end.mapToItem(root, QPoint(0, 0)).x() + end.property("width")
@@ -165,7 +173,7 @@ def test_accessible_names_say_the_state_in_words(show):
     _, stopped = show(card=EMPTY | {"headline": "Models back at 22:40", "line": ""})
     assert stopped.property("accessibleLabel") == "Builder, Models back at 22:40"
     _, ready = show(card=NEXT_UP)
-    for button in ("Primary", "Secondary"):
+    for button in ("Primary", "Queue"):
         face = QAccessible.queryAccessibleInterface(part(ready, button))
         assert face.text(QAccessible.Text.Name) == NEXT_UP[button.lower()]
 
@@ -174,25 +182,44 @@ def test_tab_goes_from_the_card_to_its_buttons_and_a_click_is_a_signal(show):
     view, root = show(card=NEXT_UP)
     clicks = []
     root.primaryClicked.connect(lambda: clicks.append("primary"))
-    root.secondaryClicked.connect(lambda: clicks.append("secondary"))
+    root.queueClicked.connect(lambda: clicks.append("queue"))
     root.forceActiveFocus()
-    for button in ("Primary", "Secondary"):
+    for button in ("Primary", "Queue"):
         QTest.keyClick(view, Qt.Key.Key_Tab)
         assert part(root, button).property("activeFocus") is True
         QTest.keyClick(view, Qt.Key.Key_Space)
-    assert clicks == ["primary", "secondary"]
+    assert clicks == ["primary", "queue"]
 
 
-def test_the_narrowest_card_keeps_its_buttons_inside(show):
-    """Half of a 760 px window: long texts give way, and the two buttons stack."""
+def test_the_then_line_opens_with_a_click_or_enter_and_other_lines_do_not(show):
+    for then, count in (("Then gitkeeper #521", 2), ("", 0)):
+        view, root = show(card=NEXT_UP | {"thenLine": then})
+        clicks = []
+        root.queueClicked.connect(lambda seen=clicks: seen.append(1))
+        line = part(root, "Line")
+        QTest.mouseClick(view, Qt.LeftButton, pos=line.mapToScene(QPointF(5, 5)).toPoint())
+        root.forceActiveFocus()
+        QTest.keyClick(view, Qt.Key.Key_Tab)
+        assert line.property("activeFocus") is bool(then)
+        if then:
+            QTest.keyClick(view, Qt.Key.Key_Return)
+            root.setProperty("card", BUILDING)  # the build starts; the line is no link any more
+            QTest.keyClick(view, Qt.Key.Key_Return)
+        assert len(clicks) == count
+
+
+@pytest.mark.parametrize("secondary", ["", "Details"])
+def test_the_narrowest_card_keeps_its_buttons_inside(show, secondary):
+    """Half of a 760 px window: long texts give way, and the buttons stack in two rows."""
     long = {"headline": "Next up #306 · " + "long title " * 20, "model": "deepseek-v4.1-flash" * 2}
-    _, root = show(card=NEXT_UP | long, width=350)
+    _, root = show(card=NEXT_UP | long | {"secondary": secondary}, width=350)
     assert part(root, "Headline").property("truncated") is True
     edges = []
-    for name in ("Primary", "Secondary"):
+    for name in ("Primary", "Queue", "Secondary") if secondary else ("Primary", "Queue"):
         button = part(root, name)
         corner = button.mapToItem(root, QPoint(0, 0))
         assert button.property("width") >= button.property("implicitWidth")
         assert corner.x() + button.property("width") <= root.property("width") - 16
         edges.append((corner.y(), corner.y() + button.property("height")))
+    assert edges[1:] == edges[1:2] * (len(edges) - 1)
     assert edges[0][1] < edges[1][0] and edges[1][1] <= root.property("implicitHeight") - 11
