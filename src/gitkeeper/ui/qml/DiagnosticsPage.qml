@@ -80,7 +80,7 @@ ColumnLayout {
     ListView {
         id: list
         objectName: "diagnosticsList"
-        Layout.fillWidth: true; Layout.fillHeight: true
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
         clip: true; boundsBehavior: Flickable.StopAtBounds
         model: root.problems ? root.problems.problems : []
         activeFocusOnTab: true
@@ -138,5 +138,10 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    RunsTable {
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
+        problems: root.problems
     }
 }

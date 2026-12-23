@@ -1,11 +1,16 @@
 """DiagnosticsPage.qml in the real window, on the problems of test_problem_sheet."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
 from test_qml_accessibility import click, find_control
+
+from gitkeeper.relay.opencode import RunResult, RunUsage
+from gitkeeper.relay.run_archive import record_run
 
 HOME, REVIEWS, SETTINGS = 0, 1, 2
 ENTRIES = ("panelProblemCount", "homeDiagnostics", "shortcut")
@@ -29,11 +34,11 @@ def page(window):  # noqa: F811
     return window.findChild(QObject, "handscrollPages").property("currentIndex")
 
 
-def rows(window):  # noqa: F811
+def rows(window, table="diagnosticsList", row="problemRow"):  # noqa: F811
     """What a screen reader says for each row, from the top."""
     draw(window)
-    children = find_control(window, "diagnosticsList").property("contentItem").childItems()
-    found = [item for item in children if item.objectName().startswith("problemRow")]
+    children = find_control(window, table).property("contentItem").childItems()
+    found = [item for item in children if item.objectName().startswith(row)]
     return [
         QAccessible.queryAccessibleInterface(item).text(QAccessible.Text.Name)
         for item in sorted(found, key=lambda item: item.y())
@@ -122,3 +127,61 @@ def test_export_waits_for_its_own_part(window):  # noqa: F811
         seen.append(tip.property("visible"))
     assert seen == [False, True]
     assert tip.property("text") == find_control(window, "diagnosticsPage").property("exportHint")
+
+
+@pytest.fixture
+def runs(window):  # noqa: F811
+    """Two saved runs and, newest, one that was not kept."""
+    store, now = window.problems._store, datetime.now(timezone.utc)
+    usage = RunUsage(17_000, 1_000, 0, 0, 0, 0.02)
+    for minutes, kind, result in (
+        (-3, "review", RunResult("An approval", "none", "", usage, stderr="review log")),
+        (-2, "build", RunResult("The build's reply", "other", "timeout", stderr="build log")),
+    ):
+        at = now + timedelta(minutes=minutes)
+        record_run(store, kind, "o/setu", 58, "go/hy4", ["opencode"], result, at, at)
+    store.record_run_usage(now, "o/setu", 9, "fix", "go/m3", None, "limit")
+    go(window)
+    window.names = rows(window, "runsTable", "runRow")
+    return window
+
+
+def test_the_model_runs_are_listed_newest_first(runs):
+    for table in ("diagnosticsList", "runsTable"):  # They share the page.
+        assert find_control(runs, table).height() > 150
+    fix, build, review = runs.names
+    assert fix.startswith("fix, #9, m3, limit reached, ")
+    assert fix.endswith(", n/a, n/a")
+    assert build.startswith("build, #58, hy4, timed out, ")
+    assert review.startswith("review, #58, hy4, done, ")
+    assert review.endswith(", 18.0k, $0.02")
+
+
+def test_a_run_opens_to_its_reply_and_log_with_the_keyboard_and_copies_them(runs):
+    find_control(runs, "runsTable").forceActiveFocus()
+    QTest.keyClick(runs, Qt.Key.Key_Down)
+    QTest.keyClick(runs, Qt.Key.Key_Return)
+    draw(runs)
+    text = find_control(runs, "runText")
+    assert text.property("text") == "The build's reply\n\nbuild log"
+    assert text.property("readOnly")
+
+    click(runs, "runCopy")
+    assert runs.app.clipboard().text() == "The build's reply\n\nbuild log"
+
+    QTest.keyClick(runs, Qt.Key.Key_Return)
+    draw(runs)
+    assert find_control(runs, "runDetails") is None
+
+
+def test_a_run_without_files_says_not_kept(runs):
+    click(runs, "runRow0")
+    draw(runs)
+    assert shown(runs, "runText") == "Not kept"
+
+
+def test_without_runs_the_table_says_so(window):  # noqa: F811
+    go(window)
+    assert rows(window, "runsTable", "runRow") == []
+    assert shown(window, "runsEmpty") == "No model runs kept yet."
+    assert find_control(window, "runsEmpty").property("visible")
