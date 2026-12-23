@@ -33,7 +33,7 @@
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class RelayStore`
-- `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `def find_next_task`
+- `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `class TasksUnavailable`, `def all_candidates`, `def pick_next`
 - `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`
