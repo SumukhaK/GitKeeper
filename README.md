@@ -50,6 +50,7 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 **Home shows who is doing what**
 - **Two cards, Builder and Reviewer.** Each names the model, the task or PR, its latest step and how long it
   has been running. When something waits for you, its button is on the card.
+- **Reviews cards say who has each PR right now:** a model, GitKeeper, or you.
 - **Reviews lists a build that is on its way**, and the line at the bottom of every page names what is running.
 - New warm colours on Home, Reviews, Settings and the setup screen.
 
@@ -63,9 +64,19 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
   follow-ups and don't cost another round.
 - A fix that can't fit the PR size limit stops at once and says why, instead of using up the rounds.
 
+**Building the right thing, safely**
+- **The next task is the oldest one that isn't blocked, in any of your repositories.** One blocked task no
+  longer holds up the rest.
+- **An agent's `pip install` can't replace the GitKeeper on your computer.** It only works inside a virtual
+  environment.
+- When checks fail, the fixing model gets the lines that name the failure, without the runner's own notices.
+
 **Easier to find out what happened**
 - GitKeeper keeps a log file and each model run, with its reply, on your computer only. Tokens and keys are
   removed first. Runs are deleted after 14 days or beyond 200 MB.
+
+**For screen readers**
+- The labels a screen reader speaks are translated in all five languages.
 
 > **Updating from v0.1.6:** the first start upgrades the local database, and v0.1.6 can't open it afterwards.
 > Close GitKeeper and copy `%LOCALAPPDATA%\GitKeeper` first if you may want to go back.
