@@ -1291,6 +1291,54 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
     engine.deleteLater()
 
 
+SETTINGS_SECTIONS = {
+    "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
+    "repositories": ("settingsRepositories",),
+    "notifications": ("settingsNoNotifications",),
+    "general": ("settingsVersion", "settingsLanguage", "settingsMotionPreference", "settingsUpdates"),
+}
+
+
+def show_section(window, section):
+    find_control(window, "settingsPage").setProperty("section", section)
+    QApplication.processEvents()
+
+
+def visible_sections(window):
+    names = [name for controls in SETTINGS_SECTIONS.values() for name in controls]
+    return [name for name in names if find_control(window, name).property("visible")]
+
+
+@pytest.mark.parametrize("section", SETTINGS_SECTIONS)
+def test_each_settings_section_shows_its_own_cards(section):
+    application, engine, window, _ = open_settings()
+    row = find_control(window, f"settingsMenu_{section}")
+    QTest.mouseClick(
+        window, Qt.LeftButton, pos=row.mapToScene(QPointF(row.width() / 2, 10)).toPoint()
+    )
+    assert visible_sections(window) == list(SETTINGS_SECTIONS[section])
+    assert row.property("current") is True
+    engine.deleteLater()
+
+
+def test_the_settings_menu_follows_the_arrow_keys_and_keeps_its_section():
+    application, engine, window, _ = open_settings()
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["models"])
+    menu = find_control(window, "settingsMenu")
+    assert menu.width() == 160
+    menu.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key_Down)
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["models"])  # Enter shows it.
+    QTest.keyClick(window, Qt.Key_Return)
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["repositories"])
+
+    window.findChild(QObject, "homeTabButton").click()
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["repositories"])
+    engine.deleteLater()
+
+
 def open_settings(**kwargs):
     application, engine, window, settings_view_model, _ = load_main_window(**kwargs)
     window.findChild(QObject, "foxPetButton").click()
