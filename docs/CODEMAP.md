@@ -36,7 +36,7 @@
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
-- `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class RelayStore`
+- `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class Problem`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `def worker_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
 - `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`

@@ -70,6 +70,7 @@ class QueueViewModel(QObject):
         self._parked: dict[str, list] = {}
         self._stale: frozenset[str] = frozenset()
         self._new: set[TaskKey] = set()
+        self._seen: set[TaskKey] = set()  # since the start; a running load may not know it
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
         self._filter, self._loading = "", False
@@ -124,6 +125,7 @@ class QueueViewModel(QObject):
     def markSeen(self) -> None:
         """The owner has seen the queue: tasks shown until now are no longer new."""
         tasks, self._new, self._notice = self._order(), set(), ""
+        self._seen.update(tasks)
         self._save(lambda store: store.mark_seen(tasks))
         self.changed.emit()
 
@@ -193,7 +195,8 @@ class QueueViewModel(QObject):
         else:  # the order on screen is newer than the one that was read
             self._state, _ = merge(self._state, loaded.tasks, self._repositories, self._stale)
         # In a queue that nobody has opened yet, "new" would mark every task.
-        self._new = loaded.unseen if set(self._order()) - loaded.unseen else set()
+        unseen = loaded.unseen - self._seen
+        self._new = unseen if set(self._order()) - unseen else set()
         self._loading = False
         self.changed.emit()
 
