@@ -33,14 +33,14 @@ def window(tmp_path, request):
         )
     problems = ProblemsViewModel(store, translator, logs=tmp_path / "logs")
     problems.refresh()
-    application, engine, window, *_ = load_main_window(
+    application, engine, window, settings, _ = load_main_window(
         problems=problems, translator=translator, home_store=store
     )
     window.resize(1000, 700)
     window.setProperty("panelVisible", True)
     window.requestActivate()
     application.processEvents()
-    window.problems, window.app = problems, application
+    window.problems, window.app, window.settings = problems, application, settings
     yield window
     engine.deleteLater()
     application.processEvents()
