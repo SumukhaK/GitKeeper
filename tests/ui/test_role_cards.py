@@ -336,3 +336,23 @@ def test_a_tick_reads_nothing_from_the_store(card):
     home._store = None
     home.tick()
     assert home.reviewerCard["state"] == "ready"
+
+
+def test_a_running_build_is_on_its_way(card):
+    assert card(live=STEP).onItsWay == dict(
+        seal="SD",
+        repository="setu-desktop",
+        number=58,
+        title="Show a pairing QR code",
+        timer="6:12",
+        line="hy4 is building this one. Its PR appears here when it is done.",
+        accessible="On its way, setu-desktop issue 58, Show a pairing QR code, "
+        "building with hy4, 6 minutes",
+    )
+    minute = replace(STEP, started_at=NOW - timedelta(seconds=61))
+    assert card(live=minute).onItsWay["accessible"].endswith("building with hy4, 1 minute")
+
+
+def test_nothing_is_on_its_way_without_a_build(card):
+    assert card().onItsWay == {}
+    assert card(live=REVIEW).onItsWay == {}

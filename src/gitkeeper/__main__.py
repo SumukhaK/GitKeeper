@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +29,7 @@ from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
 from gitkeeper.relay.queue_order import effective_order, merge
+from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next, worker_prompt
@@ -162,6 +163,8 @@ class Composition:
         # Each poller connection is created and closed by the thread that uses it.
         worker_store = RelayStore(self._database)
         try:
+            with suppress(OSError):  # Cleaning up must not keep GitKeeper from watching.
+                archive_for(worker_store).prune(datetime.now(timezone.utc))
             self.poller = RelayPoller(
                 self.github, worker_store, self._config, self._clock, self.refresh
             )

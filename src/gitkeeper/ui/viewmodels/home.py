@@ -20,7 +20,7 @@ from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.role_cards import builder_card, reviewer_card
+from gitkeeper.ui.viewmodels.role_cards import builder_card, on_its_way, reviewer_card
 
 _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
@@ -289,6 +289,11 @@ class HomeViewModel(QObject):
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     headline = Property(str, lambda self: self._headline, notify=changed)
+    onItsWay = Property(
+        "QVariantMap",
+        lambda self: on_its_way(self.translate, self._utcnow(), live_steps.current("builder")),
+        notify=changed,
+    )
     footer = Property(str, lambda self: self._footer_text(), notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)

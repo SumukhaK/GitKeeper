@@ -8,7 +8,7 @@ Item {
     property var card: ({})
     property string roleName: ""
     property bool motionEnabled: true
-    // Settings' order of repositories; a seal's colour is its repository's place in it.
+    // Settings' order of repositories, for the seal's colour.
     property var repositories: []
     signal primaryClicked()
     signal secondaryClicked()
@@ -18,8 +18,6 @@ Item {
     readonly property color edgeColor: working ? Qt.alpha(theme.pass, 0.45)
         : edge === "needsYou" ? theme.accent
         : edge === "problem" ? theme.fail : theme.hairline
-    readonly property color sealColor: ["#78BFC0", "#8DA6DB", "#B3A5DC", "#E0A7B0"][
-        Math.max(0, repositories.indexOf(card.repository)) % 4]
     readonly property string accessibleLabel:
         [roleName, card.model, card.headline, card.line].filter(Boolean).join(", ")
 
@@ -109,16 +107,12 @@ Item {
             }
             RowLayout {
                 spacing: 8
-                Rectangle {
+                Seal {
                     objectName: "roleCardSeal"
                     visible: (root.card.number || 0) > 0
-                    implicitWidth: 20; implicitHeight: 20; radius: 6
-                    color: root.sealColor
-                    Label {
-                        anchors.centerIn: parent
-                        text: root.card.seal || ""
-                        color: theme.canvas; font.pixelSize: 11; font.weight: Font.Bold
-                    }
+                    letters: root.card.seal || ""
+                    repository: root.card.repository || ""
+                    repositories: root.repositories
                 }
                 Label {
                     objectName: "roleCardHeadline"
