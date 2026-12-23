@@ -21,9 +21,13 @@ Rectangle {
     implicitHeight: Math.max(60, line.implicitHeight + 2 * theme.space8)
     radius: theme.radiusControl
     color: task.state === "next" ? theme.s1 : "transparent"
-    Accessible.role: Accessible.ListItem
-    Accessible.name: accessibleLabel
+    Accessible.role: Accessible.ListItem; Accessible.name: accessibleLabel
     Theme { id: theme }
+
+    component Words: Label {
+        textFormat: Text.PlainText; elide: Text.ElideRight
+        color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
+    }
 
     RowLayout {
         id: line
@@ -31,27 +35,20 @@ Rectangle {
         anchors.leftMargin: theme.space12; anchors.rightMargin: theme.space12
         spacing: theme.space12
 
-        Label {
-            Layout.preferredWidth: 26
-            horizontalAlignment: Text.AlignRight
-            text: root.task.position
-            color: theme.ink2; font.family: theme.mono; font.pixelSize: theme.fontCaption
+        Words {
+            Layout.preferredWidth: 26; horizontalAlignment: Text.AlignRight
+            text: root.task.position; font.family: theme.mono
         }
         RepositorySeal { task: root.task }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2
-            Label {
+            Words {
                 Layout.fillWidth: true
-                text: root.task.title; textFormat: Text.PlainText; elide: Text.ElideRight
-                color: root.dimmed ? theme.ink2 : theme.ink
-                font.family: theme.sans; font.pixelSize: theme.fontBody; font.weight: Font.Medium
+                text: root.task.title; color: root.dimmed ? theme.ink2 : theme.ink
+                font.pixelSize: theme.fontBody; font.weight: Font.Medium
             }
-            Label {
-                Layout.fillWidth: true
-                text: root.task.meta; textFormat: Text.PlainText; elide: Text.ElideRight
-                color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
-            }
+            Words { Layout.fillWidth: true; text: root.task.meta }
         }
         Rectangle {
             readonly property bool blocked: root.task.state === "blocked"
@@ -61,12 +58,11 @@ Rectangle {
             implicitHeight: tag.implicitHeight + 4
             radius: theme.radiusChip
             color: blocked ? Qt.alpha(theme.waiting, 0.14) : theme.s3
-            Label {
+            Words {
                 id: tag
                 anchors.centerIn: parent
-                text: root.stateText
+                text: root.stateText; font.weight: Font.DemiBold
                 color: parent.blocked ? theme.waiting : theme.ink
-                font.family: theme.sans; font.pixelSize: theme.fontCaption; font.weight: Font.DemiBold
             }
         }
     }

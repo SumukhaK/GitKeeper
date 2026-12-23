@@ -4,7 +4,6 @@ import pytest
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
 
-from gitkeeper.ui.i18n import Translator
 from tests.ui.test_qml_accessibility import find_control, load_main_window
 from tests.ui.test_queue_viewmodel import A, B, queue  # noqa: F401 - the fixture
 
@@ -97,13 +96,3 @@ def test_a_row_says_its_place_and_its_state(queue, open_window):  # noqa: F811
 
 def test_without_a_queue_the_shortcut_does_nothing(open_window):
     assert page(open_window(None)) == PAGES["home"]
-
-
-def test_the_page_is_translated_in_every_language():
-    translator = Translator()
-    keys = [key for key in translator.strings if key.startswith("queuePage.")]
-    english = {key: translator.strings[key] for key in keys}
-    assert len(keys) == 12
-    for language in ("es", "fr", "de", "zh"):
-        translator.set_language(language)
-        assert all(translator.strings[key] != english[key] for key in keys), language

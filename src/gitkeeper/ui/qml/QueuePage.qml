@@ -18,32 +18,30 @@ ColumnLayout {
     spacing: theme.space12
     Theme { id: theme }
 
+    component Caption: Label {
+        color: theme.ink2; elide: Text.ElideRight
+        font.family: theme.sans; font.pixelSize: theme.fontBody
+    }
+    component BarButton: GkButton { Layout.preferredHeight: 32; Accessible.name: text }
+
     RowLayout {
         spacing: theme.space12
-        GkButton {
-            objectName: "queueBack"
-            Layout.preferredHeight: 32
-            text: t["queuePage.back"]; Accessible.name: text
+        BarButton {
+            objectName: "queueBack"; text: t["queuePage.back"]
             onClicked: root.backRequested()
         }
-        Label {
-            text: t["queuePage.title"]
-            color: theme.ink
-            font.family: theme.sans; font.pixelSize: theme.fontTitle; font.weight: Font.DemiBold
-            Accessible.role: Accessible.Heading
+        Caption {
+            text: t["queuePage.title"]; Accessible.role: Accessible.Heading
+            color: theme.ink; font.pixelSize: theme.fontTitle; font.weight: Font.DemiBold
         }
-        Label {
+        Caption {
             objectName: "queueSubtitle"
             Layout.fillWidth: true
             text: t[root.groups.length > 1 ? "queuePage.waitingIn" : "queuePage.waiting"]
                 .replace("{n}", root.total).replace("{repositories}", root.groups.length)
-            color: theme.ink2; elide: Text.ElideRight
-            font.family: theme.sans; font.pixelSize: theme.fontBody
         }
-        GkButton {
-            objectName: "queueRefresh"
-            Layout.preferredHeight: 32
-            text: t["quota.refresh"]; Accessible.name: text
+        BarButton {
+            objectName: "queueRefresh"; text: t["quota.refresh"]
             enabled: !!root.queueViewModel && !root.queueViewModel.loading
             onClicked: root.queueViewModel.refresh()
         }
@@ -53,16 +51,13 @@ ColumnLayout {
         spacing: theme.space4
         Repeater {
             model: ["mixed", "grouped"]
-            GkButton {
+            BarButton {
                 required property string modelData
                 readonly property bool current: root.grouped === (modelData === "grouped")
                 objectName: "queueMode_" + modelData
-                Layout.preferredHeight: 32
                 text: t["queuePage." + modelData]
                 tone: current ? "secondary" : "ghost"
-                Accessible.name: text
-                Accessible.role: Accessible.RadioButton
-                Accessible.checked: current
+                Accessible.role: Accessible.RadioButton; Accessible.checked: current
                 onClicked: root.queueViewModel.setMode(modelData)
             }
         }
@@ -70,13 +65,10 @@ ColumnLayout {
 
     ListView {
         objectName: "queueList"
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
+        Layout.fillWidth: true; Layout.fillHeight: true
+        clip: true; boundsBehavior: Flickable.StopAtBounds
         model: root.rows
-        boundsBehavior: Flickable.StopAtBounds
-        Accessible.role: Accessible.List
-        Accessible.name: t["queuePage.title"]
+        Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
         delegate: Column {
             id: entry
@@ -88,17 +80,12 @@ ColumnLayout {
             RowLayout {
                 objectName: "queueGroup" + entry.modelData.repository
                 visible: entry.startsGroup
-                height: 44
-                spacing: theme.space12
+                height: 44; spacing: theme.space12
                 RepositorySeal { task: entry.modelData }
-                Label {
-                    text: entry.modelData.name
-                    color: theme.ink
-                    font.family: theme.sans; font.pixelSize: theme.fontBody; font.weight: Font.DemiBold
-                }
-                Label {
-                    text: (root.groups.find(g => g.repository === entry.modelData.repository) || {count: ""}).count
-                    color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
+                Caption { text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold }
+                Caption {
+                    text: root.groups.filter(g => g.repository === entry.modelData.repository).map(g => g.count).join()
+                    font.pixelSize: theme.fontCaption
                 }
             }
             QueueRow { width: parent.width; task: entry.modelData; total: root.total }
