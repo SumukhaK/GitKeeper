@@ -15,6 +15,7 @@ from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
+from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
 
@@ -1450,6 +1451,70 @@ def test_every_status_line_is_logged_once_even_when_home_does_not_list_it(caplog
     assert [text for _, text in logged(caplog)] == [*lines, lines[0], lines[0]]
     assert [text for level, text in logged(caplog) if level == "ERROR"] == [crash]
     assert len(home.activity) < len(logged(caplog))
+
+
+@pytest.fixture
+def run_steps():
+    yield _run_steps
+    live_steps.end("builder")
+    live_steps.end("reviewer")
+
+
+def _run_steps(build, kind):
+    if build:
+        live_steps.begin_run("builder", "build", "opencode-go/hy4", "repo", 58, "Title")
+    if kind:
+        live_steps.begin_run("reviewer", kind, "opencode-go/step-5", "repo", 606, "Title")
+
+
+FOOTERS = {
+    "both": (True, "review", "Building #58 with hy4 · reviewing #606 with step-5"),
+    "both, fix": (True, "fix", "Building #58 with hy4 · fixing #606 with step-5"),
+    "both, CI fix": (True, "fix_ci", "Building #58 with hy4 · fixing CI on #606 with step-5"),
+    "build": (True, "", "Building #58 with hy4"),
+    "review": (False, "review", "Reviewing #606 with step-5"),
+    "fix": (False, "fix", "Fixing #606 with step-5"),
+    "CI fix": (False, "fix_ci", "Fixing CI on #606 with step-5"),
+    "nothing": (False, "", "Idle · nothing to do"),
+}
+
+
+@pytest.mark.parametrize("case", FOOTERS)
+def test_the_footer_says_what_runs(run_steps, case):
+    build, kind, expected = FOOTERS[case]
+    run_steps(build, kind)
+    home = headline_home()
+    home.tick()
+    assert home.footer == expected
+
+
+def test_the_footer_and_home_agree_while_a_stop_ends_the_run(run_steps):
+    run_steps(False, "review")
+    home = headline_home(autopilot_on=False)
+    home.tick()
+    assert home.footer == home.headline == "Stopping… ending the step-5 review of #606"
+
+
+def test_the_footer_speaks_the_chosen_language(run_steps):
+    run_steps(True, "fix_ci")
+    german = Translator()
+    german.set_language("de")
+    assert headline_home(translator=german).footer == (
+        "Baut #58 mit hy4 · behebt die CI von #606 mit step-5"
+    )
+
+
+def test_the_footer_changes_only_while_something_runs(run_steps):
+    run_steps(True, "")
+    home = headline_home()
+    changes = []
+    home.changed.connect(lambda: changes.append(home.footer))
+    home.followRun()
+    home.followRun()
+    live_steps.end("builder")
+    home.followRun()
+    home.followRun()
+    assert changes == ["Building #58 with hy4"] * 2 + ["Idle · nothing to do"]
 
 
 def test_open_reviews_for_names_the_pull_request():

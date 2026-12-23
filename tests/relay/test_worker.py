@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -22,7 +23,7 @@ class Runner:
         return RunResult("done", "none", "")
 
 
-def work(tmp_path, environment, notes):
+def work(tmp_path, environment, notes, **options):
     runner = Runner()
     store = RelayStore(tmp_path / "relay.db")
     result = run_worker(
@@ -37,6 +38,7 @@ def work(tmp_path, environment, notes):
         NOW,
         notes.append,
         environment=environment,
+        **options,
     )
     return result, runner
 
@@ -234,3 +236,19 @@ def test_a_pause_between_models_keeps_the_earlier_failure(tmp_path):
     finally:
         store.close()
     assert outcome == (None, "glm-5.3: timeout", "paused")
+
+
+@pytest.mark.parametrize("kind", ["fix", "build"])
+def test_a_fix_and_a_build_are_saved_and_linked_to_their_usage(tmp_path, kind):
+    start, end = NOW, NOW + timedelta(seconds=90)
+    times = iter([start, end])
+    work(tmp_path, lambda: {}, [], kind=kind, clock=lambda: next(times))
+
+    with sqlite3.connect(tmp_path / "relay.db") as db:
+        (run_id,) = db.execute("SELECT run_id FROM run_usage").fetchone()
+    folder = tmp_path / "runs" / run_id
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert (meta["kind"], meta["number"], meta["model"]) == (kind, 7, MODEL)
+    assert meta["seconds"] == 90
+    assert "do it" not in meta["argv"]
+    assert (folder / "reply.md").read_text(encoding="utf-8") == "done"

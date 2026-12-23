@@ -46,10 +46,10 @@ Prefer evidence that CI produces for the exact commit over evidence you paste.
 
 ## Check your work before you push
 
-These are the commands CI runs. Run them from the repository root:
+These are the commands CI runs. Run them from the repository root. The packages they need are
+already installed; never install anything outside a virtual environment:
 
 ```
-python -m pip install -e ".[test,ui]"
 python tools/codemap.py
 ruff check .
 ruff format --check .

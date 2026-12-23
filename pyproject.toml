@@ -26,4 +26,4 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "C90", "ERA", "TID", "BLE"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"gitkeeper.ui" = ["qml/*.qml"]
+"gitkeeper.ui" = ["qml/*.qml", "qml/**/*.qml", "qml/**/*.js", "assets/*.png"]
