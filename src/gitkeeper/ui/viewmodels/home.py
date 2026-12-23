@@ -42,6 +42,12 @@ _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 _LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
 _NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
+_BUILD_WAITS = {
+    "authenticating": "nextTask.signingIn",
+    "auth_needed": "nextTask.signIn",
+    "paused": "nextTask.paused",
+    "idle": "nextTask.paused",
+}
 _IDLE = "Idle · nothing to do"
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
@@ -764,6 +770,8 @@ class HomeViewModel(QObject):
             resting=self._data.resting,
             next_task=self._next_task_value,
             failure=self._data.failure,
+            wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
+            error=self._next_task_error,
         )
         self._reviewer_card = reviewer_card(
             self.translate,
