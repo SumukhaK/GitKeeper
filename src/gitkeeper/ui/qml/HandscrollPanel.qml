@@ -34,12 +34,29 @@ Rectangle {
     }
 
     ProblemSheet {
+        id: problemSheet
         problems: root.problemsModel
         onModelsWanted: pageStack.currentIndex = 2
     }
 
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
 
+    property int pageBefore: 0
+    function showDiagnostics() {
+        if (diagnosticsPage.active) return
+        pageBefore = pageStack.currentIndex
+        pageStack.currentIndex = diagnosticsPage.StackLayout.index
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        enabled: root.panelVisible && !!root.problemsModel
+        onActivated: root.showDiagnostics()
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: diagnosticsPage.active && !problemSheet.opened
+        onActivated: diagnosticsPage.backRequested()
+    }
     Shortcut {
         sequence: "Ctrl+Shift+Q"
         enabled: root.panelVisible && !!root.queueModel
@@ -47,7 +64,7 @@ Rectangle {
     }
     Shortcut {
         sequence: "Esc"
-        enabled: queuePage.active && !queuePage.usesEsc
+        enabled: queuePage.active && !queuePage.usesEsc && !problemSheet.opened
         onActivated: queuePage.backRequested()
     }
 
@@ -237,6 +254,7 @@ Rectangle {
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
                 onProblemWanted: (id) => root.problemsModel.open(id)
+                onDiagnosticsWanted: root.showDiagnostics()
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
                 repositories: root.repositories
@@ -261,6 +279,13 @@ Rectangle {
                 onBackRequested: pageStack.currentIndex = 0
                 // However the owner leaves, Home shows the task that is first now.
                 onActiveChanged: if (!active) root.homeModel?.reloadNextTask()
+            }
+
+            DiagnosticsPage {
+                id: diagnosticsPage
+                problems: root.problemsModel
+                active: root.panelVisible && StackLayout.isCurrentItem
+                onBackRequested: pageStack.currentIndex = root.pageBefore
             }
         }
 
@@ -296,7 +321,7 @@ Rectangle {
                     : t["details.many"].replace("{n}", root.problemCount)
                 tone: "ghost"; compact: true
                 foreground: theme.fail
-                onClicked: root.problemsModel.open(0)
+                onClicked: root.showDiagnostics()
             }
 
             Text {

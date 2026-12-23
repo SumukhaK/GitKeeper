@@ -47,15 +47,19 @@ def window(tmp_path, request):
     store.close()
 
 
+def open_newest(window):
+    window.problems.open(0)
+    window.app.processEvents()
+
+
 def shown(window, name):
     return find_control(window, name).property("text")
 
 
-def test_the_footer_opens_the_newest_problem_and_escape_gives_focus_back(window):
-    footer = find_control(window, "panelProblemCount")
-    assert footer.property("text") == "2 problems"
-    footer.forceActiveFocus()
-    click(window, "panelProblemCount")
+def test_the_sheet_explains_the_newest_problem_and_escape_gives_focus_back(window):
+    assert shown(window, "panelProblemCount") == "2 problems"
+    find_control(window, "panelProblemCount").forceActiveFocus()
+    open_newest(window)
 
     sheet = window.findChild(QObject, "problemSheet")
     assert sheet.property("opened")
@@ -77,7 +81,7 @@ def test_the_footer_opens_the_newest_problem_and_escape_gives_focus_back(window)
 
 
 def test_the_tabs_show_the_proof_and_follow_the_arrow_keys(window):
-    click(window, "panelProblemCount")
+    open_newest(window)
     assert shown(window, "problemText") == "Traceback\nWorkspaceError: disk full"
     assert find_control(window, "problemText").property("readOnly")
     find_control(window, "problemTab_error").forceActiveFocus()
@@ -94,19 +98,19 @@ def test_the_tabs_show_the_proof_and_follow_the_arrow_keys(window):
 
 
 def test_copy_report_says_that_it_copied(window):
-    click(window, "panelProblemCount")
+    open_newest(window)
     click(window, "problemCopy")
     assert "WorkspaceError: disk full" in window.app.clipboard().text()
     assert shown(window, "problemCopy") == "Copied"
 
 
 def test_mark_as_solved_closes_the_sheet_and_lowers_the_count(window):
-    click(window, "panelProblemCount")
+    open_newest(window)
     click(window, "problemSolve")
     assert not window.findChild(QObject, "problemSheet").property("opened")
     assert shown(window, "panelProblemCount") == "1 problem"
 
-    click(window, "panelProblemCount")
+    open_newest(window)
     click(window, "problemSolve")
     assert not find_control(window, "panelProblemCount").property("visible")
 
