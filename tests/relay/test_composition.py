@@ -1190,3 +1190,26 @@ def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
     monkeypatch.setattr(app.reviews._refresh_thread, "join", lambda *a: joined.append(1))
     app.close()
     assert joined == [1]
+
+
+def test_the_window_counts_and_acts_on_open_problems(relay):
+    config, store = relay
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        assert app.problems.openCount == 0
+        problem_id = store.record_problem(
+            "review", "stopped", "review.unreadable", "t", "d",
+            repository=REPO, number=19, at=datetime.now(timezone.utc),
+        )  # fmt: skip
+        app.reviews.refresh()
+        assert app.problems.openCount == 1
+
+        store.put(
+            replace(store.get(REPO, 19), phase=Phase.blocked, blocked_reason="review_unreadable")
+        )
+        app.problems.open(problem_id)
+        app.problems.runAction()
+        assert store.get(REPO, 19).phase is not Phase.blocked
