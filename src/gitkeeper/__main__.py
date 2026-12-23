@@ -444,6 +444,7 @@ def compose(
         reads_async=reviews_async,
     )
     reviews.refreshed.connect(problems.refresh)
+    reviews.problem_posted.connect(problems.refresh)  # A crashed loop refreshes nothing.
 
     def changed(result: Any) -> None:
         for line in _activity_lines(result):
