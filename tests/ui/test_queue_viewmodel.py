@@ -49,9 +49,14 @@ def queue(tmp_path):
     path = tmp_path / "relay.sqlite3"
     github = GitHub()
 
-    def make(run_async=False, repositories=(A, B)):
+    def make(run_async=False, repositories=(A, B), **kwargs):
         return QueueViewModel(
-            repositories, github, lambda: RelayStore(path), now=lambda: NOW, run_async=run_async
+            repositories,
+            github,
+            lambda: RelayStore(path),
+            now=lambda: NOW,
+            run_async=run_async,
+            **kwargs,
         )
 
     return SimpleNamespace(make=make, github=github, path=path)
@@ -250,3 +255,18 @@ def test_loading_and_saving_run_off_the_ui_thread(queue):
     assert numbers(model) == [1, 2, 3, 4]
     model.setMode(GROUPED)
     wait_for(lambda: saved(queue).mode == GROUPED)
+
+
+def test_copying_a_prompt_says_what_happened(queue):
+    def unavailable(found):
+        raise GitHubUnavailable()
+
+    for prompt, notice in (
+        (lambda found: "Do it", "Worker prompt copied"),
+        (lambda found: "", "This repository has no task prompt"),
+        (unavailable, str(GitHubUnavailable())),
+    ):
+        model = queue.make(prompt=prompt)
+        model.refresh()
+        model.copyPrompt(A, 1)
+        assert model.notice == notice

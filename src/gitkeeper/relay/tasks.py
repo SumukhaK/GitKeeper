@@ -53,6 +53,14 @@ def render_task_prompt(template: str, issue, base_branch: str) -> str:
     )
 
 
+def worker_prompt(task, github, templates: Mapping) -> str:
+    """The prompt a worker gets for a task; empty when its repository has no template."""
+    template = _template(templates, task.repository)
+    if not template.strip():
+        return ""
+    return render_task_prompt(template, task, github.integration_branch(task.repository))
+
+
 class TasksUnavailable(QueueError):
     """No task was found and at least one repository could not be read."""
 
@@ -101,12 +109,7 @@ def _next_task(
     github,
     templates: Mapping,
 ) -> NextTask:
-    template = _template(templates, task.repository)
-    prompt = (
-        render_task_prompt(template, task, github.integration_branch(task.repository))
-        if template.strip()
-        else ""
-    )
+    prompt = worker_prompt(task, github, templates)
     return NextTask(
         repository=task.repository,
         number=task.number,

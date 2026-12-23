@@ -17,10 +17,13 @@ Rectangle {
         .replace("{repository}", task.name).replace("{state}", stateText)
         .replace("{title}", () => task.title)
 
+    signal moreRequested()
+
     objectName: "queueRow" + task.key
     implicitHeight: Math.max(60, line.implicitHeight + 2 * theme.space8)
     radius: theme.radiusControl
     color: task.state === "next" ? theme.s1 : "transparent"
+    border.width: activeFocus ? 2 : 0; border.color: theme.ink
     Accessible.role: Accessible.ListItem; Accessible.name: accessibleLabel
     Theme { id: theme }
 
@@ -64,6 +67,14 @@ Rectangle {
                 text: root.stateText; font.weight: Font.DemiBold
                 color: parent.blocked ? theme.waiting : theme.ink
             }
+        }
+        GkButton {
+            objectName: "queueMore" + root.task.key
+            Layout.preferredHeight: 32
+            focusPolicy: Qt.NoFocus  // the list is one tab stop; Shift+F10 opens this menu
+            tone: "ghost"; text: t["queuePage.more"]
+            Accessible.name: text + ": " + root.task.title
+            onClicked: root.moreRequested()
         }
     }
 }
