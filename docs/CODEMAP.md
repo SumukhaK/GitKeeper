@@ -15,7 +15,7 @@
 - `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_agent_config`, `def review_once`
 - `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def build_once`
 - `src/gitkeeper/relay/cadence.py`: How long the relay waits before its next poll. `def next_delay`
-- `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def infra_signature`, `def failure_excerpt`
+- `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def is_runner_notice`, `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: Validated local configuration for the review relay. `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
 - `src/gitkeeper/relay/credentials.py`: Read and write secrets in Windows Credential Manager with ctypes (no new dependency). `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`

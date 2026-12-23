@@ -7,7 +7,7 @@ from collections.abc import Collection, Mapping
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
-from gitkeeper.relay.ci_log import failure_excerpt
+from gitkeeper.relay.ci_log import failure_excerpt, is_runner_notice
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.packet import (
     EarlierReview,
@@ -180,7 +180,13 @@ class RelayActions:
         failures = tuple(
             CiFailure(
                 result.check_id,
-                self.github.get_check_annotations(repository, int(result.check_run_id)),
+                tuple(
+                    note
+                    for note in self.github.get_check_annotations(
+                        repository, int(result.check_run_id)
+                    )
+                    if not is_runner_notice(note)
+                ),
                 f"Check {result.check_id} failed.",
                 failure_excerpt(self.github.get_job_log(repository, int(result.check_run_id))),
             )
