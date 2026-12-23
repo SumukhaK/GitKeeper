@@ -25,10 +25,11 @@ def view_models_die_on_the_main_thread(monkeypatch):
     monkeypatch.setattr(threading.Thread, "__init__", tracked_init)
     gc.disable()
     yield
-    stuck = tracker.finish(timeout=5)
     application = QApplication.instance()
-    if application is not None:
-        application.processEvents()
+    if application is None:
+        stuck = tracker.finish(timeout=5)
+    else:
+        stuck = tracker.finish(timeout=5, deliver=application.processEvents)
     tracker.release()
     gc.enable()
     assert not stuck, f"background threads still running when the test ended: {stuck}"
