@@ -116,6 +116,48 @@ def test_builder_card_state(card, state):
 
 
 @pytest.mark.parametrize(
+    ("state", "builder", "prompt", "reason"),
+    [
+        ("paused", "idle", True, "Autopilot is off. Turn it on to build."),
+        ("idle", "idle", True, "Autopilot is off. Turn it on to build."),
+        ("authenticating", "idle", True, "Waiting for sign-in"),
+        ("auth_needed", "idle", True, "Sign in to build"),
+        ("working", "starting", True, "Builder is running."),
+        ("working", "running", True, "Builder is running."),
+        ("working", "failed", False, "No worker prompt available."),
+    ],
+)
+@pytest.mark.parametrize("failure", [None, FAILURE])
+def test_the_builder_card_says_why_no_build_can_start(
+    card, state, builder, prompt, reason, failure
+):
+    home = card(next_task=replace(task(), prompt_available=prompt), failure=failure)
+    home._state, home._builder_state = state, builder
+    home.tick()
+    result = home.builderCard
+    copy = "Copy worker prompt" if prompt else ""
+    assert (result["primary"], result["secondary"]) == ("", copy)
+    assert result["line"] == (LINE if failure else reason)
+
+
+def test_a_failed_build_can_be_followed_by_the_next_one(card):
+    result = card(next_task=task(), failure=FAILURE).builderCard
+    assert (result["state"], result["number"], result["line"]) == ("stopped", 58, LINE)
+    assert (result["primary"], result["secondary"]) == ("Start builder", "Copy worker prompt")
+    waiting = card(next_task=task(63, (61,)), failure=FAILURE).builderCard
+    assert (waiting["primary"], waiting["secondary"]) == ("", "")
+
+
+def test_a_failed_lookup_is_not_nothing_to_build(card):
+    home = card()
+    home._next_task_error = "GitHub is unavailable."
+    home.tick()
+    result = home.builderCard
+    assert (result["state"], result["headline"]) == ("unknown", "GitHub is unavailable.")
+    assert (result["line"], result["edge"], result["primary"]) == ("", "problem", "")
+
+
+@pytest.mark.parametrize(
     ("repository", "letters"),
     [("setu-desktop", "SD"), ("setu-mobile", "SM"), ("GitKeeper", "GK"), ("vca", "VC")],
 )
