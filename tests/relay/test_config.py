@@ -340,7 +340,6 @@ def test_config_path_is_the_data_directory_file(tmp_path, monkeypatch):
         ("github.com/SumukhaK/GitKeeper", None),
         ("github.com/SumukhaK/GitKeeper/pull/5", 5),
         ("github.com/SumukhaK/GitKeeper/pull/7", 7),
-        ("github.com/SumukhaK/GitKeeper/pull/7", 7),
         ("www.github.com/SumukhaK/GitKeeper", None),
         ("www.github.com/SumukhaK/GitKeeper/pull/5", 5),
         ("GitHub.com/SumukhaK/GitKeeper", None),
