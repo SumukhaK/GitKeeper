@@ -117,10 +117,13 @@ def test_each_arrange_entry(opened, how, order):
     model, window = opened
     for key in (f"{B}#2", f"{A}#3", f"{B}#4"):
         model.moveToTop(key)
+    press(window, KEY.Key_Space)
     find_control(window, "queueArrange").click()
     press(window, *[KEY.Key_Down] * how, KEY.Key_Return)
     assert numbers(model) == order
     assert toast(window) == "Order changed"
+    press(window, KEY.Key_Escape)  # nothing is picked up any more, so Esc leaves the page
+    assert (numbers(model), page(window)) == (order, PAGES["home"])
 
 
 def test_alt_and_a_key_on_a_header_move_the_repository(opened):
