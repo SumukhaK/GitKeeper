@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 from gitkeeper.queue.errors import (
     GitHubResponseError,
     GitHubUnavailable,
@@ -526,3 +527,19 @@ def test_both_review_prompts_ask_for_an_asks_status_list():
         assert "ASKS:" in text and all(status in text for status in ("done", "open", "waived"))
         assert "whole worker prompt" in text
         assert "exactly one" in text
+
+
+def test_the_ci_fix_prompt_leaves_out_runner_deprecation_annotations():
+    relay, actions = make(Phase.ci_failed)
+    failed = CheckResult("PR rules", "2", HEAD, CheckConclusion.failure)
+    relay.get_check_state.return_value = CheckState(HEAD, ("PR rules",), (failed,))
+    relay.get_check_annotations.return_value = (
+        ".github:2 Node.js 20 is deprecated. The following actions target Node.js 20",
+        ".github:105 579 changed lines; the limit is 400.",
+    )
+    relay.get_job_log.return_value = ""
+
+    prompt = actions.ci_fix_prompt(REPO, 56)
+
+    assert "- .github:105 579 changed lines; the limit is 400." in prompt
+    assert "Node.js" not in prompt

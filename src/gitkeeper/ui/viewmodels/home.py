@@ -37,7 +37,10 @@ _ERROR_KEYS = {
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 _LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
+_NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
 _IDLE = "Idle · nothing to do"
+_NOTHING_RUNS = "Stopped. Nothing is running."
+_STEP_LINE = re.compile(r"#\d+: ")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
 _RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
@@ -162,6 +165,7 @@ class HomeViewModel(QObject):
     _auth_checked = Signal(str)
     account_seen = Signal(str)
     autopilot_changed = Signal(bool)
+    nothing_runs = Signal(str)
     _retry_done = Signal(object, object)
 
     def __init__(
@@ -208,7 +212,7 @@ class HomeViewModel(QObject):
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
-        self._loop_stopped = False
+        self._loop_stopped = self._say_when_stopped = False
         self._current_pr, self._queue = "", 0
         self._current_pr_number, self._current_review_rounds = 0, 0
         self._current_phase = ""
@@ -534,6 +538,8 @@ class HomeViewModel(QObject):
     def startBuilder(self, repository: str, number: int) -> None:
         if self._start_builder is None or self._builder_thread is not None:
             return
+        if self._state in _NO_BUILD_STATES:
+            return  # The card already says what it waits for.
         task = self._next_task_value
         if task is None or task.repository != repository or task.number != number:
             self._builder_state, self._builder_message = (
@@ -576,7 +582,14 @@ class HomeViewModel(QObject):
         if error:
             self._builder_state, self._builder_message = "failed", error
             self.append("ERROR", f"Builder failed: {error}")
+        elif status.startswith("stopped"):
+            reason = status.removeprefix("stopped").removeprefix(": ")
+            message = self.translate("nextTask.stopped") + (f" · {reason}" if reason else "")
+            self._builder_state, self._builder_message = "stopped", message
+            self.append("INFO", f"Builder: {message}")
         else:
+            if status == "paused":
+                status = self.translate("nextTask.paused")
             done = status.startswith("opened")
             self._builder_state = "done" if done else "failed"
             self._builder_message = status
@@ -679,9 +692,27 @@ class HomeViewModel(QObject):
             return f"Waiting · models back at {until.astimezone():%H:%M}"
         return _IDLE
 
+    def _stopping_headline(self) -> str:
+        """What Stop is still ending; empty while Home is on or once the run has gone."""
+        run = live_steps.current("reviewer") or live_steps.current("builder")
+        if self._state != "paused" or run is None:
+            return ""
+        text = self.translate(f"home.stopping.{run.kind}")
+        return text.format(model=ladder.short_name(run.model), n=run.number)
+
+    def _report_stopped(self) -> None:
+        """Once per Stop, when the last run has gone: say that nothing runs any more."""
+        if not self._say_when_stopped or self._building() or self._stopping_headline():
+            return
+        self._say_when_stopped = False
+        if self._state == "paused":
+            self.nothing_runs.emit(_NOTHING_RUNS)
+
     def _headline_text(self, active) -> str:
         if self._state in _LEGACY_STATES:
             return f"{self._status} · {self._stage}" if self._stage else self._status
+        if stopping := self._stopping_headline():
+            return stopping
         action = _running_action(self._progress_label, active) if self._progress_started else ""
         if action:
             return f"Working · {action}{self._timer(self._progress_started)}"
@@ -724,6 +755,7 @@ class HomeViewModel(QObject):
             failure=self._build_failure,
         )
         self.changed.emit()
+        self._report_stopped()
 
     def _set_autopilot(self, enabled: bool) -> bool:
         if self._store is not None:
@@ -872,6 +904,7 @@ class HomeViewModel(QObject):
         self._started_at = None
         if self._set_autopilot(False):
             self._state, self._status, self._stage = "paused", "Autopilot off", ""
+            self._say_when_stopped = True
             self.append("INFO", "Autopilot off.")
         self.tick()
 
@@ -921,8 +954,10 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def autopilotStatus(self, status: str) -> None:
-        if not status:
+        if not status or status == _NOTHING_RUNS:
             return
+        if self._state == "paused" and _STEP_LINE.match(status):
+            self._say_when_stopped = True  # The step that Stop ended has the status line again.
         lowered = status.lower()
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered

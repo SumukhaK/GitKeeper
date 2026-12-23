@@ -192,6 +192,16 @@ class RelayStore:
         ).fetchone()
         return int(row[0])
 
+    def build_ended(self, repo: str, number: int) -> bool:
+        """Whether the issue's newest build has an outcome in the log."""
+        row = self._db.execute(
+            "SELECT kind FROM events WHERE repository = ? AND number = ? AND kind IN "
+            "('builder_start', 'builder_failed', 'builder_no_commit', 'builder_pr', "
+            "'builder_stopped') ORDER BY rowid DESC LIMIT 1",
+            (repo, number),
+        ).fetchone()
+        return row is not None and row["kind"] != "builder_start"
+
     def last_build_failure(self) -> tuple[str, int, str] | None:
         row = self._db.execute(
             "SELECT repository, number, detail FROM events WHERE rowid = ("

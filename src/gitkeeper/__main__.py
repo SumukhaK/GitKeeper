@@ -20,7 +20,7 @@ from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
-from gitkeeper.relay.builder import build_once, reset_claim
+from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
@@ -297,7 +297,7 @@ def compose(
     store = store or RelayStore(database or store_path())
     database = Path(database or store.path)
     for repository in config.repositories:
-        reset_claim(store, repository)
+        end_cut_off_build(store, repository)
     translator = Translator(store=store)
     go_key = GoKey()
     go_key.migrate(store)
@@ -366,6 +366,7 @@ def compose(
         translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
 

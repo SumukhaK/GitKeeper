@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from gitkeeper.relay import live_steps
-from gitkeeper.relay.builder import build_once, claim
+from gitkeeper.relay.builder import build_once, claim, end_cut_off_build
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
@@ -184,7 +184,7 @@ def test_paused_refuses_without_claiming(store):
     assert claim(store, REPO) is None
 
 
-def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store):
+def test_a_stop_between_two_models_names_the_earlier_failure_and_releases_the_claim(store):
     paused = [False]
     calls = []
     github, workspace = FakeGitHub(), FakeWorkspace()
@@ -209,12 +209,27 @@ def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store
         paused=lambda: paused[0],
     )
 
-    assert status == "paused"
+    reason = "deepseek-v4.1-flash: 429 rate limit"
+    assert status == f"stopped: {reason}"
     assert len(calls) == 1
     assert store.count_events(REPO, 308, "builder_start", BRANCH) == 1
-    assert store.count_events(REPO, 308, "builder_failed", "paused") == 0
+    assert store.count_events(REPO, 308, "builder_stopped", f"Stopped by you · {reason}") == 1
+    assert store.last_build_failure() is None
     assert claim(store, REPO) is None
     assert workspace.pushed == [] and github.pulls == []
+
+
+def test_a_build_ended_by_stop_is_no_failure_and_the_next_start_runs(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    status = run(store, workspace, github, FakeRunner(RunResult("", "interrupted", "")))
+
+    assert status == "stopped"
+    assert store.count_events(REPO, 308, "builder_stopped", "Stopped by you") == 1
+    assert store.last_build_failure() is None
+    assert claim(store, REPO) is None
+    assert workspace.pushed == [] and github.pulls == []
+    assert run(store, workspace, github).startswith("opened ")
 
 
 def test_the_worker_gets_one_set_of_git_rules(store):
@@ -388,3 +403,81 @@ def test_a_build_that_opens_a_pr_sets_the_resume_count_back(store):
         run(store, workspace, runner=timed_out())
 
     assert workspace.resumes == [True, True, True, True, False]
+
+
+CUT_OFF = "GitKeeper closed while this build was running"
+
+
+def failures(store):
+    db = sqlite3.connect(store.path)
+    try:
+        query = "SELECT number, detail FROM events WHERE kind = 'builder_failed'"
+        return db.execute(query).fetchall()
+    finally:
+        db.close()
+
+
+def leave_claim(store, **claimed):
+    store.record_event(REPO, 308, "builder_start", BRANCH, at=NOW)
+    store.set_setting(f"builder_claim/{REPO}", json.dumps({"number": 308, **claimed}))
+
+
+def test_a_claim_left_at_startup_is_recorded_as_a_cut_off_build_once(store):
+    leave_claim(store, started_at=NOW.isoformat())
+
+    end_cut_off_build(store, REPO)
+    end_cut_off_build(store, REPO)
+
+    detail = f"{CUT_OFF} (started {NOW.astimezone():%Y-%m-%d %H:%M})."
+    assert failures(store) == [(308, detail)]
+    assert store.last_build_failure() == (REPO, 308, detail)
+    assert claim(store, REPO) is None
+    assert run(store).startswith("opened ")
+
+
+@pytest.mark.parametrize("started_at", [{}, {"started_at": "yesterday"}, {"started_at": None}])
+def test_a_cut_off_build_without_a_readable_start_time_is_still_recorded(store, started_at):
+    leave_claim(store, **started_at)
+
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == [(308, f"{CUT_OFF}.")]
+
+
+@pytest.mark.parametrize("raw", ["", "not json", "[]", "{}", '{"number": "308"}'])
+def test_no_claim_or_an_unreadable_one_records_nothing(store, raw):
+    store.set_setting(f"builder_claim/{REPO}", raw)
+
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == []
+    assert claim(store, REPO) is None
+
+
+def test_a_build_that_ended_by_itself_gets_no_second_event(store):
+    run(store, runner=FakeRunner(RunResult("", "other", "timeout")))
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == [(308, "timeout")]
+
+
+@pytest.mark.parametrize(
+    "outcome", ["builder_failed", "builder_no_commit", "builder_pr", "builder_stopped"]
+)
+def test_an_outcome_recorded_just_before_the_app_closed_is_kept(store, outcome):
+    leave_claim(store, started_at=NOW.isoformat())
+    store.record_event(REPO, 308, outcome, "GitKeeper is closing.", at=NOW)
+
+    end_cut_off_build(store, REPO)
+
+    assert all(CUT_OFF not in detail for _, detail in failures(store))
+    assert claim(store, REPO) is None
+
+
+def test_an_older_outcome_does_not_hide_a_cut_off_build(store):
+    run(store, runner=FakeRunner(RunResult("", "other", "timeout")))
+    leave_claim(store)
+
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == [(308, "timeout"), (308, f"{CUT_OFF}.")]

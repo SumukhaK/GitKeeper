@@ -10,8 +10,11 @@ Item {
     readonly property string state: homeViewModel ? homeViewModel.nextTaskState : "none"
     readonly property bool hasTask: homeViewModel ? homeViewModel.hasNextTask : false
     readonly property bool activeReview: homeViewModel ? homeViewModel.hasCurrentReview : false
-    readonly property bool paused: homeViewModel
-        ? (homeViewModel.state === "paused" || homeViewModel.state === "idle") : true
+    readonly property string homeState: homeViewModel ? homeViewModel.state : "idle"
+    // Why no build can start from Home's state; empty when one can.
+    readonly property string waitReason: homeState === "authenticating" ? t["nextTask.signingIn"]
+        : homeState === "auth_needed" ? t["nextTask.signIn"]
+        : homeState === "paused" || homeState === "idle" ? t["nextTask.paused"] : ""
     readonly property bool blocked: state === "blocked"
     readonly property bool stacked: width < 760
     readonly property bool promptAvailable: homeViewModel
@@ -25,9 +28,9 @@ Item {
     readonly property string startReason: !hasTask ? t["nextTask.none"]
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
         : busy ? t["nextTask.busy"]
-        : paused ? t["nextTask.paused"]
+        : waitReason !== "" ? waitReason
         : !promptAvailable ? t["nextTask.noPrompt"] : ""
-    readonly property bool canStart: hasTask && !blocked && !paused && promptAvailable && !busy
+    readonly property bool canStart: hasTask && !blocked && waitReason === "" && promptAvailable && !busy
     readonly property string meta: !hasTask ? ""
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
         : (homeViewModel ? homeViewModel.nextTaskBranch : "")
@@ -101,7 +104,7 @@ Item {
         Label {
             objectName: "nextTaskBuilderStatus"
             Layout.fillWidth: true
-            visible: root.busy || root.builderState === "failed" || root.builderState === "done"
+            visible: root.busy || ["failed", "done", "stopped"].includes(root.builderState)
             text: root.builderState === "starting" ? t["nextTask.starting"] : root.builderMessage
             color: root.builderState === "failed" ? theme.fail : theme.muted
             font.pixelSize: 11; wrapMode: Text.Wrap; elide: Text.ElideRight
@@ -137,9 +140,11 @@ Item {
             }
         }
         Label {
+            objectName: "nextTaskFootnote"
             Layout.fillWidth: true
             visible: root.hasTask && !root.activeReview
-            text: t["nextTask.footnote"]
+            text: root.waitReason !== "" && !root.blocked && !root.busy
+                ? root.waitReason : t["nextTask.footnote"]
             color: theme.dim; font.pixelSize: 10; elide: Text.ElideRight
         }
         Label {

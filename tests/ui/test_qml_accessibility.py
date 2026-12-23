@@ -276,6 +276,12 @@ def test_next_task_card_shows_builder_progress():
     assert status.property("visible") is True
     assert status.property("text") == "building with worker-x"
     assert find_control(window, "nextTaskStart").property("enabled") is False
+
+    home._apply_builder("stopped", "")
+    application.processEvents()
+    assert status.property("visible") is True
+    assert status.property("text") == "Stopped by you"
+    assert find_control(window, "nextTaskStart").property("enabled") is True
     engine.deleteLater()
 
 
@@ -299,13 +305,41 @@ def test_next_task_card_ready_shows_the_task_and_actions():
     application.processEvents()
     start = find_control(window, "nextTaskStart")
     assert start.property("enabled") is False
-    assert "Autopilot is paused." in start.property("accessibleLabel")
+    assert "Autopilot is off. Turn it on to build." in start.property("accessibleLabel")
 
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task(prompt_available=False))
     application.processEvents()
     assert start.property("enabled") is False
     assert "No worker prompt" in start.property("accessibleLabel")
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("authenticating", "Waiting for sign-in"),
+        ("auth_needed", "Sign in to build"),
+        ("paused", "Autopilot is off. Turn it on to build."),
+    ],
+)
+def test_next_task_card_shows_what_start_waits_for(state, reason):
+    application, engine, window, *_ = load_main_window()
+    home = window._home_view_model
+    home._state = state
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    start = find_control(window, "nextTaskStart")
+    note = find_control(window, "nextTaskFootnote")
+    assert start.property("enabled") is False
+    assert start.property("accessibleLabel") == f"Start builder — {reason}"
+    assert note.property("visible") is True and note.property("text") == reason
+
+    home._state = "working"
+    home.changed.emit()
+    application.processEvents()
+    assert start.property("enabled") is True
+    assert note.property("text").startswith("Owner-triggered")
     engine.deleteLater()
 
 
