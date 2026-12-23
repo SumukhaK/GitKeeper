@@ -327,7 +327,7 @@ ColumnLayout {
             required property var modelData
             required property int index
             readonly property bool startsGroup: root.grouped
-                && (index === 0 || root.rows[index - 1].repository !== modelData.repository)
+                && (index === 0 || list.model[index - 1].repository !== modelData.repository)
             width: ListView.view.width
             implicitHeight: queueRow.y + queueRow.height
             opacity: root.isDragged(modelData) ? 0.35 : 1
@@ -335,7 +335,7 @@ ColumnLayout {
                 id: header
                 objectName: "queueGroup" + entry.modelData.repository
                 visible: entry.startsGroup
-                activeFocusOnTab: visible
+                activeFocusOnTab: true
                 Accessible.role: Accessible.Heading; Accessible.name: entry.modelData.name
                 Accessible.focusable: true
                 Component.onDestruction: if (activeFocus) root.lostHeader = entry.modelData.repository
