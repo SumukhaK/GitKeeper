@@ -6,7 +6,6 @@ import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
-from gitkeeper.relay.diagnostics import logs_dir
 from gitkeeper.relay.explain import ACTIONS
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.run_archive import record_run
@@ -150,7 +149,7 @@ def test_every_action_calls_its_own_command(store):
         "models",
         ("reset", REPO, 58),
         "https://github.com/o/r/pull/58",
-        QUrl.fromLocalFile(str(logs_dir())).toString(),
+        QUrl.fromLocalFile(str(store.path.parent / "logs")).toString(),
     ]
 
 

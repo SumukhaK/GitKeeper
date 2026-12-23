@@ -97,6 +97,15 @@ class RunArchive:
             return ""
         return run_id
 
+    def reply(self, run_id: str) -> str | None:
+        """What the model answered in a run; None when the run was not kept."""
+        if not _RUN_ID.fullmatch(run_id):
+            return None
+        try:
+            return (self.root / "runs" / run_id / "reply.md").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+
     def prune(self, now: datetime) -> None:
         """Delete runs that are too old, then the oldest until the archive fits."""
         runs = self.root / "runs"

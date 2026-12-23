@@ -18,6 +18,10 @@ Popup {
         "open_pr": problem.source === "build" ? t["nextTask.open"] : t["details.openPr"],
         "open_logs": t["details.logs"]
     })
+    readonly property var tabs: ["error", "output", "log"]
+    readonly property string proof: !problems ? "" : problems.tab === "error" ? problem.detail || ""
+        : problems.tab === "output" ? problems.output : problems.logExcerpt || t["details.noLog"]
+    readonly property string proofName: problems ? t["details.tab." + problems.tab] : ""
     readonly property string severity: problem.severity !== "stopped" ? problem.severity || "info"
         : ["build", "review", "fix"].includes(problem.source) ? problem.source : "app"
     signal modelsWanted()
@@ -118,7 +122,7 @@ Popup {
                     var p = sheet.problem
                     var place = p.repository ? p.repository.split("/").pop() + " #" + p.number : ""
                     var seen = p.count > 1 ? t["details.seen"].replace("{n}", p.count) : ""
-                    return [p.time, place, seen].filter(Boolean).join(" · ")
+                    return [p.time, place, p.models, seen].filter(Boolean).join(" · ")
                 }
             }
             Heading { text: t["details.happened"] }
@@ -142,6 +146,62 @@ Popup {
                     objectName: "problemSolve"
                     text: t["details.solve"]; tone: "ghost"
                     onClicked: sheet.problems.solve()
+                }
+            }
+            RowLayout {
+                Layout.topMargin: 8
+                spacing: 4
+                Repeater {
+                    id: tabButtons
+                    model: sheet.tabs
+                    GkButton {
+                        required property string modelData
+                        required property int index
+                        readonly property bool chosen: !!sheet.problems && sheet.problems.tab === modelData
+                        function step(by) {
+                            var next = tabButtons.itemAt((index + by + sheet.tabs.length) % sheet.tabs.length)
+                            next.forceActiveFocus(Qt.TabFocusReason)
+                            sheet.problems.tab = next.modelData
+                        }
+                        objectName: "problemTab_" + modelData
+                        text: t["details.tab." + modelData]
+                        tone: chosen ? "secondary" : "ghost"; compact: true
+                        focusPolicy: chosen ? Qt.StrongFocus : Qt.ClickFocus
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selected: chosen
+                        onClicked: sheet.problems.tab = modelData
+                        Keys.onLeftPressed: step(-1)
+                        Keys.onRightPressed: step(1)
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                GkButton {
+                    objectName: "problemCopy"
+                    text: copied.running ? t["reviews.copied"] : t["details.copy"]
+                    tone: "ghost"; compact: true
+                    onClicked: { sheet.problems.copyReport(); copied.restart() }
+                    Timer { id: copied; interval: 2000 }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: block.implicitHeight + 20
+                radius: theme.radiusSmall
+                color: theme.surface
+                TextEdit {
+                    id: block
+                    objectName: "problemText"
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                    text: sheet.proof
+                    color: theme.text
+                    textFormat: TextEdit.PlainText; wrapMode: TextEdit.WrapAnywhere
+                    font.family: theme.mono; font.pixelSize: 11
+                    readOnly: true; selectByMouse: true; selectByKeyboard: true
+                    activeFocusOnTab: true
+                    selectionColor: theme.accent; selectedTextColor: theme.accentInk
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: sheet.proofName
+                    Accessible.readOnly: true
                 }
             }
         }

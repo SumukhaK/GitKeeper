@@ -9,7 +9,7 @@ import sys
 import threading
 import traceback
 from collections.abc import Callable, Iterable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -27,6 +27,8 @@ _TOKEN = re.compile(
     r"|(?<=Bearer )[\w.~+/=-]+",
     re.IGNORECASE,
 )
+
+_LINE_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d(?= )")
 
 _log = logging.getLogger(__name__)
 _secrets: set[str] = set()
@@ -46,6 +48,26 @@ def redact(text: str) -> str:
     for secret in sorted(_secrets, key=len, reverse=True):
         text = text.replace(secret, _REDACTED)
     return _TOKEN.sub(_REDACTED, text)
+
+
+def log_excerpt(directory: Path, at: datetime, minutes: int = 2) -> str:
+    """The log's lines from that many minutes before a moment to that many after it."""
+    start, end = at - timedelta(minutes=minutes), at + timedelta(minutes=minutes)
+    found: list[str] = []
+    for file in sorted(directory.glob("gitkeeper.log*"), reverse=True):  # The oldest first.
+        try:
+            if file.stat().st_mtime < start.timestamp():
+                continue
+            lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except FileNotFoundError:  # The log started a new file at this moment.
+            continue
+        inside = False
+        for line in lines:
+            if stamp := _LINE_TIME.match(line):  # A line without a time goes with the one above.
+                inside = start <= datetime.fromisoformat(stamp[0]) <= end
+            if inside:
+                found.append(line)
+    return "\n".join(found)
 
 
 class ProblemRecorder:
