@@ -428,6 +428,7 @@ def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypa
         app.home._auth_check = lambda: ""
         app.home._connection_check = lambda: {}
         app.home._connections_async = False
+        app.home._quota_async = False
 
         app.home.start()
         assert app.home.state == "working"
@@ -1023,6 +1024,22 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         autopilot = app.autopilot_factory(store)
         assert autopilot.actions.review_status == {REPO}
         assert app.reviews._actions.review_status == {REPO}
+
+
+def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+    config, store = relay
+    store.put(PrRecord(REPO, 19, SHA, Phase.ci_pending, 0, 0, None, None))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        qtbot.waitUntil(lambda: app.home.currentPhase == "review_needed")
+        store.put(PrRecord(REPO, 19, SHA, Phase.ready_to_merge, 1, 0, SHA, None))
+        app.refresh()  # What a poll without a status line does.
+        qtbot.waitUntil(lambda: app.home.currentPhase == "ready_to_merge")
+        app.settings._catalog = ["opencode-go/new", *app.settings._review]
+        app.settings._worker = ["opencode-go/new"]
+        app.settings.save()
+        qtbot.waitUntil(lambda: app.home.nextTaskModel == "opencode-go/new")
+        app.settings.resetToConfig()
+        qtbot.waitUntil(lambda: app.home.nextTaskModel == config.autopilot.worker_models[0])
 
 
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
