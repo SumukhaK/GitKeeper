@@ -172,6 +172,7 @@ class HomeViewModel(QObject):
     account_seen = Signal(str)
     autopilot_changed = Signal(bool)
     nothing_runs = Signal(str)
+    openReviews = Signal(str, int)
     _retry_done = Signal(object, object)
 
     def __init__(
@@ -220,8 +221,7 @@ class HomeViewModel(QObject):
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._loop_stopped = self._say_when_stopped = False
         self._current_pr, self._queue = "", 0
-        self._current_pr_number, self._current_review_rounds = 0, 0
-        self._current_phase = ""
+        self._current_pr_number, self._current_phase = 0, ""
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
@@ -283,9 +283,7 @@ class HomeViewModel(QObject):
     headline = Property(str, lambda self: self._headline, notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
-    currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
     currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
-    maxReviewRounds = Property(int, lambda self: state.MAX_REVIEW_ROUNDS, notify=changed)
     hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
     queue = Property(int, lambda self: self._queue, notify=changed)
     elapsed = Property(str, lambda self: self._elapsed, notify=changed)
@@ -660,11 +658,9 @@ class HomeViewModel(QObject):
 
     def _apply_current_record(self, record) -> None:
         if record is None:
-            self._current_pr_number, self._current_review_rounds = 0, 0
-            self._current_phase = ""
+            self._current_pr_number, self._current_phase = 0, ""
             return
         self._current_pr_number = record.number
-        self._current_review_rounds = record.review_rounds
         self._current_phase = record.phase.value
 
     def _timer(self, started) -> str:
@@ -737,6 +733,11 @@ class HomeViewModel(QObject):
         if self._data.no_models:
             return "Your turn · pick models in Settings"
         return self._waiting_headline(active)
+
+    @Slot(str, int)
+    def openReviewsFor(self, repository: str, number: int) -> None:
+        """Ask the window to show one pull request in Reviews."""
+        self.openReviews.emit(repository, number)
 
     def _make_reviewer_card(self, active) -> dict:
         live = live_steps.current("reviewer")
