@@ -20,6 +20,7 @@ from PySide6.QtCore import (
     QPointF,
     Qt,
     QUrl,
+    qInstallMessageHandler,
 )
 from PySide6.QtGui import QAccessible, QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
@@ -1245,6 +1246,18 @@ def test_autopilot_line_shows_status_without_a_second_switch():
     status = find_control(window, "autopilotStatusText")
     assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
+
+
+def test_an_empty_reviews_page_lays_out_without_a_binding_loop():
+    warnings = []
+    previous = qInstallMessageHandler(lambda kind, context, text: warnings.append(text))
+    try:
+        _, _, window, _ = open_reviews(Phase.done)
+        window.grabWindow()
+    finally:
+        qInstallMessageHandler(previous)
+    assert find_control(window, "reviewsEmptyText").property("height") > 0
+    assert [text for text in warnings if "Binding loop" in text] == []
 
 
 def test_reviews_empty_state_and_absent_model_are_safe():
