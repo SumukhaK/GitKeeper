@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -594,3 +595,36 @@ def test_the_live_step_says_what_the_fix_is_for(env, phase, kind):
     run(env, FakeRunner(note))
     assert seen == [kind]
     assert live_steps.current("reviewer") is None
+
+
+def problems(env):
+    with closing(sqlite3.connect(env.store.path)) as db:
+        runs = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")]
+    found = [p for p in env.store.problems() if p.resolved_at is None]
+    return [(p.code, p.severity, p.number, p.run_id == runs[-1]) for p in found]
+
+
+@pytest.mark.parametrize(
+    ("result", "code"),
+    [
+        (RunResult("", "other", "exit code 1"), "worker.failed"),
+        (RunResult("", "other", "timeout"), "model.timeout"),
+        (LIMIT, "model.limit"),
+    ],
+)
+def test_a_fix_that_every_model_failed_is_one_problem(env, result, code):
+    run(env, FakeRunner(result, result))
+    assert problems(env) == [(code, "warning", 18, True)]
+
+
+def test_a_fix_that_the_next_model_finishes_is_no_problem(env):
+    run(env, FakeRunner(RunResult("", "other", "exit code 1"), pushed(env)))
+    assert problems(env) == []
+
+
+@pytest.mark.parametrize("last", ["Nothing to change.", "BLOCKED: size_cap 412/400"])
+def test_a_pr_blocked_after_a_fix_without_a_push_is_a_problem(env, last):
+    env.store.record_event(REPO, 18, "fix_no_push", f"{HEAD} changes_requested", at=NOW)
+    run(env, FakeRunner(ok(last)))
+    assert env.store.get(REPO, 18).phase is Phase.blocked
+    assert problems(env) == [("worker.no_push", "stopped", 18, True)]
