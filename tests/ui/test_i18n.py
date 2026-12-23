@@ -180,6 +180,8 @@ def _configuration_errors(path):
         "invalid repository": lambda: parse_repository_input("bad owner/r"),
         "invalid owner": lambda: create_config(path, "not a login", ["o/r"], checks),
         "missing checks": lambda: create_config(path, "owner", ["o/r"], {}),
+        "unwatched checks": lambda: create_config(path, "owner", ["o/r"], {**checks, "o/x": ()}),
+        "empty check name": lambda: create_config(path, "owner", ["o/r"], {"o/r": ("",)}),
         "empty models": lambda: validate_models("autopilot.review_models", []),
     }
 
