@@ -91,15 +91,19 @@ def _running(translate, now, build) -> dict:
     return _card(**values)
 
 
+def with_queue(translate, card, count: int) -> dict:
+    """Add the way to the Queue page, which every state but the empty one has."""
+    label = _text(translate, "builder.queue", n=count) if count else translate("queuePage.title")
+    queue = {} if card["state"] == "empty" else dict(secondary=label)
+    return dict(thenLine="") | card | queue | dict(queueCount=count)
+
+
 def _buttons(translate, next_task, wait_key) -> dict:
     """What the owner can do with the next task; a build starts only when nothing is in the way."""
     if next_task is None or next_task.blocked_by:
         return {}
     start = next_task.prompt_available and not wait_key
-    return dict(
-        primary=translate("nextTask.start") if start else "",
-        secondary=translate("reviews.action.workerPrompt") if next_task.prompt_available else "",
-    )
+    return dict(primary=translate("nextTask.start") if start else "")
 
 
 def _task_names(tasks) -> str:

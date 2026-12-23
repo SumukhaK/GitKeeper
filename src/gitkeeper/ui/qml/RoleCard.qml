@@ -12,6 +12,7 @@ Item {
     property var repositories: []
     signal primaryClicked()
     signal secondaryClicked()
+    signal thenClicked()
 
     readonly property string edge: card.edge || "none"
     readonly property bool working: edge === "working"
@@ -129,7 +130,20 @@ Item {
                 text: root.card.line || ""
                 textFormat: Text.PlainText
                 color: theme.muted; font.pixelSize: 13
+                font.underline: opens && (activeFocus || lineHover.hovered)
                 maximumLineCount: 1; elide: Text.ElideRight
+                readonly property bool opens: !!root.card.thenLine
+                activeFocusOnTab: opens
+                Accessible.role: opens ? Accessible.Link : Accessible.StaticText
+                Accessible.name: text
+                Accessible.onPressAction: if (opens) root.thenClicked()
+                Keys.onReturnPressed: root.thenClicked()
+                Keys.onEnterPressed: root.thenClicked()
+                HoverHandler {
+                    id: lineHover
+                    enabled: parent.opens; cursorShape: Qt.PointingHandCursor
+                }
+                TapHandler { enabled: parent.opens; onTapped: root.thenClicked() }
             }
         }
 
