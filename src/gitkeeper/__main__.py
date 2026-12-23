@@ -42,6 +42,7 @@ from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
+from gitkeeper.ui.viewmodels.queue import QueueViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
@@ -128,6 +129,7 @@ class Composition:
     _last_ignored: str = ""
     _owner: str = field(default="", repr=False)
     translator: Any = None
+    queue: QueueViewModel | None = None
     problems: ProblemsViewModel | None = None
 
     def follow_owner(self, owner: str) -> None:
@@ -482,6 +484,7 @@ def compose(
         runtime=runtime,
         wake=wake,
         translator=translator,
+        queue=QueueViewModel(config.repositories, github, lambda: RelayStore(database)),
         problems=problems,
     )
     start_composition = composition.start

@@ -49,6 +49,9 @@ Item {
     function promptIsOpen(item) {
         return root.workerPromptExpanded[root.itemKey(item)] === true
     }
+    function forPr(label, item) {
+        return t["reviews.forPr"].replace("{label}", label).replace("{n}", item.pr_number)
+    }
     function togglePrompt(item) {
         var key = root.itemKey(item)
         var next = {}
@@ -283,7 +286,7 @@ Item {
                         Text {
                             id: focusChip
                             anchors.centerIn: parent
-                            text: t["reviews.focus"]; Accessible.name: "Focused pull request"
+                            text: t["reviews.focus"]; Accessible.name: text
                             color: theme.accent
                             font.family: theme.mono; font.pixelSize: 9
                             font.letterSpacing: 1.2
@@ -327,7 +330,7 @@ Item {
                 }
                 Text {
                     objectName: "reviewsHead" + item.pr_number; Layout.fillWidth: true
-                    property string accessibleLabel: "Current head " + item.head_sha
+                    property string accessibleLabel: t["reviews.headAccessible"].replace("{sha}", item.head_sha)
                     text: "HEAD " + item.head_sha.substring(0, 7)
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
                     Accessible.name: accessibleLabel
@@ -358,7 +361,7 @@ Item {
                         objectName: "reviewVerdict" + item.pr_number + "Input"
                         textFormat: TextArea.PlainText; wrapMode: TextArea.Wrap
                         placeholderText: t["reviews.verdictPlaceholder"]
-                        property string accessibleLabel: "Review verdict for PR #" + item.pr_number
+                        property string accessibleLabel: root.forPr(t["reviews.verdict"], item)
                         Accessible.name: accessibleLabel
                         color: theme.text
                         placeholderTextColor: theme.dim
@@ -394,9 +397,8 @@ Item {
                             GkButton {
                                 objectName: "reviewWorkerPromptToggle" + item.pr_number + "Button"
                                 text: promptOpen ? "▾" : "▸"
-                                Accessible.name: promptOpen
-                                    ? "Collapse worker prompt for PR #" + item.pr_number
-                                    : "Expand worker prompt for PR #" + item.pr_number
+                                Accessible.name: root.forPr(promptOpen
+                                    ? t["reviews.promptCollapse"] : t["reviews.promptExpand"], item)
                                 tone: "ghost"; compact: true
                                 implicitWidth: 24; implicitHeight: 20
                                 onClicked: root.togglePrompt(item)
@@ -410,7 +412,7 @@ Item {
                             text: prompt; textFormat: Text.PlainText; wrapMode: Text.Wrap
                             color: theme.mutedSoft
                             font.family: theme.mono; font.pixelSize: 11
-                            Accessible.name: "Worker prompt for PR #" + item.pr_number
+                            Accessible.name: root.forPr(t["reviews.workerPrompt"], item)
                         }
                     }
                 }
@@ -442,7 +444,7 @@ Item {
                             objectName: modelData[0] + item.pr_number + "Button"
                             visible: modelData[2] && card.buttonsVisible
                             readonly property bool merging: modelData[0] === "reviewMerge" && card.busyAction === "merge"
-                            property string accessibleLabel: text + " for PR #" + item.pr_number
+                            property string accessibleLabel: root.forPr(text, item)
                             text: merging ? t["reviews.action.merging"] : modelData[1]
                             opacity: enabled || merging ? 1 : 0.45
                             enabled: modelData[0] !== "reviewVerdictRecord" || verdictInput.text.trim() !== ""
@@ -594,7 +596,7 @@ Item {
                         anchors.centerIn: parent
                         text: "忍"; color: "#F8F4EC"
                         font.family: "MS Gothic"; font.pixelSize: 23
-                        Accessible.name: "Hanko seal"
+                        Accessible.ignored: true
                     }
                 }
                 Column {
@@ -641,13 +643,13 @@ Item {
                 Item { Layout.fillWidth: true }
                 GkButton {
                     objectName: "reviewMergeCancel" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                    text: t["reviews.cancel"]; Accessible.name: "Cancel merge"; tone: "ghost"; compact: true
+                    text: t["reviews.cancel"]; tone: "ghost"; compact: true
                     foreground: "#B7A88F"
                     onClicked: mergeDialog.close()
                 }
                 GkButton {
                     objectName: "reviewMergeConfirm" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                    text: t["reviews.mergeConfirm"]; Accessible.name: "Confirm merge"; tone: "merge"; compact: true
+                    text: t["reviews.mergeConfirm"]; tone: "merge"; compact: true
                     fill: "#E0432F"; foreground: "#F8F4EC"
                     enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
                     onClicked: {
