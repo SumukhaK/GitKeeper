@@ -689,7 +689,7 @@ class SettingsViewModel(QObject):
     @Slot()
     def refreshDiagnostics(self) -> None:
         """Read how much the saved runs use."""
-        self._start_diagnostics(self._diagnostics_state, lambda store, logs, now: None)
+        self._start_diagnostics("", lambda store, logs, now: None)
 
     @Slot(str, bool)
     def exportDiagnostics(self, path: str, include_replies: bool) -> None:
@@ -731,7 +731,8 @@ class SettingsViewModel(QObject):
 
     def _finish_diagnostics(self, state: str, error: str, used: int) -> None:
         self.diagnostics_thread = None
-        self._diagnostics_state, self._diagnostics_error = state, error
+        if state:  # A read of the size alone leaves the last job's result as it is.
+            self._diagnostics_state, self._diagnostics_error = state, error
         self._diagnostics_used = used
         self.changed.emit()
 

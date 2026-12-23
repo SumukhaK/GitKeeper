@@ -184,7 +184,7 @@ def export_diagnostics(
 ) -> Path:
     """Write the logs, the problems and the last days' runs to one zip and return its path."""
     if target.is_dir():
-        target = target / f"gitkeeper-diagnostics-{now:%Y-%m-%d}.zip"
+        target = target / f"gitkeeper-diagnostics-{now.astimezone():%Y-%m-%d}.zip"
     root, part = store.path.parent, target.with_name(target.name + ".part")
     problems = [asdict(problem) for problem in store.problems(open_only=False, limit=-1)]
     try:
