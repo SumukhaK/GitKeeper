@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.diagnostics import setup_logging
 from gitkeeper.relay.explain import ACTIONS
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, RunUsage
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
@@ -274,3 +274,89 @@ def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(stor
     report = QApplication.clipboard().text()
     assert "Builder: no commit" in report
     assert "SDK" not in report
+
+
+def test_the_lists_are_read_only_while_the_page_shows_them(store):
+    solved = fail(store, number=57, severity="warning", source="review", code="model.timeout")
+    store.resolve_problem(solved, NOW)
+    fail(store)
+    newest = fail(store, code="crash.thread", source="Autopilot", at=NOW + timedelta(minutes=1))
+    fail(store, at=NOW + timedelta(minutes=2))
+    problems = make(store)
+    problems.refresh()
+    assert (problems.problems, problems.runs) == ([], [])
+
+    problems.listing = True
+
+    clock = f"{NOW.astimezone() + timedelta(minutes=2):%H:%M}"
+    first, second = problems.problems
+    assert first["meta"] == f"r #58 · Today {clock} · seen 2 times"
+    assert (first["sentence"], first["source"], first["severity"]) == (
+        "The build of a task failed",
+        "build",
+        "stopped",
+    )
+    assert second["id"] == newest
+
+    problems.showSolved = True
+    assert [row["id"] for row in problems.problems] == [solved]
+    problems.showSolved = False
+    problems.open(newest)
+    problems.solve()
+    assert [row["id"] for row in problems.problems] == [first["id"]]
+
+
+def test_the_runs_are_listed_newest_first_with_what_is_known(store):
+    known = RunUsage(17_000, 1_400, 0, 0, 0, 0.02)
+    for minutes, kind, result in (
+        (0, "review", RunResult("ok", "none", "", known)),
+        (1, "fix", RunResult("", "other", "timeout")),
+        (2, "build", RunResult("", "other", "exit code 1")),
+        (3, "build", RunResult("", "limit", "429")),
+    ):
+        at = NOW + timedelta(minutes=minutes)
+        record_run(store, kind, REPO, 58, "go/hy4", ["opencode"], result, at, at)
+    store.record_run_usage(
+        NOW + timedelta(minutes=4), REPO, 58, "fix", "go/hy4", None, INTERRUPTED
+    )  # No files, as when the owner keeps no runs.
+    problems = make(store)
+    problems.listing = True
+
+    rows = problems.runs
+    assert [(row["kind"], row["result"]) for row in rows] == [
+        ("fix", "stopped"),
+        ("build", "limit"),
+        ("build", "failed"),
+        ("fix", "timeout"),
+        ("review", "ok"),
+    ]
+    assert {key: rows[-1][key] for key in ("time", "task", "model", "tokens", "cost")} == {
+        "time": f"Today {NOW.astimezone():%H:%M}",
+        "task": "#58",
+        "model": "hy4",
+        "tokens": "18.4k",
+        "cost": "$0.02",
+    }
+    assert (rows[0]["runId"], rows[0]["tokens"], rows[0]["cost"]) == ("", "n/a", "n/a")
+
+
+def test_an_opened_run_gives_its_reply_and_log_or_says_they_are_not_kept(store):
+    result = RunResult("The reply", "none", "", stderr="log line")
+    run_id = record_run(store, "fix", REPO, 7, "m", ["opencode"], result, NOW, NOW)
+    problems = make(store)
+    assert problems.openedRun == {}
+    problems.openRun(run_id)
+    assert problems.openedRun == {"runId": run_id, "reply": "The reply", "log": "log line"}
+    problems.openRun("20261223T093000-fix-pr7-000000")
+    assert problems.openedRun["reply"] == problems.openedRun["log"] == "Not kept"
+
+
+def test_the_lists_hold_the_newest_200_rows(store):
+    for number in range(1, 203):
+        fail(store, number=number, at=NOW + timedelta(seconds=number))
+        store.record_run_usage(NOW, REPO, number, "fix", "m", None, "none")
+    problems = make(store)
+    problems.listing = True
+    assert (len(problems.problems), len(problems.runs)) == (200, 200)
+    assert problems.problems[0]["meta"].startswith("r #202 ")
+    assert problems.runs[0]["task"] == "#202"
