@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -80,6 +80,9 @@ class RunResult:
     error_kind: str
     raw_error: str
     usage: RunUsage | None = None
+    # What the CLI printed, for the run archive only; often long.
+    stdout: str = field(default="", compare=False, repr=False)
+    stderr: str = field(default="", compare=False, repr=False)
 
 
 def build_argv(
@@ -328,6 +331,15 @@ def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
         _safe(on_step, text, warned)
 
 
+def _end_timed_out(process, readers) -> None:
+    """Kill the run, then give its readers a moment to take in what it had printed."""
+    _kill_tree(process)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=5)
+    for reader in readers:
+        reader.join(1)
+
+
 def run_process(
     argv: Sequence[str],
     *,
@@ -382,10 +394,9 @@ def run_process(
             reader.join(max(0, deadline - time.monotonic()))
             if reader.is_alive():
                 raise subprocess.TimeoutExpired(command, timeout)
-    except subprocess.TimeoutExpired:
-        _kill_tree(process)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(timeout=5)
+    except subprocess.TimeoutExpired as expired:
+        _end_timed_out(process, (out_reader, log_reader))
+        expired.output, expired.stderr = "".join(lines), "".join(errors)
         raise
     finally:
         with _live_lock:
@@ -417,7 +428,9 @@ def run_opencode(
     finally:
         with _live_lock:
             _runs.discard(cut)
-    return RunResult("", INTERRUPTED, "", result.usage) if cut.is_set() else result
+    if cut.is_set():
+        return replace(result, text="", error_kind=INTERRUPTED, raw_error="")
+    return result
 
 
 def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunResult:
@@ -433,18 +446,16 @@ def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunRes
             timeout=timeout_s,
             **extra,
         )
-    except subprocess.TimeoutExpired:
-        return RunResult("", "other", "timeout")
-    result = parse_events(
-        _coerce_text(completed.stdout),
-        _coerce_text(completed.stderr),
-        completed.returncode,
-        limit_patterns,
-    )
+    except subprocess.TimeoutExpired as expired:
+        printed = _coerce_text(expired.stdout), _coerce_text(expired.stderr)
+        return RunResult("", "other", "timeout", None, *printed)
+    out, log = _coerce_text(completed.stdout), _coerce_text(completed.stderr)
+    result = parse_events(out, log, completed.returncode, limit_patterns)
+    result = replace(result, stdout=out, stderr=log)
     if result.error_kind != "other":
         return result
     unsupported = installed_version_error(execute, timeout_s=min(timeout_s, _VERSION_TIMEOUT_S))
-    return RunResult("", "other", unsupported, result.usage) if unsupported else result
+    return replace(result, text="", raw_error=unsupported) if unsupported else result
 
 
 def installed_version_error(
