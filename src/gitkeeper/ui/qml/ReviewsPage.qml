@@ -133,11 +133,13 @@ Item {
         return t["reviews.chip.upNext"]
     }
     function blockedReason(item) {
-        // "checks_missing: lint, test" is a code and its details.
+        // "checks_missing: lint, test" and "size_cap: 624/400" are a code and its details.
         var reason = item.blocked_reason.split(": ")
+        var size = (reason[1] || "").split("/")
         return (t["blocked." + reason[0]] || item.blocked_reason)
             .replace("{checks}", reason.slice(1).join(": "))
             .replace("{asks}", reason.slice(1).join(": "))
+            .replace("{size}", size[0]).replace("{limit}", size[1] || "")
     }
     function accessibleName(item) {
         var line = item.phase === "blocked" ? blockedReason(item) : item.ownerLine
