@@ -4,10 +4,13 @@ import sqlite3
 import subprocess
 import threading
 import time
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import QUrl
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -15,6 +18,8 @@ from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.go_key import GO_KEY_TARGET
+from gitkeeper.relay.run_archive import archive_for
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
@@ -876,3 +881,65 @@ def test_a_failed_catalog_read_shows_no_model_notice():
     )
     load_catalog(view_model)
     assert view_model.modelNotices == []
+
+
+@pytest.fixture
+def diagnostics(tmp_path):
+    """Settings on a real store, with a log and a saved run of a little over 1 MB."""
+    if QApplication.instance() is None:
+        QApplication([])
+    logs, run = tmp_path / "logs", tmp_path / "runs" / "20261223T090000-build-issue5-abcdef"
+    logs.mkdir()
+    run.mkdir(parents=True)
+    (logs / "gitkeeper.log").write_text("line\n", encoding="utf-8")
+    (run / "reply.md").write_text("x" * 1_100_000, encoding="utf-8")
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.record_problem("app", "stopped", "unknown", "", "", at=datetime.now(timezone.utc))
+        yield SettingsViewModel(store, make_config(), logs=logs), store
+
+
+def finish_diagnostics(view_model):
+    view_model.diagnostics_thread.join(5)
+    QTest.qWait(1)
+    assert not view_model.diagnosticsBusy
+
+
+def test_the_diagnostics_choices_are_saved_at_once_and_reach_the_archive(diagnostics):
+    view_model, store = diagnostics
+    assert (view_model.keepRuns, view_model.keepDays) == (True, 14)
+
+    view_model.setKeepRuns(False)
+    view_model.setKeepDays(30)
+    view_model.setKeepDays(5)  # Not one of the choices.
+
+    again = SettingsViewModel(store, make_config())
+    assert (view_model.keepRuns, view_model.keepDays) == (False, 30)
+    assert (again.keepRuns, again.keepDays) == (False, 30)
+    archive = archive_for(store)
+    assert (archive.enabled, archive.keep_days) == (False, 30)
+
+
+def test_export_and_clear_run_off_the_ui_thread_and_say_how_it_went(diagnostics, tmp_path):
+    view_model, store = diagnostics
+    view_model.refreshDiagnostics()
+    finish_diagnostics(view_model)
+    assert (view_model.diagnosticsUsed, view_model.diagnosticsState) == (2, "")
+
+    chosen = tmp_path / "my report.zip"
+    view_model.exportDiagnostics(QUrl.fromLocalFile(str(chosen)).toString(), False)
+    assert view_model.diagnosticsBusy
+    assert view_model.diagnostics_thread.name == "gitkeeper-diagnostics"
+    finish_diagnostics(view_model)
+    assert view_model.diagnosticsState == "exported"
+    assert chosen.exists()
+
+    view_model.exportDiagnostics(str(tmp_path / "missing" / "a.zip"), True)
+    finish_diagnostics(view_model)
+    assert view_model.diagnosticsState == "failed"
+    assert "missing" in view_model.diagnosticsError
+
+    view_model.clearDiagnostics()
+    finish_diagnostics(view_model)
+    assert (view_model.diagnosticsState, view_model.diagnosticsError) == ("cleared", "")
+    assert view_model.diagnosticsUsed == 0
+    assert store.open_problem_count() == 0
