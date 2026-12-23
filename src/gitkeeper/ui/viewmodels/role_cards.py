@@ -54,6 +54,26 @@ def _live_values(translate, now, live) -> dict:
     )
 
 
+def on_its_way(translate, now, live) -> dict:
+    """The build that runs now, as Reviews shows it until its pull request opens."""
+    if live is None:
+        return {}
+    values = _live_values(translate, now, live)
+    minutes = max(0, int((now - live.started_at).total_seconds())) // 60
+    key = "reviews.owner.minute" if minutes == 1 else "reviews.owner.minutes"
+    spoken = dict(repo=live.repository, n=live.number, title=live.title, model=values["model"])
+    spoken["time"] = _text(translate, key, n=minutes)
+    return dict(
+        seal=seal(live.repository),
+        repository=live.repository,
+        number=live.number,
+        title=live.title,
+        timer=values["timer"],
+        line=_text(translate, "onItsWay.line", model=values["model"]),
+        accessible=_text(translate, "onItsWay.accessible", **spoken),
+    )
+
+
 def _running(translate, now, build) -> dict:
     num = build.number
     note = ""
