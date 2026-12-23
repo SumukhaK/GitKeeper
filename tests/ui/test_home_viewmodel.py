@@ -81,7 +81,7 @@ class FakeStore:
         self.settings, self.active, self.fail = {}, list(active), fail
         self.focus = focus
         self.resting = resting or {}
-        self.failure = failure
+        self.failure, self.open_problems = failure, []
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -111,6 +111,9 @@ class FakeStore:
 
     def last_build_failure(self):
         return self.failure
+
+    def problems(self, *, repository, number):
+        return self.open_problems
 
 
 def make(auth="", store=None, times=None, **kwargs):
@@ -1535,3 +1538,60 @@ def test_open_reviews_for_names_the_pull_request():
     home.openReviews.connect(lambda *pr: asked.append(pr))
     home.openReviewsFor("SumukhaK/GitKeeper", 606)
     assert asked == [("SumukhaK/GitKeeper", 606)]
+
+
+def test_only_the_status_line_about_a_problem_carries_its_id():
+    home = make(store=FakeStore())
+    home.autopilotStatus("Reviewing with step-5")
+    home.showProblem(0)
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
+    home.showProblem(7)
+    home.append("INFO", "later")
+    home.showProblem(8)
+    home.autopilotStatus("idle: nothing to do")
+    home.showProblem(9)  # Its line isn't in the list.
+    assert [(row["message"], row["problem"]) for row in home.activity] == [
+        ("Reviewing with step-5", 0),
+        ("Autopilot stopped: Something went wrong.", 8),
+        ("later", 0),
+    ]
+
+
+def build_problem(problem_id, at, source="build"):
+    return SimpleNamespace(id=problem_id, source=source, last_at=at.isoformat())
+
+
+@pytest.mark.parametrize(
+    ("status", "linked"),
+    [
+        ("failed: exit code 1", True),
+        ("no commit: The SDK field is missing.", True),
+        ("disk full", True),
+        ("paused", False),
+        ("already building", False),
+        ("waiting: all worker models resting", False),
+    ],
+)
+def test_only_the_line_of_a_failed_build_carries_a_problem_and_only_its_own(status, linked):
+    start = datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc)
+    store = FakeStore(failure=("repo", 300, "an older build"))
+    store.open_problems = [build_problem(5, start - timedelta(hours=1))]
+
+    def run(task, progress):
+        if status == "disk full":
+            raise OSError(status)
+        return status
+
+    home = make(store=store, start_builder=run, builder_async=False, utcnow=lambda: start)
+    home._next_task_value = next_task()
+    home.startBuilder("repo", 306)
+    line = home.activity[-1]
+    assert line["problem"] == 0
+
+    store.open_problems = [
+        build_problem(7, start + timedelta(minutes=9), source="review"),
+        build_problem(6, start + timedelta(minutes=9)),
+    ]
+    home.append("INFO", "later")
+    home.refreshStore()
+    assert [row["problem"] for row in home.activity[-2:]] == [6 if linked else 0, 0]

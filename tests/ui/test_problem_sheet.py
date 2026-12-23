@@ -1,9 +1,17 @@
 from datetime import datetime, timezone
 
 import pytest
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QMetaObject, QObject, Qt
+from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
-from test_qml_accessibility import click, find_control, load_main_window
+from test_qml_accessibility import (
+    card_part,
+    click,
+    find_control,
+    find_visual_child,
+    load_main_window,
+    press,
+)
 
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
@@ -25,7 +33,9 @@ def window(tmp_path, request):
         )
     problems = ProblemsViewModel(store, translator, logs=tmp_path / "logs")
     problems.refresh()
-    application, engine, window, *_ = load_main_window(problems=problems, translator=translator)
+    application, engine, window, *_ = load_main_window(
+        problems=problems, translator=translator, home_store=store
+    )
     window.resize(1000, 700)
     window.setProperty("panelVisible", True)
     window.requestActivate()
@@ -112,3 +122,43 @@ def test_the_action_does_its_work_and_a_narrow_window_is_filled(window):
     click(window, "problemAction")
     assert not sheet.property("opened")
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 2
+
+
+def test_details_on_the_builder_card_opens_that_builds_problem(window):
+    store = window.problems._store
+    store.record_event("o/setu", 58, "builder_failed", "disk full")
+    build = store.problems(repository="o/setu", number=58)[0]
+    store.record_problem("app", "stopped", "unknown", "", "newer", at=datetime.now(timezone.utc))
+    window._home_view_model.refreshStore()
+    window.app.processEvents()
+    details = card_part(window, "builderCard", "Secondary")
+    assert details.property("text") == "Details"
+    name = QAccessible.queryAccessibleInterface(details).text(QAccessible.Text.Name)
+    assert name == "Details: The build of #58 stopped"
+
+    press(window, "builderCard", "Secondary")
+
+    assert window.problems.current["id"] == build.id
+    assert window.findChild(QObject, "problemSheet").property("opened")
+
+
+def test_only_an_activity_line_with_a_problem_has_a_details_link(window):
+    home = window._home_view_model
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
+    home.showProblem(1)
+    home.append("INFO", "a normal line")
+    rows = find_control(window, "homeActivity")
+    QMetaObject.invokeMethod(rows, "forceLayout")  # Else it makes its rows at the next drawing.
+    found = [
+        find_visual_child(row, "homeActivityDetails")
+        for row in sorted(rows.property("contentItem").childItems(), key=lambda row: row.y())
+    ]
+    links = [link for link in found if link is not None]
+    assert [link.property("visible") for link in links] == [True, False]
+    name = QAccessible.queryAccessibleInterface(links[0]).text(QAccessible.Text.Name)
+    assert name == "Details: Autopilot stopped: Something went wrong."
+
+    QMetaObject.invokeMethod(links[0], "clicked")
+    window.app.processEvents()
+
+    assert window.problems.current["id"] == 1

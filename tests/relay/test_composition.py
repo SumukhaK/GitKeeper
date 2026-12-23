@@ -1260,6 +1260,66 @@ def test_the_window_counts_and_acts_on_open_problems(relay):
         assert store.get(REPO, 19).phase is Phase.ci_pending  # From there to a review.
 
 
+def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
+    QApplication.instance() or QApplication([])
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    stepped = threading.Event()
+
+    class Failing:
+        steps = 0
+
+        def __init__(self, worker_store):
+            self.store = worker_store
+
+        def step(self, now):
+            self.steps += 1
+            if self.steps == 1:
+                for source in ("fix", "Watching GitHub"):
+                    self.store.record_problem(source, "stopped", "worker.failed", "", "", at=now)
+                return "PR #5: the fix failed"
+            stepped.set()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=Failing,
+        )
+    ) as app:
+        app.start()
+        deadline = time.monotonic() + 5
+        linked = []
+        while not linked or not stepped.is_set() or app.reviews.lastProblemId:
+            assert time.monotonic() < deadline, (app.home.activity, app.reviews.lastProblemId)
+            app._step_wanted.set()
+            QApplication.processEvents()
+            linked = [r["problem"] for r in app.home.activity if r["problem"]]
+        assert store.problem(linked[0]).source == "fix"
+
+
+def test_no_other_loops_line_comes_between_a_line_and_its_problem(relay):
+    config, store = relay
+    posted = []
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        other = threading.Thread(target=lambda: app._post("other line"))
+
+        def line_posted(line):
+            posted.append(line)
+            if line == "failed line":
+                other.start()
+                other.join(0.2)  # Time enough to come in between.
+
+        app.reviews.autopilot_status_posted.connect(line_posted, Qt.ConnectionType.DirectConnection)
+        app.reviews.problem_posted.connect(posted.append, Qt.ConnectionType.DirectConnection)
+        app._post("failed line", 7)
+        other.join(5)
+    assert posted == ["failed line", 7, "other line", 0]
+
+
 def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
     config, store = relay
 
