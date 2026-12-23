@@ -724,7 +724,7 @@ _RELAY_READS = (
     ("get_issue", (REPOSITORY, PR_NUMBER)),
     ("get_commit_diff", (REPOSITORY, BASE_SHA, HEAD_SHA)),
     ("get_check_annotations", (REPOSITORY, RUN_ID)),
-    ("next_task_issue", (REPOSITORY,)),
+    ("task_candidates", (REPOSITORY,)),
 )
 
 
@@ -853,14 +853,14 @@ def test_get_check_annotations_formats_and_caps_at_fifty():
     )
 
 
-def test_next_task_issue_skips_all_issues_linked_by_open_prs():
+def test_task_candidates_skips_all_issues_linked_by_open_prs():
     pull = _replace(_issue_payload(61), ("pull_request",), {"url": "pr"})
     client, opener = _client(
         _Response([_issue_payload(60), pull, _issue_payload(62)]),
         _Response([{"number": PR_NUMBER, "body": "Closes #60\nFixes #61"}]),
         _Response([]),
     )
-    assert client.next_task_issue(REPOSITORY).number == 62
+    assert client.task_candidates(REPOSITORY)[0].number == 62
     assert [call["url"] for call in opener.calls] == [
         f"{API}/repos/{REPOSITORY}/issues?state=open&labels=task&sort=created&direction=asc",
         f"{API}/repos/{REPOSITORY}/pulls?state=open&per_page=100",
@@ -868,7 +868,7 @@ def test_next_task_issue_skips_all_issues_linked_by_open_prs():
     ]
 
 
-def test_next_task_issue_skips_tasks_already_merged_into_develop():
+def test_task_candidates_skips_tasks_already_merged_into_develop():
     client, _ = _client(
         _Response([_issue_payload(60), _issue_payload(61), _issue_payload(62)]),
         _Response([]),
@@ -880,24 +880,24 @@ def test_next_task_issue_skips_tasks_already_merged_into_develop():
             ]
         ),
     )
-    assert client.next_task_issue(REPOSITORY).number == 61
+    assert client.task_candidates(REPOSITORY)[0].number == 61
 
 
-def test_next_task_issue_returns_none_when_every_task_has_shipped():
+def test_task_candidates_are_empty_when_every_task_has_shipped():
     client, opener = _client(
         _Response([_issue_payload(60)]),
         _Response([]),
         _Response([{"number": 70, "merged_at": "2026-12-10T10:00:00Z", "body": "Fixes #60"}]),
     )
-    assert client.next_task_issue(REPOSITORY) is None
+    assert client.task_candidates(REPOSITORY) == []
     assert len(opener.calls) == 3
 
 
 @pytest.mark.parametrize("closed", [{}, [[]]])
-def test_next_task_issue_rejects_unexpected_closed_pull_shapes(closed):
+def test_task_candidates_rejects_unexpected_closed_pull_shapes(closed):
     client, _ = _client(_Response([_issue_payload(60)]), _Response([]), _Response(closed))
     with pytest.raises(GitHubResponseError):
-        client.next_task_issue(REPOSITORY)
+        client.task_candidates(REPOSITORY)
 
 
 def test_create_pull_request_posts_the_branch_and_returns_the_url():
@@ -926,17 +926,17 @@ def test_blocked_by_issue_numbers_keeps_only_open_blockers():
     )
 
 
-def test_next_task_issue_returns_none_when_tasks_are_empty_or_all_linked():
+def test_task_candidates_are_empty_when_tasks_are_empty_or_all_linked():
     client, _ = _client(_Response([]))
-    assert client.next_task_issue(REPOSITORY) is None
+    assert client.task_candidates(REPOSITORY) == []
     client, _ = _client(
         _Response([_issue_payload(61)]),
         _Response([{"number": PR_NUMBER, "body": "Resolves #61"}]),
     )
-    assert client.next_task_issue(REPOSITORY) is None
+    assert client.task_candidates(REPOSITORY) == []
 
 
-def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
+def test_task_candidates_follows_pagination_for_tasks_and_open_prs():
     task_page = f"{API}/repos/{REPOSITORY}/issues?state=open&page=2"
     pr_page = f"{API}/repos/{REPOSITORY}/pulls?state=open&page=2"
     client, opener = _client(
@@ -945,7 +945,7 @@ def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
         _Response([{"number": PR_NUMBER, "body": None}], {"Link": f'<{pr_page}>; rel="next"'}),
         _Response([{"number": 43, "body": "Closes #61"}]),
     )
-    assert client.next_task_issue(REPOSITORY) is None
+    assert client.task_candidates(REPOSITORY) == []
     assert len(opener.calls) == 4
 
 
@@ -961,8 +961,8 @@ def test_next_task_issue_follows_pagination_for_tasks_and_open_prs():
         ("get_issue", _replace(_issue_payload(61), ("body",), 1)),
         ("get_check_annotations", {}),
         ("get_check_annotations", [{"path": "a", "start_line": 0, "message": "bad"}]),
-        ("next_task_issue", {}),
-        ("next_task_issue", ([_issue_payload(61)], [{}])),
+        ("task_candidates", {}),
+        ("task_candidates", ([_issue_payload(61)], [{}])),
     ],
 )
 def test_relay_reads_reject_unexpected_shapes(method, payload):
@@ -970,7 +970,7 @@ def test_relay_reads_reject_unexpected_shapes(method, payload):
         (REPOSITORY, RUN_ID)
         if method == "get_check_annotations"
         else (REPOSITORY,)
-        if method == "next_task_issue"
+        if method == "task_candidates"
         else (REPOSITORY, 61)
     )
     responses = payload if isinstance(payload, tuple) else (payload,)

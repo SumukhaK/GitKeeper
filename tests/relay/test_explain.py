@@ -57,7 +57,9 @@ def test_every_code_has_its_own_texts_and_one_known_action(code):
 def test_the_action_fits_the_failure():
     assert explain("crash.thread").action == "start"
     assert explain("github.auth").action == "sign_in"
-    assert explain("review.unreadable").action == "re_review"
+    assert explain("review.unreadable").action == "reset"
+    assert explain("review.asks_missing").action == "reset"
+    assert explain("github.stale_head").action == "none"
     assert explain("github.unavailable").action == "none"
 
 
