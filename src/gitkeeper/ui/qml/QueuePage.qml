@@ -39,6 +39,10 @@ ColumnLayout {
     function move(how) {
         change(() => queueViewModel[how](list.currentItem.row.task.key))
     }
+    function undo() {
+        held = ""
+        change(() => queueViewModel.undo())
+    }
     function pickUpOrDrop(task) {
         held = held ? "" : task.key
         heldFrom = task.position - 1
@@ -173,7 +177,7 @@ ColumnLayout {
     Shortcut {
         sequences: [StandardKey.Undo]
         enabled: root.active && !filter.activeFocus
-        onActivated: root.change(() => root.queueViewModel.undo())
+        onActivated: root.undo()
     }
     Shortcut {
         sequence: "Esc"
@@ -302,6 +306,6 @@ ColumnLayout {
         id: toast
         parent: list; z: 2
         anchors { bottom: parent.bottom; bottomMargin: theme.space12; horizontalCenter: parent.horizontalCenter }
-        onUndoRequested: root.change(() => root.queueViewModel.undo())
+        onUndoRequested: root.undo()
     }
 }
