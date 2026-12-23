@@ -125,6 +125,16 @@ def test_a_run_that_cannot_be_saved_is_logged_and_does_not_raise(tmp_path, caplo
     assert "Could not save a model run" in caplog.text
 
 
+def test_a_run_keeps_its_id_when_cleaning_up_fails(tmp_path, caplog, monkeypatch) -> None:
+    def locked(archive, now) -> None:
+        raise PermissionError("the file is in use")
+
+    monkeypatch.setattr(RunArchive, "prune", locked)
+    run_id = save(RunArchive(tmp_path))
+    assert saved(tmp_path) == [run_id]
+    assert "Could not delete old model runs: the file is in use" in caplog.text
+
+
 def test_the_owners_settings_decide_what_is_kept(tmp_path) -> None:
     store = RelayStore(tmp_path / "relay.sqlite3")
     assert archive_for(store) == RunArchive(tmp_path.resolve(), keep_days=14, enabled=True)
