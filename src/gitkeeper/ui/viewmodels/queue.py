@@ -23,6 +23,7 @@ from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.role_cards import seal
 
 _HUES = 4
+_UNDO_STEPS = 20
 _STORAGE = ""  # the errors entry that belongs to this computer, not to a repository
 
 
@@ -38,6 +39,11 @@ class _Loaded:
     unseen: set[TaskKey] = field(default_factory=set)
     blocked_by: dict[TaskKey, tuple[int, ...]] = field(default_factory=dict)
     parked: dict[str, list[dict]] = field(default_factory=dict)
+
+
+def _key(key: str) -> TaskKey:
+    repository, number = key.rsplit("#", 1)
+    return repository, int(number)
 
 
 def _name(repository: str) -> str:
@@ -75,6 +81,8 @@ class QueueViewModel(QObject):
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
         self._filter, self._loading = "", False
+        self._undo: deque[QueueState] = deque(maxlen=_UNDO_STEPS)
+        self._announcement = self._last_move = ""
         self._updated, self._offline, self._notice = "", False, ""
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
@@ -91,6 +99,8 @@ class QueueViewModel(QObject):
     parked = Property("QVariantList", lambda self: self._parked_rows(), notify=changed)
     waiting = Property(int, lambda self: self._can_start(), notify=changed)
     updated = Property(str, lambda self: self._updated, notify=changed)
+    announcement = Property(str, lambda self: self._announcement, notify=changed)
+    lastMove = Property(str, lambda self: self._last_move, notify=changed)
     notice = Property(str, lambda self: self._notice, notify=changed)
     offline = Property(bool, lambda self: self._offline, notify=changed)
     errors = Property(
@@ -110,7 +120,44 @@ class QueueViewModel(QObject):
     @Slot(str)
     def setMode(self, mode: str) -> None:
         if mode in (MIXED, GROUPED) and mode != self._state.mode:
-            self._edit(lambda state: replace(state, mode=mode))
+            self._edit(replace(self._state, mode=mode))
+
+    @Slot(str)
+    def moveUp(self, key: str) -> None:
+        self._move(key, self._place(key) - 1)
+
+    @Slot(str)
+    def moveDown(self, key: str) -> None:
+        self._move(key, self._place(key) + 1)
+
+    @Slot(str)
+    def moveToTop(self, key: str) -> None:
+        self._move(key, 0)
+
+    @Slot(str)
+    def moveToBottom(self, key: str) -> None:
+        self._move(key, len(self._order()) - 1)
+
+    @Slot(str, int)
+    def moveTo(self, key: str, index: int) -> None:
+        self._move(key, index)
+
+    @Slot(str, int)
+    def moveGroup(self, repository: str, index: int) -> None:
+        if self._reorder(queue_order.move_group(self._state, repository, index)):
+            groups = list(dict.fromkeys(name for name, _ in self._order()))
+            self._say_moved(_name(repository), groups.index(repository) + 1, len(groups))
+
+    @Slot(str)
+    def arrange(self, how: str) -> None:
+        if self._reorder(queue_order.arrange(self._state, how, self._tasks.values())):
+            self._say(self._translator.text("queuePage.arranged"))
+
+    @Slot()
+    def undo(self) -> None:
+        if self._undo:
+            self._edit(queue_order.adopt(self._state, self._undo.pop()))
+            self._say(self._translator.text("queuePage.undone"), "")
 
     @Slot(str)
     def toggleRepository(self, repository: str) -> None:
@@ -204,10 +251,41 @@ class QueueViewModel(QObject):
         self._loading = False
         self.changed.emit()
 
-    def _edit(self, change: Callable[[QueueState], QueueState]) -> None:
+    def _place(self, key: str) -> int:
+        return self._order().index(_key(key))
+
+    def _move(self, name: str, index: int) -> None:
+        """Move a task to the place of the task that is now at index of the list."""
+        key, order = _key(name), self._order()
+        there = order[max(0, min(index, len(order) - 1))]
+        to_index = queue_order.effective_order(self._state).index(there)
+        if self._reorder(queue_order.move(self._state, key, to_index)):
+            task = f"{_name(key[0])} #{key[1]}"
+            self._say_moved(task, self._place(name) + 1, len(order))
+
+    def _reorder(self, state: QueueState) -> bool:
+        if state == self._state:
+            return False
+        self._undo.append(self._state)
+        self._edit(state)
+        return True
+
+    def _say_moved(self, what: str, position: int, total: int) -> None:
+        place = {"task": what, "position": position, "total": total}
+        self._say(
+            self._translator.message("queuePage.movedTo", place),
+            self._translator.message("queuePage.moved", place),
+        )
+
+    def _say(self, announcement: str, last_move: str | None = None) -> None:
+        self._announcement = announcement
+        self._last_move = announcement if last_move is None else last_move
+        self.changed.emit()
+
+    def _edit(self, state: QueueState) -> None:
         """Change the order on screen now, and the saved one in the background."""
-        self._state, self._edits = change(self._state), self._edits + 1
-        self._save(lambda store: store.update_queue(change))
+        self._state, self._edits = state, self._edits + 1
+        self._save(lambda store: store.update_queue(lambda saved: queue_order.adopt(saved, state)))
         self.changed.emit()
 
     def _save(self, save: Callable[[RelayStore], object]) -> None:
