@@ -53,6 +53,7 @@ def _name(repository: str) -> str:
 class QueueViewModel(QObject):
     changed = Signal()
     _loaded = Signal(object, int)
+    _stored = Signal()
     _save_failed = Signal(str)
     _prompt_ready = Signal(str, str)
 
@@ -87,6 +88,7 @@ class QueueViewModel(QObject):
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
         self._loaded.connect(self._apply)
+        self._stored.connect(self._show_saved)
         self._save_failed.connect(self._show_save_failure)
         self._prompt_ready.connect(self._copy_prompt)
         self._translator.changed.connect(self.changed.emit)
@@ -120,6 +122,9 @@ class QueueViewModel(QObject):
     @Slot(str)
     def setMode(self, mode: str) -> None:
         if mode in (MIXED, GROUPED) and mode != self._state.mode:
+            # Undo takes back an order, not this choice.
+            chosen = [replace(state, mode=mode) for state in self._undo]
+            self._undo = deque(chosen, maxlen=_UNDO_STEPS)
             self._edit(replace(self._state, mode=mode))
 
     @Slot(str)
@@ -252,11 +257,14 @@ class QueueViewModel(QObject):
         self.changed.emit()
 
     def _place(self, key: str) -> int:
-        return self._order().index(_key(key))
+        order, key = self._order(), _key(key)
+        return order.index(key) if key in order else -1
 
     def _move(self, name: str, index: int) -> None:
         """Move a task to the place of the task that is now at index of the list."""
         key, order = _key(name), self._order()
+        if key not in order:  # a refresh took it off the list
+            return
         there = order[max(0, min(index, len(order) - 1))]
         to_index = queue_order.effective_order(self._state).index(there)
         if self._reorder(queue_order.move(self._state, key, to_index)):
@@ -265,6 +273,7 @@ class QueueViewModel(QObject):
 
     def _reorder(self, state: QueueState) -> bool:
         if state == self._state:
+            self._announcement = self._last_move = ""
             return False
         self._undo.append(self._state)
         self._edit(state)
@@ -284,8 +293,13 @@ class QueueViewModel(QObject):
 
     def _edit(self, state: QueueState) -> None:
         """Change the order on screen now, and the saved one in the background."""
-        self._state, self._edits = state, self._edits + 1
-        self._save(lambda store: store.update_queue(lambda saved: queue_order.adopt(saved, state)))
+        self._state, self._edits, self._notice = state, self._edits + 1, ""
+
+        def save(store: RelayStore) -> None:
+            store.update_queue(lambda saved: queue_order.adopt(saved, state))
+            self._stored.emit()
+
+        self._save(save)
         self.changed.emit()
 
     def _save(self, save: Callable[[RelayStore], object]) -> None:
@@ -300,6 +314,10 @@ class QueueViewModel(QObject):
                         self._saves.popleft()(store)
             except (sqlite3.Error, StorageUnavailable):
                 self._save_failed.emit(str(StorageUnavailable()))
+
+    def _show_saved(self) -> None:
+        self._notice = self._translator.text("queuePage.saved")
+        self.changed.emit()
 
     def _show_save_failure(self, message: str) -> None:
         self._errors = self._errors | {_STORAGE: message}
