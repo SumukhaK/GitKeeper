@@ -16,6 +16,9 @@ ColumnLayout {
     readonly property string offlineText: !model.offline ? ""
         : model.updated ? t["queuePage.offlineSince"].replace("{time}", model.updated)
         : t["queuePage.offline"]
+    // An empty strip would still push the rows down.
+    readonly property bool needed: note !== "" || model.offline || model.errors.length > 0
+        || (model.loading && empty)
     spacing: theme.space8
     Theme { id: theme }
 

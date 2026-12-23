@@ -109,7 +109,7 @@ ColumnLayout {
 
     Loader {
         Layout.fillWidth: true
-        active: !!root.queueViewModel
+        active: !!root.queueViewModel; visible: !!item && item.needed
         sourceComponent: QueueStates { model: root.queueViewModel }
     }
 
