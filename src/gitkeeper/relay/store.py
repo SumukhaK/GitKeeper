@@ -47,16 +47,16 @@ CREATE TABLE IF NOT EXISTS run_usage (
     cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
     cost REAL, outcome TEXT NOT NULL, run_id TEXT NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS task_queue (
-    repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
-    first_seen TEXT NOT NULL, seen INTEGER NOT NULL,
-    PRIMARY KEY (repository, number)
-);
 CREATE TABLE IF NOT EXISTS problems (
     id INTEGER PRIMARY KEY, first_at TEXT NOT NULL, last_at TEXT NOT NULL,
     count INTEGER NOT NULL, source TEXT NOT NULL, severity TEXT NOT NULL,
     code TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL,
     summary TEXT NOT NULL, detail TEXT NOT NULL, run_id TEXT NOT NULL, resolved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS task_queue (
+    repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
+    first_seen TEXT NOT NULL, seen INTEGER NOT NULL,
+    PRIMARY KEY (repository, number)
 );
 """
 

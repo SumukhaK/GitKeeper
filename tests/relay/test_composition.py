@@ -1039,6 +1039,24 @@ def test_the_next_task_follows_the_saved_order_after_a_restart(relay):
     assert saved.group_order == (REPO, other)
 
 
+def test_the_queue_page_and_the_next_task_share_one_saved_order(relay):
+    config, store = relay
+    github = github_client()
+    github.task_candidates.return_value = [
+        TaskCandidate(REPO, number, "Task", "", f"2026-12-0{number}T09:00:00Z", 0)
+        for number in (1, 2)
+    ]
+    store.save_queue(QueueState(((REPO, 2), (REPO, 1))))
+    with closing(compose(config, github=github, store=store, database=store.path)) as app:
+        app.queue.refresh()
+        deadline = time.monotonic() + 5
+        while app.queue.loading and time.monotonic() < deadline:
+            QApplication.processEvents()
+        rows = [(row["number"], row["state"]) for row in app.queue.rows]
+    assert rows == [(2, "next"), (1, "ready")]
+    assert _next_task_finder(config, github, {}, store.path)().number == 2
+
+
 def test_the_queue_is_saved_only_when_it_changed(relay, monkeypatch):
     _, store = relay
     github = github_client()
@@ -1124,7 +1142,8 @@ def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
     config, store = relay
     app = compose(config, github=github_client(), store=store, database=store.path)
-    joined = []
-    monkeypatch.setattr(app.reviews._refresh_thread, "join", lambda *a: joined.append(1))
+    joined, worker = [], app.reviews._refresh_thread
+    join = worker.join
+    monkeypatch.setattr(worker, "join", lambda *a: (joined.append(1), join(*a)))
     app.close()
     assert joined == [1]

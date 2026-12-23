@@ -9,6 +9,9 @@ Item {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
+    // Settings' repositories in their order, which gives each seal its colour.
+    property var repositories: []
+    readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
@@ -20,6 +23,22 @@ Item {
         var colors = { working: theme.pass, OK: theme.pass, WARN: theme.accent,
             auth_needed: theme.fail, error: theme.fail, ERROR: theme.fail }
         return colors[value] || theme.muted
+    }
+
+    BuilderDialog {
+        id: builderDialog
+        homeViewModel: root.homeViewModel
+        onStartRequested: function(repository, number) {
+            root.homeViewModel.startBuilder(repository, number)
+        }
+    }
+
+    TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
+    Timer { id: copied; interval: 2000 }
+    function copyWorkerPrompt() {
+        copyBuffer.text = homeViewModel.nextTaskPrompt
+        copyBuffer.selectAll(); copyBuffer.copy()
+        copied.restart()
     }
 
     Timer {
@@ -38,7 +57,7 @@ Item {
     // the same length can fire just early and skip every other lookup.
     Timer {
         objectName: "nextTaskTimer"; interval: 1000; repeat: true
-        running: root.active && root.homeViewModel !== null && !nextTaskCard.busy
+        running: root.active && root.homeViewModel !== null && !building
         onTriggered: root.homeViewModel?.refreshNextTask()
     }
 
@@ -180,52 +199,6 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
-            Rectangle {
-                id: reviewChip
-                objectName: "homeReviewChip"
-                readonly property int roundNumber: root.homeViewModel
-                    ? Math.min(root.homeViewModel.currentReviewRounds + 1,
-                        root.homeViewModel.maxReviewRounds) : 0
-                readonly property bool reReview: root.homeViewModel
-                    ? root.homeViewModel.currentReviewRounds > 0 : false
-                property string accessibleLabel: {
-                    var pattern = reReview ? t["home.reReviewRoundAccessible"]
-                        : t["home.reviewRoundAccessible"]
-                    return pattern.replace("{n}", roundNumber)
-                        .replace("{max}", root.homeViewModel ? root.homeViewModel.maxReviewRounds : 0)
-                        .replace("{pr}", root.homeViewModel ? root.homeViewModel.currentPrNumber : 0)
-                }
-                visible: root.homeViewModel?.hasCurrentReview ?? false
-                implicitWidth: reviewChipText.implicitWidth + 16
-                implicitHeight: 18
-                radius: 4
-                color: root.homeViewModel?.currentPhase === "blocked"
-                    ? theme.chipFailFill : theme.chipAccentFill
-                border.color: root.homeViewModel?.currentPhase === "blocked"
-                    ? theme.chipFailStroke : theme.chipAccentStroke
-                Accessible.name: accessibleLabel
-                Text {
-                    id: reviewChipText
-                    objectName: "homeReviewChipText"
-                    anchors.centerIn: parent
-                    property string accessibleLabel: reviewChip.accessibleLabel
-                    text: {
-                        var pattern = reviewChip.reReview ? t["home.reReviewRound"]
-                            : t["home.reviewRound"]
-                        return pattern.replace("{n}", reviewChip.roundNumber)
-                            .replace("{max}", root.homeViewModel.maxReviewRounds)
-                    }
-                    color: root.homeViewModel?.currentPhase === "blocked"
-                        ? theme.fail : theme.accent
-                    font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
-                    font.capitalization: Font.AllUppercase
-                    Accessible.name: accessibleLabel
-                }
-            }
-            Item { Layout.fillWidth: true }
-        }
-        RowLayout {
-            Layout.fillWidth: true
             Repeater {
                 model: [
                     { name: "homeStart", label: t["home.start"], action: "start",
@@ -237,8 +210,7 @@ Item {
                 ]
                 delegate: GkButton {
                     objectName: modelData.name; text: modelData.label; tone: modelData.tone
-                    property string accessibleLabel: modelData.label + " GitKeeper"
-                    Accessible.name: accessibleLabel; compact: true
+                    compact: true
                     onClicked: root.homeViewModel[modelData.action]()
                 }
             }
@@ -261,7 +233,7 @@ Item {
             GkButton {
                 objectName: "homeAutoFollow"; tone: "ghost"; compact: true
                 text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
-                Accessible.name: "Toggle auto-follow"; onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
+                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
             }
         }
         ColumnLayout {
@@ -270,7 +242,7 @@ Item {
             Label { text: t["home.signInCommands"]; color: theme.text; font.pixelSize: 12 }
             TextArea {
                 objectName: "homeAuthCommands"
-                property string accessibleLabel: "Sign-in commands"
+                property string accessibleLabel: t["home.signInCommands"]
                 Accessible.name: accessibleLabel
                 readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
                 Layout.fillWidth: true; Layout.preferredHeight: 64
@@ -279,15 +251,14 @@ Item {
             }
             GkButton {
                 objectName: "homeOpenTerminal"; text: t["home.openTerminal"]; tone: "secondary"
-                property string accessibleLabel: "Open a terminal for sign-in"
-                Accessible.name: accessibleLabel; compact: true
+                compact: true
                 onClicked: root.homeViewModel.openTerminal()
             }
             Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 11 }
             TextField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
-                property string accessibleLabel: "Command for the third retry"
+                property string accessibleLabel: t["home.thirdRetry"]
                 Accessible.name: accessibleLabel
                 Layout.fillWidth: true; placeholderText: "gh auth login"
                 color: theme.text; placeholderTextColor: theme.dim
@@ -295,18 +266,39 @@ Item {
             }
             GkButton {
                 objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"
-                property string accessibleLabel: "Run the third auth retry"
-                Accessible.name: accessibleLabel; compact: true
+                compact: true
                 onClicked: root.homeViewModel.retryAuth(retryCommand.text)
             }
         }
 
-        NextTaskCard {
-            id: nextTaskCard
+        GridLayout {
+            objectName: "homeCards"
             Layout.fillWidth: true
-            homeViewModel: root.homeViewModel
-            onStartRequested: function(repository, number) {
-                root.homeViewModel.startBuilder(repository, number)
+            columns: root.Window.width < 760 ? 1 : 2
+            columnSpacing: 14; rowSpacing: 14
+            uniformCellWidths: true
+
+            RoleCard {
+                objectName: "builderCard"
+                Layout.fillWidth: true
+                roleName: t["home.builder"]
+                card: Object.assign({}, root.homeViewModel?.builderCard,
+                    copied.running ? { secondary: t["reviews.copied"] } : {})
+                repositories: root.repositories
+                motionEnabled: root.motionEnabled
+                onPrimaryClicked: builderDialog.open()
+                onSecondaryClicked: root.copyWorkerPrompt()
+            }
+            RoleCard {
+                objectName: "reviewerCard"
+                Layout.fillWidth: true
+                roleName: t["home.reviewer"]
+                card: root.homeViewModel?.reviewerCard ?? ({})
+                repositories: root.repositories
+                motionEnabled: root.motionEnabled
+                onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
+                    : root.homeViewModel.openReviewsFor(card.repository, card.number)
+                onSecondaryClicked: root.homeViewModel.openReviewsFor(card.repository, card.number)
             }
         }
 
@@ -318,12 +310,13 @@ Item {
             ListView {
                 id: activity
                 objectName: "homeActivity"
-                property string accessibleLabel: "Activity log"
+                property string accessibleLabel: t["home.activityLog"]
                 Accessible.name: accessibleLabel
                 Layout.row: root.quotaStacked ? 1 : 0
                 Layout.column: 0
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
+                Layout.minimumHeight: 44
                 clip: true
                 model: root.homeViewModel ? root.homeViewModel.activity : []
                 onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
@@ -346,10 +339,11 @@ Item {
                 Layout.row: 0
                 Layout.column: root.quotaStacked ? 0 : 1
                 Layout.fillWidth: true
-                Layout.fillHeight: !root.quotaStacked
+                Layout.fillHeight: true
                 Layout.preferredWidth: root.quotaStacked ? -1 : 2
                 Layout.preferredHeight: root.quotaStacked ? 250 : -1
-                Layout.minimumHeight: root.quotaStacked ? 250 : 0
+                Layout.maximumHeight: root.quotaStacked ? 250 : Infinity
+                Layout.minimumHeight: root.quotaStacked ? 130 : 0
             }
         }
     }
