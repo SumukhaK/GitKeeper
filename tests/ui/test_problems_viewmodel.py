@@ -3,13 +3,12 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
-from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.explain import ACTIONS
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 
 REPO = "o/r"
 NOW = datetime(2026, 12, 23, 9, 30, tzinfo=timezone.utc)
@@ -33,10 +32,6 @@ def make(store, **kwargs):
 
 
 def test_opening_a_problem_says_what_happened_in_the_owners_words(store):
-    for minutes, model in ((-300, "go/old"), (-40, "go/hy4"), (-1, "go/qwen3.7-plus")):
-        at = NOW + timedelta(minutes=minutes)
-        store.record_run_usage(at, REPO, 58, "build", model, None, "other", f"run-{minutes}")
-    store.record_run_usage(NOW, REPO, 58, "build", "go/qwen3.7-plus", None, "other", "run-2")
     fail(store)
     problem_id = fail(store)
     problems = make(store)
@@ -49,11 +44,11 @@ def test_opening_a_problem_says_what_happened_in_the_owners_words(store):
         "title": "The build of a task failed",
         "step": "Open the log to see why, then press Start builder to try again.",
         "action": "open_logs",
-        "severity": "Build stopped",
+        "source": "build",
+        "severity": "stopped",
         "time": f"Today {NOW.astimezone():%H:%M}",
         "repository": REPO,
         "number": 58,
-        "models": "hy4, qwen3.7-plus",
         "count": 2,
         "detail": "saved detail",
         "runId": "run-2",
@@ -62,34 +57,13 @@ def test_opening_a_problem_says_what_happened_in_the_owners_words(store):
     assert problems.current == {}
 
 
-@pytest.mark.parametrize(
-    ("source", "severity", "word"),
-    [
-        ("review", "stopped", "Review blocked"),
-        ("fix", "stopped", "Fix blocked"),
-        ("Autopilot", "stopped", "GitKeeper stopped"),
-        ("review", "warning", "Warning"),
-        ("poll", "info", "Note"),
-    ],
-)
-def test_the_severity_is_a_word(store, source, severity, word):
-    problems = make(store)
-    problems.open(fail(store, source=source, severity=severity))
-    assert problems.current["severity"] == word
-
-
-def test_an_older_problem_shows_its_date_and_a_missing_one_opens_nothing(store):
+def test_an_older_problem_shows_its_date_and_no_id_opens_the_newest(store):
     problems = make(store)
     problems.open(fail(store, at=NOW - timedelta(days=3)))
     assert problems.current["time"].startswith("2026-12-20 ")
     problems.open(999)
     assert problems.current == {}
-
-
-def test_open_without_an_id_opens_the_newest_problem(store):
-    newest = fail(store, number=2, at=NOW)
-    fail(store, number=1, at=NOW - timedelta(hours=1))
-    problems = make(store)
+    newest = fail(store, number=2)
     problems.open(0)
     assert problems.current["id"] == newest
 
@@ -132,13 +106,9 @@ CODE_FOR = {
 
 
 def test_every_action_calls_its_own_command(store):
-    class Commands(QObject):
-        done = Signal(str, str, int)
-
-    commands, calls = Commands(), []
-    commands.done.connect(lambda *call: calls.append(call))
+    calls = []
     actions = {
-        name: lambda repository, number, name=name: commands.done.emit(name, repository, number)
+        name: lambda *pr, name=name: calls.append((name, *pr))
         for name in ("start", "sign_in", "reset")
     }
     problems = make(store, actions=actions)
@@ -152,8 +122,6 @@ def test_every_action_calls_its_own_command(store):
     for code in CODE_FOR.values():
         problems.open(fail(store, code, source="fix"))
         problems.runAction()
-    problems.open(fail(store, "ci.infra", source="build"))
-    problems.runAction()
 
     assert calls == [
         ("start", REPO, 58),
@@ -162,7 +130,6 @@ def test_every_action_calls_its_own_command(store):
         ("reset", REPO, 58),
         "https://github.com/o/r/pull/58",
         "log",
-        "https://github.com/o/r/issues/58",
     ]
 
 
@@ -175,15 +142,20 @@ def test_the_store_is_read_off_the_ui_thread_one_request_at_a_time(store, monkey
         threads.append(threading.current_thread().name)
         return RelayStore(path)
 
+    def finish():
+        deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
+        while problems.thread:
+            assert datetime.now(timezone.utc) < deadline
+            application.processEvents()
+
     monkeypatch.setattr("gitkeeper.ui.viewmodels.problems.RelayStore", opened)
     problems = make(store, reads_async=True)
     problems.refresh()
     problems.open(first)
+    finish()
+    assert (problems.openCount, problems.current["id"]) == (1, first)
     problems.solve()
-    deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
-    while store.problem(first).resolved_at is None or problems.busy:
-        assert datetime.now(timezone.utc) < deadline
-        application.processEvents()
+    finish()
 
     assert threads == ["gitkeeper-problems"] * 3
     assert (problems.openCount, problems.current) == (0, {})

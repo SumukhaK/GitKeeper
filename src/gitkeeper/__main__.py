@@ -41,6 +41,7 @@ from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
@@ -127,6 +128,7 @@ class Composition:
     _last_ignored: str = ""
     _owner: str = field(default="", repr=False)
     translator: Any = None
+    problems: ProblemsViewModel | None = None
 
     def follow_owner(self, owner: str) -> None:
         """Point the poller at the account that is now signed in."""
@@ -240,7 +242,8 @@ class Composition:
         self._stop.set()
         self.wake.set()
         self._step_wanted.set()
-        for thread in (self._thread, self._stepper, self.reviews._refresh_thread):
+        reading = self.problems.thread if self.problems else None
+        for thread in (self._thread, self._stepper, self.reviews._refresh_thread, reading):
             if thread is not None:
                 thread.join()
         self.store.close()
@@ -428,6 +431,18 @@ def compose(
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
 
+    problems = ProblemsViewModel(
+        store,
+        translator,
+        actions={
+            "start": lambda *_: home.start(),
+            "sign_in": lambda *_: home.openTerminal(),
+            "reset": reviews.reset,
+        },
+        reads_async=reviews_async,
+    )
+    reviews.refreshed.connect(problems.refresh)
+
     def changed(result: Any) -> None:
         for line in _activity_lines(result):
             reviews.autopilot_status_posted.emit(line)
@@ -467,6 +482,7 @@ def compose(
         runtime=runtime,
         wake=wake,
         translator=translator,
+        problems=problems,
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
