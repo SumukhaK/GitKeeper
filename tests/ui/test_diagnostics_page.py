@@ -19,13 +19,19 @@ def go(window, entry="shortcut"):  # noqa: F811
     window.app.processEvents()
 
 
+def draw(window):  # noqa: F811
+    """Draws a frame now: a list makes its rows only then."""
+    window.app.processEvents()
+    assert not window.grabWindow().isNull()
+
+
 def page(window):  # noqa: F811
     return window.findChild(QObject, "handscrollPages").property("currentIndex")
 
 
 def rows(window):  # noqa: F811
     """What a screen reader says for each row, from the top."""
-    QTest.qWait(20)  # The list makes its rows when the next frame is drawn.
+    draw(window)
     children = find_control(window, "diagnosticsList").property("contentItem").childItems()
     found = [item for item in children if item.objectName().startswith("problemRow")]
     return [
