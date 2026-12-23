@@ -233,11 +233,8 @@ class HomeViewModel(QObject):
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
-        self._data, self._refresh_running, self._refresh_queue = (
-            home_snapshot.HomeSnapshot(),
-            False,
-            [],
-        )
+        self._data = home_snapshot.HomeSnapshot()
+        self._refresh_running, self._refresh_queue = False, []
         self._next_task = next_task
         self._next_task_async = next_task_async
         self._next_task_interval = next_task_interval

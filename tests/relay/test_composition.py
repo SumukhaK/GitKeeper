@@ -1,7 +1,6 @@
 import base64
 import sqlite3
 import threading
-import time
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -998,28 +997,20 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         assert app.reviews._actions.review_status == {REPO}
 
 
-def test_home_follows_a_poll_and_a_saved_model_list(relay):
+def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
     config, store = relay
     store.put(PrRecord(REPO, 19, SHA, Phase.ci_pending, 0, 0, None, None))
-    application = QApplication.instance() or QApplication([])
     with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
-
-        def wait_for(seen):
-            deadline = time.monotonic() + 5
-            while not seen() and time.monotonic() < deadline:
-                application.processEvents()
-            return seen()
-
-        assert wait_for(lambda: app.home.currentPhase == "review_needed")
+        qtbot.waitUntil(lambda: app.home.currentPhase == "review_needed")
         store.put(PrRecord(REPO, 19, SHA, Phase.ready_to_merge, 1, 0, SHA, None))
         app.refresh()  # What a poll without a status line does.
-        assert wait_for(lambda: app.home.currentPhase == "ready_to_merge")
+        qtbot.waitUntil(lambda: app.home.currentPhase == "ready_to_merge")
         app.settings._catalog = ["opencode-go/new", *app.settings._review]
         app.settings._worker = ["opencode-go/new"]
         app.settings.save()
-        assert wait_for(lambda: app.home.nextTaskModel == "opencode-go/new")
+        qtbot.waitUntil(lambda: app.home.nextTaskModel == "opencode-go/new")
         app.settings.resetToConfig()
-        assert wait_for(lambda: app.home.nextTaskModel == config.autopilot.worker_models[0])
+        qtbot.waitUntil(lambda: app.home.nextTaskModel == config.autopilot.worker_models[0])
 
 
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):

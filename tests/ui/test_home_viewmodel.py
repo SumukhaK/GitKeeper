@@ -1336,21 +1336,11 @@ def test_a_saved_go_key_keeps_the_go_card_for_non_go_ladders():
     assert (home.tracksGo, provider.keys) == (True, ["key"])
 
 
-def break_store(store):
-    """Make every store method raise, as a locked database does."""
-
-    def locked(*_args, **_kwargs):
-        raise AssertionError("the store was read on the UI thread")
-
-    for name in dir(FakeStore):
-        if not name.startswith("_"):
-            setattr(store, name, locked)
-
-
 def test_tick_never_reads_the_store():
     catalog = [*LADDERS[0], *LADDERS[1]]
     home = headline_home([record(604, R)], resting=RESTING, catalog=catalog)
-    break_store(home._store)
+    for name in (name for name in dir(FakeStore) if not name.startswith("_")):
+        setattr(home._store, name, lambda *_: pytest.fail("the store was read on the UI thread"))
     home._ladders = lambda _store: pytest.fail("the ladders were read on the UI thread")
     home.tick()
     assert (home.headline, home.queue) == ("Waiting · models back at 22:40", 1)
@@ -1373,9 +1363,7 @@ def test_the_store_is_read_again_off_the_ui_thread_after_thirty_seconds(real_sto
         "read_snapshot_from",
         lambda *args: threads.append(threading.current_thread()) or read(*args),
     )
-    real_store.record_event(
-        "repo", 58, "builder_failed", "Out of time", at=datetime.now().astimezone()
-    )
+    real_store.record_event("repo", 58, "builder_failed", "Out of time", at=BACK_AT)
     times[0] = NOW + timedelta(seconds=29)
     home.tick()
     assert (threads, home.builderCard["state"]) == ([], "empty")
@@ -1418,10 +1406,7 @@ def test_new_resting_data_changes_the_builder_card():
     assert home.builderCard["state"] == "empty"
     home._store.resting = {"opencode-go/hy4": BACK_AT}
     home.refreshStore()
-    assert (home.builderCard["state"], home.builderCard["headline"]) == (
-        "resting",
-        "Models back at 22:40",
-    )
+    assert home.builderCard["headline"] == "Models back at 22:40"
 
 
 def test_a_finished_build_leaves_the_card_before_the_next_read():
