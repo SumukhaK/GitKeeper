@@ -1240,6 +1240,22 @@ def test_a_reload_during_a_lookup_looks_again_afterwards():
     assert (home.nextTaskNumber, found) == (307, [])
 
 
+def test_a_new_order_made_during_a_build_shows_right_after_it():
+    found = [306, 307, 308]
+    home = make(
+        next_task=lambda: next_task(found.pop(0)),
+        next_task_async=False,
+        next_task_clock=lambda: 0.0,
+    )
+    home.refreshNextTask()
+    home._builder_state = "running"
+    home.reloadNextTask()
+    assert home.nextTaskNumber == 306
+    home._builder_state = "stopped"
+    home.refreshNextTask()
+    assert (home.nextTaskNumber, found) == (308, [])
+
+
 def test_only_one_next_task_lookup_runs_at_a_time():
     now, calls, release = [0.0], [], threading.Event()
 
