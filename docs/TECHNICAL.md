@@ -155,7 +155,7 @@ project's own wording is used; copies bundled in `relay/default_prompts/` are th
 | Review packet | `review_needed` | `prompts/review.md` + §5 |
 | Changes | `changes_requested` | `prompts/changes.md` + the verdict's worker prompt |
 | CI fix | `ci_failed` | failing checks + up to 20 annotations each + summary (≤ 4,000 chars), "attempt N of 3" |
-| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue no open PR links to |
+| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue of all repositories that no open issue blocks and no open PR links to; `queued` issues are never picked |
 
 ## 8. GitHub API
 
