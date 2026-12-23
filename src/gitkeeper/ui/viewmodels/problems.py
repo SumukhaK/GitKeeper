@@ -248,9 +248,13 @@ class ProblemsViewModel(QObject):
         elif action == "open_models":
             self.modelsWanted.emit()
         elif action == "open_logs":
-            self.linkWanted.emit(QUrl.fromLocalFile(str(self._logs)).toString())
+            self.openLogs()
         elif action == "open_pr":
             self.linkWanted.emit(self._link(problem))
+
+    @Slot()
+    def openLogs(self) -> None:
+        self.linkWanted.emit(QUrl.fromLocalFile(str(self._logs)).toString())
 
     @staticmethod
     def _link(problem: Problem) -> str:

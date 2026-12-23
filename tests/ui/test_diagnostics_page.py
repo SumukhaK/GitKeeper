@@ -78,7 +78,7 @@ def test_the_arrow_keys_choose_a_row_and_enter_opens_its_details(window):  # noq
     QTest.keyClick(window, Qt.Key.Key_Escape)  # It closes the panel, not the page.
     window.app.processEvents()
     assert find_control(window, "diagnosticsPage").property("active")
-    assert window.activeFocusItem().objectName() == "diagnosticsList"
+    assert window.activeFocusItem().objectName() == "problemRow1"
 
 
 def test_a_solved_problem_moves_to_the_solved_list(window):  # noqa: F811

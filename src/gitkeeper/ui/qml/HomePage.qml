@@ -6,6 +6,7 @@ Item {
     id: root
     objectName: "homePage"
     signal problemWanted(int id)
+    signal diagnosticsWanted()
     property var homeViewModel: null
     property bool active: true
     property string motionPreference: ""
@@ -230,6 +231,11 @@ Item {
                 ].filter(function(part) { return part !== "" }).join(" · ") : ""
                 color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
                 font.family: theme.mono; font.pixelSize: 10
+            }
+            GkButton {
+                objectName: "homeDiagnostics"; tone: "ghost"; compact: true
+                text: t["diagnostics.all"]
+                onClicked: root.diagnosticsWanted()
             }
             GkButton {
                 objectName: "homeAutoFollow"; tone: "ghost"; compact: true
