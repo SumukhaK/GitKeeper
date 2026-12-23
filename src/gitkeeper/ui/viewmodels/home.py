@@ -236,6 +236,7 @@ class HomeViewModel(QObject):
         # The lines that a problem's id may still be added to.
         self._status_entry: dict | None = None
         self._builder_entry: dict | None = None
+        self._builder_asked_at: datetime | None = None
         self._auto_follow = True
         self._quota_provider, self._ladders = quota_provider, ladders
         self._quota_key = quota_key
@@ -462,15 +463,21 @@ class HomeViewModel(QObject):
         """Show what a read found; a failed read keeps the last answer."""
         if data is not None:
             self._data = data
-            if data.failure_problem and self._builder_entry is not None:
-                self._builder_entry["problem"] = data.failure_problem
-                self._builder_entry = None
+            self._link_builder_line(data.failure_problem)
             self._usage_rows = [
                 self._usage_row(model, data.usage[model], data.resting.get(model))
                 for model in dict.fromkeys((*data.review, *data.worker, *data.usage))
                 if model in data.usage
             ]
         self.tick()
+
+    def _link_builder_line(self, problem) -> None:
+        """Link a failed build's line to its problem; an older build's problem is not its own."""
+        if self._builder_entry is None or problem is None:
+            return
+        if datetime.fromisoformat(problem.last_at) >= self._builder_asked_at:
+            self._builder_entry["problem"] = problem.id
+            self._builder_entry = None
 
     def _usage_row(self, model: str, totals, resting_until) -> dict:
         t = self._translator.text
@@ -598,6 +605,7 @@ class HomeViewModel(QObject):
             self.changed.emit()
             return
         self._builder_state, self._builder_message = "starting", ""
+        self._builder_entry, self._builder_asked_at = None, self._utcnow()
         self.changed.emit()
         if not self._builder_async:
             self._apply_builder(*self._run_builder(task))
@@ -648,7 +656,8 @@ class HomeViewModel(QObject):
             logged = "no commit" if status.startswith("no commit") else status
             _log.log(_LOG_LEVELS.get(level, logging.INFO), "Builder: %s", logged)
             entry = self._add_entry(level, f"Builder: {status}")
-            self._builder_entry = None if done else entry
+            if status.startswith(("failed", "no commit")):
+                self._builder_entry = entry
             if done:
                 self.reloadNextTask()
         self._refresh()
@@ -820,7 +829,7 @@ class HomeViewModel(QObject):
             resting=self._data.resting,
             next_task=self._next_task_value,
             failure=self._data.failure,
-            problem=self._data.failure_problem,
+            problem=self._data.failure_problem.id if self._data.failure_problem else 0,
             wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
             error=self._next_task_error,
         )
