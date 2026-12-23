@@ -64,7 +64,7 @@ Rectangle {
     }
     Shortcut {
         sequence: "Esc"
-        enabled: queuePage.active && !problemSheet.opened
+        enabled: queuePage.active && !queuePage.usesEsc && !problemSheet.opened
         onActivated: queuePage.backRequested()
     }
 
@@ -273,6 +273,7 @@ Rectangle {
             QueuePage {
                 id: queuePage
                 queueViewModel: root.queueModel
+                builderCard: root.homeModel ? root.homeModel.builderCard : ({})
                 active: root.panelVisible && pageStack.currentIndex === 3
                 onBackRequested: {
                     pageStack.currentIndex = 0
