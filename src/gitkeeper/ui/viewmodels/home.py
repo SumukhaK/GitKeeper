@@ -37,6 +37,7 @@ _ERROR_KEYS = {
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 _LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
+_NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
 _IDLE = "Idle · nothing to do"
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
@@ -534,6 +535,8 @@ class HomeViewModel(QObject):
     def startBuilder(self, repository: str, number: int) -> None:
         if self._start_builder is None or self._builder_thread is not None:
             return
+        if self._state in _NO_BUILD_STATES:
+            return  # The card already says what it waits for.
         task = self._next_task_value
         if task is None or task.repository != repository or task.number != number:
             self._builder_state, self._builder_message = (
@@ -577,6 +580,8 @@ class HomeViewModel(QObject):
             self._builder_state, self._builder_message = "failed", error
             self.append("ERROR", f"Builder failed: {error}")
         else:
+            if status == "paused":
+                status = self.translate("nextTask.paused")
             done = status.startswith("opened")
             self._builder_state = "done" if done else "failed"
             self._builder_message = status
