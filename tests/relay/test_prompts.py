@@ -306,6 +306,7 @@ def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
     assert "never force-push" in text
     assert "never merge" in text
     assert "`BLOCKED: size_cap <measured>/<limit>`" in text
+    assert "Both are whole numbers of changed lines, never of files." in text
 
 
 @pytest.mark.parametrize("branch", ["", "   ", None])
