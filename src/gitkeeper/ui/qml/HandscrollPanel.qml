@@ -30,6 +30,13 @@ Rectangle {
 
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
 
+    // Home has a clock of its own; under the other tabs this one follows a run.
+    Timer {
+        interval: 1000; repeat: true
+        running: root.panelVisible && pageStack.currentIndex !== 0
+        onTriggered: root.homeModel?.followRun()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -240,15 +247,14 @@ Rectangle {
 
             Text {
                 objectName: "panelAutopilotStatus"
-                text: root.reviewsModel ? root.reviewsModel.autopilotStatus : ""
-                color: theme.dim
-                font.family: theme.mono
-                font.pixelSize: 10
-                font.letterSpacing: 0.4
+                Layout.fillWidth: true
+                text: root.homeModel ? root.homeModel.footer : ""
+                color: theme.muted
+                font.pixelSize: 12
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 Accessible.name: text
             }
-
-            Item { Layout.fillWidth: true }
 
             Text {
                 objectName: "panelQueueCount"

@@ -49,6 +49,7 @@ _BUILD_WAITS = {
     "idle": "nextTask.paused",
 }
 _IDLE = "Idle · nothing to do"
+_ROLES = ("builder", "reviewer")
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
@@ -262,6 +263,7 @@ class HomeViewModel(QObject):
         self._builder_message = ""
         self._builder_started = None
         self._headline = ""
+        self._run_followed = False
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -287,6 +289,7 @@ class HomeViewModel(QObject):
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     headline = Property(str, lambda self: self._headline, notify=changed)
+    footer = Property(str, lambda self: self._footer_text(), notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
     currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
@@ -744,6 +747,27 @@ class HomeViewModel(QObject):
     def openReviewsFor(self, repository: str, number: int) -> None:
         """Ask the window to show one pull request in Reviews."""
         self.openReviews.emit(repository, number)
+
+    def _footer_text(self) -> str:
+        """What runs now, for the row under every tab; Home's headline when nothing does."""
+        runs = [run for role in _ROLES if (run := live_steps.current(role))]
+        if not runs or self._state == "paused":
+            return self._headline
+        first, *rest = (
+            self.translate(f"footer.{run.kind}").format(
+                n=run.number, model=ladder.short_name(run.model)
+            )
+            for run in runs
+        )
+        return " · ".join([first, *(text[0].lower() + text[1:] for text in rest)])
+
+    @Slot()
+    def followRun(self) -> None:
+        """Keep the footer true where Home's own clock is off, until the run has ended."""
+        running = any(map(live_steps.current, _ROLES))
+        if running or self._run_followed:
+            self.tick()
+        self._run_followed = running
 
     @Slot()
     def tick(self) -> None:
