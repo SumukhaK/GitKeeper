@@ -437,7 +437,9 @@ def test_a_blocked_card_says_why_and_what_to_do():
     application.processEvents()
     reason = find_control(window, "reviewsBlockedReason56")
     assert reason.property("visible")
-    assert reason.property("text").startswith("These required checks never ran: lint, test.")
+    assert reason.property("text").startswith(
+        "Blocked: These required checks never ran: lint, test."
+    )
 
     translator.select_language(1)
     application.processEvents()
@@ -459,7 +461,7 @@ def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
     reason = find_control(window, "reviewsBlockedReason56")
     assert reason.property("visible")
     assert reason.property("text") == (
-        Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
+        "Blocked: " + Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
     )
 
     translator.select_language(1)

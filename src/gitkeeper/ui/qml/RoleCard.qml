@@ -179,7 +179,9 @@ Item {
                 Layout.preferredHeight: 32
                 text: root.card.secondary || ""; tone: "secondary"
                 Accessible.name: spokenName
-                readonly property string spokenName: root.card.problem
+                readonly property string spokenName: root.card.state === "blocked"
+                    ? i18n.strings["reviews.whyBlocked"].replace("{n}", root.card.number)
+                    : root.card.problem
                     ? i18n.strings["details.about"].replace("{what}", root.card.headline) : text
                 onClicked: root.secondaryClicked()
             }

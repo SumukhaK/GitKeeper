@@ -214,7 +214,9 @@ def _your_turn(translate, data, now, first) -> dict | None:
         line = _owner_line(translate, now, blocked, context)
         if code == "review_rounds_exhausted":
             line = _text(translate, "reviewer.outOfRounds", n=MAX_REVIEW_ROUNDS)
-        values = dict(model=first, edge="problem", secondary=translate("reviewer.open"))
+        values = dict(model=first, edge="problem", secondary=translate("reviews.why"))
+        if problem := data.blocked_problems.get((blocked.repository, blocked.number)):
+            values["problem"] = problem
         return _pr_card(translate, blocked, "blocked", "reviewer.blocked", line, **values)
     return None
 

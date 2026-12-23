@@ -293,10 +293,10 @@ idle|idle|step-5||||0|No open PRs|Reviews start when CI passes||none||
 ready|ready|step-5||GK|GitKeeper|606|#606 is ready to merge|\
 Clearer headline on Home · approved in round 1||needsYou|Review and merge|
 out of rounds|blocked|step-5||GK|GitKeeper|309|#309 is blocked|\
-Open point after 3 review rounds||problem||Open in Reviews
+Open point after 3 review rounds||problem||Why?
 blocked|blocked|step-5||GK|GitKeeper|309|#309 is blocked|\
 These required checks never ran: build, lint. Compare their names in Settings with the \
-workflow on GitHub.||problem||Open in Reviews
+workflow on GitHub.||problem||Why?
 stopped|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for review|\
 Nothing runs until you start it||none|Start|
 stopped fix|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for a fix|\
