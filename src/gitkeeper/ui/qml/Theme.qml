@@ -36,21 +36,21 @@ QtObject {
     readonly property color pass: matcha
     readonly property color fail: beni
 
-    readonly property color inset: "#0C0C0F"
-    readonly property color hairlineSoft: "#1B1B20"
-    readonly property color buttonLine: "#26262C"
-    readonly property color buttonText: "#C9C9CE"
-    readonly property color ghostText: "#B4B4BA"
+    readonly property color inset: canvas
+    readonly property color hairlineSoft: s3
+    readonly property color buttonLine: hairline
+    readonly property color buttonText: ink
+    readonly property color ghostText: ink2
     readonly property color accent: "#FF6B2C"
     readonly property color accentInk: "#100A07"
     readonly property color passInk: "#07130A"
 
     readonly property color chipAccentFill: "#17FF6B2C"
     readonly property color chipAccentStroke: "#52FF6B2C"
-    readonly property color chipPassFill: "#143FB950"
-    readonly property color chipPassStroke: "#523FB950"
-    readonly property color chipFailFill: "#17F85149"
-    readonly property color chipFailStroke: "#57F85149"
+    readonly property color chipPassFill: Qt.alpha(matcha, 0.08)
+    readonly property color chipPassStroke: Qt.alpha(matcha, 0.32)
+    readonly property color chipFailFill: Qt.alpha(beni, 0.09)
+    readonly property color chipFailStroke: Qt.alpha(beni, 0.34)
 
     readonly property int space4: 4
     readonly property int space8: 8
