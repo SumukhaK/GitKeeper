@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import subprocess
@@ -21,6 +22,9 @@ from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
 from gitkeeper.ui.viewmodels.role_cards import builder_card, reviewer_card
 
+_log = logging.getLogger(__name__)
+_LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
+
 _MAX_ENTRIES = 200
 AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
 _METER_KEYS = {
@@ -38,6 +42,12 @@ _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 _LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
 _NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
+_BUILD_WAITS = {
+    "authenticating": "nextTask.signingIn",
+    "auth_needed": "nextTask.signIn",
+    "paused": "nextTask.paused",
+    "idle": "nextTask.paused",
+}
 _IDLE = "Idle · nothing to do"
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
@@ -626,6 +636,10 @@ class HomeViewModel(QObject):
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
+        _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", message)
+        self._add_entry(level, message)
+
+    def _add_entry(self, level: str, message: str) -> None:
         entry = {"time": self._now().strftime("%H:%M:%S"), "level": level, "message": message}
         self._entries = (self._entries + [entry])[-_MAX_ENTRIES:]
         self.changed.emit()
@@ -756,6 +770,8 @@ class HomeViewModel(QObject):
             resting=self._data.resting,
             next_task=self._next_task_value,
             failure=self._data.failure,
+            wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
+            error=self._next_task_error,
         )
         self._reviewer_card = reviewer_card(
             self.translate,
@@ -965,12 +981,23 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def autopilotStatus(self, status: str) -> None:
-        if not status or status == _NOTHING_RUNS:
+        if not status:
+            return
+        lowered = status.lower()
+        level = (
+            "ERROR"
+            if "error" in lowered
+            else "OK"
+            if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
+            else "INFO"
+        )
+        # Logged here, not with the entry: Home leaves some lines out of its list.
+        _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", status)
+        if status == _NOTHING_RUNS:
             return
         if self._state == "paused" and _STEP_LINE.match(status):
             self._say_when_stopped = True  # The step that Stop ended has the status line again.
         self._refresh()  # A status line follows a change in the store.
-        lowered = status.lower()
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
         )
@@ -982,13 +1009,6 @@ class HomeViewModel(QObject):
         else:
             self._progress_label = ""
             self._progress_started = None
-        level = (
-            "ERROR"
-            if "error" in lowered
-            else "OK"
-            if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
-            else "INFO"
-        )
         stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
@@ -1003,5 +1023,5 @@ class HomeViewModel(QObject):
         ):
             self._state, self._status = "working", "Working"
         if lowered != "idle: nothing to do" or self._headline_text(self._data.active) == _IDLE:
-            self.append(level, status)
+            self._add_entry(level, status)
         self.tick()
