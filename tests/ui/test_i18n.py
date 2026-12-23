@@ -9,6 +9,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
 from PySide6.QtCore import QObject
+from PySide6.QtGui import QAccessible
 
 from gitkeeper.relay.config import (
     ConfigError,
@@ -148,15 +149,6 @@ def test_setup_page_follows_the_chosen_language(tmp_path):
 
 
 QML = Path(i18n.__file__).parent / "qml"
-# #639 translates these and empties the list.
-ENGLISH_LABELS_LEFT = {
-    "FoxPet.qml",
-    "HandscrollPanel.qml",
-    "HomePage.qml",
-    "Main.qml",
-    "BuilderDialog.qml",
-    "ReviewsPage.qml",
-}
 
 
 def _english_labels(source: str) -> list[str]:
@@ -184,8 +176,32 @@ def test_no_screen_reader_label_is_english_only():
         for path in sorted(QML.glob("**/*.qml"))
         if (labels := _english_labels(path.read_text(encoding="utf-8")))
     }
-    assert {name: english[name] for name in english if name not in ENGLISH_LABELS_LEFT} == {}
-    assert set(english) == ENGLISH_LABELS_LEFT
+    assert english == {}
+
+
+@pytest.fixture
+def screen_reader():
+    """Qt names a button after its text only while a screen reader is on."""
+    QAccessible.setActive(True)
+    yield
+    QAccessible.setActive(False)
+
+
+def test_the_auto_follow_button_tells_a_screen_reader_its_state(screen_reader):
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    button = find_control(window, "homeAutoFollow")
+
+    def name():
+        application.processEvents()
+        return QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
+
+    assert name() == "Auto-follow on"
+    window._home_view_model.setAutoFollow(False)
+    assert name() == "Auto-follow off"
+    translator.set_language("es")
+    assert name() == "Seguimiento inactivo"
+    engine.deleteLater()
 
 
 def test_settings_buttons_name_their_model_in_the_chosen_language():

@@ -229,9 +229,14 @@ place and keeps its data; any other version is refused.
 
 It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
+`logs/gitkeeper.log` beside the database (`relay/diagnostics.py`) holds every status line and
+activity entry, and the full traceback of a crashed loop or an uncaught error. It is UTF-8,
+2 MB with 5 backups. GitHub tokens, `sk-` keys, `Bearer` values and the saved Go key become
+`[redacted]` before a line is written.
+
 **Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Beside
 the database, with `run_usage.run_id` naming the folder of a run:
-`logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
+`runs/<run_id>/` (`meta.json`, `reply.md`,
 `events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
 replies are kept only in the run archive, locally, and every file is redacted before it is
 written. This paragraph becomes the description of the shipped behaviour when ED4
