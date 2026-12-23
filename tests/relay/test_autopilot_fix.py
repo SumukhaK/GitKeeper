@@ -14,6 +14,7 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
@@ -620,6 +621,21 @@ def test_a_fix_that_every_model_failed_is_one_problem(env, result, code):
 def test_a_fix_that_the_next_model_finishes_is_no_problem(env):
     run(env, FakeRunner(RunResult("", "other", "exit code 1"), pushed(env)))
     assert problems(env) == []
+
+
+def test_a_pushed_fix_closes_every_problem_of_its_pr_only(env):
+    for code in CODES:
+        for number in (18, 999):
+            env.store.record_problem(
+                "fix", "stopped", code, "", "", repository=REPO, number=number, at=NOW
+            )
+    assert run(env, FakeRunner(pushed(env))).startswith("pushed by")
+    assert {p.number for p in env.store.problems()} == {999}
+
+
+def test_a_failed_fix_keeps_the_models_reply_out_of_its_status_line(env):
+    status = run(env, FakeRunner(*[RunResult("A reply", "other", "")] * 2))
+    assert status == "fix failed: no error message"
 
 
 @pytest.mark.parametrize("last", ["Nothing to change.", "BLOCKED: size_cap 412/400"])

@@ -13,6 +13,7 @@ from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
@@ -655,6 +656,16 @@ def test_an_unreadable_review_is_a_problem_that_a_later_good_review_resolves(env
     assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")
 
     assert problems(env.store) == []
+
+
+def test_a_good_review_closes_every_problem_of_its_pr_only(env):
+    for code in CODES:
+        for number in (18, 999):
+            env.store.record_problem(
+                "review", "stopped", code, "", "", repository=REPO, number=number, at=NOW
+            )
+    assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")
+    assert {p.number for p in env.store.problems()} == {999}
 
 
 def test_all_review_models_reaching_a_limit_is_a_problem(env):

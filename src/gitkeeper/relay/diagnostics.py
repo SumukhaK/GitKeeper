@@ -108,6 +108,15 @@ class ProblemRecorder:
         except sqlite3.Error:
             _log.exception("Could not resolve a problem")
 
+    def settle(self, repository: str, number: int) -> None:
+        """Close every open problem of a PR or issue: the work on it succeeded."""
+        now = datetime.now(timezone.utc)
+        try:
+            for problem in self._store.problems(repository=repository, number=number):
+                self._store.resolve_problem(problem.id, now)
+        except sqlite3.Error:
+            _log.exception("Could not resolve a problem")
+
 
 class _Redact(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
