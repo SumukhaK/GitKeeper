@@ -1,7 +1,11 @@
 import sqlite3
 import time
 from contextlib import closing
+<<<<<<< Updated upstream
 from dataclasses import replace
+=======
+from datetime import datetime, timezone
+>>>>>>> Stashed changes
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +18,10 @@ from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.viewmodels.queue import QueueViewModel
 
 A, B = "o/alpha-app", "o/beta"
+<<<<<<< Updated upstream
+=======
+NOW = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+>>>>>>> Stashed changes
 
 
 def task(repository, number, day, blocked=0):
@@ -31,6 +39,14 @@ class GitHub:
             raise GitHubUnavailable()
         return self.tasks[repository]
 
+<<<<<<< Updated upstream
+=======
+    def parked_issues(self, repository):
+        if repository in self.down:
+            raise GitHubUnavailable()
+        return [SimpleNamespace(number=9, title="Later")] if repository == B else []
+
+>>>>>>> Stashed changes
     def blocked_by_issue_numbers(self, repository, number):
         return (61,)
 
@@ -42,7 +58,13 @@ def queue(tmp_path):
     github = GitHub()
 
     def make(run_async=False):
+<<<<<<< Updated upstream
         return QueueViewModel((A, B), github, lambda: RelayStore(path), run_async=run_async)
+=======
+        return QueueViewModel(
+            (A, B), github, lambda: RelayStore(path), now=lambda: NOW, run_async=run_async
+        )
+>>>>>>> Stashed changes
 
     return SimpleNamespace(make=make, github=github, path=path)
 
@@ -77,14 +99,22 @@ def test_rows_follow_the_effective_order_in_both_layouts(queue):
 
 
 def test_a_row_holds_what_the_page_draws(queue):
+<<<<<<< Updated upstream
     first, blocked, third, fourth = loaded(queue).rows
+=======
+    first, blocked, yesterday, today = loaded(queue).rows
+>>>>>>> Stashed changes
     assert first == {
         "key": f"{A}#1",
         "repository": A,
         "number": 1,
         "title": "Task 1",
+<<<<<<< Updated upstream
         "meta": "alpha-app · #1",
         "name": "alpha-app",
+=======
+        "meta": "alpha-app · #1 · opened 22 days ago",
+>>>>>>> Stashed changes
         "seal": "AA",
         "hue": 0,
         "position": 1,
@@ -92,7 +122,34 @@ def test_a_row_holds_what_the_page_draws(queue):
         "blockedBy": [],
     }
     assert (blocked["state"], blocked["blockedBy"], blocked["hue"]) == ("blocked", [61], 1)
+<<<<<<< Updated upstream
     assert (third["state"], fourth["state"]) == ("ready", "ready")
+=======
+    assert yesterday["meta"].endswith("opened yesterday")
+    assert today["meta"].endswith("opened today")
+    assert yesterday["state"] == "ready"
+
+
+def test_a_filter_or_a_hidden_repository_keeps_the_positions(queue):
+    model = loaded(queue)
+    model.setFilter("task 3")
+    assert [(row["number"], row["position"]) for row in model.rows] == [(3, 3)]
+    model.setFilter("BETA")
+    assert numbers(model) == [2, 4]
+    model.setFilter("")
+    model.toggleRepository(A)
+    assert [(row["number"], row["position"]) for row in model.rows] == [(2, 2), (4, 4)]
+    assert [group["shown"] for group in model.groups] == [False, True]
+    assert model.count == 4
+    model.toggleRepository(A)
+    assert numbers(model) == [1, 2, 3, 4]
+
+
+def test_parked_lists_the_queued_issues(queue):
+    assert loaded(queue).parked == [
+        {"repository": B, "name": "beta", "number": 9, "title": "Later"}
+    ]
+>>>>>>> Stashed changes
 
 
 def test_one_failing_repository_gives_an_error_and_the_others_still_show(queue):
@@ -113,6 +170,10 @@ def test_a_repository_that_stops_answering_keeps_its_last_rows(queue):
         (3, "stale"),
         (4, "next"),
     ]
+<<<<<<< Updated upstream
+=======
+    assert [row["name"] for row in model.parked] == ["beta"]
+>>>>>>> Stashed changes
 
 
 def test_an_unknown_blocker_is_an_error_and_the_task_still_counts_as_blocked(queue):
@@ -120,12 +181,33 @@ def test_an_unknown_blocker_is_an_error_and_the_task_still_counts_as_blocked(que
         raise GitHubUnavailable()
 
     queue.github.blocked_by_issue_numbers = fail
+<<<<<<< Updated upstream
     queue.github.tasks[A][1] = replace(queue.github.tasks[A][1], blockers_known=False)
     model = loaded(queue)
     assert [
         (row["number"], row["blockedBy"]) for row in model.rows if row["state"] == "blocked"
     ] == [(2, []), (3, [])]
     assert [error["repository"] for error in model.errors] == [B, A]
+=======
+    model = loaded(queue)
+    assert [(row["state"], row["blockedBy"]) for row in model.rows][1] == ("blocked", [])
+    assert [error["repository"] for error in model.errors] == [B]
+
+
+def test_a_task_is_new_until_the_queue_has_been_seen(queue):
+    model = loaded(queue)
+    assert "new" not in [row["state"] for row in model.rows]  # nothing to compare with yet
+    model.markSeen()
+    queue.github.tasks[A].append(task(A, 5, 23))
+
+    model.refresh()
+    assert [row["number"] for row in model.rows if row["state"] == "new"] == [5]
+    again = loaded(queue)
+    assert again.rows[-1]["state"] == "new"
+
+    again.markSeen()
+    assert loaded(queue).rows[-1]["state"] == "ready"
+>>>>>>> Stashed changes
 
 
 def test_the_layout_is_saved(queue):
