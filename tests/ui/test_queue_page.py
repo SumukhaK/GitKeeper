@@ -178,3 +178,17 @@ def test_the_first_load_shows_three_quiet_rows(queue, open_window, monkeypatch):
     names = [item.objectName() for item in states.childItems() if item.isVisible()]
     assert names.count("queueSkeleton") == 3
     assert note(window) == ""
+
+
+def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa: F811
+    queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 41)], B: []}
+    model = queue.make()
+    window = open_window(model)
+    rows = find_control(window, "queueList")
+    rows.setProperty("contentY", 600)
+    QTest.qWait(20)
+
+    model.refresh()
+    QTest.qWait(20)
+    assert rows.property("contentY") == 600
+    assert find_control(window, f"queueRow{A}#12").isVisible()
