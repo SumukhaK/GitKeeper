@@ -1278,3 +1278,24 @@ def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
         QApplication.processEvents()
         assert store.problem(rows[0]["problem"]).source == "fix"
         assert app.reviews.lastProblemId == 0
+
+
+def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
+    config, store = relay
+
+    def broken(self):
+        raise RuntimeError("boom")
+
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        QApplication.processEvents()  # The first refresh is over before the crash.
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller.poll_once", broken)
+        app.start()
+        app._thread.join(5)
+        assert not app._thread.is_alive()
+        QApplication.processEvents()
+        assert store.open_problem_count() == 1
+        assert app.problems.openCount == 1

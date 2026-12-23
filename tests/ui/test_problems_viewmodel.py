@@ -1,3 +1,5 @@
+import logging
+import sys
 import threading
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -6,12 +8,14 @@ import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.relay.diagnostics import setup_logging
 from gitkeeper.relay.explain import ACTIONS
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 
 REPO = "o/r"
@@ -249,3 +253,24 @@ def test_a_report_about_gitkeeper_itself_has_no_link(store):
     problems.open(store.record_problem("app", "stopped", "crash.thread", "", "boom", at=NOW))
     problems.copyReport()
     assert "github.com" not in QApplication.clipboard().text()
+
+
+def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(store, monkeypatch):
+    for module in (sys, threading):  # Put back after the test: the log sets its own hooks.
+        monkeypatch.setattr(module, "excepthook", module.excepthook)
+    handler = setup_logging(store.path.parent / "logs")
+    try:
+        home = HomeViewModel(store, auth_check=lambda: "", quota_async=False)
+        home._apply_builder("no commit: The SDK field is missing.", "")
+    finally:
+        logging.getLogger("gitkeeper").removeHandler(handler)
+        handler.close()
+    assert home.activity[-1]["message"] == "Builder: no commit: The SDK field is missing."
+    problems = make(store)
+    problems.open(fail(store, at=datetime.now(timezone.utc)))
+
+    problems.copyReport()
+
+    report = QApplication.clipboard().text()
+    assert "Builder: no commit" in report
+    assert "SDK" not in report
