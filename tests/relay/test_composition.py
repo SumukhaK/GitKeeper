@@ -1,6 +1,7 @@
 import base64
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -1025,6 +1026,24 @@ def test_the_next_task_follows_the_saved_order_after_a_restart(relay):
     # 5 was closed, 2 is new, and 9 stays because its repository could not be read.
     assert saved.sequence == ((other, 9), (REPO, 3), (REPO, 1), (REPO, 2))
     assert saved.group_order == (REPO, other)
+
+
+def test_the_queue_page_and_the_next_task_share_one_saved_order(relay):
+    config, store = relay
+    github = github_client()
+    github.task_candidates.return_value = [
+        TaskCandidate(REPO, number, "Task", "", f"2026-12-0{number}T09:00:00Z", 0)
+        for number in (1, 2)
+    ]
+    store.save_queue(QueueState(((REPO, 2), (REPO, 1))))
+    with closing(compose(config, github=github, store=store, database=store.path)) as app:
+        app.queue.refresh()
+        deadline = time.monotonic() + 5
+        while app.queue.loading and time.monotonic() < deadline:
+            QApplication.processEvents()
+        rows = [(row["number"], row["state"]) for row in app.queue.rows]
+    assert rows == [(2, "next"), (1, "ready")]
+    assert _next_task_finder(config, github, {}, store.path)().number == 2
 
 
 def test_the_queue_is_saved_only_when_it_changed(relay, monkeypatch):
