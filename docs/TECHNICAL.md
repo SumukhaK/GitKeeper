@@ -416,6 +416,8 @@ Settings name such a ladder and the other skipped entries.
    never push to another branch, never force-push, never merge.*
 3. Read the PR head afterwards. A new head SHA is the normal path (CI and review follow). No
    new head → the run failed; after 2 failed runs for the same head and phase, `block(worker_no_progress)`.
+   A reply that ends with `BLOCKED: size_cap <measured>/<limit>` and pushed nothing blocks at once with
+   `size_cap: <measured>/<limit>`.
 4. Post a PR comment: model, outcome, new head SHA.
 
 Pushing uses the owner's git credentials (`gh auth setup-git`), the same as a manual push.

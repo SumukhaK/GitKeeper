@@ -220,6 +220,10 @@ _ENGLISH = {
     "blocked.worker_no_progress": (
         "The worker tried twice and pushed no fix. Push one yourself, or press Reset to try again."
     ),
+    "blocked.size_cap": (
+        "The fix needs about {size} lines; the limit is {limit}. Split the work into a second "
+        "issue, or push a smaller fix yourself."
+    ),
     "blocked.review_failing": (
         "The automatic review failed 3 times. Check the review models in Settings, then press "
         "Reset."
@@ -531,6 +535,10 @@ _SPANISH = {
     "blocked.worker_no_progress": (
         "El agente lo intentó dos veces sin subir nada. Sube una corrección o pulsa "
         "Restablecer para reintentar."
+    ),
+    "blocked.size_cap": (
+        "La corrección necesita unas {size} líneas; el límite es {limit}. Divide el trabajo en "
+        "un segundo issue o sube tú una corrección más pequeña."
     ),
     "blocked.review_failing": (
         "La revisión automática falló 3 veces. Comprueba los modelos de revisión en Ajustes y "
@@ -853,6 +861,10 @@ _FRENCH = {
         "L'agent a essayé deux fois sans rien pousser. Poussez un correctif ou cliquez sur "
         "Réinitialiser."
     ),
+    "blocked.size_cap": (
+        "Le correctif demande environ {size} lignes ; la limite est de {limit}. Répartissez le "
+        "travail dans un second ticket ou poussez vous-même un correctif plus petit."
+    ),
     "blocked.review_failing": (
         "La revue automatique a échoué 3 fois. Vérifiez les modèles de revue dans les "
         "réglages, puis cliquez sur Réinitialiser."
@@ -1169,6 +1181,10 @@ _GERMAN = {
         "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst eine Korrektur "
         "oder klicke auf Zurücksetzen."
     ),
+    "blocked.size_cap": (
+        "Die Korrektur braucht etwa {size} Zeilen; das Limit ist {limit}. Teile die Arbeit in "
+        "ein zweites Issue auf oder pushe selbst eine kleinere Korrektur."
+    ),
     "blocked.review_failing": (
         "Das automatische Review schlug 3-mal fehl. Prüfe die Review-Modelle in den "
         "Einstellungen und klicke auf Zurücksetzen."
@@ -1461,6 +1477,10 @@ _CHINESE = {
         "以下必需检查从未运行：{checks}。请将设置中的名称与 GitHub 工作流核对。"
     ),
     "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
+    "blocked.size_cap": (
+        "修复大约需要 {size} 行，上限是 {limit} 行。请把工作拆分到第二个 issue，"
+        "或自行推送更小的修复。"
+    ),
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",

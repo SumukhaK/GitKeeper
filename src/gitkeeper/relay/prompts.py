@@ -138,7 +138,10 @@ def autopilot_push_addendum(branch: str) -> str:
     return (
         "You are fixing under GitKeeper autopilot. Commit on this branch and push with "
         f"`git push origin HEAD:{branch}`; never push to another branch, never "
-        "force-push, never merge."
+        "force-push, never merge.\n\n"
+        "If the fix cannot fit the pull request size limit, push nothing and end your reply with "
+        "this one line, in plain text and with whole numbers: "
+        "`BLOCKED: size_cap <measured>/<limit>`"
     )
 
 

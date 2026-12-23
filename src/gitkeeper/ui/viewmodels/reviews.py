@@ -50,8 +50,10 @@ def _owner(item, live, context, runs, text, now):
         return "you", ""
     if phase is state.Phase.blocked:
         key = context.get("blockedKey", "")
-        line = text(key).replace("{asks}", context.get("blockedAsks", "")) if key else ""
-        return "you", line
+        details = context.get("blockedAsks", "")
+        size, _, limit = details.partition("/")
+        line = text(key).replace("{asks}", details) if key else ""
+        return "you", line.replace("{size}", size).replace("{limit}", limit)
     if not runs and phase in _YOU_PHASES:
         return "you", text("reviews.owner.stopped")
     if context.get("restingKey"):
