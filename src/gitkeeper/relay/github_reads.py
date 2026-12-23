@@ -39,6 +39,20 @@ class IssueDetails:
     is_open: bool
 
 
+@dataclass(frozen=True)
+class TaskCandidate:
+    """An open task that may be built; blockers_known is False when GitHub sent no count."""
+
+    repository: str
+    number: int
+    title: str
+    body: str
+    created_at: str
+    open_blockers: int
+    blockers_known: bool = True
+
+
+_PARKED_LABEL = "queued"
 _MAX_DIFF_BYTES = 2 * 1024 * 1024
 # Repositories that keep this branch merge feature PRs into it, not the default branch.
 INTEGRATION_BRANCH = "develop"
@@ -203,10 +217,36 @@ class GitHubReads:
         return text
 
     def next_task_issue(self, repository: str) -> IssueDetails | None:
+        for task in self.task_candidates(repository):
+            return IssueDetails(task.number, task.title, task.body, True)
+        return None
+
+    def task_candidates(self, repository: str) -> list[TaskCandidate]:
+        """Every open task, oldest first, that is not parked, in an open PR or shipped."""
         base = self._repository_url(repository)
-        tasks = self._collection(f"{base}/issues?state=open&labels=task&sort=created&direction=asc")
-        if not tasks:
-            return None
+        items = self._collection(f"{base}/issues?state=open&labels=task&sort=created&direction=asc")
+        tasks = [
+            _task_candidate(repository, item)
+            for item in items
+            if not _is_pull_request(item) and _PARKED_LABEL not in _labels(item)
+        ]
+        if tasks:
+            linked = self._issues_in_open_pulls(base)
+            tasks = [task for task in tasks if task.number not in linked]
+        if tasks:
+            shipped = self._shipped_issues(base)
+            tasks = [task for task in tasks if task.number not in shipped]
+        return tasks
+
+    def parked_issues(self, repository: str) -> list[IssueDetails]:
+        """Open issues labeled queued, oldest first."""
+        items = self._collection(
+            f"{self._repository_url(repository)}/issues"
+            f"?state=open&labels={_PARKED_LABEL}&sort=created&direction=asc&per_page=100"
+        )
+        return [_common(item) for item in items if not _is_pull_request(item)]
+
+    def _issues_in_open_pulls(self, base: str) -> set[int]:
         pulls = self._collection(f"{base}/pulls?state=open&per_page=100")
         linked: set[int] = set()
         for pull in pulls:
@@ -216,18 +256,7 @@ class GitHubReads:
             if type(number) is not int or number < 1:
                 raise GitHubResponseError()
             linked.update(linked_issues(pull.get("body")))
-        shipped: set[int] | None = None
-        for task in tasks:
-            if isinstance(task, Mapping) and "pull_request" in task:
-                continue
-            issue = _common(task)
-            if issue.number in linked:
-                continue
-            if shipped is None:
-                shipped = self._shipped_issues(base)
-            if issue.number not in shipped:
-                return issue
-        return None
+        return linked
 
     def _shipped_issues(self, base: str) -> set[int]:
         """Issues named by recently merged PRs.
@@ -289,6 +318,36 @@ def _common(item: object) -> IssueDetails:
         _text(item.get("title")),
         _text(item.get("body"), nullable=True),
         state == "open",
+    )
+
+
+def _is_pull_request(item: object) -> bool:
+    return isinstance(item, Mapping) and "pull_request" in item
+
+
+def _labels(item: object) -> set[str]:
+    labels = item.get("labels", []) if isinstance(item, Mapping) else None
+    if not isinstance(labels, list) or not all(isinstance(label, Mapping) for label in labels):
+        raise GitHubResponseError()
+    return {_text(label.get("name")).lower() for label in labels}
+
+
+def _task_candidate(repository: str, item: object) -> TaskCandidate:
+    issue = _common(item)
+    summary = item.get("issue_dependencies_summary")
+    blockers = 0
+    if summary is not None:
+        blockers = summary.get("blocked_by") if isinstance(summary, Mapping) else None
+        if type(blockers) is not int or blockers < 0:
+            raise GitHubResponseError()
+    return TaskCandidate(
+        repository,
+        issue.number,
+        issue.title,
+        issue.body,
+        _text(item.get("created_at"), nullable=True),
+        blockers,
+        summary is not None,
     )
 
 

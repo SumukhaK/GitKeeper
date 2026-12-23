@@ -250,7 +250,7 @@ def test_a_task_without_a_dependency_summary_has_no_known_blockers(summary):
     ],
 )
 def test_task_candidates_rejects_unexpected_shapes(extra):
-    client = _client(_Response([_task(60, **extra)]), _Response([]), _Response([]))
+    client = _client(_Response([{**_task(60), **extra}]), _Response([]), _Response([]))
 
     with pytest.raises(GitHubResponseError):
         client.task_candidates(REPOSITORY)
