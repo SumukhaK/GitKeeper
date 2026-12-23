@@ -71,17 +71,14 @@ ColumnLayout {
         }
     }
 
-    ListView {
+    KeyedList {
         id: list
         objectName: "diagnosticsList"
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
-        clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: root.problems ? root.problems.problems : []
-        activeFocusOnTab: true
-        Accessible.role: Accessible.List; Accessible.name: t["diagnostics.problems"]
+        rows: root.problems ? root.problems.problems : []
+        Accessible.name: t["diagnostics.problems"]
         Keys.onReturnPressed: if (currentItem) currentItem.show()
         Keys.onEnterPressed: if (currentItem) currentItem.show()
-        ScrollBar.vertical: ScrollBar {}
         Caption {
             objectName: "diagnosticsEmpty"
             anchors.centerIn: parent
@@ -90,8 +87,9 @@ ColumnLayout {
         }
         delegate: Rectangle {
             id: entry
-            required property var modelData
+            required property int key
             required property int index
+            readonly property var modelData: list.byId[key] || ({})
             function show() { root.problems.open(modelData.id) }
             objectName: "problemRow" + modelData.id
             width: ListView.view.width; height: 56

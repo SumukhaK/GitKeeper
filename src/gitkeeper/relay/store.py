@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS task_queue (
 class ModelRun:
     """One model call; its run id is empty when nothing was saved."""
 
+    id: int
     at: str
     repository: str
     number: int
@@ -337,8 +338,8 @@ class RelayStore:
     def model_runs(self, limit: int = 200) -> list[ModelRun]:
         """The newest model calls first."""
         rows = self._db.execute(
-            "SELECT at, repository, number, kind, model, input + output, cost, outcome, run_id "
-            "FROM run_usage ORDER BY rowid DESC LIMIT ?",
+            "SELECT rowid, at, repository, number, kind, model, input + output, cost, outcome, "
+            "run_id FROM run_usage ORDER BY rowid DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return [ModelRun(*row) for row in rows]

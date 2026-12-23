@@ -169,6 +169,7 @@ class ProblemsViewModel(QObject):
         unknown = self._translator.text("runs.unknown")
         return [
             {
+                "id": run.id,
                 "runId": run.run_id,
                 "time": self._time(run.at),
                 "kind": run.kind,
