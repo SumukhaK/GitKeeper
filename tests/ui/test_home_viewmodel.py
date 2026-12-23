@@ -34,6 +34,8 @@ def record(
         phase=phase,
         review_rounds=review_rounds,
         ci_attempts=ci_attempts,
+        title="Clearer headline on Home",
+        blocked_reason=None,
     )
 
 
@@ -93,6 +95,9 @@ class FakeStore:
 
     def get_prompt(self, repository, number):
         return self.settings.get(f"prompt {repository}#{number}")
+
+    def last_model(self, repository, number):
+        return "opencode-go/step-5"
 
     def usage_since(self, since):
         return []

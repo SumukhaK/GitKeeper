@@ -728,3 +728,23 @@ def test_a_failing_on_step_callback_does_not_stop_the_run(caplog):
 
     result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=lambda text: 1 / 0)
     assert result.text == "done" and len(caplog.records) == 1
+
+
+def test_a_result_keeps_the_raw_output_of_a_finished_run():
+    out = event_lines("success.jsonl")
+    fake = FakeRun(result=completed(out, "log line\n"))
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=fake)
+    assert (result.stdout, result.stderr) == (out, "log line\n")
+
+
+def test_a_timed_out_run_keeps_what_it_printed_before_it_was_killed(monkeypatch):
+    def never_finishes(timeout=None):
+        raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, never_finishes, "half an answer\n")
+    process.stderr = io.StringIO("slow model\n")
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: completed())
+    result = run_opencode(["opencode", "run"], timeout_s=5)
+    assert result == RunResult("", "other", "timeout")
+    assert (result.stdout, result.stderr) == ("half an answer\n", "slow model\n")

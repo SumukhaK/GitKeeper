@@ -120,10 +120,10 @@ def rgba(color):
 @pytest.mark.parametrize(
     ("edge", "border", "dot"),
     [
-        ("working", "#733FB950", None),
+        ("working", "#739DBB86", None),
         ("needsYou", "#FF6B2C", "#FF6B2C"),
-        ("problem", "#F85149", "#F85149"),
-        ("none", "#1F1F23", "#8A8A90"),
+        ("problem", "#EC7B70", "#EC7B70"),
+        ("none", "#2A2927", "#A9A398"),
     ],
 )
 def test_the_edge_and_the_mark_follow_the_state(show, edge, border, dot):

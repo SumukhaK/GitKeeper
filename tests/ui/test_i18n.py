@@ -154,7 +154,7 @@ ENGLISH_LABELS_LEFT = {
     "HandscrollPanel.qml",
     "HomePage.qml",
     "Main.qml",
-    "NextTaskCard.qml",
+    "BuilderDialog.qml",
     "ReviewsPage.qml",
 }
 
