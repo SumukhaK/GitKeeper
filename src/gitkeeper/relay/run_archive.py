@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import os
 import re
 import secrets
 import shutil
-from collections.abc import Sequence
-from dataclasses import dataclass
+import zipfile
+from collections.abc import Iterator, Sequence
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,6 +20,8 @@ from gitkeeper.relay.opencode import RunResult
 
 _log = logging.getLogger(__name__)
 _STAMP = "%Y%m%dT%H%M%S"
+_EXPORT_DAYS = 3
+_REPLIES = ("reply.md", "events.jsonl")  # What a model said; left out unless asked for.
 _RUN_ID = re.compile(r"(\d{8}T\d{6})-\w+-(?:pr|issue)\d+-[0-9a-f]{6}")
 
 
@@ -130,14 +135,19 @@ class RunArchive:
             size -= used
 
 
+def keep_choices(store) -> tuple[bool, int]:
+    """Whether the owner keeps runs, and for how many days."""
+    days = store.get_setting("diagnostics.keep_days", "")
+    return (
+        store.get_setting("diagnostics.keep_runs", "true") == "true",
+        int(days) if days.isdecimal() else RunArchive.keep_days,
+    )
+
+
 def archive_for(store) -> RunArchive:
     """The archive beside the store, as the owner's settings want it."""
-    days = store.get_setting("diagnostics.keep_days", "")
-    return RunArchive(
-        store.path.parent,
-        keep_days=int(days) if days.isdecimal() else RunArchive.keep_days,
-        enabled=store.get_setting("diagnostics.keep_runs", "true") == "true",
-    )
+    enabled, days = keep_choices(store)
+    return RunArchive(store.path.parent, keep_days=days, enabled=enabled)
 
 
 def record_run(
@@ -159,3 +169,55 @@ def record_run(
         finished, repository, number, kind, model, result.usage, result.error_kind, run_id
     )
     return run_id
+
+
+def used_mb(store) -> int:
+    """How much of the archive's limit is in use, rounded up."""
+    runs = store.path.parent / "runs"
+    size = sum(map(_size, runs.iterdir())) if runs.is_dir() else 0
+    return math.ceil(size / 1_000_000)
+
+
+def _exported_files(root: Path, logs: Path, now: datetime, replies: bool) -> Iterator[Path]:
+    yield from sorted(logs.glob("gitkeeper.log*"))
+    oldest = (now - timedelta(days=_EXPORT_DAYS)).astimezone(timezone.utc).strftime(_STAMP)
+    for folder in sorted((root / "runs").glob("*")):
+        match = _RUN_ID.fullmatch(folder.name)
+        if match and match[1] >= oldest:
+            files = sorted(folder.iterdir())
+            yield from (file for file in files if replies or file.name not in _REPLIES)
+
+
+def export_diagnostics(
+    store, logs: Path, target: Path, now: datetime, *, include_replies: bool = False
+) -> Path:
+    """Write the logs, the problems and the last days' runs to one zip and return its path."""
+    if target.is_dir():
+        target = target / f"gitkeeper-diagnostics-{now.astimezone():%Y-%m-%d}.zip"
+    root, part = store.path.parent, target.with_name(target.name + ".part")
+    problems = [asdict(problem) for problem in store.problems(open_only=False, limit=-1)]
+    try:
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as bundle:
+            text = json.dumps(problems, indent=2, ensure_ascii=False)
+            bundle.writestr("problems.json", redact(text))
+            for file in _exported_files(root, logs, now, include_replies):
+                folder = "logs" if file.parent == logs else f"runs/{file.parent.name}"
+                text = file.read_bytes().decode("utf-8", errors="replace")
+                bundle.writestr(f"{folder}/{file.name}", redact(text))
+        part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
+    return target
+
+
+def clear_diagnostics(store, logs: Path, now: datetime) -> None:
+    """Delete the saved runs and the old logs, empty the log in use and solve every problem."""
+    for file in logs.glob("gitkeeper.log.*"):
+        file.unlink(missing_ok=True)
+    current, runs = logs / "gitkeeper.log", store.path.parent / "runs"
+    if current.exists():
+        os.truncate(current, 0)
+    if runs.exists():
+        shutil.rmtree(runs)
+    for problem in store.problems(limit=-1):
+        store.resolve_problem(problem.id, now)
