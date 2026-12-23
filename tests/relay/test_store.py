@@ -50,11 +50,7 @@ def record(
     )
 
 
-<<<<<<< HEAD
 def test_creates_one_wal_database_with_version_six_and_the_required_schema(
-=======
-def test_creates_one_wal_database_with_version_five_and_the_required_schema(
->>>>>>> origin/develop
     tmp_path,
 ) -> None:
     path = tmp_path / "state" / "relay.sqlite3"
@@ -62,11 +58,7 @@ def test_creates_one_wal_database_with_version_five_and_the_required_schema(
     try:
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-<<<<<<< HEAD
             assert db.execute("PRAGMA user_version").fetchone()[0] == 6
-=======
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 5
->>>>>>> origin/develop
             columns = {row[1] for row in db.execute("PRAGMA table_info(pull_requests)").fetchall()}
             assert columns == {
                 "repository",
@@ -240,11 +232,7 @@ def test_migrates_a_version_one_database_and_keeps_its_data(tmp_path) -> None:
         assert store.get(REPO, 56) == record()
         assert store.get_prompt(REPO, 56) == "stored prompt"
         with closing(sqlite3.connect(path)) as db:
-<<<<<<< HEAD
             assert db.execute("PRAGMA user_version").fetchone()[0] == 6
-=======
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 5
->>>>>>> origin/develop
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
         now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
         store.rest_model("a/model", now + timedelta(minutes=30))
@@ -369,11 +357,7 @@ def test_focus_pr_round_trips_clears_and_rejects_garbage(tmp_path) -> None:
         store.close()
 
 
-<<<<<<< HEAD
 @pytest.mark.parametrize("version", [0, 7])
-=======
-@pytest.mark.parametrize("version", [0, 6])
->>>>>>> origin/develop
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
 ) -> None:
@@ -478,11 +462,7 @@ def test_upgrades_a_version_three_database_and_keeps_its_data(tmp_path) -> None:
         )
         assert len(usage_rows(path)) == 1
         with closing(sqlite3.connect(path)) as db:
-<<<<<<< HEAD
             assert db.execute("PRAGMA user_version").fetchone()[0] == 6
-=======
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 5
->>>>>>> origin/develop
     finally:
         upgraded.close()
 
@@ -564,7 +544,6 @@ def test_a_version_four_database_gains_the_queue_and_keeps_its_data(tmp_path) ->
         assert store.get(REPO, 56) == record(title="Kept")
         assert store.get_setting("autopilot_paused", "false") == "true"
     with closing(sqlite3.connect(path)) as db:
-<<<<<<< HEAD
         assert db.execute("PRAGMA user_version").fetchone()[0] == 6
 
 
@@ -716,6 +695,3 @@ def test_an_older_database_gains_problems_and_keeps_every_row(tmp_path, version:
         for table, row in rows.items():
             kept = row + ("",) if table == "run_usage" else row
             assert db.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchone() == kept
-=======
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
->>>>>>> origin/develop
