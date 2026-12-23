@@ -166,7 +166,6 @@ Popup {
                         objectName: "problemTab_" + modelData
                         text: t["details.tab." + modelData]
                         tone: chosen ? "secondary" : "ghost"; compact: true
-                        focusPolicy: chosen ? Qt.StrongFocus : Qt.ClickFocus
                         Accessible.role: Accessible.PageTab
                         Accessible.selected: chosen
                         onClicked: sheet.problems.tab = modelData
@@ -194,7 +193,7 @@ Popup {
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
                     text: sheet.proof
                     color: theme.text
-                    textFormat: TextEdit.PlainText; wrapMode: TextEdit.WrapAnywhere
+                    textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     font.family: theme.mono; font.pixelSize: 11
                     readOnly: true; selectByMouse: true; selectByKeyboard: true
                     activeFocusOnTab: true
