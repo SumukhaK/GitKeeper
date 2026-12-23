@@ -791,7 +791,8 @@ class HomeViewModel(QObject):
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
-        self._builder_card = builder_card(
+        queue = dict(queueCount=self._task("queue_count", 0), thenLine="")
+        self._builder_card = queue | builder_card(
             self.translate,
             self._utcnow(),
             live_steps.current("builder"),

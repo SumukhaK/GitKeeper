@@ -325,7 +325,11 @@ def test_the_builder_card_shows_what_start_waits_for(state, reason):
 @pytest.mark.parametrize(
     ("task", "error", "headline"),
     [
-        (dict(state="blocked", blocked_by=(300, 305)), "", "Waiting on #300"),
+        (
+            dict(state="blocked", blocked_by=(300, 305)),
+            "",
+            "Waiting on #300 · every task is blocked",
+        ),
         (None, "", "Nothing to build"),
         (None, "GitHub is unavailable.", "GitHub is unavailable."),
     ],
