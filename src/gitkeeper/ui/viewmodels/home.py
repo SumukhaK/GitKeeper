@@ -257,7 +257,7 @@ class HomeViewModel(QObject):
         self._next_task_fetched_at = None
         self._next_task_thread = None
         self._next_task_value = None
-        self._next_task_loading = False
+        self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
         self._start_builder = start_builder
@@ -536,7 +536,10 @@ class HomeViewModel(QObject):
             return None, "The next task could not be loaded."
 
     def _fetch_next_task(self, *, force: bool = False) -> None:
-        if self._next_task is None or self._next_task_loading:
+        if self._next_task is None:
+            return
+        if self._next_task_loading:
+            self._next_task_again |= force  # the running lookup may have read the old order
             return
         now = self._next_task_clock()
         if (
@@ -566,13 +569,17 @@ class HomeViewModel(QObject):
     def _apply_next_task(self, task, error: str) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
+        again, self._next_task_again = self._next_task_again, False
         if self._building():
+            self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
         if error:
             self._next_task_error = error
         else:
             self._next_task_value, self._next_task_error = task, ""
         self.changed.emit()
+        if again:
+            self.reloadNextTask()
 
     @Slot()
     def refreshNextTask(self) -> None:

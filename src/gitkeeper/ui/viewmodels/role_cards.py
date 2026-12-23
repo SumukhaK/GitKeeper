@@ -102,27 +102,46 @@ def _buttons(translate, next_task, wait_key) -> dict:
     )
 
 
+def _task_names(tasks) -> str:
+    return ", ".join(f"{repository.rsplit('/', 1)[-1]} #{number}" for repository, number in tasks)
+
+
+def _then_line(translate, next_task) -> str:
+    """What the picker passed over, else what follows; empty when there is neither."""
+    if skipped := next_task.skipped_blocked:
+        key = "builder.skippedOne" if len(skipped) == 1 else "builder.skipped"
+        return _text(translate, key, n=len(skipped), tasks=_task_names(skipped))
+    if next_task.following:
+        return _text(translate, "builder.then", tasks=_task_names(next_task.following))
+    return ""
+
+
 def _task(translate, next_task, first, wait_key) -> dict:
     repo, num = next_task.repository, next_task.number
     values = dict(repository=repo, number=num, seal=seal(repo))
     if next_task.blocked_by:
-        blocker = min(next_task.blocked_by)
-        values |= dict(
-            state="waiting", headline=_text(translate, "nextTask.waitingOn", n=f"#{blocker}")
-        )
-        key, args = "builder.waitingLine", dict(repo=repo, n=num, blocker=blocker)
+        headline = _text(translate, "builder.waiting", n=min(next_task.blocked_by))
+        values |= dict(state="waiting", headline=headline)
+        key, args = "builder.waitingLine", {}
     else:
         values |= dict(state="ready", model=first, **_buttons(translate, next_task, wait_key))
         args = dict(n=num, title=next_task.title)
         values |= dict(headline=_text(translate, "builder.ready", **args))
-        key = wait_key or "builder.readyLine"
+        key, args = wait_key or "builder.readyLine", dict(branch=next_task.branch)
         if not next_task.prompt_available:
             key = "nextTask.noPrompt"
-        args = dict(branch=next_task.branch)
+        elif not wait_key and (after := _then_line(translate, next_task)):
+            return _card(**values, line=after, thenLine=after)
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(
+def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
+    """The Builder card, with what is known about the queue in every state."""
+    card = _builder_state(translate, now, live, next_task=next_task, **known)
+    return dict(thenLine="") | card | dict(queueCount=next_task.queue_count if next_task else 0)
+
+
+def _builder_state(
     translate,
     now,
     live,

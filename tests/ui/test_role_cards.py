@@ -99,7 +99,8 @@ Editing DevicesPage.tsx · 8 s ago|6:12|working||
 stopped|stopped|||SD|setu-desktop|58|The build of #58 stopped|\
 Every build model ran out of time||problem||
 resting|resting|||||0|Models back at 22:40|Every build model reached its limit||none||
-waiting|waiting|||SM|setu-mobile|63|Waiting on #61|setu-mobile #63 is blocked by #61||none||
+waiting|waiting|||SM|setu-mobile|63|Waiting on #61 · every task is blocked|\
+Reorder or unblock a task in the queue||none||
 ready|ready|hy4||SM|setu-mobile|306|Next up #306 · Connected desktops|\
 On branch feature/306-connected-desktops||none|Start builder|Copy worker prompt
 empty|empty|hy4||||0|Nothing to build|Label an issue “task” and it joins the queue||none||\
@@ -110,9 +111,33 @@ EXPECTED = dict(row.split("|", 1) for row in ROWS.splitlines())
 @pytest.mark.parametrize("state", SETUP)
 def test_builder_card_state(card, state):
     result = card(**SETUP[state]).builderCard
-    assert set(result) == set(FIELDS) and isinstance(result["number"], int)
+    assert set(result) == {*FIELDS, "queueCount", "thenLine"} and isinstance(result["number"], int)
     assert "|".join(str(result[key]) for key in FIELDS) == EXPECTED[state]
     assert result["seal"] == (seal(result["repository"]) if result["repository"] else "")
+
+
+@pytest.mark.parametrize(
+    ("following", "skipped", "line"),
+    [
+        (("o/gitkeeper", "o/setu-mobile"), (), "Then gitkeeper #1, setu-mobile #2"),
+        (("o/gitkeeper",), (), "Then gitkeeper #1"),
+        (("o/gitkeeper",), ("o/setu-desktop",), "Skipped 1 blocked task: setu-desktop #1"),
+        ((), ("o/a", "o/b"), "Skipped 2 blocked tasks: a #1, b #2"),
+    ],
+)
+def test_a_ready_card_says_what_follows_or_was_skipped(card, following, skipped, line):
+    following, skipped = (
+        tuple((name, number) for number, name in enumerate(names, 1))
+        for names in (following, skipped)
+    )
+    ready = replace(task(), following=following, skipped_blocked=skipped, queue_count=7)
+    result = card(next_task=ready).builderCard
+    assert (result["line"], result["thenLine"], result["queueCount"]) == (line, line, 7)
+
+    off = card(next_task=ready, stopped=True).builderCard
+    assert (off["line"], off["thenLine"]) == ("Autopilot is off. Turn it on to build.", "")
+    building = card(next_task=ready, live=STEP).builderCard
+    assert (building["state"], building["queueCount"]) == ("building", 7)
 
 
 @pytest.mark.parametrize(
