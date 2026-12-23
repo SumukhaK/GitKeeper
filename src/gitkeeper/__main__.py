@@ -210,8 +210,10 @@ class Composition:
                 self.poller.set_owner(self._owner)
             recorder = ProblemRecorder(worker_store, self._text)
             wait = self._clock.wait if self._clock else self.wake.wait
-            while not self._stop.is_set():
-                self.wake.clear()
+            while True:
+                self.wake.clear()  # Before the check: close() stops first, then wakes.
+                if self._stop.is_set():
+                    break
                 result = self.poller.poll_once()
                 self._report_poll(recorder, result.error)
                 owner = self._owner or self._config.owner
