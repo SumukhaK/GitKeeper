@@ -202,8 +202,8 @@ stores it: not config, SQLite, logs, exceptions or QML. A missing or logged-out 
 
 ## 10. Storage
 
-`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 5`.
-The path must not be inside a git checkout. Opening an older version (1 to 4) upgrades it in
+`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 6`.
+The path must not be inside a git checkout. Opening an older version (1 to 5) upgrades it in
 place and keeps its data; any other version is refused.
 
 - `pull_requests(repository, number, head_sha, phase, review_rounds, ci_attempts,
@@ -215,24 +215,27 @@ place and keeps its data; any other version is refused.
   good model catalog, focus PR, last reviewed commit per PR). Secrets are not kept here: the optional Go key lives in
   Windows Credential Manager (below).
 - `run_usage(at, repository, number, kind, model, input, output, reasoning, cache_read,
-  cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older
+  cache_write, cost, outcome, run_id)`: one per review, fix or build call, kept for 90 days (older
   rows are deleted when the store opens). `usage_since(since)` totals it per model.
 
 - `task_queue(repository, number, rank, first_seen, seen)`: the owner's order of the open
   tasks. All ranks are rewritten in one transaction; a closed task loses its row. The layout
   and the order of the groups are the settings `queue.mode` and `queue.group_order`. The rules
   are in `relay/queue_order.py`.
+- `problems(id, first_at, last_at, count, source, severity, code, repository, number, summary,
+  detail, run_id, resolved_at)`: one row per open failure. A repeat (same code and PR) counts
+  up; `detail` keeps its last 20,000 characters; resolved rows are deleted after 30 days, when
+  the store opens. Nothing records problems yet (#561).
 
 It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
 
-**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). The
-next schema version will add `problems(id, first_at, last_at, count, source, severity, code, repository,
-number, summary, detail, run_id, resolved_at)` and `run_usage.run_id`. Beside the database:
+**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Beside
+the database, with `run_usage.run_id` naming the folder of a run:
 `logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
 `events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
 replies are kept only in the run archive, locally, and every file is redacted before it is
-written. This paragraph becomes the description of the shipped behaviour when ED2 and ED4
-merge.
+written. This paragraph becomes the description of the shipped behaviour when ED4
+merges.
 
 ## 11. Polling
 

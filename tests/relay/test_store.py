@@ -386,7 +386,7 @@ def usage_rows(path):
     with closing(sqlite3.connect(path)) as db:
         return db.execute(
             "SELECT at, repository, number, kind, model, input, output, reasoning, "
-            "cache_read, cache_write, cost, outcome FROM run_usage ORDER BY rowid"
+            "cache_read, cache_write, cost, outcome, run_id FROM run_usage ORDER BY rowid"
         ).fetchall()
 
 
@@ -563,24 +563,14 @@ def fail(store, code="worker.failed", number=56, minutes=0, *, repository=REPO, 
 def test_a_repeated_failure_counts_up_and_keeps_the_newest_details(tmp_path) -> None:
     with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
         first = fail(store, run_id="r1")
-        again = fail(store, minutes=5, summary="Again", detail="new log", run_id="r2")
+        saved = store.problem(first)
+        new = (later(0).isoformat(),) * 2 + (1, "fix", "warning", "worker.failed", REPO, 56)
+        assert saved == Problem(first, *new, "It failed", "log", "r1", None)
 
-        assert again == first
-        assert store.problem(first) == Problem(
-            id=first,
-            first_at=later(0).isoformat(),
-            last_at=later(5).isoformat(),
-            count=2,
-            source="fix",
-            severity="warning",
-            code="worker.failed",
-            repository=REPO,
-            number=56,
-            summary="Again",
-            detail="new log",
-            run_id="r2",
-            resolved_at=None,
-        )
+        changes = {"summary": "Again", "detail": "new log", "run_id": "r2"}
+        assert fail(store, minutes=5, **changes) == first
+        again = replace(saved, last_at=later(5).isoformat(), count=2, **changes)
+        assert store.problem(first) == again
         others = {fail(store, "ci.infra"), fail(store, number=57), fail(store, repository="o/r")}
         assert len(others | {first}) == 4
         assert store.problem(999) is None
@@ -656,19 +646,8 @@ def test_opening_the_store_deletes_problems_resolved_over_30_days_ago(tmp_path) 
         assert {p.id for p in store.problems(open_only=False)} == {recent, still_open}
 
 
-_V4_SCHEMA = """
-CREATE TABLE pull_requests (
-    repository TEXT NOT NULL, number INTEGER NOT NULL,
-    head_sha TEXT NOT NULL, phase TEXT NOT NULL,
-    review_rounds INTEGER NOT NULL, ci_attempts INTEGER NOT NULL,
-    reviewed_sha TEXT, blocked_reason TEXT, worker_prompt TEXT, updated_at TEXT NOT NULL,
-    title TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (repository, number)
-);
-CREATE TABLE events (
-    repository TEXT NOT NULL, number INTEGER NOT NULL,
-    at TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL
-);
+_V4_SCHEMA = f"""{_V1_SCHEMA}
+ALTER TABLE pull_requests ADD COLUMN title TEXT NOT NULL DEFAULT '';
 CREATE TABLE model_rest (model TEXT PRIMARY KEY, until TEXT NOT NULL);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE run_usage (
@@ -682,8 +661,7 @@ CREATE TABLE run_usage (
 _V5_TABLE = """
 CREATE TABLE task_queue (
     repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
-    first_seen TEXT NOT NULL, seen INTEGER NOT NULL,
-    PRIMARY KEY (repository, number)
+    first_seen TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (repository, number)
 );
 """
 
