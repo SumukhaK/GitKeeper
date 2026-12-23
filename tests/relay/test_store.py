@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -508,6 +509,22 @@ def test_a_failed_save_leaves_the_queue_as_it_was(tmp_path) -> None:
         with pytest.raises(sqlite3.Error):
             store.save_queue(QueueState(((REPO, 3), (REPO, None)), MIXED, ()))
         assert store.load_queue() == QUEUE
+
+
+def test_no_one_else_can_write_the_queue_while_it_is_being_changed(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+
+        def change(saved):
+            with (
+                closing(sqlite3.connect(store.path, timeout=0)) as other,
+                pytest.raises(sqlite3.OperationalError, match="locked"),
+            ):
+                other.execute("UPDATE task_queue SET rank = 0")
+            return replace(saved, mode=MIXED)
+
+        assert store.update_queue(change) == replace(QUEUE, mode=MIXED)
+        assert store.load_queue() == replace(QUEUE, mode=MIXED)
 
 
 def test_a_version_four_database_gains_the_queue_and_keeps_its_data(tmp_path) -> None:

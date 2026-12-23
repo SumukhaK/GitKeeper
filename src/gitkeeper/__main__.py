@@ -218,10 +218,9 @@ def _next_task_finder(
         try:
             # sqlite connections stay on their own thread
             with closing(RelayStore(database)) as store:
-                saved = store.load_queue()
-                state, _ = merge(saved, candidates, config.repositories, unreadable)
-                if state != saved:
-                    store.save_queue(state)
+                state = store.update_queue(
+                    lambda saved: merge(saved, candidates, config.repositories, unreadable)[0]
+                )
         except sqlite3.Error:
             raise StorageUnavailable() from None
         return effective_order(state)

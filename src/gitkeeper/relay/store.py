@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -302,6 +303,16 @@ class RelayStore:
             self._db.execute("DELETE FROM task_queue WHERE rank = -1")
             self._write_setting("queue.mode", state.mode)
             self._write_setting("queue.group_order", json.dumps(state.group_order))
+
+    def update_queue(self, change: Callable[[QueueState], QueueState]) -> QueueState:
+        """Apply a change to the saved queue, with no other writer between read and save."""
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            saved = self.load_queue()
+            state = change(saved)
+            if state != saved:
+                self.save_queue(state)
+        return state
 
     def forget_setting(self, key: str) -> None:
         """Delete a setting and leave no copy of its value in the file or the WAL."""
