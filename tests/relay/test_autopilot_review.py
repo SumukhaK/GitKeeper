@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -498,6 +499,34 @@ def test_every_review_call_records_its_usage_including_limits_and_failures(env):
         (NOW.isoformat(), 18, "review", OPUS, 40, 0.02, "limit"),
         (NOW.isoformat(), 18, "review", SONNET, 0, None, "other"),
     ]
+
+
+def saved_runs(store) -> list[tuple[str, str]]:
+    """(run_id of the usage row, the reply in the folder that id names)."""
+    with closing(sqlite3.connect(store.path)) as db:
+        ids = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")]
+    runs = store.path.parent / "runs"
+    return [(i, (runs / i / "reply.md").read_text(encoding="utf-8")) for i in ids if i]
+
+
+def test_every_attempt_is_saved_also_an_unreadable_one_and_linked_to_its_usage(env):
+    status = run(env, FakeRunner(ok("no verdict"), LIMIT, ok(APPROVE)))
+
+    assert status == "approved by claude-sonnet-5-5"
+    runs = saved_runs(env.store)
+    assert [reply for _, reply in runs] == ["no verdict", "", APPROVE]
+    assert len({run_id for run_id, _ in runs}) == 3
+    folder = env.store.path.parent / "runs" / runs[0][0]
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert (meta["kind"], meta["repository"], meta["number"]) == ("review", REPO, 18)
+    assert (meta["model"], meta["outcome"]) == (OPUS, "ok")
+
+
+def test_nothing_is_saved_when_the_owner_turned_keeping_runs_off(env):
+    env.store.set_setting("diagnostics.keep_runs", "false")
+    run(env, FakeRunner(ok(APPROVE)))
+    assert saved_runs(env.store) == []
+    assert not (env.store.path.parent / "runs").exists()
 
 
 def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
