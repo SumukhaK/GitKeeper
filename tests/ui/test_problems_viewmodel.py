@@ -291,15 +291,15 @@ def test_the_lists_are_read_only_while_the_page_shows_them(store):
     clock = f"{NOW.astimezone() + timedelta(minutes=2):%H:%M}"
     first, second = problems.problems
     assert first["meta"] == f"r #58 · Today {clock} · seen 2 times"
-    assert (first["sentence"], first["source"], first["severity"]) == (
+    assert (first["sentence"], first["severity"], first["word"]) == (
         "The build of a task failed",
-        "build",
         "stopped",
+        "Build stopped",
     )
-    assert second["id"] == newest
+    assert (second["id"], second["word"]) == (newest, "GitKeeper stopped")
 
     problems.showSolved = True
-    assert [row["id"] for row in problems.problems] == [solved]
+    assert [(row["id"], row["word"]) for row in problems.problems] == [(solved, "Warning")]
     problems.showSolved = False
     problems.open(newest)
     problems.solve()

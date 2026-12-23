@@ -148,10 +148,13 @@ class ProblemsViewModel(QObject):
             place = f"{problem.repository.rsplit('/', 1)[-1]} #{problem.number}"
         if problem.count > 1:
             seen = text("details.seen").replace("{n}", str(problem.count))
+        word = problem.severity
+        if word == "stopped":
+            word = problem.source if problem.source in ("build", "review", "fix") else "app"
         return {
             "id": problem.id,
-            "source": problem.source,
             "severity": problem.severity,
+            "word": text(f"details.severity.{word}"),
             "sentence": text(explain(problem.code).title_key),
             "meta": " · ".join(filter(None, (place, self._time(problem.last_at), seen))),
         }
