@@ -9,6 +9,9 @@ ColumnLayout {
     property var builderCard: ({})
     property string held: ""  // the key of the task that Space picked up
     property int heldFrom: 0
+    // While dragging: the task, whether its whole repository moves, and the row it would land on.
+    property var drag: null
+    onRowsChanged: drag = null
     readonly property bool usesEsc: rowMenu.visible || arrangeMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
@@ -53,8 +56,37 @@ ColumnLayout {
         if (held) list.Accessible.announce(t["queuePage.pickedUp"])
     }
 
+    function isDragged(row) {
+        return !!drag && (drag.whole ? row.repository === drag.task.repository : row.key === drag.task.key)
+    }
+    function dragTo(task, whole, scenePoint) {
+        const at = list.mapFromItem(null, scenePoint)
+        drag = { task: task, whole: whole, to: -1 }
+        if (!list.contains(at)) return
+        const under = list.indexAt(1, at.y + list.contentY)
+        let to = under < 0 ? rows.length - 1 : under  // below the rows is the end
+        const other = rows[to].repository
+        if (isDragged(rows[to]) || (grouped && !whole && other !== task.repository)) return
+        const down = rows[to].position > task.position
+        if (whole) to = down ? rows.map(row => row.repository).lastIndexOf(other)
+                             : rows.findIndex(row => row.repository === other)
+        drag = { task: task, whole: whole, to: to, down: down }
+    }
+    function drop() {
+        const { task, whole, to } = drag || { to: -1 }
+        drag = null
+        if (to < 0) return
+        const place = whole ? groups.findIndex(group => group.repository === rows[to].repository)
+                            : rows[to].position - 1
+        list.currentIndex = rows.findIndex(row => row.key === task.key)
+        change(() => whole ? queueViewModel.moveGroup(task.repository, place)
+                           : queueViewModel.moveTo(task.key, place))
+        list.forceActiveFocus()
+    }
+
     onActiveChanged: {
         held = ""
+        drag = null
         if (active) list.forceActiveFocus()
         if (queueViewModel) active ? queueViewModel.refresh() : queueViewModel.markSeen()
     }
@@ -270,6 +302,7 @@ ColumnLayout {
                 && (index === 0 || root.rows[index - 1].repository !== modelData.repository)
             width: ListView.view.width
             implicitHeight: queueRow.y + queueRow.height
+            opacity: root.isDragged(modelData) ? 0.35 : 1
             RowLayout {
                 id: header
                 objectName: "queueGroup" + entry.modelData.repository
@@ -283,6 +316,13 @@ ColumnLayout {
                     event.accepted = true
                 }
                 height: 44; spacing: theme.space12
+                DragGrip {
+                    objectName: "queueGrip" + entry.modelData.repository
+                    Layout.leftMargin: theme.space12
+                    onDragged: at => root.dragTo(entry.modelData, true, at)
+                    onDropped: root.drop()
+                    onCanceled: root.drag = null
+                }
                 RepositorySeal { task: entry.modelData }
                 Caption {
                     text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold
@@ -298,6 +338,9 @@ ColumnLayout {
                 y: entry.startsGroup ? header.height : 0
                 width: parent.width; focus: true
                 task: entry.modelData; total: root.total; held: root.held === task.key
+                grip.onDragged: at => root.dragTo(entry.modelData, false, at)
+                grip.onDropped: root.drop()
+                grip.onCanceled: root.drag = null
                 onMoreRequested: {
                     root.held = ""
                     list.currentIndex = entry.index
@@ -331,6 +374,17 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    Rectangle {
+        readonly property int to: root.drag ? root.drag.to : -1
+        readonly property var there: to < 0 ? null : list.itemAtIndex(to)
+        objectName: "queueDropLine"
+        parent: list.contentItem; z: 1
+        visible: !!there
+        width: list.width; height: 2; color: theme.ink
+        y: !there ? 0 : root.drag.down ? there.y + there.height - 2
+            : there.y + (root.drag.whole ? 0 : there.row.y)
     }
 
     QueueToast {

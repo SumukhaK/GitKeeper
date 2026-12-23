@@ -8,6 +8,7 @@ Rectangle {
     required property var task
     property int total: 0
     property bool held: false
+    property alias grip: grip
     readonly property var t: i18n.strings
     readonly property bool dimmed: task.state === "blocked" || task.state === "stale"
     readonly property string stateText: task.state === "blocked"
@@ -39,6 +40,7 @@ Rectangle {
         anchors.leftMargin: theme.space12; anchors.rightMargin: theme.space12
         spacing: theme.space12
 
+        DragGrip { id: grip; objectName: "queueGrip" + root.task.key }
         Words {
             Layout.preferredWidth: 26; horizontalAlignment: Text.AlignRight
             text: root.task.position; font.family: theme.mono
