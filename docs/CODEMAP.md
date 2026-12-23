@@ -13,7 +13,7 @@
 - `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def off_status`, `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: One autopilot fix run: run the worker ladder on a worktree and check for a new head. `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_agent_config`, `def review_once`
-- `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def build_once`
+- `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def end_cut_off_build`, `def build_once`
 - `src/gitkeeper/relay/cadence.py`: How long the relay waits before its next poll. `def next_delay`
 - `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: Validated local configuration for the review relay. `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`

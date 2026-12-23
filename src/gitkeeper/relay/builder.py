@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
 from functools import partial
 
@@ -30,8 +31,22 @@ def claim(store, repository: str) -> dict | None:
 
 
 def reset_claim(store, repository: str) -> None:
-    """Release the claim: after every build, and at startup, when no build can be running."""
+    """Release the claim after a build."""
     store.set_setting(_CLAIM + repository, "")
+
+
+def end_cut_off_build(store, repository: str) -> None:
+    """At startup no build can be running, so a claim is one that GitKeeper's exit cut off."""
+    claimed = claim(store, repository) or {}
+    number = claimed.get("number")
+    if isinstance(number, int) and not store.build_ended(repository, number):
+        started = ""
+        with suppress(TypeError, ValueError):
+            at = datetime.fromisoformat(claimed.get("started_at"))
+            started = f" (started {at.astimezone():%Y-%m-%d %H:%M})"
+        reason = f"GitKeeper closed while this build was running{started}."
+        store.record_event(repository, number, "builder_failed", reason)
+    reset_claim(store, repository)
 
 
 def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:

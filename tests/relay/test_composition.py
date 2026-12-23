@@ -946,12 +946,18 @@ def test_compose_builds_the_settings_view_model_wired_to_store_config_and_catalo
         )
 
 
-def test_a_build_cut_off_by_a_crash_does_not_block_the_next_start(relay):
+def test_a_build_cut_off_by_a_crash_is_shown_once_and_does_not_block_the_next_start(relay):
     config, store = relay
+    store.record_event(REPO, 308, "builder_start", "feature/308-x")
     store.set_setting(f"builder_claim/{REPO}", '{"number": 308}')
+    detail = "GitKeeper closed while this build was running."
 
-    with closing(compose(config, github=github_client(), store=store, database=store.path)):
-        assert claim(store, REPO) is None
+    for _ in range(2):
+        with closing(compose(config, github=github_client(), store=RelayStore(store.path))) as app:
+            assert claim(store, REPO) is None
+            assert store.count_events(REPO, 308, "builder_failed", detail) == 1
+            card = app.home.builderCard
+            assert (card["state"], card["number"], card["line"]) == ("stopped", 308, detail)
 
 
 def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
