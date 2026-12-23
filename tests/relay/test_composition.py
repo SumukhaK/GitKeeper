@@ -1128,7 +1128,8 @@ def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
     config, store = relay
     app = compose(config, github=github_client(), store=store, database=store.path)
-    joined = []
-    monkeypatch.setattr(app.reviews._refresh_thread, "join", lambda *a: joined.append(1))
+    joined, worker = [], app.reviews._refresh_thread
+    join = worker.join
+    monkeypatch.setattr(worker, "join", lambda *a: (joined.append(1), join(*a)))
     app.close()
     assert joined == [1]
