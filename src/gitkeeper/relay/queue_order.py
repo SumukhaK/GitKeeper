@@ -102,6 +102,17 @@ def move_group(state: QueueState, repository: str, to_index: int) -> QueueState:
     return replace(state, group_order=order)
 
 
+def adopt(state: QueueState, wanted: QueueState) -> QueueState:
+    """Take over another state's order, for the tasks that state still has.
+
+    Tasks that only state knows go last, so an order made a moment ago loses none of them.
+    """
+    present, placed = set(state.sequence), set(wanted.sequence)
+    kept = tuple(key for key in wanted.sequence if key in present)
+    added = tuple(key for key in state.sequence if key not in placed)
+    return replace(wanted, sequence=kept + added)
+
+
 def arrange(state: QueueState, how: str, candidates: Iterable[TaskCandidate]) -> QueueState:
     """Reorder the whole sequence once. Tasks not in candidates go last for "oldest"."""
     tasks = {_key(task): task for task in candidates}
