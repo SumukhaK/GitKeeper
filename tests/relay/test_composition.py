@@ -260,6 +260,27 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
         assert hurried.wait(2), "a wake did not reset the poll interval"
 
 
+def test_closing_just_before_the_loop_clears_its_wake_still_ends_it(relay):
+    config, store = relay
+
+    class ClosedFirst(threading.Event):
+        def clear(self):
+            app._stop.set()  # What close() does, at the worst moment.
+            self.set()
+            super().clear()
+
+    forever = SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait())
+    app = compose(config, github=github_client(), store=store, clock=forever, database=store.path)
+    app.wake = ClosedFirst()
+    app.start()
+    app._thread.join(5)
+    ended = not app._thread.is_alive()
+    app.wake.set()
+    app._step_wanted.set()
+    app._thread.join(5)
+    assert ended, "the relay loop went on after close"
+
+
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
     config, store = relay
     errors = []
