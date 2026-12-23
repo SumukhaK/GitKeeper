@@ -111,6 +111,10 @@ _ENGLISH = {
     "details.notKept": "The model's output was not kept.",
     "details.noLog": "The log has no lines from around this time.",
     "settings.repositories": "Repositories",
+    "settings.models": "Models",
+    "settings.notifications": "Notifications",
+    "settings.general": "General",
+    "settings.noNotifications": "No notifications yet.",
     "settings.repositoriesNote": "All configured repositories are watched.",
     "settings.ownerHint": (
         "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
@@ -591,6 +595,10 @@ _SPANISH = {
     "details.notKept": "La respuesta del modelo no se guardó.",
     "details.noLog": "El registro no tiene líneas de ese momento.",
     "settings.repositories": "Repositorios",
+    "settings.models": "Modelos",
+    "settings.notifications": "Notificaciones",
+    "settings.general": "General",
+    "settings.noNotifications": "Aún no hay notificaciones.",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
     "settings.ownerHint": (
         "El autor de los PR que GitKeeper vigila. Ajustes sigue la cuenta de GitHub "
@@ -1099,6 +1107,10 @@ _FRENCH = {
     "details.notKept": "La réponse du modèle n'a pas été conservée.",
     "details.noLog": "Le journal n'a aucune ligne autour de ce moment.",
     "settings.repositories": "Dépôts",
+    "settings.models": "Modèles",
+    "settings.notifications": "Notifications",
+    "settings.general": "Général",
+    "settings.noNotifications": "Aucune notification pour l'instant.",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
     "settings.ownerHint": (
         "L'auteur des PR que GitKeeper surveille. Les réglages suivent le compte GitHub "
@@ -1610,6 +1622,10 @@ _GERMAN = {
     "details.notKept": "Die Ausgabe des Modells wurde nicht aufbewahrt.",
     "details.noLog": "Das Protokoll hat keine Zeilen aus dieser Zeit.",
     "settings.repositories": "Repositories",
+    "settings.models": "Modelle",
+    "settings.notifications": "Benachrichtigungen",
+    "settings.general": "Allgemein",
+    "settings.noNotifications": "Noch keine Benachrichtigungen.",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
     "settings.ownerHint": (
         "Der Autor der PRs, die GitKeeper beobachtet. Die Einstellungen folgen dem "
@@ -2121,6 +2137,10 @@ _CHINESE = {
     "details.notKept": "模型输出未保留。",
     "details.noLog": "日志中没有这段时间的内容。",
     "settings.repositories": "仓库",
+    "settings.models": "模型",
+    "settings.notifications": "通知",
+    "settings.general": "通用",
+    "settings.noNotifications": "还没有通知。",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
     "settings.ownerHint": (
         "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
