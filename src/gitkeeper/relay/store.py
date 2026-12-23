@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS problems (
     code TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL,
     summary TEXT NOT NULL, detail TEXT NOT NULL, run_id TEXT NOT NULL, resolved_at TEXT
 );
+CREATE TABLE IF NOT EXISTS task_queue (
+    repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
+    first_seen TEXT NOT NULL, seen INTEGER NOT NULL,
+    PRIMARY KEY (repository, number)
+);
 """
 
 
@@ -123,7 +128,11 @@ class RelayStore:
                 ).fetchone()
             ):
                 raise SchemaMismatch()
+<<<<<<< HEAD
             if version not in (0, 1, 2, 3, 4, 5, 6):
+=======
+            if version not in (0, 1, 2, 3, 4, 5):
+>>>>>>> origin/develop
                 raise SchemaMismatch()
             self._db.execute("PRAGMA journal_mode = WAL")
             self._db.executescript(_SCHEMA)
@@ -135,9 +144,13 @@ class RelayStore:
                     )
             cutoff = datetime.now(timezone.utc) - timedelta(days=_USAGE_DAYS)
             self._db.execute("DELETE FROM run_usage WHERE at < ?", (cutoff.isoformat(),))
+<<<<<<< HEAD
             cutoff = datetime.now(timezone.utc) - timedelta(days=_RESOLVED_DAYS)
             self._db.execute("DELETE FROM problems WHERE resolved_at < ?", (cutoff.isoformat(),))
             self._db.execute("PRAGMA user_version = 6")
+=======
+            self._db.execute("PRAGMA user_version = 5")
+>>>>>>> origin/develop
             self._db.commit()
         except Exception:
             self._db.close()

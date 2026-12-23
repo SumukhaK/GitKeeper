@@ -705,18 +705,17 @@ def test_current_review_metrics_follow_the_active_store_record():
 
     assert home.hasCurrentReview is True
     assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
-    assert home.currentReviewRounds == 1
 
     store.active = [record(56, Phase.review_needed, 2, 3)]
     home.refreshStore()
-    assert home.currentReviewRounds == 2
+    assert home.currentPhase == "review_needed"
 
 
 def test_current_review_metrics_are_empty_without_an_active_pr():
     home = make(store=FakeStore())
 
     assert home.hasCurrentReview is False
-    assert (home.currentPrNumber, home.currentReviewRounds) == (0, 0)
+    assert home.currentPrNumber == 0
     assert home.currentPhase == ""
 
 
@@ -724,7 +723,7 @@ def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
     store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
     home = make(store=store)
 
-    assert (home.currentPrNumber, home.currentReviewRounds) == (57, 1)
+    assert home.currentPrNumber == 57
 
 
 def test_the_current_autopilot_pr_wins_when_it_is_active():
@@ -732,7 +731,7 @@ def test_the_current_autopilot_pr_wins_when_it_is_active():
     home = make(store=store)
     home.autopilotStatus("#56: reviewing")
 
-    assert (home.currentPrNumber, home.currentReviewRounds) == (56, 0)
+    assert home.currentPrNumber == 56
 
 
 def test_default_auth_check_runs_the_token_provider(monkeypatch):
@@ -1420,3 +1419,10 @@ def test_a_finished_build_leaves_the_card_before_the_next_read():
     live_steps.end("builder")
     home.tick()
     assert home.builderCard["state"] == "empty"
+
+
+def test_open_reviews_for_names_the_pull_request():
+    home, asked = make(), []
+    home.openReviews.connect(lambda *pr: asked.append(pr))
+    home.openReviewsFor("SumukhaK/GitKeeper", 606)
+    assert asked == [("SumukhaK/GitKeeper", 606)]

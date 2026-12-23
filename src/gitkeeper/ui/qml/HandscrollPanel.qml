@@ -20,6 +20,14 @@ Rectangle {
 
     Theme { id: theme }
 
+    Connections {
+        target: root.homeModel
+        function onOpenReviews(repository, number) {
+            if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
+            pageStack.currentIndex = 1
+        }
+    }
+
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
 
     ColumnLayout {

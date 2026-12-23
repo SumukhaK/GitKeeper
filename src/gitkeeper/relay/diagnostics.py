@@ -20,7 +20,7 @@ _REDACTED = "[redacted]"
 # line end, as in a repr, is not a letter.
 _TOKEN = re.compile(
     r"gh[pousr]_[\w.-]+|github_pat_\w+|(?:(?<![A-Za-z])|(?<=\\[nrt]))sk-[\w-]+|sk-[\w-]{32,}"
-    r"|(?<=Bearer )[^\s\"']+",
+    r"|(?<=Bearer )[\w.~+/=-]+",
     re.IGNORECASE,
 )
 
