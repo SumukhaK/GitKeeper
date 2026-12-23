@@ -135,7 +135,13 @@ def _task(translate, next_task, first, wait_key) -> dict:
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(
+def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
+    """The Builder card, with what is known about the queue in every state."""
+    card = _builder_state(translate, now, live, next_task=next_task, **known)
+    return dict(thenLine="") | card | dict(queueCount=next_task.queue_count if next_task else 0)
+
+
+def _builder_state(
     translate,
     now,
     live,
