@@ -279,8 +279,7 @@ Item {
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled
                 onPrimaryClicked: builderDialog.open()
-                onSecondaryClicked: root.queueRequested()
-                onThenClicked: root.queueRequested()
+                onQueueClicked: root.queueRequested()
             }
             RoleCard {
                 objectName: "reviewerCard"

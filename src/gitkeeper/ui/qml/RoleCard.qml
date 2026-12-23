@@ -12,7 +12,7 @@ Item {
     property var repositories: []
     signal primaryClicked()
     signal secondaryClicked()
-    signal thenClicked()
+    signal queueClicked()
 
     readonly property string edge: card.edge || "none"
     readonly property bool working: edge === "working"
@@ -136,15 +136,15 @@ Item {
                 activeFocusOnTab: opens
                 Accessible.role: opens ? Accessible.Link : Accessible.StaticText
                 Accessible.name: text
-                Accessible.onPressAction: if (opens) root.thenClicked()
+                Accessible.onPressAction: if (opens) root.queueClicked()
                 Keys.enabled: opens
-                Keys.onReturnPressed: root.thenClicked()
-                Keys.onEnterPressed: root.thenClicked()
+                Keys.onReturnPressed: root.queueClicked()
+                Keys.onEnterPressed: root.queueClicked()
                 HoverHandler {
                     id: lineHover
                     enabled: parent.opens; cursorShape: Qt.PointingHandCursor
                 }
-                TapHandler { enabled: parent.opens; onTapped: root.thenClicked() }
+                TapHandler { enabled: parent.opens; onTapped: root.queueClicked() }
             }
         }
 
@@ -156,12 +156,16 @@ Item {
         }
         GridLayout {
             Layout.fillWidth: false
-            visible: !!(root.card.primary || root.card.secondary)
-            columns: root.width < 560 ? 1 : 2
+            visible: !!(root.card.primary || root.card.secondary || root.card.queue)
+            // Three buttons on a narrow card: the first one gets its own row.
+            readonly property bool full: !!root.card.primary && !!root.card.secondary && !!root.card.queue
+            readonly property bool narrow: root.width < 560
+            columns: !narrow ? 3 : full ? 2 : 1
             columnSpacing: 13; rowSpacing: 4
             GkButton {
                 objectName: "roleCardPrimary"
                 visible: text !== ""
+                Layout.columnSpan: parent.narrow && parent.full ? 2 : 1
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredHeight: 32
                 text: root.card.primary || ""; tone: "primary"
@@ -176,6 +180,15 @@ Item {
                 text: root.card.secondary || ""; tone: "secondary"
                 Accessible.name: text
                 onClicked: root.secondaryClicked()
+            }
+            GkButton {
+                objectName: "roleCardQueue"
+                visible: text !== ""
+                Layout.alignment: Qt.AlignRight
+                Layout.preferredHeight: 32
+                text: root.card.queue || ""; tone: "secondary"
+                Accessible.name: text
+                onClicked: root.queueClicked()
             }
         }
     }

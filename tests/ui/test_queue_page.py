@@ -354,7 +354,7 @@ def test_a_chip_keeps_the_keyboard_focus(queue, open_window):  # noqa: F811
     assert window.activeFocusItem().objectName() == f"queueChip{A}"
 
 
-@pytest.mark.parametrize("part", ["roleCardSecondary", "roleCardLine"])
+@pytest.mark.parametrize("part", ["roleCardQueue", "roleCardLine"])
 def test_the_builder_card_opens_the_queue(queue, open_window, part):  # noqa: F811
     window = open_window(queue.make(), press=False)
     home = window._home_view_model
@@ -364,7 +364,7 @@ def test_the_builder_card_opens_the_queue(queue, open_window, part):  # noqa: F8
     QTest.qWait(20)
     card = find_control(window, "builderCard")
     control = card.findChild(QObject, part)
-    assert control.property("text") == ("Queue · 4" if "Sec" in part else "Then beta #4")
+    assert control.property("text") == ("Queue · 4" if "Queue" in part else "Then beta #4")
     at = control.mapToScene(QPointF(8, 8)).toPoint()
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, at)
     assert page(window) == PAGES["queue"]
