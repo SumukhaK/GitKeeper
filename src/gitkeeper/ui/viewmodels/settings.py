@@ -3,14 +3,15 @@
 import re
 import sqlite3
 import threading
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog
+from gitkeeper.relay import ladder, model_catalog, run_archive
 from gitkeeper.relay.config import (
     ConfigError,
     create_config,
@@ -21,12 +22,15 @@ from gitkeeper.relay.config import (
 from gitkeeper.relay.config import (
     config_path as default_config_path,
 )
+from gitkeeper.relay.diagnostics import logs_dir
 from gitkeeper.relay.go_key import GoKey
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.relay.usage import tracks_go
 from gitkeeper.ui.viewmodels.home import AUTH_COMMANDS, default_open_terminal
 
+KEEP_DAYS = (3, 7, 14, 30)
 _NOTICE_KEYS = {
     "no_review": "settings.noReviewModels",
     "no_worker": "settings.noWorkerModels",
@@ -67,6 +71,7 @@ class SettingsViewModel(QObject):
     _repository_focused = Signal(object, object, str, object)
     _update_checked = Signal(object)
     _update_applied = Signal(object)
+    _diagnostics_done = Signal(str, str, int)
 
     def __init__(
         self,
@@ -86,6 +91,7 @@ class SettingsViewModel(QObject):
         resume_runtime=None,
         follow_account=False,
         go_key=None,
+        logs=None,
     ) -> None:
         super().__init__()
         if (store is None) != (config is None):
@@ -166,6 +172,12 @@ class SettingsViewModel(QObject):
         self._repository_focused.connect(self._finish_repository_focus)
         self._update_checked.connect(self._apply_update_status)
         self._update_applied.connect(self._apply_update_result)
+        self._logs = logs
+        self._keep = (True, 14) if store is None else run_archive.keep_choices(store)
+        self._diagnostics_used = 0
+        self._diagnostics_state = self._diagnostics_error = ""
+        self.diagnostics_thread: threading.Thread | None = None
+        self._diagnostics_done.connect(self._finish_diagnostics)
 
     @Property(str, notify=changed)
     def motion_preference(self) -> str:
@@ -642,6 +654,85 @@ class SettingsViewModel(QObject):
         self._update_values = dict(result.values)
         self._update_detail = result.detail or self._update_detail
         self._update_available = False
+        self.changed.emit()
+
+    keepRuns = Property(bool, lambda self: self._keep[0], notify=changed)
+    keepDays = Property(int, lambda self: self._keep[1], notify=changed)
+    # The saved runs, in MB.
+    diagnosticsUsed = Property(int, lambda self: self._diagnostics_used, notify=changed)
+    diagnosticsBusy = Property(bool, lambda self: bool(self.diagnostics_thread), notify=changed)
+    # How the last job ended: exported, cleared or failed; empty before the first one.
+    diagnosticsState = Property(str, lambda self: self._diagnostics_state, notify=changed)
+    diagnosticsError = Property(str, lambda self: self._diagnostics_error, notify=changed)
+
+    @Slot(bool)
+    def setKeepRuns(self, keep: bool) -> None:
+        self._save_keep(keep, self._keep[1])
+
+    @Slot(int)
+    def setKeepDays(self, days: int) -> None:
+        if days in KEEP_DAYS:
+            self._save_keep(self._keep[0], days)
+
+    def _save_keep(self, keep: bool, days: int) -> None:
+        if self._store is None:
+            return
+        try:
+            self._store.set_setting("diagnostics.keep_runs", "true" if keep else "false")
+            self._store.set_setting("diagnostics.keep_days", str(days))
+        except (sqlite3.Error, QueueError) as error:
+            self._diagnostics_state, self._diagnostics_error = "failed", str(error)
+        else:
+            self._keep = (keep, days)
+        self.changed.emit()
+
+    @Slot()
+    def refreshDiagnostics(self) -> None:
+        """Read how much the saved runs use."""
+        self._start_diagnostics(self._diagnostics_state, lambda store, logs, now: None)
+
+    @Slot(str, bool)
+    def exportDiagnostics(self, path: str, include_replies: bool) -> None:
+        """Write the zip to a path or to the file link that a save dialog gives."""
+        target = Path(QUrl(path).toLocalFile() if path.startswith("file:") else path)
+
+        def export(store, logs, now) -> None:
+            run_archive.export_diagnostics(
+                store, logs, target, now, include_replies=include_replies
+            )
+
+        self._start_diagnostics("exported", export)
+
+    @Slot()
+    def clearDiagnostics(self) -> None:
+        self._start_diagnostics("cleared", run_archive.clear_diagnostics)
+
+    def _start_diagnostics(self, state: str, job) -> None:
+        if self._store is None or self.diagnostics_thread is not None:
+            return
+        self.diagnostics_thread = threading.Thread(
+            target=self._work_diagnostics,
+            args=(state, job),
+            name="gitkeeper-diagnostics",
+            daemon=True,
+        )
+        self.diagnostics_thread.start()
+        self.changed.emit()
+
+    def _work_diagnostics(self, state: str, job) -> None:
+        error, used = "", self._diagnostics_used
+        try:
+            with closing(RelayStore(self._store.path)) as store:
+                job(store, self._logs or logs_dir(), datetime.now(timezone.utc))
+                used = run_archive.used_mb(store)
+        except (sqlite3.Error, QueueError, OSError, ConfigError) as problem:
+            state, error = "failed", str(problem)
+        self._diagnostics_done.emit(state, error, used)
+
+    def _finish_diagnostics(self, state: str, error: str, used: int) -> None:
+        self.diagnostics_thread = None
+        self._diagnostics_state, self._diagnostics_error = state, error
+        self._diagnostics_used = used
         self.changed.emit()
 
     @Slot()
