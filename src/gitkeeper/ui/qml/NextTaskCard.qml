@@ -10,8 +10,11 @@ Item {
     readonly property string state: homeViewModel ? homeViewModel.nextTaskState : "none"
     readonly property bool hasTask: homeViewModel ? homeViewModel.hasNextTask : false
     readonly property bool activeReview: homeViewModel ? homeViewModel.hasCurrentReview : false
-    readonly property bool paused: homeViewModel
-        ? (homeViewModel.state === "paused" || homeViewModel.state === "idle") : true
+    readonly property string homeState: homeViewModel ? homeViewModel.state : "idle"
+    // Why no build can start from Home's state; empty when one can.
+    readonly property string waitReason: homeState === "authenticating" ? t["nextTask.signingIn"]
+        : homeState === "auth_needed" ? t["nextTask.signIn"]
+        : homeState === "paused" || homeState === "idle" ? t["nextTask.paused"] : ""
     readonly property bool blocked: state === "blocked"
     readonly property bool stacked: width < 760
     readonly property bool promptAvailable: homeViewModel
@@ -25,9 +28,9 @@ Item {
     readonly property string startReason: !hasTask ? t["nextTask.none"]
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
         : busy ? t["nextTask.busy"]
-        : paused ? t["nextTask.paused"]
+        : waitReason !== "" ? waitReason
         : !promptAvailable ? t["nextTask.noPrompt"] : ""
-    readonly property bool canStart: hasTask && !blocked && !paused && promptAvailable && !busy
+    readonly property bool canStart: hasTask && !blocked && waitReason === "" && promptAvailable && !busy
     readonly property string meta: !hasTask ? ""
         : blocked ? t["nextTask.waitingOn"].replace("{n}", blockers)
         : (homeViewModel ? homeViewModel.nextTaskBranch : "")
@@ -137,9 +140,11 @@ Item {
             }
         }
         Label {
+            objectName: "nextTaskFootnote"
             Layout.fillWidth: true
             visible: root.hasTask && !root.activeReview
-            text: t["nextTask.footnote"]
+            text: root.waitReason !== "" && !root.blocked && !root.busy
+                ? root.waitReason : t["nextTask.footnote"]
             color: theme.dim; font.pixelSize: 10; elide: Text.ElideRight
         }
         Label {
@@ -152,8 +157,8 @@ Item {
             font.pixelSize: 11; wrapMode: Text.Wrap
         }
         GkButton {
-            objectName: root.state === "none" ? "nextTaskRefresh" : "nextTaskRetry"
-            visible: (root.state === "none" || root.state === "error") && !root.activeReview
+            objectName: root.state === "error" ? "nextTaskRetry" : "nextTaskRefresh"
+            visible: root.state !== "ready" && !root.activeReview
             text: t["quota.refresh"]
             tone: "ghost"; compact: true
             onClicked: root.homeViewModel.reloadNextTask()
@@ -186,6 +191,15 @@ Item {
     Dialog {
         id: dialog
         objectName: "nextTaskDialog"
+        // Kept from when it opens: a refresh must not swap the task being confirmed.
+        property string repository: ""
+        property int number: 0
+        property string body: ""
+        onAboutToShow: {
+            repository = root.homeViewModel.nextTaskRepository
+            number = root.homeViewModel.nextTaskNumber
+            body = root.dialogText
+        }
         modal: true
         title: t["nextTask.dialogTitle"]
         parent: Overlay.overlay; anchors.centerIn: parent
@@ -326,7 +340,7 @@ Item {
                 objectName: "nextTaskDialogText"
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                 anchors.leftMargin: 30; anchors.rightMargin: 30; anchors.topMargin: 2
-                text: root.dialogText
+                text: dialog.body
                 textFormat: Text.PlainText; wrapMode: Text.Wrap
                 color: "#CDD8E8"
                 font.family: "Georgia"; font.pixelSize: 13; lineHeight: 1.35
@@ -352,8 +366,7 @@ Item {
                     text: t["home.start"]; tone: "primary"; compact: true
                     fill: "#4F7CC9"; foreground: "#F4F7FD"
                     onClicked: {
-                        root.startRequested(root.homeViewModel.nextTaskRepository,
-                            root.homeViewModel.nextTaskNumber)
+                        root.startRequested(dialog.repository, dialog.number)
                         dialog.close()
                     }
                 }

@@ -1061,6 +1061,68 @@ def test_start_while_still_stopping_goes_back_to_work(stopping_home):
     assert said == [] and "Stopping" not in home.headline
 
 
+def builder_home(status="opened https://github.com/x/pull/1", **kwargs):
+    """A Home with a ready task, and the numbers its builder was started with."""
+    calls = []
+
+    def start(task, progress):
+        calls.append(task.number)
+        return status
+
+    home = make(start_builder=start, builder_async=False, **kwargs)
+    home._next_task_value = next_task()
+    return home, calls
+
+
+def test_start_builder_waits_for_the_sign_in_check_to_end():
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        started.set()
+        assert release.wait(5)
+        return {"github": "signed in", "account": "", "opencode": "signed in"}
+
+    home, calls = builder_home(autopilot_on=False, connection_check=check, connections_async=True)
+    home.start()
+    assert started.wait(2)
+
+    home.startBuilder("repo", 306)
+    assert (home.state, calls) == ("authenticating", [])
+    assert (home.builderState, home.builderMessage) == ("idle", "")
+
+    release.set()
+    home._auth_thread.join(5)
+    QApplication.processEvents()
+    home.startBuilder("repo", 306)
+    assert (home.state, calls, home.builderState) == ("working", [306], "done")
+
+
+def test_start_builder_needs_a_sign_in():
+    home, calls = builder_home(auth="gh is signed out")
+    home.start()
+
+    home.startBuilder("repo", 306)
+
+    assert (home.state, calls, home.builderState) == ("auth_needed", [], "idle")
+
+
+def test_start_builder_needs_autopilot():
+    home, calls = builder_home(autopilot_on=False)
+
+    home.startBuilder("repo", 306)
+
+    assert (home.state, calls, home.builderState) == ("paused", [], "idle")
+
+
+def test_a_build_refused_as_paused_says_autopilot_is_off():
+    home, _ = builder_home(status="paused", autopilot_on=True)
+
+    home.startBuilder("repo", 306)
+
+    assert home.builderMessage == "Autopilot is off. Turn it on to build."
+    assert home.activity[-1]["message"] == f"Builder: {home.builderMessage}"
+
+
 def test_start_builder_refuses_a_stale_task():
     home = make(start_builder=lambda task, progress: "opened", builder_async=False)
 
@@ -1091,6 +1153,69 @@ def test_next_task_refreshes_are_throttled_until_forced():
     home.refreshNextTask()
     home.reloadNextTask()
     assert calls == [1, 1, 1]
+
+
+def polled_home(load, now, **kwargs):
+    return make(next_task=load, next_task_clock=lambda: now[0], **kwargs)
+
+
+def test_a_waiting_task_becomes_ready_by_itself_once_its_blocker_closes():
+    now, blocked_by, loading = [0.0], [632], []
+
+    def load():
+        loading.append(home.nextTaskLoading)
+        return next_task(633, "blocked" if blocked_by else "ready", tuple(blocked_by))
+
+    home = polled_home(load, now, next_task_async=False)
+    home.refreshNextTask()
+    assert (home.nextTaskState, list(home.nextTaskBlockedBy)) == ("blocked", [632])
+
+    blocked_by.clear()
+    now[0] = 59.0
+    home.refreshNextTask()
+    assert home.nextTaskState == "blocked"
+
+    now[0] = 60.0
+    home.refreshNextTask()
+    assert home.nextTaskState == "ready"
+    assert loading == [True, False], "a repeat lookup must not hide the card"
+
+
+def test_no_next_task_lookup_while_a_build_starts_or_runs():
+    calls = []
+    home = polled_home(lambda: calls.append(1), [0.0], next_task_async=False)
+    for builder_state in ("starting", "running"):
+        home._builder_state = builder_state
+        home.refreshNextTask()
+    assert calls == []
+
+    home._builder_state = "failed"
+    home.refreshNextTask()
+    assert calls == [1]
+
+
+def test_a_lookup_that_ends_during_a_build_does_not_replace_its_task():
+    home = make()
+    home._next_task_value, home._builder_state = next_task(633), "running"
+    home._apply_next_task(None, "")
+    assert home.nextTaskNumber == 633
+
+
+def test_only_one_next_task_lookup_runs_at_a_time():
+    now, calls, release = [0.0], [], threading.Event()
+
+    def load():
+        calls.append(1)
+        release.wait(5)
+
+    home = polled_home(load, now)
+    home.refreshNextTask()
+    lookup = home._next_task_thread
+    now[0] = 120.0
+    home.refreshNextTask()
+    release.set()
+    lookup.join(5)
+    assert calls == [1]
 
 
 def test_start_reports_the_signed_in_account():

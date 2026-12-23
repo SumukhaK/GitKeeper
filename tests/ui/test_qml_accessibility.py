@@ -305,13 +305,41 @@ def test_next_task_card_ready_shows_the_task_and_actions():
     application.processEvents()
     start = find_control(window, "nextTaskStart")
     assert start.property("enabled") is False
-    assert "Autopilot is paused." in start.property("accessibleLabel")
+    assert "Autopilot is off. Turn it on to build." in start.property("accessibleLabel")
 
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task(prompt_available=False))
     application.processEvents()
     assert start.property("enabled") is False
     assert "No worker prompt" in start.property("accessibleLabel")
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("authenticating", "Waiting for sign-in"),
+        ("auth_needed", "Sign in to build"),
+        ("paused", "Autopilot is off. Turn it on to build."),
+    ],
+)
+def test_next_task_card_shows_what_start_waits_for(state, reason):
+    application, engine, window, *_ = load_main_window()
+    home = window._home_view_model
+    home._state = state
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    start = find_control(window, "nextTaskStart")
+    note = find_control(window, "nextTaskFootnote")
+    assert start.property("enabled") is False
+    assert start.property("accessibleLabel") == f"Start builder — {reason}"
+    assert note.property("visible") is True and note.property("text") == reason
+
+    home._state = "working"
+    home.changed.emit()
+    application.processEvents()
+    assert start.property("enabled") is True
+    assert note.property("text").startswith("Owner-triggered")
     engine.deleteLater()
 
 
@@ -324,6 +352,51 @@ def test_next_task_card_blocked_disables_start_with_the_reason():
     assert "Waiting on #300, #305" in find_control(window, "nextTaskMeta").property("text")
     assert start.property("enabled") is False
     assert "Waiting on #300, #305" in start.property("accessibleLabel")
+    assert find_control(window, "nextTaskRefresh").property("visible") is True
+
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    assert find_control(window, "nextTaskRefresh").property("visible") is False
+    engine.deleteLater()
+
+
+def test_home_checks_the_next_task_again_only_while_active_and_not_building():
+    application, engine, window, *_ = load_main_window()
+    home, timer = window._home_view_model, window.findChild(QObject, "nextTaskTimer")
+    assert timer.property("running") is False
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    assert timer.property("running") is True
+
+    for builder_state, running in (("starting", False), ("running", False), ("failed", True)):
+        home._builder_state = builder_state
+        home.changed.emit()
+        application.processEvents()
+        assert timer.property("running") is running
+
+    window.findChild(QObject, "reviewsTabButton").click()
+    application.processEvents()
+    assert timer.property("running") is False
+    engine.deleteLater()
+
+
+def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
+    started = []
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    home = window._home_view_model
+    home._state = "working"
+    show_next_task(window, next_task_card_task(306))
+    application.processEvents()
+    find_control(window, "nextTaskCard").startRequested.connect(
+        lambda repository, number: started.append(number)
+    )
+    click(window, "nextTaskStart")
+
+    show_next_task(window, next_task_card_task(307))
+    application.processEvents()
+    assert "306" in find_control(window, "nextTaskDialogText").property("text")
+    click(window, "nextTaskDialogStart")
+    assert started == [306]
     engine.deleteLater()
 
 
