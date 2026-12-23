@@ -15,6 +15,7 @@ from gitkeeper.relay.credentials import (
     read_secret,
     write_secret,
 )
+from gitkeeper.relay.diagnostics import add_secret
 
 GO_KEY_TARGET = "GitKeeper/opencode-go-key"
 LEGACY_SETTING = "opencode_go_key"
@@ -45,6 +46,7 @@ class GoKey:
         return self._value
 
     def save(self, key: str) -> bool:
+        add_secret(key)
         if self._backend is None:
             return False
         try:
