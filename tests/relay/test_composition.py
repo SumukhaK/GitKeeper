@@ -364,6 +364,21 @@ def test_runtime_start_runs_autopilot_with_config_off_and_finishes_in_flight(rel
         assert steps == ["start", "finish"]
 
 
+def test_stop_ends_the_running_model_and_start_allows_runs_again(relay, monkeypatch):
+    config, store = relay
+    from gitkeeper import __main__ as entrypoint
+
+    order = Mock()
+    monkeypatch.setattr(entrypoint, "interrupt_runs", order.interrupt)
+    monkeypatch.setattr(entrypoint, "allow_runs", order.allow)
+    monkeypatch.setattr(entrypoint.Composition, "start", lambda self: None)
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.home.stop()
+        assert order.mock_calls == [call.interrupt()] and not app.runtime.is_set()
+        app.home.resume()
+        assert order.mock_calls == [call.interrupt(), call.allow()] and app.runtime.is_set()
+
+
 def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypatch):
     config, store = relay
     path = store.path

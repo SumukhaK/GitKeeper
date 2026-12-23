@@ -179,11 +179,16 @@ class RelayStore:
                 (repo, number, at.astimezone(timezone.utc).isoformat(), kind, detail),
             )
 
-    def count_events(self, repo: str, number: int, kind: str, detail: str) -> int:
+    def count_events(
+        self, repo: str, number: int, kind: str, detail: str, *, after: str = ""
+    ) -> int:
+        """Count a PR's matching events; with after, only those since its last such event."""
         row = self._db.execute(
             "SELECT COUNT(*) FROM events"
-            " WHERE repository = ? AND number = ? AND kind = ? AND detail = ?",
-            (repo, number, kind, detail),
+            " WHERE repository = ? AND number = ? AND kind = ? AND detail = ?"
+            " AND rowid > (SELECT COALESCE(MAX(rowid), 0) FROM events"
+            " WHERE repository = ? AND number = ? AND kind = ?)",
+            (repo, number, kind, detail, repo, number, after),
         ).fetchone()
         return int(row[0])
 

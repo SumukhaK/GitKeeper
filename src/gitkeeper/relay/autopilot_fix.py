@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
-from gitkeeper.relay.opencode import RunResult, run_opencode
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.worker import run_worker
@@ -23,11 +23,23 @@ def _prompt(actions, record) -> str:
     raise ValueError(f"fix is not allowed from {record.phase.value}")
 
 
+def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
+    """True when this head and phase already had a run without a push since the last Reset."""
+    return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
+
+
 def fix_once(*args, **kwargs) -> str:
     try:
         return _fix_once(*args, **kwargs)
     finally:
         live_steps.end("reviewer")
+
+
+def _no_result(store, repository: str, number: int, failure: str, at: datetime) -> str:
+    if failure == INTERRUPTED:
+        return "fix stopped"
+    store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
+    return f"fix failed: {failure}"
 
 
 def _fix_once(
@@ -85,10 +97,9 @@ def _fix_once(
 
     if model is None:
         if failure:
-            store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
-            return f"fix failed: {failure}"
+            return _no_result(store, repository, number, failure, at)
         detail = f"{pr.head_sha} {record.phase.value}"
-        blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
+        blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)
         if blocked:
             actions.block(repository, number, "worker_no_progress")
@@ -108,7 +119,7 @@ def _fix_once(
             repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
         )
     detail = f"{pr.head_sha} {record.phase.value}"
-    blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
+    blocked = _no_push_before(store, repository, number, detail)
     store.record_event(repository, number, "fix_no_push", detail, at=at)
     tail = f"\n\n{output[-600:]}" if output else ""
     if blocked:

@@ -23,7 +23,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
 from gitkeeper.relay.go_key import GoKey
-from gitkeeper.relay.opencode import stop_all
+from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
@@ -338,12 +338,14 @@ def compose(
     start_composition: Callable[[], None]
 
     def start_runtime() -> None:
+        allow_runs()
         runtime.set()
         wake.set()
         start_composition()
 
     def stop_runtime() -> None:
         runtime.clear()
+        interrupt_runs()
 
     home = HomeViewModel(
         store,

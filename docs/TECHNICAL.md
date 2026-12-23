@@ -85,7 +85,8 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | `changes_requested`, `ci_failed`, `ready_to_merge`, `review_needed`, `awaiting_verdict` | **new head SHA** | from checks: `ci_pending` / `review_needed` / `ci_failed` | any verdict for the old SHA is void; a failure counts as an attempt and the CI cap applies (4th failure → `blocked`) |
 | `ready_to_merge` | owner clicks Merge | (merge call) → `done` on next poll | merge pinned with `sha = reviewed_sha` |
 | `blocked` | new head SHA | `blocked` | head updated; still needs the owner |
-| `blocked` | owner Reset | `ci_pending` | counters reset to 0; recomputed next poll |
+| `blocked`, a verdict on this head asked for changes (stored worker prompt) | owner Reset | `changes_requested` | counters reset to 0; prompt kept, so the fix runs next and the commit is not reviewed again; two new tries |
+| `blocked`, no stored worker prompt | owner Reset | `ci_pending` | counters reset to 0; recomputed next poll |
 
 Illegal owner actions raise `ValueError` and the UI shows why. Merge is allowed only in
 `ready_to_merge` **and** when the current head equals `reviewed_sha`.
@@ -338,6 +339,11 @@ copied packet) is picked up again, so it cannot stay stuck there. The owner can 
 without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
+
+**Stop** also ends the model that is running: `interrupt_runs()` refuses new runs at once and
+kills the process tree on its own thread. The run returns `interrupted`, which counts as nothing:
+no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
+and CI attempts, so Start runs the same review or fix again.
 
 ### OpenCode runs
 

@@ -93,6 +93,32 @@ def test_block_persists_blocked_record_with_reason():
     assert relay.put.called
 
 
+@pytest.mark.parametrize(
+    "prompt, phase",
+    [(worker_prompt, Phase.changes_requested), ("", Phase.ci_pending), (None, Phase.ci_pending)],
+)
+def test_reset_goes_to_the_fix_only_with_a_stored_prompt(prompt, phase):
+    relay, actions = make(phase=Phase.blocked, stored_prompt=prompt)
+
+    actions.reset(REPO, 56)
+
+    assert (relay.record.phase, relay.stored_prompt) == (phase, prompt)
+    relay.record_event.assert_called_once_with(REPO, 56, "owner_reset", HEAD)
+
+
+def test_a_refused_reset_records_no_event():
+    relay, actions = make(phase=Phase.review_needed)
+    with pytest.raises(ValueError):
+        actions.reset(REPO, 56)
+    relay.record_event.assert_not_called()
+
+
+def test_an_approval_forgets_the_prompt_of_an_earlier_verdict():
+    relay, actions = make(phase=Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+    assert relay.stored_prompt == ""
+
+
 def test_block_done_raises():
     relay, actions = make(phase=Phase.done, stored_prompt=None)
     with pytest.raises(ValueError):
