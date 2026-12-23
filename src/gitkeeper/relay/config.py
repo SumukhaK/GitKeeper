@@ -47,6 +47,7 @@ fix_timeout_s = 1800
 """
 _REPOSITORY_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 _LOGIN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+_SCHEMELESS_GITHUB_HOST = re.compile(r"(?:www\.)?github\.com(?=[/?#]|$)", re.IGNORECASE)
 
 
 class ConfigError(ValueError):
@@ -208,7 +209,7 @@ def parse_repository_input(text: str) -> RepositoryInput:
             "Enter a repository such as owner/repo or a GitHub URL.",
             key="config.enterRepository",
         )
-    if value.startswith(("github.com", "www.github.com")):
+    if _SCHEMELESS_GITHUB_HOST.match(value):
         value = f"https://{value}"
     if "://" in value:
         owner, name, pr_number = _parse_repository_url(value)
