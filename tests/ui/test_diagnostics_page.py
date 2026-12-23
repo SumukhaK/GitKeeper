@@ -131,6 +131,8 @@ def runs(window):  # noqa: F811
 
 
 def test_the_model_runs_are_listed_newest_first(runs):
+    for table in ("diagnosticsList", "runsTable"):  # They share the page.
+        assert find_control(runs, table).height() > 150
     fix, build, review = runs.names
     assert fix.startswith("fix, #9, m3, limit reached, ")
     assert fix.endswith(", n/a, n/a")
