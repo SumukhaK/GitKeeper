@@ -345,6 +345,88 @@ _ENGLISH = {
     "reviewer.stuckLine": "No sign of life for 5 min",
     "reviewer.idle": "No open PRs",
     "reviewer.idleLine": "Reviews start when CI passes",
+    "problem.review.unreadable.title": "The review reply could not be read",
+    "problem.review.unreadable.step": (
+        "Press Reset to review again. If it keeps happening with this model, move it down the "
+        "review ladder."
+    ),
+    "problem.review.asks_missing.title": "A review reply skipped an earlier ask",
+    "problem.review.asks_missing.step": (
+        "Press Start to resume. If it keeps happening with this model, move it down the review "
+        "ladder."
+    ),
+    "problem.review.failing.title": "The automatic review failed 3 times",
+    "problem.review.failing.step": "Check the review models in Settings, then press Reset.",
+    "problem.review.model_failed.title": "A model failed during a review",
+    "problem.review.model_failed.step": (
+        "Wait for the next try, which starts on its own. If this model keeps failing, move it "
+        "down the review ladder."
+    ),
+    "problem.review.models_resting.title": "All review models are resting",
+    "problem.review.models_resting.step": (
+        "Wait until one is back, or add a model from another provider in Settings."
+    ),
+    "problem.model.limit.title": "A model reached its usage limit",
+    "problem.model.limit.step": (
+        "Wait until its limit resets, or add a model from another provider in Settings."
+    ),
+    "problem.model.timeout.title": "A model took too long and was stopped",
+    "problem.model.timeout.step": (
+        "Let GitKeeper try again. If this model is often too slow, move it down its ladder in "
+        "Settings."
+    ),
+    "problem.opencode.version.title": "GitKeeper can't use the installed OpenCode version",
+    "problem.opencode.version.step": "Install OpenCode version 1, then press Start.",
+    "problem.worker.failed.title": "A model could not finish a fix",
+    "problem.worker.failed.step": (
+        "Open the log to see why. If this model keeps failing, move it down the fix models in "
+        "Settings."
+    ),
+    "problem.worker.no_push.title": "A model finished without pushing a fix",
+    "problem.worker.no_push.step": (
+        "Open the pull request to see what is still asked. Push a fix yourself, or press Reset if "
+        "the pull request is blocked."
+    ),
+    "problem.crash.thread.title": "GitKeeper's background work stopped",
+    "problem.crash.thread.step": (
+        "Press Start to resume. If it stops again, open the log to see why."
+    ),
+    "problem.ci.infra.title": "CI failed for a reason outside the code",
+    "problem.ci.infra.step": (
+        "Open the pull request and run the failed checks again on GitHub. Then press Reset."
+    ),
+    "problem.github.auth.title": "GitHub did not accept your sign-in",
+    "problem.github.auth.step": "Sign in to GitHub again, then press Start.",
+    "problem.github.unavailable.title": "GitHub could not be reached",
+    "problem.github.unavailable.step": (
+        "Check your internet connection. GitKeeper tries again on its own."
+    ),
+    "problem.github.stale_head.title": "The pull request got new commits in the meantime",
+    "problem.github.stale_head.step": (
+        "Wait for its checks to finish. GitKeeper then reviews the newest commit."
+    ),
+    "problem.github.merge_refused.title": "GitHub refused the merge",
+    "problem.github.merge_refused.step": (
+        "Open the pull request to see what is missing, for example a check or a conflict. Fix it, "
+        "then merge again."
+    ),
+    "problem.workspace.error.title": "GitKeeper could not prepare its copy of the repository",
+    "problem.workspace.error.step": (
+        "Open the log to see what failed. Check your disk space and your GitHub sign-in, then "
+        "press Start."
+    ),
+    "problem.storage.error.title": "GitKeeper could not read or save its data",
+    "problem.storage.error.step": (
+        "Check your disk space and close any other GitKeeper window, then press Start."
+    ),
+    "problem.builder.failed.title": "The build of a task failed",
+    "problem.builder.failed.step": (
+        "Open the log to see why, then press Start builder to try again."
+    ),
+    "problem.unknown.title": "Something went wrong",
+    "problem.unknown.step": (
+        "Open the log to see the details. If work has stopped, press Start to resume."
+    ),
 }
 
 _SPANISH = {
@@ -700,6 +782,92 @@ _SPANISH = {
     "reviewer.stuckLine": "Sin señales de vida durante 5 min",
     "reviewer.idle": "No hay PR abiertos",
     "reviewer.idleLine": "Las revisiones empiezan cuando pasa la CI",
+    "problem.review.unreadable.title": "No se pudo leer la respuesta de la revisión",
+    "problem.review.unreadable.step": (
+        "Pulsa Restablecer para revisar de nuevo. Si vuelve a pasar con este modelo, bájalo en la "
+        "lista de modelos de revisión."
+    ),
+    "problem.review.asks_missing.title": "Una respuesta de revisión omitió una petición anterior",
+    "problem.review.asks_missing.step": (
+        "Pulsa Iniciar para continuar. Si vuelve a pasar con este modelo, bájalo en la lista de "
+        "modelos de revisión."
+    ),
+    "problem.review.failing.title": "La revisión automática falló 3 veces",
+    "problem.review.failing.step": (
+        "Comprueba los modelos de revisión en Ajustes y pulsa Restablecer."
+    ),
+    "problem.review.model_failed.title": "Un modelo falló durante una revisión",
+    "problem.review.model_failed.step": (
+        "Espera al próximo intento, que empieza solo. Si este modelo sigue fallando, bájalo en la "
+        "lista de modelos de revisión."
+    ),
+    "problem.review.models_resting.title": "Todos los modelos de revisión descansan",
+    "problem.review.models_resting.step": (
+        "Espera a que vuelva uno o añade un modelo de otro proveedor en Ajustes."
+    ),
+    "problem.model.limit.title": "Un modelo alcanzó su límite de uso",
+    "problem.model.limit.step": (
+        "Espera a que se renueve su límite o añade un modelo de otro proveedor en Ajustes."
+    ),
+    "problem.model.timeout.title": "Un modelo tardó demasiado y se detuvo",
+    "problem.model.timeout.step": (
+        "Deja que GitKeeper lo intente de nuevo. Si este modelo suele ser lento, bájalo en su "
+        "lista en Ajustes."
+    ),
+    "problem.opencode.version.title": "GitKeeper no puede usar la versión instalada de OpenCode",
+    "problem.opencode.version.step": "Instala la versión 1 de OpenCode y pulsa Iniciar.",
+    "problem.worker.failed.title": "Un modelo no pudo terminar una corrección",
+    "problem.worker.failed.step": (
+        "Abre el registro para ver el motivo. Si este modelo sigue fallando, bájalo en los "
+        "modelos de arreglo en Ajustes."
+    ),
+    "problem.worker.no_push.title": "Un modelo terminó sin subir una corrección",
+    "problem.worker.no_push.step": (
+        "Abre el PR para ver qué falta. Sube tú una corrección o pulsa Restablecer si el PR está "
+        "bloqueado."
+    ),
+    "problem.crash.thread.title": "El trabajo en segundo plano de GitKeeper se detuvo",
+    "problem.crash.thread.step": (
+        "Pulsa Iniciar para continuar. Si vuelve a detenerse, abre el registro para ver el motivo."
+    ),
+    "problem.ci.infra.title": "La CI falló por un motivo ajeno al código",
+    "problem.ci.infra.step": (
+        "Abre el PR y vuelve a ejecutar en GitHub las comprobaciones fallidas. Después pulsa "
+        "Restablecer."
+    ),
+    "problem.github.auth.title": "GitHub no aceptó tu inicio de sesión",
+    "problem.github.auth.step": "Inicia sesión en GitHub de nuevo y pulsa Iniciar.",
+    "problem.github.unavailable.title": "No se pudo contactar con GitHub",
+    "problem.github.unavailable.step": (
+        "Comprueba tu conexión a internet. GitKeeper lo reintenta solo."
+    ),
+    "problem.github.stale_head.title": "El PR recibió commits nuevos mientras tanto",
+    "problem.github.stale_head.step": (
+        "Espera a que terminen sus comprobaciones. Después GitKeeper revisa el commit más reciente."
+    ),
+    "problem.github.merge_refused.title": "GitHub rechazó la fusión",
+    "problem.github.merge_refused.step": (
+        "Abre el PR para ver qué falta, por ejemplo una comprobación o un conflicto. Arréglalo y "
+        "fusiona de nuevo."
+    ),
+    "problem.workspace.error.title": "GitKeeper no pudo preparar su copia del repositorio",
+    "problem.workspace.error.step": (
+        "Abre el registro para ver qué falló. Comprueba el espacio en disco y tu sesión de "
+        "GitHub, y pulsa Iniciar."
+    ),
+    "problem.storage.error.title": "GitKeeper no pudo leer o guardar sus datos",
+    "problem.storage.error.step": (
+        "Comprueba el espacio en disco, cierra cualquier otra ventana de GitKeeper y pulsa Iniciar."
+    ),
+    "problem.builder.failed.title": "La construcción de una tarea falló",
+    "problem.builder.failed.step": (
+        "Abre el registro para ver el motivo y pulsa Iniciar constructor para reintentar."
+    ),
+    "problem.unknown.title": "Algo salió mal",
+    "problem.unknown.step": (
+        "Abre el registro para ver los detalles. Si el trabajo se detuvo, pulsa Iniciar para "
+        "continuar."
+    ),
 }
 
 _FRENCH = {
@@ -1053,6 +1221,100 @@ _FRENCH = {
     "reviewer.stuckLine": "Aucun signe de vie depuis 5 min",
     "reviewer.idle": "Aucune PR ouverte",
     "reviewer.idleLine": "Les revues commencent quand la CI passe",
+    "problem.review.unreadable.title": "La réponse de la revue est illisible",
+    "problem.review.unreadable.step": (
+        "Cliquez sur Réinitialiser pour relancer la revue. Si cela se répète avec ce modèle, "
+        "descendez-le dans la liste des modèles de revue."
+    ),
+    "problem.review.asks_missing.title": "Une réponse de revue a oublié une demande précédente",
+    "problem.review.asks_missing.step": (
+        "Cliquez sur Démarrer pour reprendre. Si cela se répète avec ce modèle, descendez-le dans "
+        "la liste des modèles de revue."
+    ),
+    "problem.review.failing.title": "La revue automatique a échoué 3 fois",
+    "problem.review.failing.step": (
+        "Vérifiez les modèles de revue dans les réglages, puis cliquez sur Réinitialiser."
+    ),
+    "problem.review.model_failed.title": "Un modèle a échoué pendant une revue",
+    "problem.review.model_failed.step": (
+        "Attendez le prochain essai, qui démarre tout seul. Si ce modèle échoue encore, "
+        "descendez-le dans la liste des modèles de revue."
+    ),
+    "problem.review.models_resting.title": "Tous les modèles de revue sont en pause",
+    "problem.review.models_resting.step": (
+        "Attendez le retour de l'un d'eux ou ajoutez un modèle d'un autre fournisseur dans les "
+        "réglages."
+    ),
+    "problem.model.limit.title": "Un modèle a atteint sa limite d'utilisation",
+    "problem.model.limit.step": (
+        "Attendez le renouvellement de sa limite ou ajoutez un modèle d'un autre fournisseur dans "
+        "les réglages."
+    ),
+    "problem.model.timeout.title": "Un modèle a pris trop de temps et a été arrêté",
+    "problem.model.timeout.step": (
+        "Laissez GitKeeper réessayer. Si ce modèle est souvent trop lent, descendez-le dans sa "
+        "liste dans les réglages."
+    ),
+    "problem.opencode.version.title": (
+        "GitKeeper ne peut pas utiliser la version d'OpenCode installée"
+    ),
+    "problem.opencode.version.step": (
+        "Installez la version 1 d'OpenCode, puis cliquez sur Démarrer."
+    ),
+    "problem.worker.failed.title": "Un modèle n'a pas pu terminer une correction",
+    "problem.worker.failed.step": (
+        "Ouvrez le journal pour voir pourquoi. Si ce modèle échoue encore, descendez-le dans les "
+        "modèles de correction des réglages."
+    ),
+    "problem.worker.no_push.title": "Un modèle a terminé sans pousser de correction",
+    "problem.worker.no_push.step": (
+        "Ouvrez la PR pour voir ce qui reste demandé. Poussez vous-même une correction, ou "
+        "cliquez sur Réinitialiser si la PR est bloquée."
+    ),
+    "problem.crash.thread.title": "Le travail en arrière-plan de GitKeeper s'est arrêté",
+    "problem.crash.thread.step": (
+        "Cliquez sur Démarrer pour reprendre. S'il s'arrête encore, ouvrez le journal pour voir "
+        "pourquoi."
+    ),
+    "problem.ci.infra.title": "La CI a échoué pour une raison extérieure au code",
+    "problem.ci.infra.step": (
+        "Ouvrez la PR et relancez sur GitHub les vérifications en échec. Cliquez ensuite sur "
+        "Réinitialiser."
+    ),
+    "problem.github.auth.title": "GitHub a refusé votre connexion",
+    "problem.github.auth.step": "Reconnectez-vous à GitHub, puis cliquez sur Démarrer.",
+    "problem.github.unavailable.title": "GitHub est injoignable",
+    "problem.github.unavailable.step": (
+        "Vérifiez votre connexion internet. GitKeeper réessaie tout seul."
+    ),
+    "problem.github.stale_head.title": "La PR a reçu de nouveaux commits entre-temps",
+    "problem.github.stale_head.step": (
+        "Attendez la fin de ses vérifications. GitKeeper relit ensuite le dernier commit."
+    ),
+    "problem.github.merge_refused.title": "GitHub a refusé la fusion",
+    "problem.github.merge_refused.step": (
+        "Ouvrez la PR pour voir ce qui manque, par exemple une vérification ou un conflit. "
+        "Corrigez-le, puis fusionnez à nouveau."
+    ),
+    "problem.workspace.error.title": "GitKeeper n'a pas pu préparer sa copie du dépôt",
+    "problem.workspace.error.step": (
+        "Ouvrez le journal pour voir ce qui a échoué. Vérifiez l'espace disque et votre connexion "
+        "à GitHub, puis cliquez sur Démarrer."
+    ),
+    "problem.storage.error.title": "GitKeeper n'a pas pu lire ou enregistrer ses données",
+    "problem.storage.error.step": (
+        "Vérifiez l'espace disque et fermez toute autre fenêtre GitKeeper, puis cliquez sur "
+        "Démarrer."
+    ),
+    "problem.builder.failed.title": "La construction d'une tâche a échoué",
+    "problem.builder.failed.step": (
+        "Ouvrez le journal pour voir pourquoi, puis cliquez sur Démarrer le builder pour réessayer."
+    ),
+    "problem.unknown.title": "Un problème est survenu",
+    "problem.unknown.step": (
+        "Ouvrez le journal pour voir les détails. Si le travail s'est arrêté, cliquez sur "
+        "Démarrer pour reprendre."
+    ),
 }
 
 _GERMAN = {
@@ -1403,6 +1665,100 @@ _GERMAN = {
     "reviewer.stuckLine": "Seit 5 min kein Lebenszeichen",
     "reviewer.idle": "Keine offenen PRs",
     "reviewer.idleLine": "Reviews starten, sobald die CI grün ist",
+    "problem.review.unreadable.title": "Die Review-Antwort war nicht lesbar",
+    "problem.review.unreadable.step": (
+        "Klicke auf Zurücksetzen, um das Review zu wiederholen. Passiert es mit diesem Modell "
+        "öfter, setze es bei den Review-Modellen weiter nach unten."
+    ),
+    "problem.review.asks_missing.title": "Eine Review-Antwort ließ eine frühere Bitte aus",
+    "problem.review.asks_missing.step": (
+        "Klicke auf Starten, um fortzufahren. Passiert es mit diesem Modell öfter, setze es bei "
+        "den Review-Modellen weiter nach unten."
+    ),
+    "problem.review.failing.title": "Das automatische Review schlug 3-mal fehl",
+    "problem.review.failing.step": (
+        "Prüfe die Review-Modelle in den Einstellungen und klicke auf Zurücksetzen."
+    ),
+    "problem.review.model_failed.title": "Ein Modell ist bei einem Review fehlgeschlagen",
+    "problem.review.model_failed.step": (
+        "Warte auf den nächsten Versuch, er startet von selbst. Schlägt dieses Modell weiter "
+        "fehl, setze es bei den Review-Modellen weiter nach unten."
+    ),
+    "problem.review.models_resting.title": "Alle Review-Modelle pausieren",
+    "problem.review.models_resting.step": (
+        "Warte, bis eines zurück ist, oder füge in den Einstellungen ein Modell eines anderen "
+        "Anbieters hinzu."
+    ),
+    "problem.model.limit.title": "Ein Modell hat sein Nutzungslimit erreicht",
+    "problem.model.limit.step": (
+        "Warte, bis das Limit zurückgesetzt wird, oder füge in den Einstellungen ein Modell eines "
+        "anderen Anbieters hinzu."
+    ),
+    "problem.model.timeout.title": "Ein Modell brauchte zu lange und wurde gestoppt",
+    "problem.model.timeout.step": (
+        "Lass GitKeeper es erneut versuchen. Ist dieses Modell oft zu langsam, setze es in den "
+        "Einstellungen in seiner Liste weiter nach unten."
+    ),
+    "problem.opencode.version.title": (
+        "GitKeeper kann die installierte OpenCode-Version nicht verwenden"
+    ),
+    "problem.opencode.version.step": "Installiere OpenCode Version 1 und klicke dann auf Starten.",
+    "problem.worker.failed.title": "Ein Modell konnte einen Fix nicht abschließen",
+    "problem.worker.failed.step": (
+        "Öffne das Protokoll, um den Grund zu sehen. Schlägt dieses Modell weiter fehl, setze es "
+        "bei den Fix-Modellen in den Einstellungen weiter nach unten."
+    ),
+    "problem.worker.no_push.title": "Ein Modell war fertig, ohne einen Fix zu pushen",
+    "problem.worker.no_push.step": (
+        "Öffne den PR, um zu sehen, was noch verlangt wird. Pushe selbst einen Fix oder klicke "
+        "auf Zurücksetzen, wenn der PR blockiert ist."
+    ),
+    "problem.crash.thread.title": "Die Hintergrundarbeit von GitKeeper wurde gestoppt",
+    "problem.crash.thread.step": (
+        "Klicke auf Starten, um fortzufahren. Stoppt sie erneut, öffne das Protokoll, um den "
+        "Grund zu sehen."
+    ),
+    "problem.ci.infra.title": "Die CI schlug aus einem Grund außerhalb des Codes fehl",
+    "problem.ci.infra.step": (
+        "Öffne den PR und starte die fehlgeschlagenen Checks auf GitHub neu. Klicke danach auf "
+        "Zurücksetzen."
+    ),
+    "problem.github.auth.title": "GitHub hat deine Anmeldung nicht akzeptiert",
+    "problem.github.auth.step": "Melde dich erneut bei GitHub an und klicke dann auf Starten.",
+    "problem.github.unavailable.title": "GitHub war nicht erreichbar",
+    "problem.github.unavailable.step": (
+        "Prüfe deine Internetverbindung. GitKeeper versucht es von selbst erneut."
+    ),
+    "problem.github.stale_head.title": "Der PR hat inzwischen neue Commits bekommen",
+    "problem.github.stale_head.step": (
+        "Warte, bis seine Checks fertig sind. Danach prüft GitKeeper den neuesten Commit."
+    ),
+    "problem.github.merge_refused.title": "GitHub hat den Merge abgelehnt",
+    "problem.github.merge_refused.step": (
+        "Öffne den PR, um zu sehen, was fehlt, zum Beispiel ein Check oder ein Konflikt. Behebe "
+        "es und merge dann erneut."
+    ),
+    "problem.workspace.error.title": (
+        "GitKeeper konnte seine Kopie des Repositorys nicht vorbereiten"
+    ),
+    "problem.workspace.error.step": (
+        "Öffne das Protokoll, um zu sehen, was fehlschlug. Prüfe den Speicherplatz und deine "
+        "GitHub-Anmeldung und klicke dann auf Starten."
+    ),
+    "problem.storage.error.title": "GitKeeper konnte seine Daten nicht lesen oder speichern",
+    "problem.storage.error.step": (
+        "Prüfe den Speicherplatz, schließe andere GitKeeper-Fenster und klicke dann auf Starten."
+    ),
+    "problem.builder.failed.title": "Das Bauen einer Aufgabe schlug fehl",
+    "problem.builder.failed.step": (
+        "Öffne das Protokoll, um den Grund zu sehen, und klicke dann auf Builder starten, um es "
+        "erneut zu versuchen."
+    ),
+    "problem.unknown.title": "Etwas ist schiefgelaufen",
+    "problem.unknown.step": (
+        "Öffne das Protokoll, um die Details zu sehen. Wurde die Arbeit gestoppt, klicke auf "
+        "Starten, um fortzufahren."
+    ),
 }
 
 _CHINESE = {
@@ -1706,6 +2062,60 @@ _CHINESE = {
     "reviewer.stuckLine": "5 分钟没有动静",
     "reviewer.idle": "没有打开的 PR",
     "reviewer.idleLine": "CI 通过后开始审查",
+    "problem.review.unreadable.title": "无法读取审查回复",
+    "problem.review.unreadable.step": (
+        "点击“重置”重新审查。如果这个模型经常这样，请在审查模型列表中把它下移。"
+    ),
+    "problem.review.asks_missing.title": "审查回复漏掉了之前的一项要求",
+    "problem.review.asks_missing.step": (
+        "点击“开始”继续。如果这个模型经常这样，请在审查模型列表中把它下移。"
+    ),
+    "problem.review.failing.title": "自动审查失败了 3 次",
+    "problem.review.failing.step": "请在设置中检查审查模型，然后点击“重置”。",
+    "problem.review.model_failed.title": "模型在审查时失败",
+    "problem.review.model_failed.step": (
+        "请等待下一次尝试，它会自动开始。如果这个模型一直失败，请在审查模型列表中把它下移。"
+    ),
+    "problem.review.models_resting.title": "所有审查模型都在休息",
+    "problem.review.models_resting.step": "请等待其中一个恢复，或在设置中添加其他提供商的模型。",
+    "problem.model.limit.title": "模型达到了使用上限",
+    "problem.model.limit.step": "请等待上限重置，或在设置中添加其他提供商的模型。",
+    "problem.model.timeout.title": "模型用时过长，已被停止",
+    "problem.model.timeout.step": (
+        "让 GitKeeper 再试一次。如果这个模型经常太慢，请在设置中把它在列表里下移。"
+    ),
+    "problem.opencode.version.title": "GitKeeper 无法使用已安装的 OpenCode 版本",
+    "problem.opencode.version.step": "请安装 OpenCode 1 版，然后点击“开始”。",
+    "problem.worker.failed.title": "模型未能完成修复",
+    "problem.worker.failed.step": (
+        "打开日志查看原因。如果这个模型一直失败，请在设置的修复模型中把它下移。"
+    ),
+    "problem.worker.no_push.title": "模型结束时没有推送修复",
+    "problem.worker.no_push.step": (
+        "打开 PR 查看还需要什么。请自行推送修复；如果 PR 被阻塞，请点击“重置”。"
+    ),
+    "problem.crash.thread.title": "GitKeeper 的后台工作已停止",
+    "problem.crash.thread.step": "点击“开始”继续。如果再次停止，请打开日志查看原因。",
+    "problem.ci.infra.title": "CI 因代码以外的原因失败",
+    "problem.ci.infra.step": "打开 PR，在 GitHub 上重新运行失败的检查，然后点击“重置”。",
+    "problem.github.auth.title": "GitHub 未接受你的登录",
+    "problem.github.auth.step": "请重新登录 GitHub，然后点击“开始”。",
+    "problem.github.unavailable.title": "无法连接 GitHub",
+    "problem.github.unavailable.step": "请检查网络连接。GitKeeper 会自动重试。",
+    "problem.github.stale_head.title": "PR 在此期间有了新提交",
+    "problem.github.stale_head.step": "请等待检查完成。之后 GitKeeper 会审查最新的提交。",
+    "problem.github.merge_refused.title": "GitHub 拒绝了合并",
+    "problem.github.merge_refused.step": "打开 PR 查看缺少什么，例如检查或冲突。解决后再次合并。",
+    "problem.workspace.error.title": "GitKeeper 无法准备仓库副本",
+    "problem.workspace.error.step": (
+        "打开日志查看失败原因。请检查磁盘空间和 GitHub 登录，然后点击“开始”。"
+    ),
+    "problem.storage.error.title": "GitKeeper 无法读取或保存数据",
+    "problem.storage.error.step": "请检查磁盘空间，关闭其他 GitKeeper 窗口，然后点击“开始”。",
+    "problem.builder.failed.title": "任务构建失败",
+    "problem.builder.failed.step": "打开日志查看原因，然后点击“启动构建器”重试。",
+    "problem.unknown.title": "出了点问题",
+    "problem.unknown.step": "打开日志查看详情。如果工作已停止，请点击“开始”继续。",
 }
 
 _CATALOGUES = {
