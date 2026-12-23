@@ -28,16 +28,24 @@ ColumnLayout {
         rowMenu.popup(row, row.width - rowMenu.width, row.height)
     }
 
+    // New rows make every row again: stay on the same task, or on the nearest when it is gone.
+    onRowsChanged: {
+        const at = list.currentIndex
+        const old = list.model ? list.model[at] : null
+        const key = held || (old ? old.key : "")
+        const now = rows.findIndex(row => row.key === key)
+        if (now < 0) held = ""
+        list.model = rows
+        list.currentIndex = Math.max(0, now < 0 ? Math.min(at, rows.length - 1) : now)
+    }
     // Every change of the order goes through here: say it, show it, stay on the same task.
     function change(edit) {
-        const key = list.currentItem ? list.currentItem.row.task.key : ""
         edit()
-        list.currentIndex = Math.max(0, rows.findIndex(row => row.key === key))
         list.Accessible.announce(queueViewModel.announcement)
         toast.show(queueViewModel.lastMove)
     }
     function move(how) {
-        change(() => queueViewModel[how](list.currentItem.row.task.key))
+        change(() => queueViewModel[how](held || list.currentItem.row.task.key))
     }
     function undo() {
         held = ""
@@ -238,7 +246,6 @@ ColumnLayout {
         }
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: root.rows
         Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
         delegate: FocusScope {
