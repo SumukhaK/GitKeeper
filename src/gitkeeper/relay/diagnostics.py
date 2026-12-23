@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import logging
 import re
+import sqlite3
 import sys
 import threading
-from collections.abc import Iterable
-from datetime import datetime
+import traceback
+from collections.abc import Callable, Iterable
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from gitkeeper.relay.config import data_dir
+from gitkeeper.relay.explain import classify, explain
+from gitkeeper.relay.store import RelayStore
 
 _MAX_BYTES = 2_000_000
 _BACKUPS = 5
@@ -42,6 +46,76 @@ def redact(text: str) -> str:
     for secret in sorted(_secrets, key=len, reverse=True):
         text = text.replace(secret, _REDACTED)
     return _TOKEN.sub(_REDACTED, text)
+
+
+class ProblemRecorder:
+    """Saves each failure as a problem in plain words, for the thread that owns the store."""
+
+    def __init__(self, store: RelayStore, text: Callable[[str], str] = str) -> None:
+        self._store, self._text = store, text
+
+    def title(self, error: BaseException | None = None, reason: str = "") -> str:
+        return self._text(explain(classify(error, reason)).title_key)
+
+    def record(
+        self,
+        source: str,
+        error: BaseException | None = None,
+        reason: str = "",
+        *,
+        repository: str = "",
+        number: int = 0,
+        run_id: str = "",
+        severity: str,
+        code: str = "",
+        otherwise: str = "unknown",
+        since: datetime | None = None,
+    ) -> int:
+        """Return the problem's id, or 0 when it could not be saved.
+
+        A code replaces the one the error or reason gives; otherwise is for when they give none.
+        With since, the problem names the newest run of this PR or issue from then on.
+        """
+        code = code or classify(error, reason)
+        code = otherwise if code == "unknown" else code
+        summary = self._text(explain(code).title_key)
+        detail = redact("".join(traceback.format_exception(error)) if error else reason)
+        level = logging.WARNING if severity == "warning" else logging.ERROR
+        _log.log(level, "%s: %s", source, summary)
+        try:
+            if since is not None:
+                run_id = self._store.last_run_id(repository, number, since)
+            return self._store.record_problem(
+                source,
+                severity,
+                code,
+                summary,
+                detail,
+                repository=repository,
+                number=number,
+                run_id=run_id,
+                at=datetime.now(timezone.utc),
+            )
+        except sqlite3.Error:
+            _log.exception("Could not save a problem")
+            return 0
+
+    def resolve(self, *codes: str, repository: str = "", number: int = 0) -> None:
+        now = datetime.now(timezone.utc)
+        try:
+            for code in codes:
+                self._store.resolve_problems(code, repository, number, now)
+        except sqlite3.Error:
+            _log.exception("Could not resolve a problem")
+
+    def settle(self, repository: str, number: int) -> None:
+        """Close every open problem of a PR or issue: the work on it succeeded."""
+        now = datetime.now(timezone.utc)
+        try:
+            for problem in self._store.problems(repository=repository, number=number):
+                self._store.resolve_problem(problem.id, now)
+        except sqlite3.Error:
+            _log.exception("Could not resolve a problem")
 
 
 class _Redact(logging.Filter):

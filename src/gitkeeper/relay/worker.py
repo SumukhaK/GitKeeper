@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from gitkeeper.relay import ladder
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.worker_token import worker_environment
@@ -21,6 +22,12 @@ def _keep_installs_out(env: Mapping[str, str], folder: Path) -> dict[str, str]:
         paths = (str(source), env.get("PYTHONPATH", ""))
         env["PYTHONPATH"] = os.pathsep.join(filter(None, paths))
     return env
+
+
+def error_line(result: RunResult) -> str:
+    """The last line of a run's error: the rest is OpenCode's log, which stays in the archive."""
+    lines = result.raw_error.strip().splitlines()
+    return lines[-1] if lines else "no error message"
 
 
 def run_worker(
@@ -41,6 +48,7 @@ def run_worker(
     paused: Callable[[], bool] | None = None,
     environment: Callable[[], dict[str, str] | None] = worker_environment,
     clock: Callable[[], datetime] | None = None,
+    problems: ProblemRecorder | None = None,
 ) -> tuple[str | None, str, str]:
     """Try each worker once; return (model, output, failure).
 
@@ -54,7 +62,8 @@ def run_worker(
         env = os.environ
     env = _keep_installs_out(env, Path(worktree))
     tried: set[str] = set()
-    failure = earlier = ""
+    failure = earlier = code = ""
+    cause = "no worker ran"
     while True:
         at = tick()
         if paused is not None and paused():
@@ -63,6 +72,17 @@ def run_worker(
             [m for m in models if m not in tried], store.resting_models(at), at
         )
         if candidate is None:
+            if failure or kind == "build":
+                (problems or ProblemRecorder(store)).record(
+                    kind,
+                    reason=cause,
+                    repository=repository,
+                    number=number,
+                    severity="stopped" if kind == "build" else "warning",
+                    code=code,
+                    otherwise="builder.failed" if kind == "build" else "worker.failed",
+                    since=now,
+                )
             return None, "", failure
         tried.add(candidate)
         notify(f"#{number}: {action} with {ladder.short_name(candidate)}")
@@ -79,18 +99,17 @@ def run_worker(
             return None, earlier, INTERRUPTED
         if result.error_kind == "limit":
             failure = earlier = f"{ladder.short_name(candidate)}: {result.raw_error or 'limit'}"
+            code, cause = "model.limit", error_line(result)
             ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
-            failure = result.raw_error or result.text or "worker error"
-            earlier = f"{ladder.short_name(candidate)}: {failure}"
-            store.record_event(
-                repository,
-                number,
-                output_kind,
-                earlier[-800:],
-                at=at,
-            )
+            code, cause = "", error_line(result)
+            # The status line goes to the log and to bug reports, so it has no model reply.
+            failure = result.raw_error or cause
+            name = ladder.short_name(candidate)
+            earlier = f"{name}: {failure}"
+            detail = f"{name}: {result.raw_error or result.text or cause}"[-800:]
+            store.record_event(repository, number, output_kind, detail, at=at)
             continue
         store.set_last_model(repository, number, candidate)
         return candidate, (result.text or "").strip(), ""
