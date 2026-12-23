@@ -24,7 +24,8 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
-from gitkeeper.relay.diagnostics import logs_dir, setup_logging
+from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
+from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
@@ -151,11 +152,38 @@ class Composition:
                 loop()
             except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
                 _log.exception("%s stopped", what)
-                self.reviews.autopilot_status_posted.emit(
-                    f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
-                )
+                self._report_crash(what, error)
 
         return threading.Thread(target=run, name=name, daemon=True)
+
+    def _text(self, key: str) -> str:
+        return (self.translator or Translator()).text(key)
+
+    def _report_crash(self, what: str, error: Exception) -> None:
+        problem_id = 0
+        summary = self._text(explain(classify(error)).title_key)
+        try:
+            # The loop's own store is closed by now.
+            with closing(RelayStore(self._database)) as store:
+                problem_id = ProblemRecorder(store, self._text).record(
+                    what, error, severity="stopped", code="crash.thread"
+                )
+        except (sqlite3.Error, QueueError, OSError):
+            _log.exception("Could not save why %s stopped", what)
+        self.reviews.autopilot_status_posted.emit(f"{what} stopped: {summary}.")
+        self.reviews.problem_posted.emit(problem_id)
+
+    def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
+        problem_id = 0
+        if error is None:
+            recorder.resolve("github.unavailable", "github.auth")
+        else:
+            problem_id = recorder.record("Watching GitHub", error, severity="warning")
+        title = recorder.title(error) if error else None
+        line, self._last_poll_error = poll_error_line(title, self._last_poll_error)
+        if line:
+            self.reviews.autopilot_status_posted.emit(line)
+            self.reviews.problem_posted.emit(problem_id)
 
     def _run(self) -> None:
         # Each poller connection is created and closed by the thread that uses it.
@@ -168,13 +196,12 @@ class Composition:
             )
             if self._owner:
                 self.poller.set_owner(self._owner)
+            recorder = ProblemRecorder(worker_store, self._text)
             wait = self._clock.wait if self._clock else self.wake.wait
             while not self._stop.is_set():
                 self.wake.clear()
                 result = self.poller.poll_once()
-                line, self._last_poll_error = poll_error_line(result.error, self._last_poll_error)
-                if line:
-                    self.reviews.autopilot_status_posted.emit(line)
+                self._report_poll(recorder, result.error)
                 owner = self._owner or self._config.owner
                 line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
                 if line:

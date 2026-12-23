@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import logging
 import re
+import sqlite3
 import sys
 import threading
-from collections.abc import Iterable
-from datetime import datetime
+import traceback
+from collections.abc import Callable, Iterable
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from gitkeeper.relay.config import data_dir
+from gitkeeper.relay.explain import classify, explain
+from gitkeeper.relay.store import RelayStore
 
 _MAX_BYTES = 2_000_000
 _BACKUPS = 5
@@ -42,6 +46,57 @@ def redact(text: str) -> str:
     for secret in sorted(_secrets, key=len, reverse=True):
         text = text.replace(secret, _REDACTED)
     return _TOKEN.sub(_REDACTED, text)
+
+
+class ProblemRecorder:
+    """Saves each failure as a problem in plain words, for the thread that owns the store."""
+
+    def __init__(self, store: RelayStore, text: Callable[[str], str]) -> None:
+        self._store, self._text = store, text
+
+    def title(self, error: BaseException | None = None, reason: str = "") -> str:
+        return self._text(explain(classify(error, reason)).title_key)
+
+    def record(
+        self,
+        source: str,
+        error: BaseException | None = None,
+        reason: str = "",
+        *,
+        repository: str = "",
+        number: int = 0,
+        run_id: str = "",
+        severity: str,
+        code: str = "",
+    ) -> int:
+        """Return the problem's id, or 0 when it could not be saved."""
+        summary = self.title(error, reason)
+        detail = redact("".join(traceback.format_exception(error)) if error else reason)
+        level = logging.WARNING if severity == "warning" else logging.ERROR
+        _log.log(level, "%s: %s", source, summary)
+        try:
+            return self._store.record_problem(
+                source,
+                severity,
+                code or classify(error, reason),
+                summary,
+                detail,
+                repository=repository,
+                number=number,
+                run_id=run_id,
+                at=datetime.now(timezone.utc),
+            )
+        except sqlite3.Error:
+            _log.exception("Could not save a problem")
+            return 0
+
+    def resolve(self, *codes: str, repository: str = "", number: int = 0) -> None:
+        now = datetime.now(timezone.utc)
+        try:
+            for code in codes:
+                self._store.resolve_problems(code, repository, number, now)
+        except sqlite3.Error:
+            _log.exception("Could not resolve a problem")
 
 
 class _Redact(logging.Filter):
