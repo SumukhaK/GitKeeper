@@ -554,6 +554,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             settings_view_model=composition.settings,
             home_view_model=composition.home,
             problems_view_model=composition.problems,
+            queue_view_model=composition.queue,
             store=composition.store,
             translator=composition.translator,
         )

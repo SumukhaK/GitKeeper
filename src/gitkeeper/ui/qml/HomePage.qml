@@ -6,6 +6,7 @@ Item {
     id: root
     objectName: "homePage"
     signal problemWanted(int id)
+    signal queueRequested()
     property var homeViewModel: null
     property bool active: true
     property string motionPreference: ""
@@ -32,14 +33,6 @@ Item {
         onStartRequested: function(repository, number) {
             root.homeViewModel.startBuilder(repository, number)
         }
-    }
-
-    TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
-    Timer { id: copied; interval: 2000 }
-    function copyWorkerPrompt() {
-        copyBuffer.text = homeViewModel.nextTaskPrompt
-        copyBuffer.selectAll(); copyBuffer.copy()
-        copied.restart()
     }
 
     Timer {
@@ -283,13 +276,12 @@ Item {
                 objectName: "builderCard"
                 Layout.fillWidth: true
                 roleName: t["home.builder"]
-                card: Object.assign({}, root.homeViewModel?.builderCard,
-                    copied.running ? { secondary: t["reviews.copied"] } : {})
+                card: root.homeViewModel?.builderCard ?? ({})
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled
                 onPrimaryClicked: builderDialog.open()
-                onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
-                    : root.copyWorkerPrompt()
+                onSecondaryClicked: root.problemWanted(card.problem)
+                onQueueClicked: root.queueRequested()
             }
             RoleCard {
                 objectName: "reviewerCard"

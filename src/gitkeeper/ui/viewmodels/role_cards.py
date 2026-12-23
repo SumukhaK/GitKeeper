@@ -96,10 +96,7 @@ def _buttons(translate, next_task, wait_key) -> dict:
     if next_task is None or next_task.blocked_by:
         return {}
     start = next_task.prompt_available and not wait_key
-    return dict(
-        primary=translate("nextTask.start") if start else "",
-        secondary=translate("reviews.action.workerPrompt") if next_task.prompt_available else "",
-    )
+    return dict(primary=translate("nextTask.start") if start else "")
 
 
 def _task_names(tasks) -> str:
@@ -138,7 +135,10 @@ def _task(translate, next_task, first, wait_key) -> dict:
 def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
     """The Builder card, with what is known about the queue in every state."""
     card = _builder_state(translate, now, live, next_task=next_task, **known)
-    return dict(thenLine="") | card | dict(queueCount=next_task.queue_count if next_task else 0)
+    count = next_task.queue_count if next_task else 0
+    label = _text(translate, "builder.queue", n=count) if count else translate("queuePage.title")
+    card["queue"] = "" if card["state"] == "empty" else label  # the way to the Queue page
+    return dict(thenLine="") | card | dict(queueCount=count)
 
 
 def _builder_state(

@@ -297,18 +297,6 @@ def test_the_builder_card_follows_a_build():
     engine.deleteLater()
 
 
-def test_copy_worker_prompt_copies_it_and_says_so():
-    application, engine, window, *_ = load_main_window()
-    window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task())
-    copy = card_part(window, "builderCard", "Secondary")
-    assert copy.property("text") == "Copy worker prompt"
-    press(window, "builderCard", "Secondary")
-    assert application.clipboard().text() == "# prompt"
-    assert copy.property("text") == "Copied"
-    engine.deleteLater()
-
-
 @pytest.mark.parametrize(
     ("state", "reason"),
     [
