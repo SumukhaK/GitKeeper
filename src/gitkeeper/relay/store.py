@@ -295,6 +295,15 @@ class RelayStore:
                 (_utc(at), repository, number, kind, model) + astuple(counts) + (outcome, run_id),
             )
 
+    def last_run_id(self, repository: str, number: int, since: datetime) -> str:
+        """The saved run of the newest model call for this PR or issue, if there was one."""
+        row = self._db.execute(
+            "SELECT run_id FROM run_usage WHERE repository = ? AND number = ? AND at >= ? "
+            "ORDER BY rowid DESC LIMIT 1",
+            (repository, number, _utc(since)),
+        ).fetchone()
+        return "" if row is None else row["run_id"]
+
     def usage_since(self, since: datetime) -> list[ModelTotals]:
         rows = self._db.execute(
             "SELECT model, COUNT(*), SUM(outcome = 'limit'), SUM(input), SUM(output), "
@@ -325,9 +334,9 @@ class RelayStore:
         where = "code = ? AND repository = ? AND number = ? AND resolved_at IS NULL"
         with self._db:
             updated = self._db.execute(
-                "UPDATE problems SET count = count + 1, last_at = ?, summary = ?, detail = ?, "
-                f"run_id = ? WHERE {where}",
-                (when, summary, detail, run_id, *same),
+                "UPDATE problems SET count = count + 1, last_at = ?, severity = ?, summary = ?, "
+                f"detail = ?, run_id = ? WHERE {where}",
+                (when, severity, summary, detail, run_id, *same),
             )
             if updated.rowcount:
                 query = f"SELECT id FROM problems WHERE {where}"

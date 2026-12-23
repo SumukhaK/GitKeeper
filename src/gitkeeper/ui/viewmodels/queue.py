@@ -122,6 +122,9 @@ class QueueViewModel(QObject):
     @Slot(str)
     def setMode(self, mode: str) -> None:
         if mode in (MIXED, GROUPED) and mode != self._state.mode:
+            # Undo takes back an order, not this choice.
+            chosen = [replace(state, mode=mode) for state in self._undo]
+            self._undo = deque(chosen, maxlen=_UNDO_STEPS)
             self._edit(replace(self._state, mode=mode))
 
     @Slot(str)
@@ -254,11 +257,14 @@ class QueueViewModel(QObject):
         self.changed.emit()
 
     def _place(self, key: str) -> int:
-        return self._order().index(_key(key))
+        order, key = self._order(), _key(key)
+        return order.index(key) if key in order else -1
 
     def _move(self, name: str, index: int) -> None:
         """Move a task to the place of the task that is now at index of the list."""
         key, order = _key(name), self._order()
+        if key not in order:  # a refresh took it off the list
+            return
         there = order[max(0, min(index, len(order) - 1))]
         to_index = queue_order.effective_order(self._state).index(there)
         if self._reorder(queue_order.move(self._state, key, to_index)):

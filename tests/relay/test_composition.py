@@ -190,8 +190,10 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         paused=None,
         runner=None,
         clock=None,
+        problems=None,
     ):
         seen.append((worker_store is not store, now.tzinfo is not None))
+        problems.record("build", severity="stopped", code="builder.failed")
         return f"opened {worker_store.get_setting('marker', '')}"
 
     monkeypatch.setattr("gitkeeper.__main__.build_once", fake_build_once)
@@ -210,7 +212,8 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         thread.start()
         thread.join(2)
 
-    assert not thread.is_alive()
+        assert not thread.is_alive()
+        assert [problem.summary for problem in store.problems()] == ["The build of a task failed"]
     assert seen == [(True, True)]
 
 
@@ -258,6 +261,27 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
         assert not hurried.wait(0.1)
         app.wake.set()
         assert hurried.wait(2), "a wake did not reset the poll interval"
+
+
+def test_closing_just_before_the_loop_clears_its_wake_still_ends_it(relay):
+    config, store = relay
+
+    class ClosedFirst(threading.Event):
+        def clear(self):
+            app._stop.set()  # What close() does, at the worst moment.
+            self.set()
+            super().clear()
+
+    forever = SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, seconds: event.wait())
+    app = compose(config, github=github_client(), store=store, clock=forever, database=store.path)
+    app.wake = ClosedFirst()
+    app.start()
+    app._thread.join(5)
+    ended = not app._thread.is_alive()
+    app.wake.set()
+    app._step_wanted.set()
+    app._thread.join(5)
+    assert ended, "the relay loop went on after close"
 
 
 def test_composition_daemon_uses_the_default_clock_adapter(relay, monkeypatch):
@@ -664,7 +688,66 @@ def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monk
         app._stepper.join(5)
         assert not app._stepper.is_alive()
 
-    assert "Autopilot stopped: RuntimeError: boom. Restart GitKeeper." in lines
+        QApplication.processEvents()
+        problem_id = app.reviews.lastProblemId
+
+        assert "Autopilot stopped: Something went wrong." in lines
+        problem = store.problem(problem_id)
+        assert (problem.code, problem.source, problem.severity) == (
+            "crash.thread",
+            "Autopilot",
+            "stopped",
+        )
+        assert problem.summary == "GitKeeper's background work stopped"
+        assert problem.detail.startswith("Traceback")
+        assert "RuntimeError: boom" in problem.detail
+
+
+def test_a_github_error_is_one_problem_until_a_poll_succeeds(relay, monkeypatch):
+    config, store = relay
+    outcomes = [GitHubUnavailable(), GitHubUnavailable(), None]
+    seen, lines, done = [], [], threading.Event()
+
+    class FakePoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            with closing(RelayStore(store.path)) as reader:
+                seen.append([(p.code, p.severity, p.count) for p in reader.problems()])
+            if not outcomes:
+                done.set()
+            error = outcomes.pop(0) if outcomes else None
+            return SimpleNamespace(delay=300, changed=(), error=error, ignored={})
+
+        def hurry(self):
+            pass
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=SimpleNamespace(monotonic=lambda: 0.0, wait=lambda event, _: done.wait(0.01)),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        app.reviews.autopilot_status_posted.connect(
+            lines.append, Qt.ConnectionType.DirectConnection
+        )
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
+        app.start()
+        assert done.wait(5)
+
+    code = "github.unavailable"
+    assert seen[:4] == [[], [(code, "warning", 1)], [(code, "warning", 2)], []]
+    assert [line for line in lines if "poll" in line] == [
+        "poll failed: GitHub could not be reached"
+    ]
 
 
 def test_a_merge_seen_by_the_poller_is_logged_in_the_activity_log(relay):
@@ -1152,3 +1235,47 @@ def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
     monkeypatch.setattr(worker, "join", lambda *a: (joined.append(1), join(*a)))
     app.close()
     assert joined == [1]
+
+
+def test_the_window_counts_and_acts_on_open_problems(relay):
+    config, store = relay
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        assert app.problems.openCount == 0
+        problem_id = store.record_problem(
+            "review", "stopped", "review.unreadable", "t", "d",
+            repository=REPO, number=19, at=datetime.now(timezone.utc),
+        )  # fmt: skip
+        app.reviews.refresh()
+        assert app.problems.openCount == 1
+
+        store.put(
+            replace(store.get(REPO, 19), phase=Phase.blocked, blocked_reason="review_unreadable")
+        )
+        app.problems.open(problem_id)
+        app.problems.runAction()
+        assert store.get(REPO, 19).phase is Phase.ci_pending  # From there to a review.
+
+
+def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
+    config, store = relay
+
+    def broken(self):
+        raise RuntimeError("boom")
+
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        QApplication.processEvents()  # The first refresh is over before the crash.
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller.poll_once", broken)
+        app.start()
+        app._thread.join(5)
+        assert not app._thread.is_alive()
+        QApplication.processEvents()
+        assert store.open_problem_count() == 1
+        assert app.problems.openCount == 1
