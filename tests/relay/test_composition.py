@@ -1234,4 +1234,4 @@ def test_the_window_counts_and_acts_on_open_problems(relay):
         )
         app.problems.open(problem_id)
         app.problems.runAction()
-        assert store.get(REPO, 19).phase is not Phase.blocked
+        assert store.get(REPO, 19).phase is Phase.ci_pending  # From there to a review.
