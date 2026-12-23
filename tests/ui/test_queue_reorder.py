@@ -82,6 +82,16 @@ def test_ctrl_z_and_the_toast_undo(opened):
     assert (numbers(model), focused(window), toast(window)) == ([1, 2, 3, 4], A1, "")
 
 
+def test_undo_drops_a_task_that_is_picked_up(opened):
+    model, window = opened
+    press(window, KEY.Key_Down, modifiers=ALT)
+    press(window, KEY.Key_Space)
+    press(window, KEY.Key_Z, modifiers=CTRL)
+    assert not find_control(window, A1).property("held")
+    press(window, KEY.Key_Escape)
+    assert (numbers(model), page(window)) == ([1, 2, 3, 4], PAGES["home"])
+
+
 def test_a_move_that_changes_nothing_shows_no_toast(opened):
     _, window = opened
     press(window, KEY.Key_Up, modifiers=ALT)
