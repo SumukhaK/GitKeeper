@@ -1234,3 +1234,47 @@ def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):
     monkeypatch.setattr(worker, "join", lambda *a: (joined.append(1), join(*a)))
     app.close()
     assert joined == [1]
+
+
+def test_the_window_counts_and_acts_on_open_problems(relay):
+    config, store = relay
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        assert app.problems.openCount == 0
+        problem_id = store.record_problem(
+            "review", "stopped", "review.unreadable", "t", "d",
+            repository=REPO, number=19, at=datetime.now(timezone.utc),
+        )  # fmt: skip
+        app.reviews.refresh()
+        assert app.problems.openCount == 1
+
+        store.put(
+            replace(store.get(REPO, 19), phase=Phase.blocked, blocked_reason="review_unreadable")
+        )
+        app.problems.open(problem_id)
+        app.problems.runAction()
+        assert store.get(REPO, 19).phase is Phase.ci_pending  # From there to a review.
+
+
+def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
+    config, store = relay
+
+    def broken(self):
+        raise RuntimeError("boom")
+
+    with closing(
+        compose(
+            config, github=github_client(), store=store, database=store.path, reviews_async=False
+        )
+    ) as app:
+        QApplication.processEvents()  # The first refresh is over before the crash.
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller.poll_once", broken)
+        app.start()
+        app._thread.join(5)
+        assert not app._thread.is_alive()
+        QApplication.processEvents()
+        assert store.open_problem_count() == 1
+        assert app.problems.openCount == 1
