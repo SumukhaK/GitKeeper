@@ -104,15 +104,12 @@ def run_worker(
             continue
         if result.error_kind != "none":
             code, cause = "", error_line(result)
-            failure = result.raw_error or result.text or "worker error"
-            earlier = f"{ladder.short_name(candidate)}: {failure}"
-            store.record_event(
-                repository,
-                number,
-                output_kind,
-                earlier[-800:],
-                at=at,
-            )
+            # The status line goes to the log and to bug reports, so it has no model reply.
+            failure = result.raw_error or cause
+            name = ladder.short_name(candidate)
+            earlier = f"{name}: {failure}"
+            detail = f"{name}: {result.raw_error or result.text or cause}"[-800:]
+            store.record_event(repository, number, output_kind, detail, at=at)
             continue
         store.set_last_model(repository, number, candidate)
         return candidate, (result.text or "").strip(), ""

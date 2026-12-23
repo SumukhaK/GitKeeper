@@ -18,8 +18,6 @@ from gitkeeper.relay.worker import run_worker
 
 _CLAIM = "builder_claim/"
 _MAX_RESUMES = 2  # in a row, so a bad attempt can't stick for ever
-# What a build that opened its PR proves to be over.
-_SETTLED = ("builder.failed", "model.limit", "model.timeout", "workspace.error")
 _MAX_BODY = 60_000  # GitHub refuses a body over 65,536 characters
 
 
@@ -194,7 +192,7 @@ def build_once(
         )
         store.set_setting(_resumes_key(task), "0")
         store.record_event(repository, number, "builder_pr", url, at=at)
-        problems.resolve(*_SETTLED, repository=repository, number=number)
+        problems.settle(repository, number)
         return f"opened {url}"
     except Exception as error:
         store.record_event(repository, number, "builder_failed", str(error)[-800:], at=tick())

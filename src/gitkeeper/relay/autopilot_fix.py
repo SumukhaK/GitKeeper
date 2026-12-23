@@ -175,7 +175,7 @@ def _fix_once(
         github.post_pr_comment(
             repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
         )
-        problems.resolve("worker.failed", "worker.no_push", repository=repository, number=number)
+        problems.settle(repository, number)
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"
 
