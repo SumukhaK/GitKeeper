@@ -323,7 +323,7 @@ def test_remove_deletes_a_folder_git_has_forgotten(tmp_path):
 def test_remove_deletes_only_the_forgotten_pr_folder(tmp_path):
     workspace, worktree = forgotten_pr_folder(tmp_path)
     clone = workspace.root / "octo__demo"
-    build, _ = workspace.prepare_new("octo/demo", "feature/new", "main")
+    build, *_ = workspace.prepare_new("octo/demo", "feature/new", "main")
     other = workspace.root / "octo__demo__pr8"
     other.mkdir()
     for folder in (clone, build, other, worktree):
@@ -360,7 +360,7 @@ def test_pull_requests_lists_the_prs_that_have_a_worktree(tmp_path):
 def test_a_pushed_builder_branch_can_be_prepared_for_a_fix(tmp_path):
     remote, _ = seed_bare_remote(tmp_path)
     workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
-    build, base_sha = workspace.prepare_new("octo/demo", "feature/new", "main")
+    build, base_sha, _ = workspace.prepare_new("octo/demo", "feature/new", "main")
     workspace.push(build, "feature/new")
 
     worktree = workspace.prepare("octo/demo", 7, "feature/new", base_sha)
@@ -391,3 +391,124 @@ def test_a_long_git_error_is_cut_to_its_end(tmp_path):
         workspace.head(tmp_path)
 
     assert str(caught.value).endswith("fatal: the reason") and len(str(caught.value)) < 800
+
+
+def builder_workspace(tmp_path):
+    """A workspace on a real remote with a build folder for feature/new, and its base SHA."""
+    remote, _ = seed_bare_remote(tmp_path)
+    workspace = Workspace(tmp_path / "root", run=run_against_remote(remote))
+    build, base_sha, resumed = workspace.prepare_new("octo/demo", "feature/new", "main")
+    assert not resumed
+    return workspace, build, base_sha
+
+
+def git_out(folder, *argv):
+    identity = ("-c", "user.name=T", "-c", "user.email=t@example.com")
+    done = _git(["git", "-C", str(folder), *identity, *argv])
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def commit_file(folder, name):
+    (folder / name).write_text(name, encoding="utf-8")
+    git_out(folder, "add", name)
+    git_out(folder, "commit", "-q", "-m", name)
+
+
+def move_main_forward(tmp_path):
+    commit_file(tmp_path / "seed", "newer.txt")
+    git_out(tmp_path / "seed", "push", "-q", str(tmp_path / "remote.git"), "main")
+
+
+def saved_branches(folder):
+    return git_out(folder, "branch", "--list", "saved/*", "--format=%(refname:short)").splitlines()
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["changed-files", "a-commit"])
+def test_prepare_new_keeps_the_unfinished_work_of_the_same_branch(tmp_path, committed):
+    workspace, build, base_sha = builder_workspace(tmp_path)
+    if committed:
+        commit_file(build, "half.txt")
+    else:
+        (build / "half.txt").write_text("half", encoding="utf-8")
+    head = workspace.head(build)
+    move_main_forward(tmp_path)
+
+    again = workspace.prepare_new("octo/demo", "feature/new", "main")
+
+    assert again == (build, base_sha, True)
+    assert (build / "half.txt").exists() and workspace.head(build) == head
+    assert saved_branches(build) == []
+
+
+def test_prepare_new_starts_a_clean_folder_from_the_latest_base(tmp_path):
+    workspace, build, base_sha = builder_workspace(tmp_path)
+    move_main_forward(tmp_path)
+
+    _, new_base, resumed = workspace.prepare_new("octo/demo", "feature/new", "main")
+
+    assert not resumed and new_base != base_sha
+    assert (build / "newer.txt").exists() and saved_branches(build) == []
+
+
+def test_prepare_new_does_not_resume_a_build_that_was_pushed(tmp_path):
+    workspace, build, _ = builder_workspace(tmp_path)
+    commit_file(build, "done.txt")
+    workspace.push(build, "feature/new")
+
+    assert workspace.prepare_new("octo/demo", "feature/new", "main")[2] is False
+    assert not (build / "done.txt").exists() and saved_branches(build) == []
+
+
+@pytest.mark.parametrize(
+    ("branch", "resume"),
+    [("feature/other", True), ("feature/new", False)],
+    ids=["another-issue", "not-again"],
+)
+def test_prepare_new_saves_unfinished_work_before_wiping_it(tmp_path, branch, resume):
+    workspace, build, base_sha = builder_workspace(tmp_path)
+    commit_file(build, "first.txt")
+    (build / "half.txt").write_text("half", encoding="utf-8")
+    lines = []
+
+    result = workspace.prepare_new(
+        "octo/demo", branch, "main", resume=resume, progress=lines.append
+    )
+
+    assert result == (build, base_sha, False)
+    assert not (build / "half.txt").exists() and workspace.head(build) == base_sha
+    (saved,) = saved_branches(build)
+    assert saved.startswith("saved/feature/new-")
+    assert lines == [f"unfinished work saved on local branch {saved}"]
+    files = git_out(build, "ls-tree", "--name-only", saved).splitlines()
+    assert {"first.txt", "half.txt"} <= set(files)
+    assert "saved/" not in git_out(build, "ls-remote", "origin")
+
+
+@pytest.mark.parametrize("step", ["commit", "branch"])
+def test_prepare_new_leaves_the_folder_alone_when_saving_fails(tmp_path, step):
+    workspace, build, _ = builder_workspace(tmp_path)
+    (build / "half.txt").write_text("half", encoding="utf-8")
+    real = workspace._run
+    workspace._run = lambda argv: (
+        subprocess.CompletedProcess(argv, 1, "", "disk full") if step in argv else real(argv)
+    )
+
+    with pytest.raises(WorkspaceError, match="disk full"):
+        workspace.prepare_new("octo/demo", "feature/other", "main")
+
+    assert (build / "half.txt").read_text(encoding="utf-8") == "half"
+    assert git_out(build, "symbolic-ref", "--short", "HEAD") == "feature/new"
+
+
+def test_a_folder_that_cannot_be_removed_is_saved_only_once(tmp_path):
+    workspace, build, _ = builder_workspace(tmp_path)
+    (build / "half.txt").write_text("half", encoding="utf-8")
+    real = workspace._run
+    workspace._run = lambda argv: ok(1) if "remove" in argv else real(argv)
+
+    for _ in range(2):
+        with pytest.raises(WorkspaceError):
+            workspace.prepare_new("octo/demo", "feature/other", "main")
+
+    assert len(saved_branches(build)) == 1

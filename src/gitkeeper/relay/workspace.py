@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 
 from gitkeeper.relay import process
@@ -78,11 +79,24 @@ class Workspace:
         self._git(["git", "-C", str(worktree), "clean", "-fdx"])
         return worktree
 
-    def prepare_new(self, repository: str, branch: str, base: str) -> tuple[Path, str]:
-        """Create a builder worktree from `origin/<base>` and return (path, base sha)."""
+    def prepare_new(
+        self,
+        repository: str,
+        branch: str,
+        base: str,
+        *,
+        resume: bool = True,
+        progress: Callable[[str], None] = lambda _: None,
+    ) -> tuple[Path, str, bool]:
+        """Return the builder worktree as (path, base sha, resumed).
+
+        Unfinished work on `branch` is kept when `resume` allows it. Any other unfinished
+        work is saved to a local branch before the folder starts again from `origin/<base>`.
+        """
         clone = self.root / _clone_name(repository)
         if clone.exists():
-            self._git(["git", "-C", str(clone), "fetch", "origin"])
+            # Prune, so that a branch deleted on GitHub doesn't count as pushed.
+            self._git(["git", "-C", str(clone), "fetch", "--prune", "origin"])
         else:
             self._git(["git", "clone", f"https://github.com/{repository}.git", str(clone)])
         base_sha = self._git(
@@ -90,6 +104,15 @@ class Workspace:
         ).stdout.strip()
         worktree = self.root / f"{_clone_name(repository)}__build"
         if worktree.exists():
+            started_from = self._git(
+                ["git", "-C", str(worktree), "merge-base", "HEAD", f"origin/{base}"]
+            ).stdout.strip()
+            unfinished = self._unfinished_branch(worktree, started_from)
+            if unfinished == branch and resume and not self._is_pushed(clone, branch):
+                return worktree, started_from, True
+            if unfinished:
+                saved = self._save(worktree, unfinished)
+                progress(f"unfinished work saved on local branch {saved}")
             self._git(["git", "-C", str(clone), "worktree", "remove", "--force", str(worktree)])
         self._git(
             [
@@ -105,7 +128,34 @@ class Workspace:
                 f"origin/{base}",
             ]
         )
-        return worktree, base_sha
+        return worktree, base_sha, False
+
+    def _unfinished_branch(self, worktree: Path, started_from: str) -> str:
+        """The branch whose work never got a PR, or "". `push` detaches a finished build."""
+        name = self._run(["git", "-C", str(worktree), "symbolic-ref", "--short", "-q", "HEAD"])
+        if name.returncode != 0:
+            return ""
+        changed = self._git(["git", "-C", str(worktree), "status", "--porcelain"]).stdout
+        if not changed and self.head(worktree) == started_from:
+            return ""
+        return name.stdout.strip()
+
+    def _is_pushed(self, clone: Path, branch: str) -> bool:
+        ref = f"refs/remotes/origin/{branch}"
+        return self._run(["git", "-C", str(clone), "show-ref", "-q", ref]).returncode == 0
+
+    def _save(self, worktree: Path, branch: str) -> str:
+        """Commit everything to a new local branch and let go of `branch`."""
+        git = ["git", "-C", str(worktree)]
+        saved = f"saved/{branch}-{datetime.now():%Y%m%d-%H%M%S}"
+        if self._git([*git, "status", "--porcelain"]).stdout:
+            self._git([*git, "add", "--all"])
+            identity = ["-c", "user.name=GitKeeper", "-c", "user.email=gitkeeper@localhost"]
+            options = ["-c", "commit.gpgsign=false", "commit", "--no-verify", "--allow-empty"]
+            self._git([*git, *identity, *options, "-m", f"Unfinished work on {branch}"])
+        self._git([*git, "branch", saved])
+        self._git([*git, "checkout", "--detach"])
+        return saved
 
     def head(self, worktree: Path) -> str:
         return self._git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip()
