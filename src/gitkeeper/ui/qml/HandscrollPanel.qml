@@ -221,6 +221,9 @@ Rectangle {
                 active: root.panelVisible && pageStack.currentIndex === 0
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
+                repositories: (root.settingsViewModel?.repositories ?? []).map(function(entry) {
+                    return entry.name
+                })
             }
 
             ReviewsPage {

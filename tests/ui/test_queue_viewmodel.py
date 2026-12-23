@@ -203,6 +203,21 @@ def test_a_layout_chosen_while_loading_wins_over_the_loaded_one(queue):
     assert (model.mode, saved(queue).mode) == (GROUPED, GROUPED)
 
 
+def test_tasks_seen_while_loading_do_not_become_new_again(queue):
+    loaded(queue).markSeen()
+    queue.github.tasks[A].append(task(A, 5, 23))
+    model = loaded(queue)
+    fetch = queue.github.blocked_by_issue_numbers
+
+    def leave_meanwhile(repository, number):  # asked after the unseen tasks were read
+        model.markSeen()
+        return fetch(repository, number)
+
+    queue.github.blocked_by_issue_numbers = leave_meanwhile
+    model.refresh()
+    assert "new" not in [row["state"] for row in model.rows]
+
+
 def test_a_failed_save_is_shown(queue, monkeypatch):
     model = loaded(queue)
     monkeypatch.setattr(RelayStore, "update_queue", Mock(side_effect=sqlite3.OperationalError()))

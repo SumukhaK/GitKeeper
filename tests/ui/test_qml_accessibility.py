@@ -232,18 +232,27 @@ def next_task_card_task(number=306, state="ready", blocked_by=(), prompt_availab
     )
 
 
-def show_next_task(window, task=None, error="", loading=False):
+def show_next_task(window, task=None, error=""):
     home = window._home_view_model
-    home._next_task_value = task
-    home._next_task_error = error
-    home._next_task_loading = loading
-    home.changed.emit()
-    card = find_control(window, "nextTaskCard")
-    if card is not None and card.property("visible") is False:
+    home._next_task_value, home._next_task_error = task, error
+    home.tick()
+    if not window.property("panelVisible"):
         window.findChild(QObject, "foxPetButton").click()
+    QApplication.processEvents()
 
 
-def test_next_task_card_loads_on_startup():
+def card_part(window, card, part):
+    return find_visual_child(find_control(window, card), f"roleCard{part}")
+
+
+def press(window, card, part):
+    button = card_part(window, card, part)
+    assert button.property("visible") is True
+    QMetaObject.invokeMethod(button, "clicked")
+    QApplication.processEvents()
+
+
+def test_the_builder_card_shows_the_next_task_on_startup():
     task = NextTask(
         "SumukhaK/Setu-mobile",
         306,
@@ -260,60 +269,38 @@ def test_next_task_card_loads_on_startup():
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
 
-    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    headline = card_part(window, "builderCard", "Headline").property("text")
+    assert headline == "Next up #306 · AT-07 · Connected desktops"
     engine.deleteLater()
 
 
-def test_next_task_card_shows_builder_progress():
+def test_the_builder_card_follows_a_build():
     application, engine, window, *_ = load_main_window()
-    window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task())
     home = window._home_view_model
-    home._builder_state = "running"
-    home._builder_message = "building with worker-x"
-    home.changed.emit()
-    application.processEvents()
-
-    status = find_control(window, "nextTaskBuilderStatus")
-    assert status.property("visible") is True
-    assert status.property("text") == "building with worker-x"
-    assert find_control(window, "nextTaskStart").property("enabled") is False
-
-    home._apply_builder("stopped", "")
-    application.processEvents()
-    assert status.property("visible") is True
-    assert status.property("text") == "Stopped by you"
-    assert find_control(window, "nextTaskStart").property("enabled") is True
+    home._state = "working"
+    show_next_task(window, next_task_card_task())
+    start = card_part(window, "builderCard", "Primary")
+    line = card_part(window, "builderCard", "Line")
+    for state, text, startable in (
+        ("starting", "Builder is running.", False),
+        ("stopped", "On branch feature/AT-07-connected-desktops", True),
+    ):
+        home._builder_state = state
+        home.tick()
+        application.processEvents()
+        assert (line.property("text"), start.property("visible")) == (text, startable)
     engine.deleteLater()
 
 
-def test_next_task_card_ready_shows_the_task_and_actions():
+def test_copy_worker_prompt_copies_it_and_says_so():
     application, engine, window, *_ = load_main_window()
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
-    application.processEvents()
-
-    assert find_control(window, "nextTaskCard").property("visible") is True
-    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
-    assert "AT-07" in find_control(window, "nextTaskMeta").property("text")
-    assert find_control(window, "nextTaskStart").property("enabled") is True
-    assert find_control(window, "nextTaskCopy").property("enabled") is True
-
-    click(window, "nextTaskCopy")
-    assert find_control(window, "nextTaskCopied").property("visible") is True
-
-    window._home_view_model._state = "paused"
-    window._home_view_model.changed.emit()
-    application.processEvents()
-    start = find_control(window, "nextTaskStart")
-    assert start.property("enabled") is False
-    assert "Autopilot is off. Turn it on to build." in start.property("accessibleLabel")
-
-    window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task(prompt_available=False))
-    application.processEvents()
-    assert start.property("enabled") is False
-    assert "No worker prompt" in start.property("accessibleLabel")
+    copy = card_part(window, "builderCard", "Secondary")
+    assert copy.property("text") == "Copy worker prompt"
+    press(window, "builderCard", "Secondary")
+    assert application.clipboard().text() == "# prompt"
+    assert copy.property("text") == "Copied"
     engine.deleteLater()
 
 
@@ -325,40 +312,29 @@ def test_next_task_card_ready_shows_the_task_and_actions():
         ("paused", "Autopilot is off. Turn it on to build."),
     ],
 )
-def test_next_task_card_shows_what_start_waits_for(state, reason):
+def test_the_builder_card_shows_what_start_waits_for(state, reason):
     application, engine, window, *_ = load_main_window()
-    home = window._home_view_model
-    home._state = state
+    window._home_view_model._state = state
     show_next_task(window, next_task_card_task())
-    application.processEvents()
-    start = find_control(window, "nextTaskStart")
-    note = find_control(window, "nextTaskFootnote")
-    assert start.property("enabled") is False
-    assert start.property("accessibleLabel") == f"Start builder — {reason}"
-    assert note.property("visible") is True and note.property("text") == reason
-
-    home._state = "working"
-    home.changed.emit()
-    application.processEvents()
-    assert start.property("enabled") is True
-    assert note.property("text").startswith("Owner-triggered")
+    assert card_part(window, "builderCard", "Primary").property("visible") is False
+    assert card_part(window, "builderCard", "Line").property("text") == reason
     engine.deleteLater()
 
 
-def test_next_task_card_blocked_disables_start_with_the_reason():
+@pytest.mark.parametrize(
+    ("task", "error", "headline"),
+    [
+        (dict(state="blocked", blocked_by=(300, 305)), "", "Waiting on #300"),
+        (None, "", "Nothing to build"),
+        (None, "GitHub is unavailable.", "GitHub is unavailable."),
+    ],
+)
+def test_the_builder_card_offers_no_build_without_a_ready_task(task, error, headline):
     application, engine, window, *_ = load_main_window()
-    show_next_task(window, next_task_card_task(state="blocked", blocked_by=(300, 305)))
-    application.processEvents()
-
-    start = find_control(window, "nextTaskStart")
-    assert "Waiting on #300, #305" in find_control(window, "nextTaskMeta").property("text")
-    assert start.property("enabled") is False
-    assert "Waiting on #300, #305" in start.property("accessibleLabel")
-    assert find_control(window, "nextTaskRefresh").property("visible") is True
-
-    show_next_task(window, next_task_card_task())
-    application.processEvents()
-    assert find_control(window, "nextTaskRefresh").property("visible") is False
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task(**task) if task else None, error)
+    assert card_part(window, "builderCard", "Headline").property("text") == headline
+    assert card_part(window, "builderCard", "Primary").property("visible") is False
     engine.deleteLater()
 
 
@@ -389,30 +365,16 @@ def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
     home._state = "working"
     show_next_task(window, next_task_card_task(306))
     application.processEvents()
-    find_control(window, "nextTaskCard").startRequested.connect(
+    find_control(window, "nextTaskDialog").startRequested.connect(
         lambda repository, number: started.append(number)
     )
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
 
     show_next_task(window, next_task_card_task(307))
     application.processEvents()
     assert "306" in find_control(window, "nextTaskDialogText").property("text")
     click(window, "nextTaskDialogStart")
     assert started == [306]
-    engine.deleteLater()
-
-
-def test_next_task_card_none_and_error_states_offer_a_refresh():
-    application, engine, window, *_ = load_main_window()
-    show_next_task(window)
-    application.processEvents()
-    assert "No ready tasks" in find_control(window, "nextTaskNone").property("text")
-    assert find_control(window, "nextTaskRefresh") is not None
-
-    show_next_task(window, error="GitHub is unavailable.")
-    application.processEvents()
-    assert find_control(window, "nextTaskError").property("text") == "GitHub is unavailable."
-    assert find_control(window, "nextTaskRetry") is not None
     engine.deleteLater()
 
 
@@ -423,13 +385,13 @@ def test_next_task_start_requires_confirmation():
     application.processEvents()
     dialog = find_control(window, "nextTaskDialog")
 
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
     assert dialog.property("visible") is True
     assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
     click(window, "nextTaskDialogCancel")
     assert dialog.property("visible") is False
 
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
     click(window, "nextTaskDialogStart")
     assert dialog.property("visible") is False
     engine.deleteLater()
@@ -440,7 +402,7 @@ def test_next_task_dialog_reads_as_an_indigo_handscroll():
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
     application.processEvents()
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
 
     dialog = find_control(window, "nextTaskDialog")
     assert dialog.property("visible") is True
@@ -454,24 +416,52 @@ def test_next_task_dialog_reads_as_an_indigo_handscroll():
     engine.deleteLater()
 
 
-def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
+def test_the_two_cards_share_a_row_and_stack_when_narrow():
     application, engine, window, *_ = load_main_window()
     show_next_task(window, next_task_card_task())
+    builder, reviewer = (find_control(window, name) for name in ("builderCard", "reviewerCard"))
+    assert builder.property("accessibleLabel").startswith("Builder, ")
+    assert reviewer.property("accessibleLabel").startswith("Reviewer, ")
+    window.setWidth(1000)
     application.processEvents()
-    card = find_control(window, "nextTaskCard")
+    assert builder.y() == reviewer.y()
+    assert abs(builder.width() - reviewer.width()) <= 1
+    assert abs(reviewer.x() - builder.x() - builder.width() - 14) <= 1
 
     window.setWidth(700)
     application.processEvents()
-    assert card.property("stacked") is True
+    assert builder.x() == reviewer.x() and builder.width() == reviewer.width()
+    assert reviewer.y() == builder.y() + builder.height() + 14
+    window.setHeight(720)
+    QTest.qWait(50)
+    page, activity = find_control(window, "homePage"), find_control(window, "homeActivity")
+    assert activity.height() >= 44
+    assert activity.mapToItem(page, QPointF(0, activity.height())).y() <= page.height()
+    engine.deleteLater()
 
+
+@pytest.mark.parametrize(
+    ("phase", "part"), [(Phase.ready_to_merge, "Primary"), (Phase.blocked, "Secondary")]
+)
+def test_the_reviewer_card_opens_its_pull_request_in_reviews(phase, part):
+    application, engine, window, *_ = load_main_window(
+        home_store=HomeFakeStore([home_record(56, phase)])
+    )
+    window.findChild(QObject, "foxPetButton").click()
+    opened = []
+    window._home_view_model.openReviews.connect(lambda *pr: opened.append(pr))
+    press(window, "reviewerCard", part)
+    assert opened == [("repo", 56)]
+    engine.deleteLater()
+
+
+def test_the_reviewer_card_starts_gitkeeper():
+    application, engine, window, *_ = load_main_window(home_store=HomeFakeStore([home_record(56)]))
     home = window._home_view_model
-    home._current_pr_number = 57
-    home.changed.emit()
-    application.processEvents()
-    after = find_control(window, "nextTaskAfter")
-    assert after.property("visible") is True
-    assert "#306" in after.property("text") and "##" not in after.property("text")
-    assert find_control(window, "nextTaskStart").property("visible") is False
+    home.stop()
+    window.findChild(QObject, "foxPetButton").click()
+    press(window, "reviewerCard", "Primary")
+    assert home.state == "working"
     engine.deleteLater()
 
 
