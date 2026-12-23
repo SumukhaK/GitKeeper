@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import threading
@@ -17,11 +18,26 @@ from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.diagnostics import log_excerpt, logs_dir, redact
 from gitkeeper.relay.explain import explain
 from gitkeeper.relay.ladder import short_name
-from gitkeeper.relay.run_archive import archive_for
-from gitkeeper.relay.store import Problem, RelayStore
+from gitkeeper.relay.opencode import INTERRUPTED
+from gitkeeper.relay.run_archive import RunArchive, archive_for
+from gitkeeper.relay.store import ModelRun, Problem, RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
+from gitkeeper.ui.viewmodels.home import compact, dollars
 
 _log = logging.getLogger(__name__)
+_MAX_ROWS = 200
+_RESULTS = {"none": "ok", "limit": "limit", INTERRUPTED: "stopped"}
+
+
+def _result(run: ModelRun, archive: RunArchive) -> str:
+    """How a run ended; only its saved facts tell a timeout from another failure."""
+    if run.outcome in _RESULTS:
+        return _RESULTS[run.outcome]
+    try:
+        saved = json.loads(archive.read(run.run_id, "meta.json") or "{}")
+    except ValueError:  # Cut off, as by a crash or a full disk while it was written.
+        saved = {}
+    return saved.get("outcome", "failed") if isinstance(saved, dict) else "failed"
 
 
 class ProblemsViewModel(QObject):
@@ -51,6 +67,10 @@ class ProblemsViewModel(QObject):
         self._reply: str | None = None
         self._log_text = ""
         self._tab = "error"
+        self._listing = self._show_solved = False
+        self._rows: list[Problem] = []
+        self._runs: list[tuple[ModelRun, str]] = []
+        self._opened_run: dict = {}
         self._waiting: list[Callable[[RelayStore], dict]] = []
         self.thread: threading.Thread | None = None
         self._read.connect(self._apply)
@@ -101,6 +121,81 @@ class ProblemsViewModel(QObject):
             "runId": problem.run_id,
         }
 
+    @Property(bool, notify=changed)
+    def listing(self) -> bool:
+        """True while a page shows the lists; only then are they read."""
+        return self._listing
+
+    @listing.setter
+    def listing(self, listing: bool) -> None:
+        self._listing = listing
+        self.refresh()
+
+    @Property(bool, notify=changed)
+    def showSolved(self) -> bool:
+        return self._show_solved
+
+    @showSolved.setter
+    def showSolved(self, solved: bool) -> None:
+        self._show_solved = solved
+        self.changed.emit()
+
+    @Property("QVariantList", notify=changed)
+    def problems(self) -> list[dict]:
+        """The open problems, or the solved ones, newest first."""
+        rows = [row for row in self._rows if bool(row.resolved_at) == self._show_solved]
+        return [self._row(problem) for problem in rows[:_MAX_ROWS]]
+
+    def _row(self, problem: Problem) -> dict:
+        text, place, seen = self._translator.text, "", ""
+        if problem.repository:
+            place = f"{problem.repository.rsplit('/', 1)[-1]} #{problem.number}"
+        if problem.count > 1:
+            seen = text("details.seen").replace("{n}", str(problem.count))
+        word = problem.severity
+        if word == "stopped":
+            word = problem.source if problem.source in ("build", "review", "fix") else "app"
+        return {
+            "id": problem.id,
+            "severity": problem.severity,
+            "word": text(f"details.severity.{word}"),
+            "sentence": text(explain(problem.code).title_key),
+            "meta": " · ".join(filter(None, (place, self._time(problem.last_at), seen))),
+        }
+
+    @Property("QVariantList", notify=changed)
+    def runs(self) -> list[dict]:
+        """The newest model runs; result is ok, limit, timeout, failed or stopped."""
+        unknown = self._translator.text("runs.unknown")
+        return [
+            {
+                "runId": run.run_id,
+                "time": self._time(run.at),
+                "kind": run.kind,
+                "task": f"#{run.number}",
+                "model": short_name(run.model),
+                "result": result,
+                "tokens": compact(run.tokens) if run.tokens else unknown,
+                "cost": unknown if run.cost is None else dollars(run.cost),
+            }
+            for run, result in self._runs
+        ]
+
+    @Property("QVariantMap", notify=changed)
+    def openedRun(self) -> dict:
+        """The reply and OpenCode's log of the run that openRun read last."""
+        not_kept = self._translator.text("runs.notKept")
+        return {key: not_kept if text is None else text for key, text in self._opened_run.items()}
+
+    @Slot(str)
+    def openRun(self, run_id: str) -> None:
+        def read(store: RelayStore) -> dict:
+            archive = archive_for(store)
+            reply, log = (archive.read(run_id, name) for name in ("reply.md", "opencode.log"))
+            return {"opened_run": {"runId": run_id, "reply": reply, "log": log}}
+
+        self._start(read)
+
     def _time(self, stored: str) -> str:
         at, today = datetime.fromisoformat(stored).astimezone(), self._now().astimezone().date()
         day = self._translator.text("usage.today") if at.date() == today else f"{at:%Y-%m-%d}"
@@ -122,7 +217,7 @@ class ProblemsViewModel(QObject):
             return {
                 "problem": problem,
                 "models": store.models_of(problem),
-                "reply": archive_for(store).reply(problem.run_id),
+                "reply": archive_for(store).read(problem.run_id, "reply.md"),
                 "log": log_excerpt(self._logs, datetime.fromisoformat(problem.last_at)),
                 **self._count(store),
             }
@@ -181,14 +276,18 @@ class ProblemsViewModel(QObject):
             report += f"\n\n### {name}\n\n````text\n{text.strip()}\n````"
         QGuiApplication.clipboard().setText(redact(report) + "\n")
 
-    @staticmethod
-    def _count(store: RelayStore) -> dict:
-        return {"count": store.open_problem_count()}
+    def _count(self, store: RelayStore) -> dict:
+        found: dict = {"count": store.open_problem_count()}
+        if self._listing:
+            archive = archive_for(store)
+            found["rows"] = store.problems(open_only=False, limit=-1)
+            found["runs"] = [(run, _result(run, archive)) for run in store.model_runs(_MAX_ROWS)]
+        return found
 
     def _start(self, read: Callable[[RelayStore], dict]) -> None:
         """Run one request after the other, each with its own store on a worker thread."""
         if not self._async:
-            self._apply(self._result(read, nullcontext(self._store)))
+            self._apply(self._ask(read, nullcontext(self._store)))
         elif self.thread is None:
             self.thread = threading.Thread(
                 target=self._work, args=(read,), name="gitkeeper-problems", daemon=True
@@ -198,9 +297,13 @@ class ProblemsViewModel(QObject):
             self._waiting.append(read)
 
     def _work(self, read: Callable[[RelayStore], dict]) -> None:
-        self._read.emit(self._result(read))
+        found: dict = {}
+        try:
+            found = self._ask(read)
+        finally:  # Whatever went wrong, the next request must be able to start.
+            self._read.emit(found)
 
-    def _result(self, read: Callable[[RelayStore], dict], opened=None) -> dict:
+    def _ask(self, read: Callable[[RelayStore], dict], opened=None) -> dict:
         """What a request found; nothing when it failed, so that the last answer stays."""
         try:
             with opened or closing(RelayStore(self._store.path)) as store:
@@ -216,6 +319,9 @@ class ProblemsViewModel(QObject):
         self._models = data.get("models", self._models)
         self._reply = data.get("reply", self._reply)
         self._log_text = data.get("log", self._log_text)
+        self._rows = data.get("rows", self._rows)
+        self._runs = data.get("runs", self._runs)
+        self._opened_run = data.get("opened_run", self._opened_run)
         self.changed.emit()
         if self._waiting:
             self._start(self._waiting.pop(0))

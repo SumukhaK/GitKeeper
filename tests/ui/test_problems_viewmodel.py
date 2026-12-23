@@ -10,8 +10,8 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.relay.diagnostics import setup_logging
 from gitkeeper.relay.explain import ACTIONS
-from gitkeeper.relay.opencode import RunResult
-from gitkeeper.relay.run_archive import record_run
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, RunUsage
+from gitkeeper.relay.run_archive import archive_for, record_run
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.ui.i18n import Translator
@@ -157,8 +157,15 @@ def test_every_action_calls_its_own_command(store):
     ]
 
 
+def finish(problems):
+    deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
+    while problems.thread:
+        assert datetime.now(timezone.utc) < deadline
+        QApplication.processEvents()
+
+
 def test_the_store_is_read_off_the_ui_thread_one_request_at_a_time(store, monkeypatch):
-    application = QApplication.instance() or QApplication([])
+    QApplication.instance() or QApplication([])
     first = fail(store)
     threads = []
 
@@ -166,20 +173,14 @@ def test_the_store_is_read_off_the_ui_thread_one_request_at_a_time(store, monkey
         threads.append(threading.current_thread().name)
         return RelayStore(path)
 
-    def finish():
-        deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
-        while problems.thread:
-            assert datetime.now(timezone.utc) < deadline
-            application.processEvents()
-
     monkeypatch.setattr("gitkeeper.ui.viewmodels.problems.RelayStore", opened)
     problems = make(store, reads_async=True)
     problems.refresh()
     problems.open(first)
-    finish()
+    finish(problems)
     assert (problems.openCount, problems.current["id"]) == (1, first)
     problems.solve()
-    finish()
+    finish(problems)
 
     assert threads == ["gitkeeper-problems"] * 3
     assert (problems.openCount, problems.current) == (0, {})
@@ -274,3 +275,119 @@ def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(stor
     report = QApplication.clipboard().text()
     assert "Builder: no commit" in report
     assert "SDK" not in report
+
+
+def test_the_lists_are_read_only_while_the_page_shows_them(store):
+    solved = fail(store, number=57, severity="warning", source="review", code="model.timeout")
+    store.resolve_problem(solved, NOW)
+    fail(store)
+    newest = fail(store, code="crash.thread", source="Autopilot", at=NOW + timedelta(minutes=1))
+    fail(store, at=NOW + timedelta(minutes=2))
+    problems = make(store)
+    problems.refresh()
+    assert (problems.problems, problems.runs) == ([], [])
+
+    problems.listing = True
+
+    clock = f"{NOW.astimezone() + timedelta(minutes=2):%H:%M}"
+    first, second = problems.problems
+    assert first["meta"] == f"r #58 · Today {clock} · seen 2 times"
+    assert (first["sentence"], first["severity"], first["word"]) == (
+        "The build of a task failed",
+        "stopped",
+        "Build stopped",
+    )
+    assert (second["id"], second["word"]) == (newest, "GitKeeper stopped")
+
+    problems.showSolved = True
+    assert [(row["id"], row["word"]) for row in problems.problems] == [(solved, "Warning")]
+    problems.showSolved = False
+    problems.open(newest)
+    problems.solve()
+    assert [row["id"] for row in problems.problems] == [first["id"]]
+
+
+def test_the_runs_are_listed_newest_first_with_what_is_known(store):
+    known = RunUsage(17_000, 1_400, 0, 0, 0, 0.02)
+    for minutes, kind, result in (
+        (0, "review", RunResult("ok", "none", "", known)),
+        (1, "fix", RunResult("", "other", "timeout")),
+        (2, "build", RunResult("", "other", "exit code 1")),
+        (3, "build", RunResult("", "limit", "429")),
+    ):
+        at = NOW + timedelta(minutes=minutes)
+        record_run(store, kind, REPO, 58, "go/hy4", ["opencode"], result, at, at)
+    store.record_run_usage(
+        NOW + timedelta(minutes=4), REPO, 58, "fix", "go/hy4", None, INTERRUPTED
+    )  # No files, as when the owner keeps no runs.
+    problems = make(store)
+    problems.listing = True
+
+    rows = problems.runs
+    assert [(row["kind"], row["result"]) for row in rows] == [
+        ("fix", "stopped"),
+        ("build", "limit"),
+        ("build", "failed"),
+        ("fix", "timeout"),
+        ("review", "ok"),
+    ]
+    assert {key: rows[-1][key] for key in ("time", "task", "model", "tokens", "cost")} == {
+        "time": f"Today {NOW.astimezone():%H:%M}",
+        "task": "#58",
+        "model": "hy4",
+        "tokens": "18.4k",
+        "cost": "$0.02",
+    }
+    assert (rows[0]["runId"], rows[0]["tokens"], rows[0]["cost"]) == ("", "n/a", "n/a")
+
+
+@pytest.mark.parametrize("damaged", [b'{"outc', b"[]", b"\xff"])
+def test_a_run_with_a_damaged_file_counts_as_failed(store, damaged):
+    QApplication.instance() or QApplication([])
+    fail(store)
+    result = RunResult("", "other", "timeout")
+    run_id = record_run(store, "fix", REPO, 7, "m", ["opencode"], result, NOW, NOW)
+    (archive_for(store).root / "runs" / run_id / "meta.json").write_bytes(damaged)
+    problems = make(store, reads_async=True)
+
+    problems.listing = True
+    finish(problems)
+
+    assert [row["result"] for row in problems.runs] == ["failed"]
+    assert problems.openCount == 1
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_an_unforeseen_error_in_a_read_does_not_stop_the_next_one(store):
+    QApplication.instance() or QApplication([])
+    problems = make(store, reads_async=True)
+    problems._start(lambda _store: {}["missing"])
+    finish(problems)
+    fail(store)
+
+    problems.refresh()
+    finish(problems)
+
+    assert problems.openCount == 1
+
+
+def test_an_opened_run_gives_its_reply_and_log_or_says_they_are_not_kept(store):
+    result = RunResult("The reply", "none", "", stderr="log line")
+    run_id = record_run(store, "fix", REPO, 7, "m", ["opencode"], result, NOW, NOW)
+    problems = make(store)
+    assert problems.openedRun == {}
+    problems.openRun(run_id)
+    assert problems.openedRun == {"runId": run_id, "reply": "The reply", "log": "log line"}
+    problems.openRun("20261223T093000-fix-pr7-000000")
+    assert problems.openedRun["reply"] == problems.openedRun["log"] == "Not kept"
+
+
+def test_the_lists_hold_the_newest_200_rows(store):
+    for number in range(1, 203):
+        fail(store, number=number, at=NOW + timedelta(seconds=number))
+        store.record_run_usage(NOW, REPO, number, "fix", "m", None, "none")
+    problems = make(store)
+    problems.listing = True
+    assert (len(problems.problems), len(problems.runs)) == (200, 200)
+    assert problems.problems[0]["meta"].startswith("r #202 ")
+    assert problems.runs[0]["task"] == "#202"

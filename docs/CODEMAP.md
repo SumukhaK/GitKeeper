@@ -36,7 +36,7 @@
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`, `def keep_choices`, `def archive_for`, `def record_run`, `def used_mb`, `def export_diagnostics`, `def clear_diagnostics`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
-- `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class Problem`, `class RelayStore`
+- `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelRun`, `class ModelTotals`, `class Problem`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `def worker_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
 - `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
@@ -52,7 +52,7 @@
 - `src/gitkeeper/ui/taskbar.py`: Windows draws a taskbar button from the window class icons. `def png`, `def apply`
 - `src/gitkeeper/ui/tray.py`: The system-tray icon: the way back to a window that is hidden or behind others. `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
-- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
+- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def compact`, `def dollars`, `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
 - `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`

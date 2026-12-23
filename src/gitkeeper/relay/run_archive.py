@@ -105,12 +105,12 @@ class RunArchive:
             _log.warning("Could not delete old model runs: %s", error)
         return run_id
 
-    def reply(self, run_id: str) -> str | None:
-        """What the model answered in a run; None when the run was not kept."""
+    def read(self, run_id: str, name: str) -> str | None:
+        """One saved file of a run; None when the run was not kept."""
         if not _RUN_ID.fullmatch(run_id):
             return None
         try:
-            return (self.root / "runs" / run_id / "reply.md").read_text(encoding="utf-8")
+            return (self.root / "runs" / run_id / name).read_text(encoding="utf-8")
         except FileNotFoundError:
             return None
 
