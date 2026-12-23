@@ -104,6 +104,52 @@ def test_the_more_menu_moves_its_own_row(opened, entry, order):
     assert (numbers(model), focused(window)) == (order, A3)
 
 
+@pytest.mark.parametrize(
+    "how, order",
+    [
+        (1, [1, 2, 3, 4]),
+        (2, [3, 4, 1, 2]),
+        (3, [3, 1, 4, 2]),
+        (4, [4, 3, 1, 2]),
+    ],
+)
+def test_each_arrange_entry(opened, how, order):
+    model, window = opened
+    for key in (f"{B}#2", f"{A}#3", f"{B}#4"):
+        model.moveToTop(key)
+    find_control(window, "queueArrange").click()
+    press(window, *[KEY.Key_Down] * how, KEY.Key_Return)
+    assert numbers(model) == order
+    assert toast(window) == "Order changed"
+
+
+def test_alt_and_a_key_on_a_header_move_the_repository(opened):
+    model, window = opened
+    model.setMode("grouped")
+    QTest.qWait(20)
+    find_control(window, f"queueGroup{B}").forceActiveFocus()
+    for key, order in (
+        (KEY.Key_Up, [2, 4, 1, 3]),
+        (KEY.Key_Down, [1, 3, 2, 4]),
+        (KEY.Key_Home, [2, 4, 1, 3]),
+        (KEY.Key_End, [1, 3, 2, 4]),
+    ):
+        press(window, key, modifiers=ALT)
+        assert (numbers(model), focused(window)) == (order, f"queueGroup{B}")
+    assert toast(window) == "Moved beta to 2 of 2"
+
+
+def test_tab_reaches_the_headers(opened):
+    model, window = opened
+    model.setMode("grouped")
+    find_control(window, "queueArrange").forceActiveFocus()
+    seen = set()
+    for _ in range(4):
+        press(window, KEY.Key_Tab)
+        seen.add(focused(window))
+    assert {f"queueGroup{A}", f"queueGroup{B}"} <= seen
+
+
 def test_a_long_queue_stays_where_the_moved_task_is(queue, open_window):  # noqa: F811
     queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 31)], B: []}
     window = open_window(queue.make())
