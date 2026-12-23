@@ -18,7 +18,7 @@ Your task is GitHub issue #<ISSUE>. Read the whole issue first. Its "Worker prom
 section is your instruction; its acceptance criteria are your definition of done.
 
 Before writing code, read:
-- AGENTS.md (if it exists yet)
+- AGENTS.md
 - docs/PRD.md (what we are building)
 - docs/TECHNICAL.md (how; the sections the issue refers to)
 
@@ -46,7 +46,7 @@ Rules:
 
 ## 2. Review a PR
 
-Give this to **DeepSeek**. Replace `<PR>`.
+Give this to a different model from the one that wrote the PR. Replace `<PR>`.
 
 ```
 You are the REVIEWER for the GitKeeper repository (github.com/SumukhaK/GitKeeper).
@@ -108,7 +108,7 @@ Use this only **after** a review asked for changes. Replace `<PR>` and `<BRANCH>
 
 ```
 You are a worker agent on GitKeeper. The reviewer requested changes on
-PR #<PR> (branch <BRANCH>). Read AGENTS.md if it exists.
+PR #<PR> (branch <BRANCH>). Read AGENTS.md.
 
 <paste the WORKER PROMPT block from the review here>
 
