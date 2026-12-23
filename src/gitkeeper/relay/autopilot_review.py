@@ -13,7 +13,6 @@ from tempfile import TemporaryDirectory
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
@@ -26,14 +25,6 @@ from gitkeeper.relay.worker import error_line
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
-# What a review that was read and posted proves to be over.
-_SETTLED = (
-    *(code for code in CODES if code.startswith("review.")),
-    "model.limit",
-    "model.timeout",
-    "github.stale_head",
-    "github.unavailable",
-)
 _DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
 _ALLOW = ("read", "glob", "grep")
 
@@ -109,7 +100,7 @@ def review_once(
                 give_back=give_back,
                 tick=tick,
                 report=report,
-                settle=partial(problems.resolve, *_SETTLED, repository=repository, number=number),
+                settle=partial(problems.settle, repository, number),
             )
             return review.run_ladder(models)
         except Exception:
