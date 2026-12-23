@@ -373,9 +373,9 @@ def compose(
         connection_check=connection_status,
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
-        ladders=lambda: (
-            ladder.review_models(config, store),
-            ladder.worker_models(config, store),
+        ladders=lambda ladder_store: (
+            ladder.review_models(config, ladder_store),
+            ladder.worker_models(config, ladder_store),
         ),
         next_task=_next_task_finder(config, github, templates, database),
         start_builder=_builder_starter(config, github, store, runtime, wake),
@@ -384,6 +384,8 @@ def compose(
         translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    reviews.refreshed.connect(home.refreshStore)
+    settings.ladders_changed.connect(home.refreshStore)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
