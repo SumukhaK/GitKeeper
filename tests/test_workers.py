@@ -39,6 +39,20 @@ def test_the_owner_outlives_a_worker_the_test_stopped_referencing():
     assert alive() is None
 
 
+def test_a_worker_started_by_the_result_of_another_is_waited_for_too():
+    tracker, release = WorkerTracker(prefix="unit-"), threading.Event()
+    started = []
+
+    def deliver():
+        if not started:
+            started.append(start(tracker, "unit-second", lambda: release.wait(0.2)))
+
+    start(tracker, "unit-first", lambda: None)
+
+    assert tracker.finish(timeout=2, deliver=deliver) == []
+    assert not started[0].is_alive()
+
+
 def test_a_worker_still_running_is_reported_by_name():
     tracker, release = WorkerTracker(prefix="unit-"), threading.Event()
     start(tracker, "unit-stuck", release.wait)
