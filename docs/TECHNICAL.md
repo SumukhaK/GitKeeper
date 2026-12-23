@@ -227,20 +227,20 @@ place and keeps its data; any other version is refused.
   up; `detail` keeps its last 20,000 characters; resolved rows are deleted after 30 days, when
   the store opens. Nothing records problems yet (#561).
 
-It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
+It holds metadata only: no diffs, model replies or GitHub tokens.
 
-`logs/gitkeeper.log` beside the database (`relay/diagnostics.py`) holds every status line and
-activity entry, and the full traceback of a crashed loop or an uncaught error. It is UTF-8,
-2 MB with 5 backups. GitHub tokens, `sk-` keys, `Bearer` values and the saved Go key become
-`[redacted]` before a line is written.
+Beside the database, on this computer only ([ADR 0005](adr/0005-local-diagnostics.md)):
 
-**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Beside
-the database, with `run_usage.run_id` naming the folder of a run:
-`runs/<run_id>/` (`meta.json`, `reply.md`,
-`events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
-replies are kept only in the run archive, locally, and every file is redacted before it is
-written. This paragraph becomes the description of the shipped behaviour when ED4
-merges.
+- `logs/gitkeeper.log` (`relay/diagnostics.py`) holds every status line and activity entry, and
+  the full traceback of a crashed loop or an uncaught error. It is UTF-8, 2 MB with 5 backups.
+- `runs/<run_id>/` (`relay/run_archive.py`) holds each review, fix and build run: `meta.json`,
+  `reply.md`, `events.jsonl` and `opencode.log`. `run_usage.run_id` names the folder. So a
+  reviewer's reply stays on the PC for 14 days, also when it is not posted to the PR; beyond
+  200 MB the oldest runs go first. The settings `diagnostics.keep_runs` and
+  `diagnostics.keep_days` change this. Old runs are deleted at the start and after each save.
+
+GitHub tokens, `sk-` keys, `Bearer` values and the saved Go key become `[redacted]` before
+anything is written to either. Showing problems and runs in the window is planned (#556).
 
 ## 11. Polling
 

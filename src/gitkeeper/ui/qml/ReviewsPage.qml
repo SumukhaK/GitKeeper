@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property var reviewsViewModel
+    property var onItsWay: ({})
+    property var repositories: []
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
     property var workerPromptExpanded: ({})
     property var byHand: ({})
@@ -220,6 +222,17 @@ Item {
             palette.window: theme.raised
         }
         model: reviewsViewModel ? reviewsViewModel.items : []
+        footer: Item {
+            width: reviewList.width
+            height: building.visible ? building.implicitHeight + 14 : 0
+            OnItsWay {
+                id: building
+                objectName: "onItsWay"
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                build: root.onItsWay
+                repositories: root.repositories
+            }
+        }
         delegate: Rectangle {
             id: card
             property var item: modelData; property string key: root.itemKey(item)

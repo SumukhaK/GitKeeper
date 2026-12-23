@@ -15,6 +15,8 @@ Rectangle {
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
     readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
     readonly property var queueModel: typeof appQueueViewModel !== "undefined" ? appQueueViewModel : null
+    readonly property var repositories: (settingsViewModel?.repositories ?? []).map(
+        function(entry) { return entry.name })
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
     signal closeRequested()
@@ -228,13 +230,13 @@ Rectangle {
                 active: root.panelVisible && pageStack.currentIndex === 0
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
-                repositories: (root.settingsViewModel?.repositories ?? []).map(function(entry) {
-                    return entry.name
-                })
+                repositories: root.repositories
             }
 
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
+                onItsWay: root.homeModel?.onItsWay ?? ({})
+                repositories: root.repositories
             }
 
             SettingsPage {
