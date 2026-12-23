@@ -26,6 +26,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
@@ -2003,3 +2004,22 @@ def test_owner_strings_are_in_every_language():
         assert "{n}" in catalogue["reviews.owner.minutes"]
         assert "{pr}" in catalogue["reviews.owner.accessible"]
     assert i18n._CATALOGUES["es"]["reviews.chip.upNext"] != "Up next"
+
+
+def test_the_footer_follows_a_run_under_every_tab():
+    application, engine, window, *_ = load_main_window(Phase.review_needed)
+    window.findChild(QObject, "foxPetButton").click()
+    click(window, "handscrollReviewsTab")
+    footer = find_control(window, "panelAutopilotStatus")
+    assert footer.property("text") == window._home_view_model.headline
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "repo", 58, "Title")
+    try:
+        deadline = time.time() + 5
+        while time.time() < deadline and footer.property("text") != "Building #58 with hy4":
+            QTest.qWait(50)
+        assert footer.property("text") == "Building #58 with hy4"
+    finally:
+        live_steps.end("builder")
+    font = footer.property("font")
+    assert (font.pixelSize(), font.letterSpacing()) == (12, 0)
+    assert font.family() == application.font().family()
