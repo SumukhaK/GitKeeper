@@ -15,8 +15,10 @@ ColumnLayout {
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
     readonly property var rows: queueViewModel ? queueViewModel.rows : []
     readonly property int total: queueViewModel ? queueViewModel.count : 0
-    readonly property var groups: queueViewModel
-        ? queueViewModel.groups.filter(group => group.count > 0) : []
+    readonly property var allGroups: queueViewModel ? queueViewModel.groups : []
+    readonly property var groups: allGroups.filter(group => group.count > 0)
+    // Text, so that new counts don't make the chips again and lose the keyboard focus.
+    readonly property string chipNames: allGroups.map(group => group.repository).join("\n")
     signal backRequested()
 
     function openIssue(task) {
@@ -118,27 +120,28 @@ ColumnLayout {
             Layout.fillWidth: true; Layout.leftMargin: theme.space12
             spacing: theme.space4
             Repeater {
-                model: root.queueViewModel ? root.queueViewModel.groups : []
+                model: root.chipNames ? root.chipNames.split("\n") : []
                 AbstractButton {
                     id: chip
-                    required property var modelData
-                    objectName: "queueChip" + modelData.repository
-                    checkable: true; checked: modelData.shown
+                    required property string modelData
+                    readonly property var group: root.allGroups.find(g => g.repository === modelData)
+                    objectName: "queueChip" + modelData
+                    checkable: true; checked: group.shown
                     height: 32; leftPadding: theme.space4; rightPadding: theme.space8
-                    opacity: modelData.shown ? 1 : 0.55
-                    text: modelData.name
-                    Accessible.role: Accessible.CheckBox; Accessible.checked: modelData.shown
+                    opacity: group.shown ? 1 : 0.55
+                    text: group.name
+                    Accessible.role: Accessible.CheckBox; Accessible.checked: group.shown
                     Accessible.name: t["queuePage.show"].replace("{repository}", text)
-                    onClicked: root.queueViewModel.toggleRepository(modelData.repository)
+                    onClicked: root.queueViewModel.toggleRepository(modelData)
                     contentItem: Row {
                         spacing: theme.space8
                         Seal {
-                            letters: chip.modelData.seal; place: chip.modelData.hue; size: 24
+                            letters: chip.group.seal; place: chip.group.hue; size: 24
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Caption {
                             text: chip.text; anchors.verticalCenter: parent.verticalCenter
-                            font.strikeout: !chip.modelData.shown
+                            font.strikeout: !chip.group.shown
                         }
                     }
                     background: Rectangle {
