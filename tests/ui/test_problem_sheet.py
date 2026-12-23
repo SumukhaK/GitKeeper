@@ -1,0 +1,90 @@
+from datetime import datetime, timezone
+
+import pytest
+from PySide6.QtCore import QObject, Qt
+from PySide6.QtTest import QTest
+from test_qml_accessibility import click, find_control, load_main_window
+
+from gitkeeper.relay.store import RelayStore
+from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
+
+
+@pytest.fixture
+def window(tmp_path, request):
+    """The panel, with a failed review and, newest, a build that failed twice."""
+    store, translator = RelayStore(tmp_path / "relay.sqlite3"), Translator()
+    now = datetime.now(timezone.utc)
+    for source, code, number, detail in (
+        ("review", "review.failing", 7, "timeout"),
+        ("build", "builder.failed", 58, "Traceback\nWorkspaceError: disk full"),
+        ("build", "builder.failed", 58, "Traceback\nWorkspaceError: disk full"),
+    ):
+        store.record_problem(
+            source, "stopped", code, "", detail, repository="o/setu", number=number, at=now
+        )
+    problems = ProblemsViewModel(store, translator)
+    problems.refresh()
+    application, engine, window, *_ = load_main_window(problems=problems, translator=translator)
+    window.resize(1000, 700)
+    window.setProperty("panelVisible", True)
+    window.requestActivate()
+    application.processEvents()
+    window.problems, window.app = problems, application
+    yield window
+    engine.deleteLater()
+    application.processEvents()
+    store.close()
+
+
+def shown(window, name):
+    return find_control(window, name).property("text")
+
+
+def test_the_footer_opens_the_newest_problem_and_escape_gives_focus_back(window):
+    footer = find_control(window, "panelProblemCount")
+    assert footer.property("text") == "2 problems"
+    footer.forceActiveFocus()
+    click(window, "panelProblemCount")
+
+    sheet = window.findChild(QObject, "problemSheet")
+    assert sheet.property("opened")
+    assert sheet.property("width") == 430
+    assert shown(window, "problemSeverity") == "Build stopped"
+    assert shown(window, "problemTitle") == "The build of a task failed"
+    assert shown(window, "problemMeta").endswith(" · setu #58 · seen 2 times")
+    assert shown(window, "problemCause") == "WorkspaceError: disk full"
+    assert "Start builder" in shown(window, "problemStep")
+    assert shown(window, "problemAction") == "Open logs"
+    assert window.activeFocusItem().objectName() == "problemTitle"
+
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+    window.app.processEvents()
+
+    assert not sheet.property("opened")
+    assert window.activeFocusItem().objectName() == "panelProblemCount"
+    assert window.problems.current == {}
+
+
+def test_mark_as_solved_closes_the_sheet_and_lowers_the_count(window):
+    click(window, "panelProblemCount")
+    click(window, "problemSolve")
+    assert not window.findChild(QObject, "problemSheet").property("opened")
+    assert shown(window, "panelProblemCount") == "1 problem"
+
+    click(window, "panelProblemCount")
+    click(window, "problemSolve")
+    assert not find_control(window, "panelProblemCount").property("visible")
+
+
+def test_the_action_does_its_work_and_a_narrow_window_is_filled(window):
+    window.resize(560, 700)
+    window.app.processEvents()
+    window.problems.open(1)
+    window.app.processEvents()
+    sheet = window.findChild(QObject, "problemSheet")
+    assert sheet.property("width") == window.width()
+    assert shown(window, "problemSeverity") == "Review blocked"
+    click(window, "problemAction")
+    assert not sheet.property("opened")
+    assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 2
