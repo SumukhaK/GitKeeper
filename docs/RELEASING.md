@@ -18,7 +18,8 @@ The release workflow builds a portable Windows build and publishes it from a tag
 2. Run the **Release** workflow by hand on `develop` as a trial. It builds and starts the app and publishes
    nothing.
 3. Open a PR from `develop` to `main` and merge it with a **merge commit**. A squash cuts the link between
-   the two branches, and the next release PR conflicts.
+   the two branches, and the next release PR conflicts. Only the owner can merge into `main`
+   (`owner-merges-only`).
 4. Tag the merged commit on `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 5. The **Release** workflow on `windows-latest`:
    - installs `.[ui]` + PyInstaller;
@@ -27,7 +28,8 @@ The release workflow builds a portable Windows build and publishes it from a tag
    - smoke-launches the exe offscreen with a temporary config and GitHub token;
    - uploads the artifact and creates the GitHub Release on tags.
 6. Download the zip from the release, verify the SHA-256, unzip, and run
-   `GitKeeper.exe`.
+   `GitKeeper.exe`. When you replace an installed version, close it and copy `%LOCALAPPDATA%\GitKeeper`
+   first: an older version can't open a database that a newer one has upgraded.
 7. Uninstall by deleting the unzipped folder; delete `%LOCALAPPDATA%\GitKeeper` to
    remove the config and local database.
 
