@@ -9,6 +9,9 @@ Item {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
+    // Settings' repositories in their order, which gives each seal its colour.
+    property var repositories: []
+    readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
@@ -20,6 +23,22 @@ Item {
         var colors = { working: theme.pass, OK: theme.pass, WARN: theme.accent,
             auth_needed: theme.fail, error: theme.fail, ERROR: theme.fail }
         return colors[value] || theme.muted
+    }
+
+    BuilderDialog {
+        id: builderDialog
+        homeViewModel: root.homeViewModel
+        onStartRequested: function(repository, number) {
+            root.homeViewModel.startBuilder(repository, number)
+        }
+    }
+
+    TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
+    Timer { id: copied; interval: 2000 }
+    function copyWorkerPrompt() {
+        copyBuffer.text = homeViewModel.nextTaskPrompt
+        copyBuffer.selectAll(); copyBuffer.copy()
+        copied.restart()
     }
 
     Timer {
@@ -38,7 +57,7 @@ Item {
     // the same length can fire just early and skip every other lookup.
     Timer {
         objectName: "nextTaskTimer"; interval: 1000; repeat: true
-        running: root.active && root.homeViewModel !== null && !nextTaskCard.busy
+        running: root.active && root.homeViewModel !== null && !building
         onTriggered: root.homeViewModel?.refreshNextTask()
     }
 
@@ -252,12 +271,34 @@ Item {
             }
         }
 
-        NextTaskCard {
-            id: nextTaskCard
+        GridLayout {
+            objectName: "homeCards"
             Layout.fillWidth: true
-            homeViewModel: root.homeViewModel
-            onStartRequested: function(repository, number) {
-                root.homeViewModel.startBuilder(repository, number)
+            columns: root.Window.width < 760 ? 1 : 2
+            columnSpacing: 14; rowSpacing: 14
+            uniformCellWidths: true
+
+            RoleCard {
+                objectName: "builderCard"
+                Layout.fillWidth: true
+                roleName: t["home.builder"]
+                card: Object.assign({}, root.homeViewModel?.builderCard,
+                    copied.running ? { secondary: t["reviews.copied"] } : {})
+                repositories: root.repositories
+                motionEnabled: root.motionEnabled
+                onPrimaryClicked: builderDialog.open()
+                onSecondaryClicked: root.copyWorkerPrompt()
+            }
+            RoleCard {
+                objectName: "reviewerCard"
+                Layout.fillWidth: true
+                roleName: t["home.reviewer"]
+                card: root.homeViewModel?.reviewerCard ?? ({})
+                repositories: root.repositories
+                motionEnabled: root.motionEnabled
+                onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
+                    : root.homeViewModel.openReviewsFor(card.repository, card.number)
+                onSecondaryClicked: root.homeViewModel.openReviewsFor(card.repository, card.number)
             }
         }
 
@@ -275,6 +316,7 @@ Item {
                 Layout.column: 0
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
+                Layout.minimumHeight: 44
                 clip: true
                 model: root.homeViewModel ? root.homeViewModel.activity : []
                 onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
@@ -297,10 +339,11 @@ Item {
                 Layout.row: 0
                 Layout.column: root.quotaStacked ? 0 : 1
                 Layout.fillWidth: true
-                Layout.fillHeight: !root.quotaStacked
+                Layout.fillHeight: true
                 Layout.preferredWidth: root.quotaStacked ? -1 : 2
                 Layout.preferredHeight: root.quotaStacked ? 250 : -1
-                Layout.minimumHeight: root.quotaStacked ? 250 : 0
+                Layout.maximumHeight: root.quotaStacked ? 250 : Infinity
+                Layout.minimumHeight: root.quotaStacked ? 130 : 0
             }
         }
     }

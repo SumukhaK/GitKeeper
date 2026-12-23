@@ -225,7 +225,7 @@ def test_a_finished_builder_wakes_the_poller(relay, monkeypatch):
 
 def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
     config, store = relay
-    hurried = threading.Event()
+    polled, hurried = threading.Event(), threading.Event()
 
     class FakePoller:
         def __init__(self, *args, **kwargs):
@@ -235,6 +235,7 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
             pass
 
         def poll_once(self):
+            polled.set()
             return SimpleNamespace(delay=300, changed=(), error=None, ignored={})
 
         def hurry(self):
@@ -252,6 +253,8 @@ def test_a_wake_makes_the_poller_hurry(relay, monkeypatch):
     ) as app:
         monkeypatch.setattr("gitkeeper.__main__.RelayPoller", FakePoller)
         app.start()
+        # The loop clears an earlier wake just before it polls.
+        assert polled.wait(5)
         assert not hurried.wait(0.1)
         app.wake.set()
         assert hurried.wait(2), "a wake did not reset the poll interval"
