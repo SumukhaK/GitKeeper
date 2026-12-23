@@ -23,6 +23,11 @@ def _prompt(actions, record) -> str:
     raise ValueError(f"fix is not allowed from {record.phase.value}")
 
 
+def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
+    """True when this head and phase already had a run without a push since the last Reset."""
+    return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
+
+
 def fix_once(*args, **kwargs) -> str:
     try:
         return _fix_once(*args, **kwargs)
@@ -88,7 +93,7 @@ def _fix_once(
             store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
             return f"fix failed: {failure}"
         detail = f"{pr.head_sha} {record.phase.value}"
-        blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
+        blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)
         if blocked:
             actions.block(repository, number, "worker_no_progress")
@@ -108,7 +113,7 @@ def _fix_once(
             repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
         )
     detail = f"{pr.head_sha} {record.phase.value}"
-    blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
+    blocked = _no_push_before(store, repository, number, detail)
     store.record_event(repository, number, "fix_no_push", detail, at=at)
     tail = f"\n\n{output[-600:]}" if output else ""
     if blocked:

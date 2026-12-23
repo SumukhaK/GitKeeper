@@ -173,12 +173,13 @@ def merged(record: PrRecord) -> PrRecord:
     return replace(record, phase=Phase.done)
 
 
-def owner_reset(record: PrRecord) -> PrRecord:
+def owner_reset(record: PrRecord, *, changes_open: bool = False) -> PrRecord:
+    """Restart a blocked PR: at the fix when a review of this head asked for changes."""
     if record.phase is not Phase.blocked:
         raise ValueError(f"owner reset is not allowed from {record.phase.value}")
     return replace(
         record,
-        phase=Phase.ci_pending,
+        phase=Phase.changes_requested if changes_open else Phase.ci_pending,
         review_rounds=0,
         ci_attempts=0,
         reviewed_sha=None,
