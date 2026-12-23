@@ -1920,23 +1920,34 @@ def test_blocked_card_line_is_todays_reason():
     )
 
 
-def test_blocked_accessible_name_resolves_the_missing_checks():
+@pytest.mark.parametrize(
+    "stored, resolved",
+    [
+        (
+            "checks_missing: lint, test",
+            "These required checks never ran: lint, test. "
+            "Compare their names in Settings with the workflow on GitHub.",
+        ),
+        (
+            "size_cap: 624/400",
+            "The fix needs about 624 lines; the limit is 400. Split the work into a second "
+            "issue, or push a smaller fix yourself.",
+        ),
+    ],
+)
+def test_blocked_accessible_name_resolves_the_details(stored, resolved):
     from dataclasses import replace
 
     application, _, window, reviews = open_reviews(Phase.blocked)
     reviews._store.list_active.return_value = [
-        replace(reviews._store.record, blocked_reason="checks_missing: lint, test")
+        replace(reviews._store.record, blocked_reason=stored)
     ]
     reviews.refresh()
     application.processEvents()
 
-    resolved = (
-        "These required checks never ran: lint, test. "
-        "Compare their names in Settings with the workflow on GitHub."
-    )
     assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
     assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
-    assert "{checks}" not in find_control(window, "reviewsItem56").property("accessibleLabel")
+    assert "{" not in find_control(window, "reviewsItem56").property("accessibleLabel")
 
 
 def test_reviews_tab_badge_counts_only_you_cards():

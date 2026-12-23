@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
@@ -13,6 +14,7 @@ from gitkeeper.relay.state import Phase
 from gitkeeper.relay.worker import run_worker
 
 NO_PUSH_REST_MINUTES = 10
+_SIZE_CAP = re.compile(r"BLOCKED: size_cap ([0-9]+/[0-9]+)")
 
 
 def _prompt(actions, record) -> str:
@@ -23,9 +25,49 @@ def _prompt(actions, record) -> str:
     raise ValueError(f"fix is not allowed from {record.phase.value}")
 
 
+def _size_cap(output: str) -> str:
+    """The "<measured>/<limit>" a worker reports on its last line, or "" when it reports none."""
+    lines = output.strip().splitlines()
+    match = _SIZE_CAP.fullmatch(lines[-1].strip()) if lines else None
+    return match.group(1) if match else ""
+
+
 def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
     """True when this head and phase already had a run without a push since the last Reset."""
     return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
+
+
+def _without_a_push(actions, store, github, record, model: str, output: str, at: datetime) -> str:
+    """Record a run that pushed nothing; block the PR when another try can't help."""
+    repository, number = record.repository, record.number
+    if output:
+        store.record_event(
+            repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
+        )
+    detail = f"{record.head_sha} {record.phase.value}"
+    blocked = _no_push_before(store, repository, number, detail)
+    store.record_event(repository, number, "fix_no_push", detail, at=at)
+    tail = f"\n\n{output[-600:]}" if output else ""
+    size_cap = _size_cap(output)
+    if size_cap:
+        actions.block(repository, number, f"size_cap: {size_cap}")
+        github.post_pr_comment(
+            repository,
+            number,
+            f"GitKeeper autopilot fix · {model} · blocked · size_cap {size_cap}{tail}",
+        )
+        return f"blocked: size_cap {size_cap}"
+    if blocked:
+        actions.block(repository, number, "worker_no_progress")
+        github.post_pr_comment(
+            repository, number, f"GitKeeper autopilot fix · {model} · blocked · no push{tail}"
+        )
+        return "blocked: worker_no_progress"
+    store.rest_model(model, at + timedelta(minutes=NO_PUSH_REST_MINUTES))
+    github.post_pr_comment(
+        repository, number, f"GitKeeper autopilot fix · {model} · failed · no push{tail}"
+    )
+    return f"no push by {ladder.short_name(model)}"
 
 
 def fix_once(*args, **kwargs) -> str:
@@ -114,22 +156,4 @@ def _fix_once(
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"
 
-    if output:
-        store.record_event(
-            repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
-        )
-    detail = f"{pr.head_sha} {record.phase.value}"
-    blocked = _no_push_before(store, repository, number, detail)
-    store.record_event(repository, number, "fix_no_push", detail, at=at)
-    tail = f"\n\n{output[-600:]}" if output else ""
-    if blocked:
-        actions.block(repository, number, "worker_no_progress")
-        github.post_pr_comment(
-            repository, number, f"GitKeeper autopilot fix · {model} · blocked · no push{tail}"
-        )
-        return "blocked: worker_no_progress"
-    store.rest_model(model, at + timedelta(minutes=NO_PUSH_REST_MINUTES))
-    github.post_pr_comment(
-        repository, number, f"GitKeeper autopilot fix · {model} · failed · no push{tail}"
-    )
-    return f"no push by {ladder.short_name(model)}"
+    return _without_a_push(actions, store, github, record, model, output, at)
