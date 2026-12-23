@@ -22,6 +22,8 @@ _ENGLISH = {
     "home.hint": "Click the fox to open the panel",
     "home.start": "Start",
     "home.stop": "Stop",
+    "home.builder": "Builder",
+    "home.reviewer": "Reviewer",
     "home.stopping.fix": "Stopping… ending the {model} fix of #{n}",
     "home.stopping.review": "Stopping… ending the {model} review of #{n}",
     "home.stopping.build": "Stopping… ending the {model} build of #{n}",
@@ -310,20 +312,14 @@ _ENGLISH = {
     "config.models": "{field} must be non-empty unique provider/model strings.",
     "tray.show": "Show GitKeeper",
     "tray.quit": "Quit GitKeeper",
-    "nextTask.open": "Open issue",
     "nextTask.waitingOn": "Waiting on {n}",
     "nextTask.start": "Start builder",
-    "nextTask.footnote": "Owner-triggered: one task, one PR; you merge.",
-    "nextTask.none": "No ready tasks — next is blocked or in review.",
     "nextTask.paused": "Autopilot is off. Turn it on to build.",
     "nextTask.signingIn": "Waiting for sign-in",
     "nextTask.signIn": "Sign in to build",
     "nextTask.noPrompt": "No worker prompt available.",
     "nextTask.dialogTitle": "Start the builder?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nOne task, no merge. Worker opens PR.",
-    "nextTask.after": "Next after this: {title} #{n}",
-    "nextTask.eyebrow": "NEXT UP · {repo}",
-    "nextTask.starting": "Starting…",
     "nextTask.busy": "Builder is running.",
     "builder.stuck": "#{n} may be stuck",
     "builder.stuckLine": "No sign of life for 5 min · stops at {timeout} min",
@@ -381,46 +377,6 @@ _ENGLISH = {
         "Open the pull request to see what is still asked. Push a fix yourself, or press Reset if "
         "the pull request is blocked."
     ),
-    "problem.crash.thread.title": "GitKeeper's background work stopped",
-    "problem.crash.thread.step": (
-        "Press Start to resume. If it stops again, open the log to see why."
-    ),
-    "problem.ci.infra.title": "CI failed for a reason outside the code",
-    "problem.ci.infra.step": (
-        "Open the pull request and run the failed checks again on GitHub. Then press Reset."
-    ),
-    "problem.github.auth.title": "GitHub did not accept your sign-in",
-    "problem.github.auth.step": "Sign in to GitHub again, then press Start.",
-    "problem.github.unavailable.title": "GitHub could not be reached",
-    "problem.github.unavailable.step": (
-        "Check your internet connection. GitKeeper tries again on its own."
-    ),
-    "problem.github.stale_head.title": "The pull request got new commits in the meantime",
-    "problem.github.stale_head.step": (
-        "Wait for its checks to finish. GitKeeper then reviews the newest commit."
-    ),
-    "problem.github.merge_refused.title": "GitHub refused the merge",
-    "problem.github.merge_refused.step": (
-        "Open the pull request to see what is missing, for example a check or a conflict. Fix it, "
-        "then merge again."
-    ),
-    "problem.workspace.error.title": "GitKeeper could not prepare its copy of the repository",
-    "problem.workspace.error.step": (
-        "Open the log to see what failed. Check your disk space and your GitHub sign-in, then "
-        "press Start."
-    ),
-    "problem.storage.error.title": "GitKeeper could not read or save its data",
-    "problem.storage.error.step": (
-        "Check your disk space and close any other GitKeeper window, then press Start."
-    ),
-    "problem.builder.failed.title": "The build of a task failed",
-    "problem.builder.failed.step": (
-        "Open the log to see why, then press Start builder to try again."
-    ),
-    "problem.unknown.title": "Something went wrong",
-    "problem.unknown.step": (
-        "Open the log to see the details. If work has stopped, press Start to resume."
-    ),
     "reviewer.fixingCi": "Fixing CI on #{n}",
     "reviewer.fixing": "Fixing #{n} · {points}",
     "reviewer.point": "{n} review point",
@@ -454,6 +410,8 @@ _SPANISH = {
     "home.hint": "Haz clic en el zorro para abrir el panel",
     "home.start": "Iniciar",
     "home.stop": "Detener",
+    "home.builder": "Constructor",
+    "home.reviewer": "Revisor",
     "home.stopping.fix": "Deteniendo… terminando la corrección de #{n} con {model}",
     "home.stopping.review": "Deteniendo… terminando la revisión de #{n} con {model}",
     "home.stopping.build": "Deteniendo… terminando la construcción de #{n} con {model}",
@@ -767,20 +725,14 @@ _SPANISH = {
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
     "tray.show": "Mostrar GitKeeper",
     "tray.quit": "Salir de GitKeeper",
-    "nextTask.open": "Abrir issue",
     "nextTask.waitingOn": "Esperando a {n}",
     "nextTask.start": "Iniciar constructor",
-    "nextTask.footnote": "Iniciado por el propietario: una tarea, un PR; tú fusionas.",
-    "nextTask.none": "No hay tareas listas — la siguiente está bloqueada o en revisión.",
     "nextTask.paused": "El piloto automático está desactivado. Actívalo para construir.",
     "nextTask.signingIn": "Esperando el inicio de sesión",
     "nextTask.signIn": "Inicia sesión para construir",
     "nextTask.noPrompt": "No hay prompt de worker disponible.",
     "nextTask.dialogTitle": "¿Iniciar el constructor?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUna tarea, sin fusión. Abre un PR.",
-    "nextTask.after": "Siguiente después de esto: {title} #{n}",
-    "nextTask.eyebrow": "PRÓXIMO · {repo}",
-    "nextTask.starting": "Iniciando…",
     "nextTask.busy": "El constructor está en marcha.",
     "builder.stuck": "#{n} puede estar atascado",
     "builder.stuckLine": "Sin señales de vida durante 5 min · se detiene a los {timeout} min",
@@ -840,48 +792,6 @@ _SPANISH = {
         "Abre el PR para ver qué falta. Sube tú una corrección o pulsa Restablecer si el PR está "
         "bloqueado."
     ),
-    "problem.crash.thread.title": "El trabajo en segundo plano de GitKeeper se detuvo",
-    "problem.crash.thread.step": (
-        "Pulsa Iniciar para continuar. Si vuelve a detenerse, abre el registro para ver el motivo."
-    ),
-    "problem.ci.infra.title": "La CI falló por un motivo ajeno al código",
-    "problem.ci.infra.step": (
-        "Abre el PR y vuelve a ejecutar en GitHub las comprobaciones fallidas. Después pulsa "
-        "Restablecer."
-    ),
-    "problem.github.auth.title": "GitHub no aceptó tu inicio de sesión",
-    "problem.github.auth.step": "Inicia sesión en GitHub de nuevo y pulsa Iniciar.",
-    "problem.github.unavailable.title": "No se pudo contactar con GitHub",
-    "problem.github.unavailable.step": (
-        "Comprueba tu conexión a internet. GitKeeper lo reintenta solo."
-    ),
-    "problem.github.stale_head.title": "El PR recibió commits nuevos mientras tanto",
-    "problem.github.stale_head.step": (
-        "Espera a que terminen sus comprobaciones. Después GitKeeper revisa el commit más reciente."
-    ),
-    "problem.github.merge_refused.title": "GitHub rechazó la fusión",
-    "problem.github.merge_refused.step": (
-        "Abre el PR para ver qué falta, por ejemplo una comprobación o un conflicto. Arréglalo y "
-        "fusiona de nuevo."
-    ),
-    "problem.workspace.error.title": "GitKeeper no pudo preparar su copia del repositorio",
-    "problem.workspace.error.step": (
-        "Abre el registro para ver qué falló. Comprueba el espacio en disco y tu sesión de "
-        "GitHub, y pulsa Iniciar."
-    ),
-    "problem.storage.error.title": "GitKeeper no pudo leer o guardar sus datos",
-    "problem.storage.error.step": (
-        "Comprueba el espacio en disco, cierra cualquier otra ventana de GitKeeper y pulsa Iniciar."
-    ),
-    "problem.builder.failed.title": "La construcción de una tarea falló",
-    "problem.builder.failed.step": (
-        "Abre el registro para ver el motivo y pulsa Iniciar constructor para reintentar."
-    ),
-    "problem.unknown.title": "Algo salió mal",
-    "problem.unknown.step": (
-        "Abre el registro para ver los detalles. Si el trabajo se detuvo, pulsa Iniciar para "
-        "continuar."
-    ),
     "reviewer.fixingCi": "Arreglando la CI de #{n}",
     "reviewer.fixing": "Arreglando #{n} · {points}",
     "reviewer.point": "{n} punto de revisión",
@@ -915,6 +825,8 @@ _FRENCH = {
     "home.hint": "Cliquez sur le renard pour ouvrir le panneau",
     "home.start": "Démarrer",
     "home.stop": "Arrêter",
+    "home.builder": "Constructeur",
+    "home.reviewer": "Relecteur",
     "home.stopping.fix": "Arrêt en cours… fin de la correction de #{n} par {model}",
     "home.stopping.review": "Arrêt en cours… fin de la revue de #{n} par {model}",
     "home.stopping.build": "Arrêt en cours… fin de la construction de #{n} par {model}",
@@ -1226,20 +1138,14 @@ _FRENCH = {
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
     "tray.show": "Afficher GitKeeper",
     "tray.quit": "Quitter GitKeeper",
-    "nextTask.open": "Ouvrir le ticket",
     "nextTask.waitingOn": "En attente de {n}",
     "nextTask.start": "Démarrer le builder",
-    "nextTask.footnote": "Déclenché par le propriétaire : une tâche, un PR ; vous fusionnez.",
-    "nextTask.none": "Aucune tâche prête — la suivante est bloquée ou en revue.",
     "nextTask.paused": "Le pilote automatique est désactivé. Activez-le pour construire.",
     "nextTask.signingIn": "En attente de la connexion",
     "nextTask.signIn": "Connectez-vous pour construire",
     "nextTask.noPrompt": "Aucun prompt worker disponible.",
     "nextTask.dialogTitle": "Démarrer le builder ?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUne tâche, sans fusion. Ouvre un PR.",
-    "nextTask.after": "Ensuite : {title} #{n}",
-    "nextTask.eyebrow": "À SUIVRE · {repo}",
-    "nextTask.starting": "Démarrage…",
     "nextTask.busy": "Le builder est en cours.",
     "builder.stuck": "#{n} est peut-être bloqué",
     "builder.stuckLine": "Aucun signe de vie depuis 5 min · arrêt à {timeout} min",
@@ -1305,50 +1211,6 @@ _FRENCH = {
         "Ouvrez la PR pour voir ce qui reste demandé. Poussez vous-même une correction, ou "
         "cliquez sur Réinitialiser si la PR est bloquée."
     ),
-    "problem.crash.thread.title": "Le travail en arrière-plan de GitKeeper s'est arrêté",
-    "problem.crash.thread.step": (
-        "Cliquez sur Démarrer pour reprendre. S'il s'arrête encore, ouvrez le journal pour voir "
-        "pourquoi."
-    ),
-    "problem.ci.infra.title": "La CI a échoué pour une raison extérieure au code",
-    "problem.ci.infra.step": (
-        "Ouvrez la PR et relancez sur GitHub les vérifications en échec. Cliquez ensuite sur "
-        "Réinitialiser."
-    ),
-    "problem.github.auth.title": "GitHub a refusé votre connexion",
-    "problem.github.auth.step": "Reconnectez-vous à GitHub, puis cliquez sur Démarrer.",
-    "problem.github.unavailable.title": "GitHub est injoignable",
-    "problem.github.unavailable.step": (
-        "Vérifiez votre connexion internet. GitKeeper réessaie tout seul."
-    ),
-    "problem.github.stale_head.title": "La PR a reçu de nouveaux commits entre-temps",
-    "problem.github.stale_head.step": (
-        "Attendez la fin de ses vérifications. GitKeeper relit ensuite le dernier commit."
-    ),
-    "problem.github.merge_refused.title": "GitHub a refusé la fusion",
-    "problem.github.merge_refused.step": (
-        "Ouvrez la PR pour voir ce qui manque, par exemple une vérification ou un conflit. "
-        "Corrigez-le, puis fusionnez à nouveau."
-    ),
-    "problem.workspace.error.title": "GitKeeper n'a pas pu préparer sa copie du dépôt",
-    "problem.workspace.error.step": (
-        "Ouvrez le journal pour voir ce qui a échoué. Vérifiez l'espace disque et votre connexion "
-        "à GitHub, puis cliquez sur Démarrer."
-    ),
-    "problem.storage.error.title": "GitKeeper n'a pas pu lire ou enregistrer ses données",
-    "problem.storage.error.step": (
-        "Vérifiez l'espace disque et fermez toute autre fenêtre GitKeeper, puis cliquez sur "
-        "Démarrer."
-    ),
-    "problem.builder.failed.title": "La construction d'une tâche a échoué",
-    "problem.builder.failed.step": (
-        "Ouvrez le journal pour voir pourquoi, puis cliquez sur Démarrer le builder pour réessayer."
-    ),
-    "problem.unknown.title": "Un problème est survenu",
-    "problem.unknown.step": (
-        "Ouvrez le journal pour voir les détails. Si le travail s'est arrêté, cliquez sur "
-        "Démarrer pour reprendre."
-    ),
     "reviewer.fixingCi": "Correction de la CI de #{n}",
     "reviewer.fixing": "Correction de #{n} · {points}",
     "reviewer.point": "{n} point de revue",
@@ -1382,6 +1244,8 @@ _GERMAN = {
     "home.hint": "Klicke auf den Fuchs, um das Panel zu öffnen",
     "home.start": "Starten",
     "home.stop": "Stoppen",
+    "home.builder": "Builder",
+    "home.reviewer": "Reviewer",
     "home.stopping.fix": "Wird gestoppt… der Fix von #{n} mit {model} endet",
     "home.stopping.review": "Wird gestoppt… das Review von #{n} mit {model} endet",
     "home.stopping.build": "Wird gestoppt… der Bau von #{n} mit {model} endet",
@@ -1690,20 +1554,14 @@ _GERMAN = {
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
     "tray.quit": "GitKeeper beenden",
-    "nextTask.open": "Issue öffnen",
     "nextTask.waitingOn": "Wartet auf {n}",
     "nextTask.start": "Builder starten",
-    "nextTask.footnote": "Vom Eigentümer gestartet: eine Aufgabe, ein PR; du mergest.",
-    "nextTask.none": "Keine bereite Aufgabe — die nächste ist blockiert oder in Review.",
     "nextTask.paused": "Autopilot ist aus. Schalte ihn zum Bauen ein.",
     "nextTask.signingIn": "Wartet auf die Anmeldung",
     "nextTask.signIn": "Zum Bauen anmelden",
     "nextTask.noPrompt": "Kein Worker-Prompt verfügbar.",
     "nextTask.dialogTitle": "Builder starten?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nEine Aufgabe, kein Merge. Öffnet PR.",
-    "nextTask.after": "Danach: {title} #{n}",
-    "nextTask.eyebrow": "ALS NÄCHSTES · {repo}",
-    "nextTask.starting": "Startet…",
     "nextTask.busy": "Builder läuft.",
     "builder.stuck": "#{n} steckt vielleicht fest",
     "builder.stuckLine": "Seit 5 min kein Lebenszeichen · Stopp bei {timeout} min",
@@ -1767,52 +1625,6 @@ _GERMAN = {
         "Öffne den PR, um zu sehen, was noch verlangt wird. Pushe selbst einen Fix oder klicke "
         "auf Zurücksetzen, wenn der PR blockiert ist."
     ),
-    "problem.crash.thread.title": "Die Hintergrundarbeit von GitKeeper wurde gestoppt",
-    "problem.crash.thread.step": (
-        "Klicke auf Starten, um fortzufahren. Stoppt sie erneut, öffne das Protokoll, um den "
-        "Grund zu sehen."
-    ),
-    "problem.ci.infra.title": "Die CI schlug aus einem Grund außerhalb des Codes fehl",
-    "problem.ci.infra.step": (
-        "Öffne den PR und starte die fehlgeschlagenen Checks auf GitHub neu. Klicke danach auf "
-        "Zurücksetzen."
-    ),
-    "problem.github.auth.title": "GitHub hat deine Anmeldung nicht akzeptiert",
-    "problem.github.auth.step": "Melde dich erneut bei GitHub an und klicke dann auf Starten.",
-    "problem.github.unavailable.title": "GitHub war nicht erreichbar",
-    "problem.github.unavailable.step": (
-        "Prüfe deine Internetverbindung. GitKeeper versucht es von selbst erneut."
-    ),
-    "problem.github.stale_head.title": "Der PR hat inzwischen neue Commits bekommen",
-    "problem.github.stale_head.step": (
-        "Warte, bis seine Checks fertig sind. Danach prüft GitKeeper den neuesten Commit."
-    ),
-    "problem.github.merge_refused.title": "GitHub hat den Merge abgelehnt",
-    "problem.github.merge_refused.step": (
-        "Öffne den PR, um zu sehen, was fehlt, zum Beispiel ein Check oder ein Konflikt. Behebe "
-        "es und merge dann erneut."
-    ),
-    "problem.workspace.error.title": (
-        "GitKeeper konnte seine Kopie des Repositorys nicht vorbereiten"
-    ),
-    "problem.workspace.error.step": (
-        "Öffne das Protokoll, um zu sehen, was fehlschlug. Prüfe den Speicherplatz und deine "
-        "GitHub-Anmeldung und klicke dann auf Starten."
-    ),
-    "problem.storage.error.title": "GitKeeper konnte seine Daten nicht lesen oder speichern",
-    "problem.storage.error.step": (
-        "Prüfe den Speicherplatz, schließe andere GitKeeper-Fenster und klicke dann auf Starten."
-    ),
-    "problem.builder.failed.title": "Das Bauen einer Aufgabe schlug fehl",
-    "problem.builder.failed.step": (
-        "Öffne das Protokoll, um den Grund zu sehen, und klicke dann auf Builder starten, um es "
-        "erneut zu versuchen."
-    ),
-    "problem.unknown.title": "Etwas ist schiefgelaufen",
-    "problem.unknown.step": (
-        "Öffne das Protokoll, um die Details zu sehen. Wurde die Arbeit gestoppt, klicke auf "
-        "Starten, um fortzufahren."
-    ),
     "reviewer.fixingCi": "Behebt die CI von #{n}",
     "reviewer.fixing": "Behebt #{n} · {points}",
     "reviewer.point": "{n} Review-Punkt",
@@ -1846,6 +1658,8 @@ _CHINESE = {
     "home.hint": "点击狐狸打开面板",
     "home.start": "开始",
     "home.stop": "停止",
+    "home.builder": "构建",
+    "home.reviewer": "审查",
     "home.stopping.fix": "正在停止… 正在结束 {model} 对 #{n} 的修复",
     "home.stopping.review": "正在停止… 正在结束 {model} 对 #{n} 的审查",
     "home.stopping.build": "正在停止… 正在结束 {model} 对 #{n} 的构建",
@@ -2107,20 +1921,14 @@ _CHINESE = {
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",
     "tray.quit": "退出 GitKeeper",
-    "nextTask.open": "打开 Issue",
     "nextTask.waitingOn": "等待 {n}",
     "nextTask.start": "启动构建器",
-    "nextTask.footnote": "由所有者触发：一个任务，一个 PR；由你合并。",
-    "nextTask.none": "没有就绪任务 — 下一个任务被阻塞或正在审查。",
     "nextTask.paused": "自动驾驶已关闭。开启后才能构建。",
     "nextTask.signingIn": "正在等待登录",
     "nextTask.signIn": "请登录后再构建",
     "nextTask.noPrompt": "没有可用的 worker 提示。",
     "nextTask.dialogTitle": "启动构建器？",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\n一个任务，不合并。worker 开 PR。",
-    "nextTask.after": "此任务之后：{title} #{n}",
-    "nextTask.eyebrow": "接下来 · {repo}",
-    "nextTask.starting": "正在启动…",
     "nextTask.busy": "构建器正在运行。",
     "builder.stuck": "#{n} 可能卡住了",
     "builder.stuckLine": "5 分钟没有动静 · {timeout} 分钟后停止",
@@ -2168,28 +1976,6 @@ _CHINESE = {
     "problem.worker.no_push.step": (
         "打开 PR 查看还需要什么。请自行推送修复；如果 PR 被阻塞，请点击“重置”。"
     ),
-    "problem.crash.thread.title": "GitKeeper 的后台工作已停止",
-    "problem.crash.thread.step": "点击“开始”继续。如果再次停止，请打开日志查看原因。",
-    "problem.ci.infra.title": "CI 因代码以外的原因失败",
-    "problem.ci.infra.step": "打开 PR，在 GitHub 上重新运行失败的检查，然后点击“重置”。",
-    "problem.github.auth.title": "GitHub 未接受你的登录",
-    "problem.github.auth.step": "请重新登录 GitHub，然后点击“开始”。",
-    "problem.github.unavailable.title": "无法连接 GitHub",
-    "problem.github.unavailable.step": "请检查网络连接。GitKeeper 会自动重试。",
-    "problem.github.stale_head.title": "PR 在此期间有了新提交",
-    "problem.github.stale_head.step": "请等待检查完成。之后 GitKeeper 会审查最新的提交。",
-    "problem.github.merge_refused.title": "GitHub 拒绝了合并",
-    "problem.github.merge_refused.step": "打开 PR 查看缺少什么，例如检查或冲突。解决后再次合并。",
-    "problem.workspace.error.title": "GitKeeper 无法准备仓库副本",
-    "problem.workspace.error.step": (
-        "打开日志查看失败原因。请检查磁盘空间和 GitHub 登录，然后点击“开始”。"
-    ),
-    "problem.storage.error.title": "GitKeeper 无法读取或保存数据",
-    "problem.storage.error.step": "请检查磁盘空间，关闭其他 GitKeeper 窗口，然后点击“开始”。",
-    "problem.builder.failed.title": "任务构建失败",
-    "problem.builder.failed.step": "打开日志查看原因，然后点击“启动构建器”重试。",
-    "problem.unknown.title": "出了点问题",
-    "problem.unknown.step": "打开日志查看详情。如果工作已停止，请点击“开始”继续。",
     "reviewer.fixingCi": "正在修复 #{n} 的 CI",
     "reviewer.fixing": "正在修复 #{n} · {points}",
     "reviewer.point": "{n} 个审查意见",
