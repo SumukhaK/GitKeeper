@@ -4,6 +4,7 @@ import sys
 import threading
 from datetime import datetime
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -158,3 +159,22 @@ def test_the_log_exists_before_the_window_opens(tmp_path, monkeypatch) -> None:
 def test_the_app_opens_without_a_log_when_the_folder_cannot_be_made(tmp_path, monkeypatch) -> None:
     (tmp_path / "file").write_text("", encoding="utf-8")
     assert open_app(monkeypatch, tmp_path, tmp_path / "file" / "logs") == (0, [False])
+
+
+def test_a_crashed_loop_leaves_its_traceback_in_the_log(tmp_path) -> None:
+    setup_logging(tmp_path / "logs")
+    lines = Mock()
+
+    def loop():
+        raise RuntimeError("boom " + TOKENS["personal token"])
+
+    thread = app.Composition._background(Mock(reviews=lines), "Autopilot", loop, "gitkeeper-test")
+    thread.start()
+    thread.join()
+
+    text = log_text(tmp_path)
+    assert "ERROR main Autopilot stopped\nTraceback" in text
+    assert "in loop" in text
+    assert "RuntimeError: boom [redacted]" in text
+    assert TOKENS["personal token"] not in text
+    lines.autopilot_status_posted.emit.assert_called_once()
