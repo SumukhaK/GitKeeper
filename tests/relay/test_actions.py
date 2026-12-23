@@ -461,6 +461,26 @@ def test_changes_prompt_carries_only_the_open_earlier_asks_by_ask_label():
     assert "latest" in prompt and "third" in prompt and "first" not in prompt
 
 
+def test_follow_ups_are_posted_and_counted_but_not_sent_to_the_worker():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
+    noted = "FOLLOW-UPS:\n- Rename x."
+
+    actions.submit_verdict(
+        REPO, 56, f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nStop the host.\n\n{noted}"
+    )
+
+    assert relay.stored_prompt == "Fix: Stop the host."
+    assert noted in relay.post_pr_comment.call_args.args[2]
+
+
+def test_an_approval_with_follow_ups_is_ready_to_merge():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "Good.\n\nFOLLOW-UPS:\n- Rename x.\n\nVERDICT: APPROVE")
+    assert relay.record.phase is Phase.ready_to_merge
+    assert posted(relay)[0][2] == "Approved, 1 follow-up: Good."
+
+
 def test_a_failing_comment_read_is_not_accepted_as_an_approval():
     relay, actions = opted_in(Phase.awaiting_verdict)
     relay.get_pr_comments.side_effect = GitHubResponseError()

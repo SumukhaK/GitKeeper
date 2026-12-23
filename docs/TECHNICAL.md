@@ -145,6 +145,11 @@ When the packet has Asks, the review also ends with an `ASKS:` list just before 
 one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
 refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
+A review may also carry a `FOLLOW-UPS:` list, one point per line, for small points that don't
+block. It ends at a blank line or the next block. Follow-ups never change the verdict and never
+reach the worker; the next packet lists them under their review as already noted, and an
+approval's `gitkeeper/review` status counts them.
+
 ## 7. Prompts
 
 Templates are read from the watched repo's `prompts/` folder on its default branch, so each

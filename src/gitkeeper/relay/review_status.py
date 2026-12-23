@@ -30,7 +30,7 @@ def _fit(text: str) -> str:
 def _first_line(text: str) -> str:
     for line in text.splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith(("#", "VERDICT:", "```")):
+        if not stripped or stripped.startswith(("#", "VERDICT:", "FOLLOW-UPS:", "```")):
             continue
         words = _LIST_MARKER.sub("", stripped).split()
         return " ".join(word.strip(_FORMATTING) for word in words if word.strip(_FORMATTING))
@@ -42,11 +42,19 @@ def pending_status(target_url: str) -> ReviewStatus:
 
 
 def verdict_status(
-    approved: bool, review: str, worker_prompt: str | None, target_url: str
+    approved: bool,
+    review: str,
+    worker_prompt: str | None,
+    target_url: str,
+    *,
+    follow_ups: int = 0,
 ) -> ReviewStatus:
     if approved:
         summary = _first_line(review)
-        description = f"Approved: {summary}" if summary else "Approved"
+        approval = "Approved"
+        if follow_ups:
+            approval += f", {follow_ups} follow-up{'' if follow_ups == 1 else 's'}"
+        description = f"{approval}: {summary}" if summary else approval
         return ReviewStatus("success", _fit(description), target_url)
     reason = _first_line(worker_prompt or "") or "see the review comment"
     return ReviewStatus("failure", _fit(f"Changes requested: {reason}"), target_url)
