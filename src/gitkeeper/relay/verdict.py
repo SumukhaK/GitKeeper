@@ -11,6 +11,9 @@ _GITKEEPER_BYLINE = re.compile(
     re.MULTILINE,
 )
 _ASKS_HEADER = "ASKS:"
+_FOLLOW_UPS_HEADER = "FOLLOW-UPS:"
+_BLOCK_STARTS = (_ASKS_HEADER, _FOLLOW_UPS_HEADER, "VERDICT:", "WORKER PROMPT:")
+_LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 _ASK_STATUS = re.compile(r"^(done|open|waived)\b", re.IGNORECASE)
 _ASK_PREFIX = re.compile(
     r"^(?:[-*+]\s+)?(?:ask\s+)?(?:(\d+)(?:\s*[.):\-–—]\s*|\s+))?", re.IGNORECASE
@@ -22,6 +25,7 @@ class Verdict:
     approved: bool
     worker_prompt: str | None
     asks: tuple[tuple[int, str], ...] = ()
+    follow_ups: tuple[str, ...] = ()
 
     @property
     def open_asks(self) -> tuple[int, ...]:
@@ -60,9 +64,9 @@ def _parse_ask_line(line: str, fallback_number: int) -> tuple[int, str]:
     return number, status_match.group(1).lower()
 
 
-def _find_asks_header(lines: list[str]) -> int | None:
+def _find_header(lines: list[str], header: str) -> int | None:
     for index in range(len(lines) - 1, -1, -1):
-        if lines[index].strip().startswith(_ASKS_HEADER):
+        if lines[index].strip().startswith(header):
             return index
     return None
 
@@ -80,7 +84,7 @@ def _parse_asks_body(
         if _is_fence(stripped):
             ignored.add(index)
             continue
-        if stripped.startswith(("VERDICT:", "WORKER PROMPT:")):
+        if stripped.startswith(_BLOCK_STARTS):
             break
         if not entries and stripped.lower() in ("none", "(none)"):
             ignored.add(index)
@@ -90,7 +94,7 @@ def _parse_asks_body(
 
 
 def _asks_block(lines: list[str]) -> tuple[tuple[tuple[int, str], ...], set[int]]:
-    header_index = _find_asks_header(lines)
+    header_index = _find_header(lines, _ASKS_HEADER)
     if header_index is None:
         return (), set()
     ignored = {header_index}
@@ -100,6 +104,34 @@ def _asks_block(lines: list[str]) -> tuple[tuple[tuple[int, str], ...], set[int]
         entries.append(_parse_ask_line(header_rest, 1))
     _parse_asks_body(lines, header_index + 1, entries, ignored)
     return tuple(entries), ignored
+
+
+def _follow_ups_block(lines: list[str]) -> tuple[tuple[str, ...], set[int]]:
+    """The points a review notes without blocking on them, and the lines they take up."""
+    header_index = _find_header(lines, _FOLLOW_UPS_HEADER)
+    if header_index is None:
+        return (), set()
+    taken = {header_index}
+    points: list[str] = []
+    header_rest = lines[header_index].strip()[len(_FOLLOW_UPS_HEADER) :].strip()
+    if header_rest:
+        points.append(header_rest)
+    for index in range(header_index + 1, len(lines)):
+        line = lines[index]
+        stripped = line.strip()
+        if _is_fence(stripped) or stripped.startswith(_BLOCK_STARTS) or (points and not stripped):
+            break
+        taken.add(index)
+        if not stripped:
+            continue
+        text = _LIST_MARKER.sub("", stripped)
+        if points and text == stripped and line[:1].isspace():
+            points[-1] += f" {text}"
+        else:
+            points.append(text)
+    if [point.lower().strip("().") for point in points] == ["none"]:
+        points = []
+    return tuple(points), taken
 
 
 def _starts_bare_ask(text: str) -> bool:
@@ -124,7 +156,7 @@ def _bare_asks(lines: list[str]) -> tuple[tuple[int, str], ...]:
 def parse_follow_up_asks(text: str) -> tuple[tuple[int, str], ...]:
     """The ASKS list in a follow-up reply: headed or a bare numbered list."""
     lines = text.splitlines()
-    if _find_asks_header(lines) is not None:
+    if _find_header(lines, _ASKS_HEADER) is not None:
         return _asks_block(lines)[0]
     return _bare_asks(lines)
 
@@ -169,7 +201,9 @@ def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool, ignored
 
 def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
     lines = text.splitlines()
-    asks, asks_lines = _asks_block(lines)
+    asks, ignored = _asks_block(lines)
+    follow_ups, follow_up_lines = _follow_ups_block(lines)
+    ignored |= follow_up_lines
     open_asks = tuple(number for number, status in asks if status == "open")
     verdicts: list[tuple[int, str, bool]] = []
     in_fence = False
@@ -197,12 +231,13 @@ def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
     if value == "APPROVE":
         if enforce_asks and open_asks:
             raise VerdictError(_OPEN_ASK)
-        _approval_is_final(lines, verdict_index, verdict_in_fence, asks_lines)
-        return Verdict(approved=True, worker_prompt=None, asks=asks)
+        _approval_is_final(lines, verdict_index, verdict_in_fence, ignored)
+        return Verdict(approved=True, worker_prompt=None, asks=asks, follow_ups=follow_ups)
     return Verdict(
         approved=False,
-        worker_prompt=_worker_prompt(lines, verdict_index, verdict_in_fence, asks_lines),
+        worker_prompt=_worker_prompt(lines, verdict_index, verdict_in_fence, ignored),
         asks=asks,
+        follow_ups=follow_ups,
     )
 
 
@@ -222,6 +257,7 @@ def parse_earlier_review(text: str) -> EarlierReview | None:
         verdict="APPROVE" if verdict.approved else "CHANGES_REQUESTED",
         head_sha=match.group(1) if match else "",
         worker_prompt=verdict.worker_prompt,
+        follow_ups=verdict.follow_ups if match else (),
     )
 
 

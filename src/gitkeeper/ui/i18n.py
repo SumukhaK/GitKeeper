@@ -22,6 +22,17 @@ _ENGLISH = {
     "home.hint": "Click the fox to open the panel",
     "home.start": "Start",
     "home.stop": "Stop",
+    "home.builder": "Builder",
+    "home.reviewer": "Reviewer",
+    "home.stopping.fix": "Stopping… ending the {model} fix of #{n}",
+    "home.stopping.review": "Stopping… ending the {model} review of #{n}",
+    "home.stopping.build": "Stopping… ending the {model} build of #{n}",
+    "home.nothingRuns": "Stopped. Nothing is running.",
+    "footer.build": "Building #{n} with {model}",
+    "footer.review": "Reviewing #{n} with {model}",
+    "footer.fix": "Fixing #{n} with {model}",
+    "footer.fix_ci": "Fixing CI on #{n} with {model}",
+    "nextTask.stopped": "Stopped by you",
     "home.auth": "Auth",
     "home.signedIn": "Signed in",
     "home.signedOut": "Not signed in",
@@ -34,10 +45,6 @@ _ENGLISH = {
     "home.thirdRetry": "Third retry (runs locally)",
     "home.runRetry": "Run retry",
     "home.noActivity": "No activity yet.",
-    "home.reviewRound": "Review {n} / {max}",
-    "home.reReviewRound": "Re-review {n} / {max}",
-    "home.reviewRoundAccessible": "Review round {n} of {max} for PR {pr}",
-    "home.reReviewRoundAccessible": "Re-review round {n} of {max} for PR {pr}",
     "quota.header": "OpenCode Go plan · live",
     "usage.header": "GitKeeper usage",
     "usage.today": "Today",
@@ -137,6 +144,9 @@ _ENGLISH = {
     "settings.notInPlan": "not in your model list",
     "settings.moveUp": "Move up",
     "settings.moveDown": "Move down",
+    "settings.moveUpNamed": "Move {name} up",
+    "settings.moveDownNamed": "Move {name} down",
+    "settings.removeNamed": "Remove {name}",
     "settings.addModel": "Add model",
     "settings.fixModels": "Fix models",
     "settings.refresh": "Refresh",
@@ -151,8 +161,43 @@ _ENGLISH = {
     "reviews.copied": "Copied",
     "reviews.focus": "focus",
     "reviews.lastModel": "Last autopilot model: {model}",
+    "reviews.chip.fixing": "Fixing",
+    "reviews.chip.reviewing": "Reviewing",
+    "reviews.chip.ciRunning": "CI running",
+    "reviews.chip.upNext": "Up next",
+    "reviews.action.byHand": "Do it by hand",
+    "reviews.byHandWarning": "GitKeeper may start on this at any moment.",
+    "reviews.owner.accessible": "PR {pr}, {chip}, {line}",
+    "reviews.owner.youTurn": "your turn",
+    "reviews.owner.minute": "{n} minute",
+    "reviews.owner.minutes": "{n} minutes",
+    "onItsWay.title": "On its way",
+    "onItsWay.line": "{model} is building this one. Its PR appears here when it is done.",
+    "onItsWay.build": "Build",
+    "onItsWay.review": "Review",
+    "onItsWay.accessible": "On its way, {repo} issue {n}, {title}, building with {model}, {time}",
+    "reviews.owner.runningFix": "{model} is fixing this now · {time}",
+    "reviews.owner.runningReview": "{model} is reviewing this now · {time}",
+    "reviews.owner.stopped": "GitKeeper is stopped. Start it on Home, or do this by hand.",
+    "reviews.owner.restingReview": "Every review model is resting until {time}. "
+    "Wait, or do this by hand.",
+    "reviews.owner.restingFix": "Every build model is resting until {time}. "
+    "Wait, or do this by hand.",
+    "reviews.owner.waitingCi": "Waiting for CI",
+    "reviews.owner.nextReview": "GitKeeper reviews this next · round {n} of {max}",
+    "reviews.owner.nextFix": "GitKeeper fixes this next · {points}",
+    "reviews.owner.nextCiFix": "GitKeeper fixes the failing checks next · attempt {n} of {max}",
     "reviews.verdictPlaceholder": "Paste the reviewer's reply — the VERDICT: line is read",
     "reviews.workerPrompt": "Worker prompt",
+    "fox.open": "Open the GitKeeper panel",
+    "app.switchAccount": "Switch account",
+    "home.activityLog": "Activity log",
+    "reviews.waiting": "Review waiting",
+    "reviews.forPr": "{label} for PR #{n}",
+    "reviews.headAccessible": "Current head {sha}",
+    "reviews.verdict": "Review verdict",
+    "reviews.promptExpand": "Expand worker prompt",
+    "reviews.promptCollapse": "Collapse worker prompt",
     "reviews.action.packet": "Copy review packet",
     "reviews.action.verdict": "Record verdict",
     "reviews.action.ciPrompt": "Copy CI-fix prompt",
@@ -198,6 +243,10 @@ _ENGLISH = {
     ),
     "blocked.worker_no_progress": (
         "The worker tried twice and pushed no fix. Push one yourself, or press Reset to try again."
+    ),
+    "blocked.size_cap": (
+        "The fix needs about {size} lines; the limit is {limit}. Split the work into a second "
+        "issue, or push a smaller fix yourself."
     ),
     "blocked.review_failing": (
         "The automatic review failed 3 times. Check the review models in Settings, then press "
@@ -260,23 +309,112 @@ _ENGLISH = {
     "config.checksPerRepository": (
         "required_checks must contain non-empty names for every repository."
     ),
+    "config.checksUnwatched": (
+        "required_checks names {repository}, which is not watched. In config.toml, add it "
+        "to repositories or delete its line under [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks has no line for {repository}, so its checks are missing. In "
+        "config.toml, add one under [required_checks]; [] means no checks."
+    ),
     "config.ownerLogin": "owner must be a valid GitHub login.",
     "config.models": "{field} must be non-empty unique provider/model strings.",
     "tray.show": "Show GitKeeper",
     "tray.quit": "Quit GitKeeper",
-    "nextTask.open": "Open issue",
     "nextTask.waitingOn": "Waiting on {n}",
     "nextTask.start": "Start builder",
-    "nextTask.footnote": "Owner-triggered: one task, one PR; you merge.",
-    "nextTask.none": "No ready tasks — next is blocked or in review.",
-    "nextTask.paused": "Autopilot is paused.",
+    "nextTask.paused": "Autopilot is off. Turn it on to build.",
+    "nextTask.signingIn": "Waiting for sign-in",
+    "nextTask.signIn": "Sign in to build",
     "nextTask.noPrompt": "No worker prompt available.",
     "nextTask.dialogTitle": "Start the builder?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nOne task, no merge. Worker opens PR.",
-    "nextTask.after": "Next after this: {title} #{n}",
-    "nextTask.eyebrow": "NEXT UP · {repo}",
-    "nextTask.starting": "Starting…",
     "nextTask.busy": "Builder is running.",
+    "builder.stuck": "#{n} may be stuck",
+    "builder.stuckLine": "No sign of life for 5 min · stops at {timeout} min",
+    "builder.building": "Building #{n} · {title}",
+    "queue.openedToday": "opened today",
+    "queue.openedYesterday": "opened yesterday",
+    "queue.openedDays": "opened {n} days ago",
+    "builder.secondsAgo": "{n} s ago",
+    "builder.minutesAgo": "{n} min ago",
+    "builder.stopped": "The build of #{n} stopped",
+    "builder.resting": "Models back at {time}",
+    "builder.restingLine": "Every build model reached its limit",
+    "builder.waitingLine": "{repo} #{n} is blocked by #{blocker}",
+    "builder.ready": "Next up #{n} · {title}",
+    "builder.readyLine": "On branch {branch}",
+    "builder.empty": "Nothing to build",
+    "builder.emptyLine": "Label an issue “task” and it joins the queue",
+    "builder.tookOver": "took over from {model}",
+    "problem.review.unreadable.title": "The review reply could not be read",
+    "problem.review.unreadable.step": (
+        "Press Reset to review again. If it keeps happening with this model, move it down the "
+        "review ladder."
+    ),
+    "problem.review.asks_missing.title": "A review reply skipped an earlier ask",
+    "problem.review.asks_missing.step": (
+        "Press Start to resume. If it keeps happening with this model, move it down the review "
+        "ladder."
+    ),
+    "problem.review.failing.title": "The automatic review failed 3 times",
+    "problem.review.failing.step": "Check the review models in Settings, then press Reset.",
+    "problem.review.model_failed.title": "A model failed during a review",
+    "problem.review.model_failed.step": (
+        "Wait for the next try, which starts on its own. If this model keeps failing, move it "
+        "down the review ladder."
+    ),
+    "problem.review.models_resting.title": "All review models are resting",
+    "problem.review.models_resting.step": (
+        "Wait until one is back, or add a model from another provider in Settings."
+    ),
+    "problem.model.limit.title": "A model reached its usage limit",
+    "problem.model.limit.step": (
+        "Wait until its limit resets, or add a model from another provider in Settings."
+    ),
+    "problem.model.timeout.title": "A model took too long and was stopped",
+    "problem.model.timeout.step": (
+        "Let GitKeeper try again. If this model is often too slow, move it down its ladder in "
+        "Settings."
+    ),
+    "problem.opencode.version.title": "GitKeeper can't use the installed OpenCode version",
+    "problem.opencode.version.step": "Install OpenCode version 1, then press Start.",
+    "problem.worker.failed.title": "A model could not finish a fix",
+    "problem.worker.failed.step": (
+        "Open the log to see why. If this model keeps failing, move it down the fix models in "
+        "Settings."
+    ),
+    "problem.worker.no_push.title": "A model finished without pushing a fix",
+    "problem.worker.no_push.step": (
+        "Open the pull request to see what is still asked. Push a fix yourself, or press Reset if "
+        "the pull request is blocked."
+    ),
+    "reviewer.fixingCi": "Fixing CI on #{n}",
+    "reviewer.fixing": "Fixing #{n} · {points}",
+    "reviewer.point": "{n} review point",
+    "reviewer.points": "{n} review points",
+    "reviewer.reviewing": "Reviewing #{n} · {title}",
+    "reviewer.attempt": "attempt {n} of {max}",
+    "reviewer.round": "round {n} of {max}",
+    "reviewer.buildModel": "fixes with a build model",
+    "reviewer.stuckLine": "No sign of life for 5 min",
+    "reviewer.idle": "No open PRs",
+    "reviewer.idleLine": "Reviews start when CI passes",
+    "reviewer.ready": "#{n} is ready to merge",
+    "reviewer.approved": "approved in round {n}",
+    "reviewer.merge": "Review and merge",
+    "reviewer.blocked": "#{n} is blocked",
+    "reviewer.outOfRounds": "Open point after {n} review rounds",
+    "reviewer.open": "Open in Reviews",
+    "reviewer.nextReview": "Up next · review #{n}",
+    "reviewer.nextFix": "Up next · fix #{n}",
+    "reviewer.stopped": "Stopped by you · {what}",
+    "reviewer.waitsReview": "#{n} waits for review",
+    "reviewer.waitsFix": "#{n} waits for a fix",
+    "reviewer.stoppedLine": "Nothing runs until you start it",
+    "reviewer.restingLine": "Every review model reached its limit",
+    "reviewer.waitingCi": "Waiting for CI on #{n}",
+    "reviewer.ciLine": "Checks are still running",
 }
 
 _SPANISH = {
@@ -284,6 +422,17 @@ _SPANISH = {
     "home.hint": "Haz clic en el zorro para abrir el panel",
     "home.start": "Iniciar",
     "home.stop": "Detener",
+    "home.builder": "Constructor",
+    "home.reviewer": "Revisor",
+    "home.stopping.fix": "Deteniendo… terminando la corrección de #{n} con {model}",
+    "home.stopping.review": "Deteniendo… terminando la revisión de #{n} con {model}",
+    "home.stopping.build": "Deteniendo… terminando la construcción de #{n} con {model}",
+    "home.nothingRuns": "Detenido. No hay nada en marcha.",
+    "footer.build": "Construyendo #{n} con {model}",
+    "footer.review": "Revisando #{n} con {model}",
+    "footer.fix": "Arreglando #{n} con {model}",
+    "footer.fix_ci": "Arreglando la CI de #{n} con {model}",
+    "nextTask.stopped": "Detenido por ti",
     "home.auth": "Acceso",
     "home.signedIn": "Sesión iniciada",
     "home.signedOut": "Sesión no iniciada",
@@ -296,10 +445,6 @@ _SPANISH = {
     "home.thirdRetry": "Tercer intento (en local)",
     "home.runRetry": "Ejecutar intento",
     "home.noActivity": "Aún no hay actividad.",
-    "home.reviewRound": "Revisión {n} / {max}",
-    "home.reReviewRound": "Nueva revisión {n} / {max}",
-    "home.reviewRoundAccessible": "Ronda de revisión {n} de {max} para el PR {pr}",
-    "home.reReviewRoundAccessible": "Nueva ronda de revisión {n} de {max} para el PR {pr}",
     "quota.header": "Plan OpenCode Go · en vivo",
     "usage.header": "Uso de GitKeeper",
     "usage.today": "Hoy",
@@ -410,6 +555,9 @@ _SPANISH = {
     "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUp": "Subir",
     "settings.moveDown": "Bajar",
+    "settings.moveUpNamed": "Subir {name}",
+    "settings.moveDownNamed": "Bajar {name}",
+    "settings.removeNamed": "Quitar {name}",
     "settings.addModel": "Añadir modelo",
     "settings.fixModels": "Modelos de arreglo",
     "settings.refresh": "Actualizar",
@@ -424,8 +572,44 @@ _SPANISH = {
     "reviews.copied": "Copiado",
     "reviews.focus": "foco",
     "reviews.lastModel": "Último modelo del piloto automático: {model}",
+    "reviews.chip.fixing": "Arreglando",
+    "reviews.chip.reviewing": "Revisando",
+    "reviews.chip.ciRunning": "CI en curso",
+    "reviews.chip.upNext": "A continuación",
+    "reviews.action.byHand": "Hazlo a mano",
+    "reviews.byHandWarning": "GitKeeper puede empezar con esto en cualquier momento.",
+    "reviews.owner.accessible": "PR {pr}, {chip}, {line}",
+    "reviews.owner.youTurn": "te toca",
+    "reviews.owner.minute": "{n} minuto",
+    "reviews.owner.minutes": "{n} minutos",
+    "onItsWay.title": "En camino",
+    "onItsWay.line": "{model} está construyendo esta tarea. Su PR aparecerá aquí al terminar.",
+    "onItsWay.build": "Construcción",
+    "onItsWay.review": "Revisión",
+    "onItsWay.accessible": "En camino, {repo} issue {n}, {title}, construyendo con {model}, {time}",
+    "reviews.owner.runningFix": "{model} está arreglando esto ahora · {time}",
+    "reviews.owner.runningReview": "{model} está revisando esto ahora · {time}",
+    "reviews.owner.stopped": "GitKeeper está detenido. Inícialo en Inicio o hazlo a mano.",
+    "reviews.owner.restingReview": "Todos los modelos de revisión descansan hasta las {time}. "
+    "Espera o hazlo a mano.",
+    "reviews.owner.restingFix": "Todos los modelos de arreglo descansan hasta las {time}. "
+    "Espera o hazlo a mano.",
+    "reviews.owner.waitingCi": "Esperando la CI",
+    "reviews.owner.nextReview": "GitKeeper revisará esto a continuación · ronda {n} de {max}",
+    "reviews.owner.nextFix": "GitKeeper arreglará esto a continuación · {points}",
+    "reviews.owner.nextCiFix": "GitKeeper arreglará las comprobaciones fallidas a continuación · "
+    "intento {n} de {max}",
     "reviews.verdictPlaceholder": "Pega la respuesta del revisor: se lee la línea VERDICT:",
     "reviews.workerPrompt": "Instrucción para el trabajador",
+    "fox.open": "Abrir el panel de GitKeeper",
+    "app.switchAccount": "Cambiar de cuenta",
+    "home.activityLog": "Registro de actividad",
+    "reviews.waiting": "Revisión pendiente",
+    "reviews.forPr": "{label} del PR #{n}",
+    "reviews.headAccessible": "Commit actual {sha}",
+    "reviews.verdict": "Veredicto de la revisión",
+    "reviews.promptExpand": "Mostrar la instrucción para el trabajador",
+    "reviews.promptCollapse": "Ocultar la instrucción para el trabajador",
     "reviews.action.packet": "Copiar paquete de revisión",
     "reviews.action.verdict": "Registrar veredicto",
     "reviews.action.ciPrompt": "Copiar instrucción de arreglo de CI",
@@ -474,6 +658,10 @@ _SPANISH = {
     "blocked.worker_no_progress": (
         "El agente lo intentó dos veces sin subir nada. Sube una corrección o pulsa "
         "Restablecer para reintentar."
+    ),
+    "blocked.size_cap": (
+        "La corrección necesita unas {size} líneas; el límite es {limit}. Divide el trabajo en "
+        "un segundo issue o sube tú una corrección más pequeña."
     ),
     "blocked.review_failing": (
         "La revisión automática falló 3 veces. Comprueba los modelos de revisión en Ajustes y "
@@ -546,23 +734,114 @@ _SPANISH = {
     "config.checksPerRepository": (
         "required_checks debe contener nombres no vacíos para cada repositorio."
     ),
+    "config.checksUnwatched": (
+        "required_checks nombra {repository}, que no se vigila. En config.toml, añádelo "
+        "a repositories o borra su línea en [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks no tiene ninguna línea para {repository}: faltan sus comprobaciones. "
+        "En config.toml, añade una en [required_checks]; [] significa sin comprobaciones."
+    ),
     "config.ownerLogin": "owner debe ser un inicio de sesión de GitHub válido.",
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
     "tray.show": "Mostrar GitKeeper",
     "tray.quit": "Salir de GitKeeper",
-    "nextTask.open": "Abrir issue",
     "nextTask.waitingOn": "Esperando a {n}",
     "nextTask.start": "Iniciar constructor",
-    "nextTask.footnote": "Iniciado por el propietario: una tarea, un PR; tú fusionas.",
-    "nextTask.none": "No hay tareas listas — la siguiente está bloqueada o en revisión.",
-    "nextTask.paused": "El autopiloto está en pausa.",
+    "nextTask.paused": "El piloto automático está desactivado. Actívalo para construir.",
+    "nextTask.signingIn": "Esperando el inicio de sesión",
+    "nextTask.signIn": "Inicia sesión para construir",
     "nextTask.noPrompt": "No hay prompt de worker disponible.",
     "nextTask.dialogTitle": "¿Iniciar el constructor?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUna tarea, sin fusión. Abre un PR.",
-    "nextTask.after": "Siguiente después de esto: {title} #{n}",
-    "nextTask.eyebrow": "PRÓXIMO · {repo}",
-    "nextTask.starting": "Iniciando…",
     "nextTask.busy": "El constructor está en marcha.",
+    "builder.stuck": "#{n} puede estar atascado",
+    "builder.stuckLine": "Sin señales de vida durante 5 min · se detiene a los {timeout} min",
+    "builder.building": "Construyendo #{n} · {title}",
+    "queue.openedToday": "abierta hoy",
+    "queue.openedYesterday": "abierta ayer",
+    "queue.openedDays": "abierta hace {n} días",
+    "builder.secondsAgo": "hace {n} s",
+    "builder.minutesAgo": "hace {n} min",
+    "builder.stopped": "La construcción de #{n} se detuvo",
+    "builder.resting": "Modelos de vuelta a las {time}",
+    "builder.restingLine": "Todos los modelos de construcción alcanzaron su límite",
+    "builder.waitingLine": "{repo} #{n} está bloqueado por #{blocker}",
+    "builder.ready": "A continuación #{n} · {title}",
+    "builder.readyLine": "En la rama {branch}",
+    "builder.empty": "Nada que construir",
+    "builder.emptyLine": "Etiqueta un issue con «task» y entra en la cola",
+    "builder.tookOver": "relevó a {model}",
+    "problem.review.unreadable.title": "No se pudo leer la respuesta de la revisión",
+    "problem.review.unreadable.step": (
+        "Pulsa Restablecer para revisar de nuevo. Si vuelve a pasar con este modelo, bájalo en la "
+        "lista de modelos de revisión."
+    ),
+    "problem.review.asks_missing.title": "Una respuesta de revisión omitió una petición anterior",
+    "problem.review.asks_missing.step": (
+        "Pulsa Iniciar para continuar. Si vuelve a pasar con este modelo, bájalo en la lista de "
+        "modelos de revisión."
+    ),
+    "problem.review.failing.title": "La revisión automática falló 3 veces",
+    "problem.review.failing.step": (
+        "Comprueba los modelos de revisión en Ajustes y pulsa Restablecer."
+    ),
+    "problem.review.model_failed.title": "Un modelo falló durante una revisión",
+    "problem.review.model_failed.step": (
+        "Espera al próximo intento, que empieza solo. Si este modelo sigue fallando, bájalo en la "
+        "lista de modelos de revisión."
+    ),
+    "problem.review.models_resting.title": "Todos los modelos de revisión descansan",
+    "problem.review.models_resting.step": (
+        "Espera a que vuelva uno o añade un modelo de otro proveedor en Ajustes."
+    ),
+    "problem.model.limit.title": "Un modelo alcanzó su límite de uso",
+    "problem.model.limit.step": (
+        "Espera a que se renueve su límite o añade un modelo de otro proveedor en Ajustes."
+    ),
+    "problem.model.timeout.title": "Un modelo tardó demasiado y se detuvo",
+    "problem.model.timeout.step": (
+        "Deja que GitKeeper lo intente de nuevo. Si este modelo suele ser lento, bájalo en su "
+        "lista en Ajustes."
+    ),
+    "problem.opencode.version.title": "GitKeeper no puede usar la versión instalada de OpenCode",
+    "problem.opencode.version.step": "Instala la versión 1 de OpenCode y pulsa Iniciar.",
+    "problem.worker.failed.title": "Un modelo no pudo terminar una corrección",
+    "problem.worker.failed.step": (
+        "Abre el registro para ver el motivo. Si este modelo sigue fallando, bájalo en los "
+        "modelos de arreglo en Ajustes."
+    ),
+    "problem.worker.no_push.title": "Un modelo terminó sin subir una corrección",
+    "problem.worker.no_push.step": (
+        "Abre el PR para ver qué falta. Sube tú una corrección o pulsa Restablecer si el PR está "
+        "bloqueado."
+    ),
+    "reviewer.fixingCi": "Arreglando la CI de #{n}",
+    "reviewer.fixing": "Arreglando #{n} · {points}",
+    "reviewer.point": "{n} punto de revisión",
+    "reviewer.points": "{n} puntos de revisión",
+    "reviewer.reviewing": "Revisando #{n} · {title}",
+    "reviewer.attempt": "intento {n} de {max}",
+    "reviewer.round": "ronda {n} de {max}",
+    "reviewer.buildModel": "arregla con un modelo de construcción",
+    "reviewer.stuckLine": "Sin señales de vida durante 5 min",
+    "reviewer.idle": "No hay PR abiertos",
+    "reviewer.idleLine": "Las revisiones empiezan cuando pasa la CI",
+    "reviewer.ready": "#{n} está listo para fusionar",
+    "reviewer.approved": "aprobado en la ronda {n}",
+    "reviewer.merge": "Revisar y fusionar",
+    "reviewer.blocked": "#{n} está bloqueado",
+    "reviewer.outOfRounds": "Punto abierto tras {n} rondas de revisión",
+    "reviewer.open": "Abrir en Revisiones",
+    "reviewer.nextReview": "A continuación · revisar #{n}",
+    "reviewer.nextFix": "A continuación · arreglar #{n}",
+    "reviewer.stopped": "Detenido por ti · {what}",
+    "reviewer.waitsReview": "#{n} espera revisión",
+    "reviewer.waitsFix": "#{n} espera un arreglo",
+    "reviewer.stoppedLine": "No se ejecuta nada hasta que lo inicies",
+    "reviewer.restingLine": "Todos los modelos de revisión alcanzaron su límite",
+    "reviewer.waitingCi": "Esperando la CI de #{n}",
+    "reviewer.ciLine": "Las comprobaciones siguen en marcha",
 }
 
 _FRENCH = {
@@ -570,6 +849,17 @@ _FRENCH = {
     "home.hint": "Cliquez sur le renard pour ouvrir le panneau",
     "home.start": "Démarrer",
     "home.stop": "Arrêter",
+    "home.builder": "Constructeur",
+    "home.reviewer": "Relecteur",
+    "home.stopping.fix": "Arrêt en cours… fin de la correction de #{n} par {model}",
+    "home.stopping.review": "Arrêt en cours… fin de la revue de #{n} par {model}",
+    "home.stopping.build": "Arrêt en cours… fin de la construction de #{n} par {model}",
+    "home.nothingRuns": "Arrêté. Plus rien ne tourne.",
+    "footer.build": "Construit #{n} avec {model}",
+    "footer.review": "Relit #{n} avec {model}",
+    "footer.fix": "Corrige #{n} avec {model}",
+    "footer.fix_ci": "Corrige la CI de #{n} avec {model}",
+    "nextTask.stopped": "Arrêté par vous",
     "home.auth": "Connexion",
     "home.signedIn": "Connecté",
     "home.signedOut": "Non connecté",
@@ -582,10 +872,6 @@ _FRENCH = {
     "home.thirdRetry": "Troisième essai (en local)",
     "home.runRetry": "Lancer l'essai",
     "home.noActivity": "Aucune activité pour l'instant.",
-    "home.reviewRound": "Revue {n} / {max}",
-    "home.reReviewRound": "Nouvelle revue {n} / {max}",
-    "home.reviewRoundAccessible": "Ronde de revue {n} sur {max} pour la PR {pr}",
-    "home.reReviewRoundAccessible": "Nouvelle ronde de revue {n} sur {max} pour la PR {pr}",
     "quota.header": "Offre OpenCode Go · en direct",
     "usage.header": "Usage de GitKeeper",
     "usage.today": "Aujourd'hui",
@@ -694,6 +980,9 @@ _FRENCH = {
     "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUp": "Monter",
     "settings.moveDown": "Descendre",
+    "settings.moveUpNamed": "Monter {name}",
+    "settings.moveDownNamed": "Descendre {name}",
+    "settings.removeNamed": "Retirer {name}",
     "settings.addModel": "Ajouter un modèle",
     "settings.fixModels": "Modèles de correction",
     "settings.refresh": "Actualiser",
@@ -708,8 +997,45 @@ _FRENCH = {
     "reviews.copied": "Copié",
     "reviews.focus": "suivi",
     "reviews.lastModel": "Dernier modèle du pilote : {model}",
+    "reviews.chip.fixing": "Correction",
+    "reviews.chip.reviewing": "Revue en cours",
+    "reviews.chip.ciRunning": "CI en cours",
+    "reviews.chip.upNext": "À suivre",
+    "reviews.action.byHand": "Faire à la main",
+    "reviews.byHandWarning": "GitKeeper peut s'en occuper à tout moment.",
+    "reviews.owner.accessible": "PR {pr}, {chip}, {line}",
+    "reviews.owner.youTurn": "à vous",
+    "reviews.owner.minute": "{n} minute",
+    "reviews.owner.minutes": "{n} minutes",
+    "onItsWay.title": "En route",
+    "onItsWay.line": "{model} construit cette tâche. Sa PR apparaîtra ici à la fin.",
+    "onItsWay.build": "Construction",
+    "onItsWay.review": "Revue",
+    "onItsWay.accessible": "En route, {repo} issue {n}, {title}, construction avec {model}, {time}",
+    "reviews.owner.runningFix": "{model} corrige ceci maintenant · {time}",
+    "reviews.owner.runningReview": "{model} relit ceci maintenant · {time}",
+    "reviews.owner.stopped": "GitKeeper est arrêté. Démarrez-le sur l'accueil ou "
+    "faites-le à la main.",
+    "reviews.owner.restingReview": "Tous les modèles de revue sont en pause jusqu'à {time}. "
+    "Attendez ou faites-le à la main.",
+    "reviews.owner.restingFix": "Tous les modèles de correction sont en pause jusqu'à {time}. "
+    "Attendez ou faites-le à la main.",
+    "reviews.owner.waitingCi": "En attente de la CI",
+    "reviews.owner.nextReview": "GitKeeper s'occupe de la revue ensuite · ronde {n} sur {max}",
+    "reviews.owner.nextFix": "GitKeeper corrige ensuite · {points}",
+    "reviews.owner.nextCiFix": "GitKeeper corrige les vérifications en échec ensuite · "
+    "tentative {n} sur {max}",
     "reviews.verdictPlaceholder": "Collez la réponse du relecteur — la ligne VERDICT: est lue",
     "reviews.workerPrompt": "Consigne pour l'agent",
+    "fox.open": "Ouvrir le panneau GitKeeper",
+    "app.switchAccount": "Changer de compte",
+    "home.activityLog": "Journal d’activité",
+    "reviews.waiting": "Revue en attente",
+    "reviews.forPr": "{label}, PR #{n}",
+    "reviews.headAccessible": "Commit actuel {sha}",
+    "reviews.verdict": "Verdict de la revue",
+    "reviews.promptExpand": "Afficher la consigne pour l'agent",
+    "reviews.promptCollapse": "Masquer la consigne pour l'agent",
     "reviews.action.packet": "Copier le dossier de revue",
     "reviews.action.verdict": "Enregistrer le verdict",
     "reviews.action.ciPrompt": "Copier la consigne de correction CI",
@@ -758,6 +1084,10 @@ _FRENCH = {
     "blocked.worker_no_progress": (
         "L'agent a essayé deux fois sans rien pousser. Poussez un correctif ou cliquez sur "
         "Réinitialiser."
+    ),
+    "blocked.size_cap": (
+        "Le correctif demande environ {size} lignes ; la limite est de {limit}. Répartissez le "
+        "travail dans un second ticket ou poussez vous-même un correctif plus petit."
     ),
     "blocked.review_failing": (
         "La revue automatique a échoué 3 fois. Vérifiez les modèles de revue dans les "
@@ -829,23 +1159,120 @@ _FRENCH = {
     "config.checksPerRepository": (
         "required_checks doit contenir des noms non vides pour chaque dépôt."
     ),
+    "config.checksUnwatched": (
+        "required_checks cite {repository}, qui n’est pas surveillé. Dans config.toml, "
+        "ajoutez-le à repositories ou supprimez sa ligne sous [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks n’a pas de ligne pour {repository} : ses vérifications manquent. "
+        "Dans config.toml, ajoutez-en une sous [required_checks] ; [] signifie aucune."
+    ),
     "config.ownerLogin": "owner doit être un identifiant GitHub valide.",
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
     "tray.show": "Afficher GitKeeper",
     "tray.quit": "Quitter GitKeeper",
-    "nextTask.open": "Ouvrir le ticket",
     "nextTask.waitingOn": "En attente de {n}",
     "nextTask.start": "Démarrer le builder",
-    "nextTask.footnote": "Déclenché par le propriétaire : une tâche, un PR ; vous fusionnez.",
-    "nextTask.none": "Aucune tâche prête — la suivante est bloquée ou en revue.",
-    "nextTask.paused": "L'autopilote est en pause.",
+    "nextTask.paused": "Le pilote automatique est désactivé. Activez-le pour construire.",
+    "nextTask.signingIn": "En attente de la connexion",
+    "nextTask.signIn": "Connectez-vous pour construire",
     "nextTask.noPrompt": "Aucun prompt worker disponible.",
     "nextTask.dialogTitle": "Démarrer le builder ?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nUne tâche, sans fusion. Ouvre un PR.",
-    "nextTask.after": "Ensuite : {title} #{n}",
-    "nextTask.eyebrow": "À SUIVRE · {repo}",
-    "nextTask.starting": "Démarrage…",
     "nextTask.busy": "Le builder est en cours.",
+    "builder.stuck": "#{n} est peut-être bloqué",
+    "builder.stuckLine": "Aucun signe de vie depuis 5 min · arrêt à {timeout} min",
+    "builder.building": "Construction de #{n} · {title}",
+    "queue.openedToday": "ouverte aujourd'hui",
+    "queue.openedYesterday": "ouverte hier",
+    "queue.openedDays": "ouverte il y a {n} jours",
+    "builder.secondsAgo": "il y a {n} s",
+    "builder.minutesAgo": "il y a {n} min",
+    "builder.stopped": "La construction de #{n} s'est arrêtée",
+    "builder.resting": "Modèles de retour à {time}",
+    "builder.restingLine": "Tous les modèles de construction ont atteint leur limite",
+    "builder.waitingLine": "{repo} #{n} est bloqué par #{blocker}",
+    "builder.ready": "À suivre #{n} · {title}",
+    "builder.readyLine": "Sur la branche {branch}",
+    "builder.empty": "Rien à construire",
+    "builder.emptyLine": "Étiquetez un ticket « task » et il rejoint la file",
+    "builder.tookOver": "a pris le relais de {model}",
+    "problem.review.unreadable.title": "La réponse de la revue est illisible",
+    "problem.review.unreadable.step": (
+        "Cliquez sur Réinitialiser pour relancer la revue. Si cela se répète avec ce modèle, "
+        "descendez-le dans la liste des modèles de revue."
+    ),
+    "problem.review.asks_missing.title": "Une réponse de revue a oublié une demande précédente",
+    "problem.review.asks_missing.step": (
+        "Cliquez sur Démarrer pour reprendre. Si cela se répète avec ce modèle, descendez-le dans "
+        "la liste des modèles de revue."
+    ),
+    "problem.review.failing.title": "La revue automatique a échoué 3 fois",
+    "problem.review.failing.step": (
+        "Vérifiez les modèles de revue dans les réglages, puis cliquez sur Réinitialiser."
+    ),
+    "problem.review.model_failed.title": "Un modèle a échoué pendant une revue",
+    "problem.review.model_failed.step": (
+        "Attendez le prochain essai, qui démarre tout seul. Si ce modèle échoue encore, "
+        "descendez-le dans la liste des modèles de revue."
+    ),
+    "problem.review.models_resting.title": "Tous les modèles de revue sont en pause",
+    "problem.review.models_resting.step": (
+        "Attendez le retour de l'un d'eux ou ajoutez un modèle d'un autre fournisseur dans les "
+        "réglages."
+    ),
+    "problem.model.limit.title": "Un modèle a atteint sa limite d'utilisation",
+    "problem.model.limit.step": (
+        "Attendez le renouvellement de sa limite ou ajoutez un modèle d'un autre fournisseur dans "
+        "les réglages."
+    ),
+    "problem.model.timeout.title": "Un modèle a pris trop de temps et a été arrêté",
+    "problem.model.timeout.step": (
+        "Laissez GitKeeper réessayer. Si ce modèle est souvent trop lent, descendez-le dans sa "
+        "liste dans les réglages."
+    ),
+    "problem.opencode.version.title": (
+        "GitKeeper ne peut pas utiliser la version d'OpenCode installée"
+    ),
+    "problem.opencode.version.step": (
+        "Installez la version 1 d'OpenCode, puis cliquez sur Démarrer."
+    ),
+    "problem.worker.failed.title": "Un modèle n'a pas pu terminer une correction",
+    "problem.worker.failed.step": (
+        "Ouvrez le journal pour voir pourquoi. Si ce modèle échoue encore, descendez-le dans les "
+        "modèles de correction des réglages."
+    ),
+    "problem.worker.no_push.title": "Un modèle a terminé sans pousser de correction",
+    "problem.worker.no_push.step": (
+        "Ouvrez la PR pour voir ce qui reste demandé. Poussez vous-même une correction, ou "
+        "cliquez sur Réinitialiser si la PR est bloquée."
+    ),
+    "reviewer.fixingCi": "Correction de la CI de #{n}",
+    "reviewer.fixing": "Correction de #{n} · {points}",
+    "reviewer.point": "{n} point de revue",
+    "reviewer.points": "{n} points de revue",
+    "reviewer.reviewing": "Revue de #{n} · {title}",
+    "reviewer.attempt": "essai {n} sur {max}",
+    "reviewer.round": "ronde {n} sur {max}",
+    "reviewer.buildModel": "corrige avec un modèle de construction",
+    "reviewer.stuckLine": "Aucun signe de vie depuis 5 min",
+    "reviewer.idle": "Aucune PR ouverte",
+    "reviewer.idleLine": "Les revues commencent quand la CI passe",
+    "reviewer.ready": "#{n} est prête à fusionner",
+    "reviewer.approved": "approuvée à la ronde {n}",
+    "reviewer.merge": "Relire et fusionner",
+    "reviewer.blocked": "#{n} est bloquée",
+    "reviewer.outOfRounds": "Point ouvert après {n} rondes de revue",
+    "reviewer.open": "Ouvrir dans Revues",
+    "reviewer.nextReview": "À suivre · revue de #{n}",
+    "reviewer.nextFix": "À suivre · correction de #{n}",
+    "reviewer.stopped": "Arrêté par vous · {what}",
+    "reviewer.waitsReview": "#{n} attend une revue",
+    "reviewer.waitsFix": "#{n} attend une correction",
+    "reviewer.stoppedLine": "Rien ne tourne tant que vous ne démarrez pas",
+    "reviewer.restingLine": "Tous les modèles de revue ont atteint leur limite",
+    "reviewer.waitingCi": "En attente de la CI de #{n}",
+    "reviewer.ciLine": "Les vérifications sont encore en cours",
 }
 
 _GERMAN = {
@@ -853,6 +1280,17 @@ _GERMAN = {
     "home.hint": "Klicke auf den Fuchs, um das Panel zu öffnen",
     "home.start": "Starten",
     "home.stop": "Stoppen",
+    "home.builder": "Builder",
+    "home.reviewer": "Reviewer",
+    "home.stopping.fix": "Wird gestoppt… der Fix von #{n} mit {model} endet",
+    "home.stopping.review": "Wird gestoppt… das Review von #{n} mit {model} endet",
+    "home.stopping.build": "Wird gestoppt… der Bau von #{n} mit {model} endet",
+    "home.nothingRuns": "Gestoppt. Es läuft nichts mehr.",
+    "footer.build": "Baut #{n} mit {model}",
+    "footer.review": "Prüft #{n} mit {model}",
+    "footer.fix": "Behebt #{n} mit {model}",
+    "footer.fix_ci": "Behebt die CI von #{n} mit {model}",
+    "nextTask.stopped": "Von dir gestoppt",
     "home.auth": "Anmeldung",
     "home.signedIn": "Angemeldet",
     "home.signedOut": "Nicht angemeldet",
@@ -865,10 +1303,6 @@ _GERMAN = {
     "home.thirdRetry": "Dritter Versuch (lokal)",
     "home.runRetry": "Versuch starten",
     "home.noActivity": "Noch keine Aktivität.",
-    "home.reviewRound": "Review {n} / {max}",
-    "home.reReviewRound": "Erneute Review {n} / {max}",
-    "home.reviewRoundAccessible": "Review-Runde {n} von {max} für PR {pr}",
-    "home.reReviewRoundAccessible": "Erneute Review-Runde {n} von {max} für PR {pr}",
     "quota.header": "OpenCode-Go-Plan · live",
     "usage.header": "GitKeeper-Nutzung",
     "usage.today": "Heute",
@@ -972,6 +1406,9 @@ _GERMAN = {
     "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUp": "Nach oben",
     "settings.moveDown": "Nach unten",
+    "settings.moveUpNamed": "{name} nach oben",
+    "settings.moveDownNamed": "{name} nach unten",
+    "settings.removeNamed": "{name} entfernen",
     "settings.addModel": "Modell hinzufügen",
     "settings.fixModels": "Fix-Modelle",
     "settings.refresh": "Aktualisieren",
@@ -986,8 +1423,45 @@ _GERMAN = {
     "reviews.copied": "Kopiert",
     "reviews.focus": "Fokus",
     "reviews.lastModel": "Letztes Autopilot-Modell: {model}",
+    "reviews.chip.fixing": "Wird behoben",
+    "reviews.chip.reviewing": "Wird geprüft",
+    "reviews.chip.ciRunning": "CI läuft",
+    "reviews.chip.upNext": "Als Nächstes",
+    "reviews.action.byHand": "Von Hand erledigen",
+    "reviews.byHandWarning": "GitKeeper kann jederzeit damit beginnen.",
+    "reviews.owner.accessible": "PR {pr}, {chip}, {line}",
+    "reviews.owner.youTurn": "du bist dran",
+    "reviews.owner.minute": "{n} Minute",
+    "reviews.owner.minutes": "{n} Minuten",
+    "onItsWay.title": "Unterwegs",
+    "onItsWay.line": "{model} baut diese Aufgabe. Der PR erscheint hier, sobald er fertig ist.",
+    "onItsWay.build": "Bau",
+    "onItsWay.review": "Review",
+    "onItsWay.accessible": "Unterwegs, {repo} Issue {n}, {title}, Bau mit {model}, {time}",
+    "reviews.owner.runningFix": "{model} behebt das gerade · {time}",
+    "reviews.owner.runningReview": "{model} prüft das gerade · {time}",
+    "reviews.owner.stopped": "GitKeeper ist gestoppt. Starte es auf der Startseite oder "
+    "mach es von Hand.",
+    "reviews.owner.restingReview": "Alle Review-Modelle pausieren bis {time}. "
+    "Warte oder mach es von Hand.",
+    "reviews.owner.restingFix": "Alle Fix-Modelle pausieren bis {time}. "
+    "Warte oder mach es von Hand.",
+    "reviews.owner.waitingCi": "Warten auf CI",
+    "reviews.owner.nextReview": "GitKeeper prüft als Nächstes · Runde {n} von {max}",
+    "reviews.owner.nextFix": "GitKeeper behebt als Nächstes · {points}",
+    "reviews.owner.nextCiFix": "GitKeeper behebt die fehlgeschlagenen Checks als Nächstes · "
+    "Versuch {n} von {max}",
     "reviews.verdictPlaceholder": "Reviewer-Antwort einfügen – die VERDICT:-Zeile zählt",
     "reviews.workerPrompt": "Worker-Prompt",
+    "fox.open": "GitKeeper-Panel öffnen",
+    "app.switchAccount": "Konto wechseln",
+    "home.activityLog": "Aktivitätsprotokoll",
+    "reviews.waiting": "Review ausstehend",
+    "reviews.forPr": "{label} für PR #{n}",
+    "reviews.headAccessible": "Aktueller Commit {sha}",
+    "reviews.verdict": "Review-Urteil",
+    "reviews.promptExpand": "Worker-Prompt einblenden",
+    "reviews.promptCollapse": "Worker-Prompt ausblenden",
     "reviews.action.packet": "Review-Paket kopieren",
     "reviews.action.verdict": "Verdikt erfassen",
     "reviews.action.ciPrompt": "CI-Fix-Prompt kopieren",
@@ -1037,6 +1511,10 @@ _GERMAN = {
     "blocked.worker_no_progress": (
         "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst eine Korrektur "
         "oder klicke auf Zurücksetzen."
+    ),
+    "blocked.size_cap": (
+        "Die Korrektur braucht etwa {size} Zeilen; das Limit ist {limit}. Teile die Arbeit in "
+        "ein zweites Issue auf oder pushe selbst eine kleinere Korrektur."
     ),
     "blocked.review_failing": (
         "Das automatische Review schlug 3-mal fehl. Prüfe die Review-Modelle in den "
@@ -1109,23 +1587,118 @@ _GERMAN = {
     "config.urlKinds": "Nur Repository-, tree- oder Pull-Request-URLs werden akzeptiert.",
     "config.prNumber": "Die Pull-Request-Nummer fehlt oder ist ungültig.",
     "config.checksPerRepository": "required_checks braucht nicht-leere Namen für jedes Repository.",
+    "config.checksUnwatched": (
+        "required_checks nennt {repository}, das nicht überwacht wird. Trage es in config.toml "
+        "unter repositories ein oder lösche seine Zeile unter [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks hat keine Zeile für {repository}, seine Prüfungen fehlen. Ergänze in "
+        "config.toml eine unter [required_checks]; [] heißt keine Prüfungen."
+    ),
     "config.ownerLogin": "owner muss ein gültiger GitHub-Login sein.",
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
     "tray.quit": "GitKeeper beenden",
-    "nextTask.open": "Issue öffnen",
     "nextTask.waitingOn": "Wartet auf {n}",
     "nextTask.start": "Builder starten",
-    "nextTask.footnote": "Vom Eigentümer gestartet: eine Aufgabe, ein PR; du mergest.",
-    "nextTask.none": "Keine bereite Aufgabe — die nächste ist blockiert oder in Review.",
-    "nextTask.paused": "Autopilot ist pausiert.",
+    "nextTask.paused": "Autopilot ist aus. Schalte ihn zum Bauen ein.",
+    "nextTask.signingIn": "Wartet auf die Anmeldung",
+    "nextTask.signIn": "Zum Bauen anmelden",
     "nextTask.noPrompt": "Kein Worker-Prompt verfügbar.",
     "nextTask.dialogTitle": "Builder starten?",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\nEine Aufgabe, kein Merge. Öffnet PR.",
-    "nextTask.after": "Danach: {title} #{n}",
-    "nextTask.eyebrow": "ALS NÄCHSTES · {repo}",
-    "nextTask.starting": "Startet…",
     "nextTask.busy": "Builder läuft.",
+    "builder.stuck": "#{n} steckt vielleicht fest",
+    "builder.stuckLine": "Seit 5 min kein Lebenszeichen · Stopp bei {timeout} min",
+    "builder.building": "Bau von #{n} · {title}",
+    "queue.openedToday": "heute eröffnet",
+    "queue.openedYesterday": "gestern eröffnet",
+    "queue.openedDays": "vor {n} Tagen eröffnet",
+    "builder.secondsAgo": "vor {n} s",
+    "builder.minutesAgo": "vor {n} min",
+    "builder.stopped": "Der Bau von #{n} wurde gestoppt",
+    "builder.resting": "Modelle zurück um {time}",
+    "builder.restingLine": "Alle Build-Modelle haben ihr Limit erreicht",
+    "builder.waitingLine": "{repo} #{n} ist durch #{blocker} blockiert",
+    "builder.ready": "Als Nächstes #{n} · {title}",
+    "builder.readyLine": "Auf Branch {branch}",
+    "builder.empty": "Nichts zu bauen",
+    "builder.emptyLine": "Versieh ein Issue mit dem Label „task“ und es kommt in die Warteschlange",
+    "builder.tookOver": "hat von {model} übernommen",
+    "problem.review.unreadable.title": "Die Review-Antwort war nicht lesbar",
+    "problem.review.unreadable.step": (
+        "Klicke auf Zurücksetzen, um das Review zu wiederholen. Passiert es mit diesem Modell "
+        "öfter, setze es bei den Review-Modellen weiter nach unten."
+    ),
+    "problem.review.asks_missing.title": "Eine Review-Antwort ließ eine frühere Bitte aus",
+    "problem.review.asks_missing.step": (
+        "Klicke auf Starten, um fortzufahren. Passiert es mit diesem Modell öfter, setze es bei "
+        "den Review-Modellen weiter nach unten."
+    ),
+    "problem.review.failing.title": "Das automatische Review schlug 3-mal fehl",
+    "problem.review.failing.step": (
+        "Prüfe die Review-Modelle in den Einstellungen und klicke auf Zurücksetzen."
+    ),
+    "problem.review.model_failed.title": "Ein Modell ist bei einem Review fehlgeschlagen",
+    "problem.review.model_failed.step": (
+        "Warte auf den nächsten Versuch, er startet von selbst. Schlägt dieses Modell weiter "
+        "fehl, setze es bei den Review-Modellen weiter nach unten."
+    ),
+    "problem.review.models_resting.title": "Alle Review-Modelle pausieren",
+    "problem.review.models_resting.step": (
+        "Warte, bis eines zurück ist, oder füge in den Einstellungen ein Modell eines anderen "
+        "Anbieters hinzu."
+    ),
+    "problem.model.limit.title": "Ein Modell hat sein Nutzungslimit erreicht",
+    "problem.model.limit.step": (
+        "Warte, bis das Limit zurückgesetzt wird, oder füge in den Einstellungen ein Modell eines "
+        "anderen Anbieters hinzu."
+    ),
+    "problem.model.timeout.title": "Ein Modell brauchte zu lange und wurde gestoppt",
+    "problem.model.timeout.step": (
+        "Lass GitKeeper es erneut versuchen. Ist dieses Modell oft zu langsam, setze es in den "
+        "Einstellungen in seiner Liste weiter nach unten."
+    ),
+    "problem.opencode.version.title": (
+        "GitKeeper kann die installierte OpenCode-Version nicht verwenden"
+    ),
+    "problem.opencode.version.step": "Installiere OpenCode Version 1 und klicke dann auf Starten.",
+    "problem.worker.failed.title": "Ein Modell konnte einen Fix nicht abschließen",
+    "problem.worker.failed.step": (
+        "Öffne das Protokoll, um den Grund zu sehen. Schlägt dieses Modell weiter fehl, setze es "
+        "bei den Fix-Modellen in den Einstellungen weiter nach unten."
+    ),
+    "problem.worker.no_push.title": "Ein Modell war fertig, ohne einen Fix zu pushen",
+    "problem.worker.no_push.step": (
+        "Öffne den PR, um zu sehen, was noch verlangt wird. Pushe selbst einen Fix oder klicke "
+        "auf Zurücksetzen, wenn der PR blockiert ist."
+    ),
+    "reviewer.fixingCi": "Behebt die CI von #{n}",
+    "reviewer.fixing": "Behebt #{n} · {points}",
+    "reviewer.point": "{n} Review-Punkt",
+    "reviewer.points": "{n} Review-Punkte",
+    "reviewer.reviewing": "Prüft #{n} · {title}",
+    "reviewer.attempt": "Versuch {n} von {max}",
+    "reviewer.round": "Runde {n} von {max}",
+    "reviewer.buildModel": "behebt mit einem Build-Modell",
+    "reviewer.stuckLine": "Seit 5 min kein Lebenszeichen",
+    "reviewer.idle": "Keine offenen PRs",
+    "reviewer.idleLine": "Reviews starten, sobald die CI grün ist",
+    "reviewer.ready": "#{n} ist bereit zum Mergen",
+    "reviewer.approved": "genehmigt in Runde {n}",
+    "reviewer.merge": "Prüfen und mergen",
+    "reviewer.blocked": "#{n} ist blockiert",
+    "reviewer.outOfRounds": "Offener Punkt nach {n} Review-Runden",
+    "reviewer.open": "In Reviews öffnen",
+    "reviewer.nextReview": "Als Nächstes · Review von #{n}",
+    "reviewer.nextFix": "Als Nächstes · Fix für #{n}",
+    "reviewer.stopped": "Von dir gestoppt · {what}",
+    "reviewer.waitsReview": "#{n} wartet auf ein Review",
+    "reviewer.waitsFix": "#{n} wartet auf einen Fix",
+    "reviewer.stoppedLine": "Es läuft nichts, bis du startest",
+    "reviewer.restingLine": "Alle Review-Modelle haben ihr Limit erreicht",
+    "reviewer.waitingCi": "Warten auf die CI von #{n}",
+    "reviewer.ciLine": "Die Checks laufen noch",
 }
 
 _CHINESE = {
@@ -1133,6 +1706,17 @@ _CHINESE = {
     "home.hint": "点击狐狸打开面板",
     "home.start": "开始",
     "home.stop": "停止",
+    "home.builder": "构建",
+    "home.reviewer": "审查",
+    "home.stopping.fix": "正在停止… 正在结束 {model} 对 #{n} 的修复",
+    "home.stopping.review": "正在停止… 正在结束 {model} 对 #{n} 的审查",
+    "home.stopping.build": "正在停止… 正在结束 {model} 对 #{n} 的构建",
+    "home.nothingRuns": "已停止。没有任何任务在运行。",
+    "footer.build": "正在用 {model} 构建 #{n}",
+    "footer.review": "正在用 {model} 审查 #{n}",
+    "footer.fix": "正在用 {model} 修复 #{n}",
+    "footer.fix_ci": "正在用 {model} 修复 #{n} 的 CI",
+    "nextTask.stopped": "已由你停止",
     "home.auth": "登录",
     "home.signedIn": "已登录",
     "home.signedOut": "未登录",
@@ -1145,10 +1729,6 @@ _CHINESE = {
     "home.thirdRetry": "第三次重试（本地）",
     "home.runRetry": "运行重试",
     "home.noActivity": "暂无活动。",
-    "home.reviewRound": "审查 {n} / {max}",
-    "home.reReviewRound": "重新审查 {n} / {max}",
-    "home.reviewRoundAccessible": "PR {pr} 第 {n} 轮审查，共 {max} 轮",
-    "home.reReviewRoundAccessible": "PR {pr} 第 {n} 轮重新审查，共 {max} 轮",
     "quota.header": "OpenCode Go 套餐 · 实时",
     "usage.header": "GitKeeper 用量",
     "usage.today": "今天",
@@ -1241,6 +1821,9 @@ _CHINESE = {
     "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUp": "上移",
     "settings.moveDown": "下移",
+    "settings.moveUpNamed": "上移 {name}",
+    "settings.moveDownNamed": "下移 {name}",
+    "settings.removeNamed": "移除 {name}",
     "settings.addModel": "添加模型",
     "settings.fixModels": "修复模型",
     "settings.refresh": "刷新",
@@ -1255,8 +1838,41 @@ _CHINESE = {
     "reviews.copied": "已复制",
     "reviews.focus": "焦点",
     "reviews.lastModel": "上次的自动驾驶模型：{model}",
+    "reviews.chip.fixing": "修复中",
+    "reviews.chip.reviewing": "审查中",
+    "reviews.chip.ciRunning": "CI 运行中",
+    "reviews.chip.upNext": "接下来",
+    "reviews.action.byHand": "手动处理",
+    "reviews.byHandWarning": "GitKeeper 随时可能开始处理。",
+    "reviews.owner.accessible": "PR {pr}，{chip}，{line}",
+    "reviews.owner.youTurn": "轮到你",
+    "reviews.owner.minute": "{n} 分钟",
+    "reviews.owner.minutes": "{n} 分钟",
+    "onItsWay.title": "即将到来",
+    "onItsWay.line": "{model} 正在构建此任务。完成后，它的 PR 会显示在这里。",
+    "onItsWay.build": "构建",
+    "onItsWay.review": "审查",
+    "onItsWay.accessible": "即将到来，{repo} issue {n}，{title}，正在用 {model} 构建，{time}",
+    "reviews.owner.runningFix": "{model} 正在修复 · {time}",
+    "reviews.owner.runningReview": "{model} 正在审查 · {time}",
+    "reviews.owner.stopped": "GitKeeper 已停止。请在“主页”启动，或手动处理。",
+    "reviews.owner.restingReview": "所有审查模型都在休息，直到 {time}。请等待或手动处理。",
+    "reviews.owner.restingFix": "所有构建模型都在休息，直到 {time}。请等待或手动处理。",
+    "reviews.owner.waitingCi": "等待 CI",
+    "reviews.owner.nextReview": "GitKeeper 接下来审查 · 第 {n} 轮，共 {max} 轮",
+    "reviews.owner.nextFix": "GitKeeper 接下来修复 · {points}",
+    "reviews.owner.nextCiFix": "GitKeeper 接下来修复失败的检查 · 第 {n} 次，共 {max} 次",
     "reviews.verdictPlaceholder": "粘贴审查者的回复 — 会读取 VERDICT: 行",
     "reviews.workerPrompt": "工作提示",
+    "fox.open": "打开 GitKeeper 面板",
+    "app.switchAccount": "切换账号",
+    "home.activityLog": "活动日志",
+    "reviews.waiting": "有待处理的审查",
+    "reviews.forPr": "PR #{n}：{label}",
+    "reviews.headAccessible": "当前提交 {sha}",
+    "reviews.verdict": "审查结论",
+    "reviews.promptExpand": "展开工作提示",
+    "reviews.promptCollapse": "收起工作提示",
     "reviews.action.packet": "复制审查包",
     "reviews.action.verdict": "记录结论",
     "reviews.action.ciPrompt": "复制 CI 修复提示",
@@ -1297,6 +1913,10 @@ _CHINESE = {
         "以下必需检查从未运行：{checks}。请将设置中的名称与 GitHub 工作流核对。"
     ),
     "blocked.worker_no_progress": "代理尝试了两次，但没有推送修复。请自行推送，或点击“重置”重试。",
+    "blocked.size_cap": (
+        "修复大约需要 {size} 行，上限是 {limit} 行。请把工作拆分到第二个 issue，"
+        "或自行推送更小的修复。"
+    ),
     "blocked.review_failing": "自动审查失败了 3 次。请在设置中检查审查模型，然后点击“重置”。",
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
@@ -1346,23 +1966,102 @@ _CHINESE = {
     "config.urlKinds": "只接受仓库、tree 或 pull request URL。",
     "config.prNumber": "缺少 pull request 编号或编号无效。",
     "config.checksPerRepository": "required_checks 必须为每个仓库提供非空名称。",
+    "config.checksUnwatched": (
+        "required_checks 中的 {repository} 未被监视。请在 config.toml 中将其加入 repositories，"
+        "或删除 [required_checks] 下对应的行。"
+    ),
+    "config.checksMissing": (
+        "required_checks 中没有 {repository} 的行，缺少其检查。请在 config.toml 的 "
+        "[required_checks] 下添加一行；[] 表示没有检查。"
+    ),
     "config.ownerLogin": "owner 必须是有效的 GitHub 登录名。",
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",
     "tray.quit": "退出 GitKeeper",
-    "nextTask.open": "打开 Issue",
     "nextTask.waitingOn": "等待 {n}",
     "nextTask.start": "启动构建器",
-    "nextTask.footnote": "由所有者触发：一个任务，一个 PR；由你合并。",
-    "nextTask.none": "没有就绪任务 — 下一个任务被阻塞或正在审查。",
-    "nextTask.paused": "自动导航已暂停。",
+    "nextTask.paused": "自动驾驶已关闭。开启后才能构建。",
+    "nextTask.signingIn": "正在等待登录",
+    "nextTask.signIn": "请登录后再构建",
     "nextTask.noPrompt": "没有可用的 worker 提示。",
     "nextTask.dialogTitle": "启动构建器？",
     "nextTask.dialogBody": "{repo} #{n} · {branch} · {model}\n一个任务，不合并。worker 开 PR。",
-    "nextTask.after": "此任务之后：{title} #{n}",
-    "nextTask.eyebrow": "接下来 · {repo}",
-    "nextTask.starting": "正在启动…",
     "nextTask.busy": "构建器正在运行。",
+    "builder.stuck": "#{n} 可能卡住了",
+    "builder.stuckLine": "5 分钟没有动静 · {timeout} 分钟后停止",
+    "builder.building": "正在构建 #{n} · {title}",
+    "queue.openedToday": "今天创建",
+    "queue.openedYesterday": "昨天创建",
+    "queue.openedDays": "{n} 天前创建",
+    "builder.secondsAgo": "{n} 秒前",
+    "builder.minutesAgo": "{n} 分钟前",
+    "builder.stopped": "#{n} 的构建已停止",
+    "builder.resting": "模型将于 {time} 恢复",
+    "builder.restingLine": "所有构建模型都已达到上限",
+    "builder.waitingLine": "{repo} #{n} 被 #{blocker} 阻塞",
+    "builder.ready": "接下来 #{n} · {title}",
+    "builder.readyLine": "在分支 {branch} 上",
+    "builder.empty": "没有可构建的任务",
+    "builder.emptyLine": "给 Issue 加上“task”标签，它就会加入队列",
+    "builder.tookOver": "接管自 {model}",
+    "problem.review.unreadable.title": "无法读取审查回复",
+    "problem.review.unreadable.step": (
+        "点击“重置”重新审查。如果这个模型经常这样，请在审查模型列表中把它下移。"
+    ),
+    "problem.review.asks_missing.title": "审查回复漏掉了之前的一项要求",
+    "problem.review.asks_missing.step": (
+        "点击“开始”继续。如果这个模型经常这样，请在审查模型列表中把它下移。"
+    ),
+    "problem.review.failing.title": "自动审查失败了 3 次",
+    "problem.review.failing.step": "请在设置中检查审查模型，然后点击“重置”。",
+    "problem.review.model_failed.title": "模型在审查时失败",
+    "problem.review.model_failed.step": (
+        "请等待下一次尝试，它会自动开始。如果这个模型一直失败，请在审查模型列表中把它下移。"
+    ),
+    "problem.review.models_resting.title": "所有审查模型都在休息",
+    "problem.review.models_resting.step": "请等待其中一个恢复，或在设置中添加其他提供商的模型。",
+    "problem.model.limit.title": "模型达到了使用上限",
+    "problem.model.limit.step": "请等待上限重置，或在设置中添加其他提供商的模型。",
+    "problem.model.timeout.title": "模型用时过长，已被停止",
+    "problem.model.timeout.step": (
+        "让 GitKeeper 再试一次。如果这个模型经常太慢，请在设置中把它在列表里下移。"
+    ),
+    "problem.opencode.version.title": "GitKeeper 无法使用已安装的 OpenCode 版本",
+    "problem.opencode.version.step": "请安装 OpenCode 1 版，然后点击“开始”。",
+    "problem.worker.failed.title": "模型未能完成修复",
+    "problem.worker.failed.step": (
+        "打开日志查看原因。如果这个模型一直失败，请在设置的修复模型中把它下移。"
+    ),
+    "problem.worker.no_push.title": "模型结束时没有推送修复",
+    "problem.worker.no_push.step": (
+        "打开 PR 查看还需要什么。请自行推送修复；如果 PR 被阻塞，请点击“重置”。"
+    ),
+    "reviewer.fixingCi": "正在修复 #{n} 的 CI",
+    "reviewer.fixing": "正在修复 #{n} · {points}",
+    "reviewer.point": "{n} 个审查意见",
+    "reviewer.points": "{n} 个审查意见",
+    "reviewer.reviewing": "正在审查 #{n} · {title}",
+    "reviewer.attempt": "第 {n} 次，共 {max} 次",
+    "reviewer.round": "第 {n} 轮，共 {max} 轮",
+    "reviewer.buildModel": "用构建模型修复",
+    "reviewer.stuckLine": "5 分钟没有动静",
+    "reviewer.idle": "没有打开的 PR",
+    "reviewer.idleLine": "CI 通过后开始审查",
+    "reviewer.ready": "#{n} 可以合并了",
+    "reviewer.approved": "第 {n} 轮通过",
+    "reviewer.merge": "查看并合并",
+    "reviewer.blocked": "#{n} 已受阻",
+    "reviewer.outOfRounds": "{n} 轮审查后仍有未解决的意见",
+    "reviewer.open": "在“审查”中打开",
+    "reviewer.nextReview": "接下来 · 审查 #{n}",
+    "reviewer.nextFix": "接下来 · 修复 #{n}",
+    "reviewer.stopped": "已由你停止 · {what}",
+    "reviewer.waitsReview": "#{n} 等待审查",
+    "reviewer.waitsFix": "#{n} 等待修复",
+    "reviewer.stoppedLine": "在你启动之前不会运行任何任务",
+    "reviewer.restingLine": "所有审查模型都已达到上限",
+    "reviewer.waitingCi": "等待 #{n} 的 CI",
+    "reviewer.ciLine": "检查仍在运行",
 }
 
 _CATALOGUES = {

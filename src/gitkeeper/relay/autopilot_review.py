@@ -9,10 +9,11 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gitkeeper.relay import ladder
+from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
-from gitkeeper.relay.opencode import RunResult, build_argv, run_opencode
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv, run_opencode
 from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.verdict import (
     VerdictError,
     parse_follow_up_asks,
@@ -94,6 +95,8 @@ def review_once(
         except Exception:
             give_back("review failed")
             raise
+        finally:
+            live_steps.end("reviewer")
 
 
 def _prepare(folder: Path, packet_text: str) -> Callable[..., list[str]]:
@@ -164,15 +167,21 @@ class _Review:
     tick: Callable[[], datetime]
 
     def _call(self, model: str, argv: list[str]) -> _CallOutcome:
+        record = self.store.get(self.repository, self.number)
+        repo, num = self.repository, self.number
+        live_steps.begin_run("reviewer", "review", model, repo, num, record.title)
+        started = self.tick()
         result = self.runner(
             argv,
             timeout_s=self.autopilot.review_timeout_s,
             limit_patterns=self.autopilot.limit_patterns,
+            on_step=lambda text: live_steps.step("reviewer", text),
         )
         at = self.tick()
-        self.store.record_run_usage(
-            at, self.repository, self.number, "review", model, result.usage, result.error_kind
-        )
+        record_run(self.store, "review", repo, num, model, argv, result, started, at)
+        if result.error_kind == INTERRUPTED:
+            self.actions.review_failed(self.repository, self.number, "stopped by the owner")
+            return _CallOutcome(status="review stopped")
         name = ladder.short_name(model)
         if result.error_kind == "limit":
             ladder.on_result(self.store, model, result, at, self.autopilot.retry_after_minutes)

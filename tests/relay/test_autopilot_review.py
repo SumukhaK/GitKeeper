@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -86,7 +87,7 @@ class FakeRunner:
         self.results = list(results)
         self.calls = []
 
-    def __call__(self, argv, *, timeout_s, limit_patterns):
+    def __call__(self, argv, *, timeout_s, limit_patterns, **kwargs):
         self.calls.append(argv)
         folder = Path(argv[argv.index("--dir") + 1])
         self.files = {item.name: item.read_text(encoding="utf-8") for item in folder.iterdir()}
@@ -144,6 +145,7 @@ def test_addendum_makes_the_reviewer_the_owner():
     text = autopilot_review_addendum()
     assert "For the owner" in text
     assert "decide" in text.lower()
+    assert "Re-review scope" in text
 
 
 def test_approve_path_posts_headed_review_and_records_verdict(env):
@@ -499,11 +501,39 @@ def test_every_review_call_records_its_usage_including_limits_and_failures(env):
     ]
 
 
+def saved_runs(store) -> list[tuple[str, str]]:
+    """(run_id of the usage row, the reply in the folder that id names)."""
+    with closing(sqlite3.connect(store.path)) as db:
+        ids = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")]
+    runs = store.path.parent / "runs"
+    return [(i, (runs / i / "reply.md").read_text(encoding="utf-8")) for i in ids if i]
+
+
+def test_every_attempt_is_saved_also_an_unreadable_one_and_linked_to_its_usage(env):
+    status = run(env, FakeRunner(ok("no verdict"), LIMIT, ok(APPROVE)))
+
+    assert status == "approved by claude-sonnet-5-5"
+    runs = saved_runs(env.store)
+    assert [reply for _, reply in runs] == ["no verdict", "", APPROVE]
+    assert len({run_id for run_id, _ in runs}) == 3
+    folder = env.store.path.parent / "runs" / runs[0][0]
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert (meta["kind"], meta["repository"], meta["number"]) == ("review", REPO, 18)
+    assert (meta["model"], meta["outcome"]) == (OPUS, "ok")
+
+
+def test_nothing_is_saved_when_the_owner_turned_keeping_runs_off(env):
+    env.store.set_setting("diagnostics.keep_runs", "false")
+    run(env, FakeRunner(ok(APPROVE)))
+    assert saved_runs(env.store) == []
+    assert not (env.store.path.parent / "runs").exists()
+
+
 def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
     end = NOW + timedelta(minutes=8)
     current = [NOW]
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         current[0] = end
         return RunResult("", "limit", "monthly, resets in 3d")
 
@@ -547,7 +577,7 @@ def test_packet_diff_is_pinned_to_the_reviewed_head(env):
 def test_a_push_during_the_review_refuses_the_verdict(env):
     pushed = "c" * 40
 
-    def push_then_approve(argv, *, timeout_s, limit_patterns):
+    def push_then_approve(argv, *, timeout_s, limit_patterns, **kwargs):
         env.github.get_pr_details = lambda repository, number: PrDetails(
             number, "t", "", "u", pushed, "f", repository, "SumukhaK", False, True, False, None
         )
@@ -563,3 +593,23 @@ def test_a_push_during_the_review_refuses_the_verdict(env):
         Phase.awaiting_verdict,
         None,
     )
+
+
+def event_kinds(store):
+    db = sqlite3.connect(store.path)
+    try:
+        return [kind for (kind,) in db.execute("SELECT kind FROM events")]
+    finally:
+        db.close()
+
+
+def test_stop_during_a_review_costs_nothing_and_the_same_review_runs_again(env):
+    before = env.store.get(REPO, 18)
+
+    for _ in range(3):
+        assert run(env, FakeRunner(RunResult("", "interrupted", ""))) == "review stopped"
+
+    assert env.store.get(REPO, 18) == before
+    assert event_kinds(env.store) == [] and env.github.comments == []
+
+    assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")

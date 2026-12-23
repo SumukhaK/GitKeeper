@@ -129,7 +129,8 @@ def autopilot_review_addendum() -> str:
         "You are reviewing under GitKeeper autopilot, so you are also the owner. "
         'Decide every "For the owner" item yourself, state each decision in your review, '
         "and never leave one open. The review packet is attached as packet.md; review the "
-        "pull request it describes and end your reply with the verdict block."
+        "pull request it describes and end your reply with the verdict block. If the packet "
+        "starts with a Re-review scope section, that section decides what may block."
     )
 
 
@@ -138,15 +139,18 @@ def autopilot_push_addendum(branch: str) -> str:
     return (
         "You are fixing under GitKeeper autopilot. Commit on this branch and push with "
         f"`git push origin HEAD:{branch}`; never push to another branch, never "
-        "force-push, never merge."
+        "force-push, never merge.\n\n"
+        "If the fix cannot fit the pull request's limit on changed lines, push nothing and end "
+        "your reply with this one line, in plain text: `BLOCKED: size_cap <measured>/<limit>`. "
+        "Both are whole numbers of changed lines, never of files."
     )
 
 
-def builder_addendum(branch: str, base_branch: str) -> str:
+def builder_addendum(branch: str, base_branch: str, *, resumed: bool = False) -> str:
     """The one set of git rules for a build; it replaces the task prompt's branch and PR steps."""
     _require("branch", branch)
     _require("base branch", base_branch)
-    return (
+    rules = (
         "## You run inside GitKeeper\n\n"
         "These rules replace any step above about creating a branch or opening a pull request.\n\n"
         f"- `{branch}` is already checked out here, cut from `{base_branch}`. Commit on it.\n"
@@ -156,4 +160,10 @@ def builder_addendum(branch: str, base_branch: str) -> str:
         "- End your reply with the text of the pull request: a `## What changed` section, then a "
         "`## Verification` section with the commands you ran, their output, and anything you "
         "could not check."
+    )
+    if not resumed:
+        return rules
+    return (
+        f"{rules}\n\nAn earlier run was cut off before it finished. Its unfinished work is in this "
+        "folder. Read `git status` and `git diff` first, then carry on from there."
     )

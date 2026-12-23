@@ -6,14 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from gitkeeper.relay.builder import build_once, claim
+from gitkeeper.relay import live_steps
+from gitkeeper.relay.builder import build_once, claim, end_cut_off_build
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
-from gitkeeper.relay.workspace import WorkspaceError
+from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
+from tests.relay.test_workspace import seed_bare_remote
 
 REPO = "SumukhaK/GitKeeper"
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
@@ -39,10 +41,13 @@ class FakeWorkspace:
         self.head_sha = head
         self.prepared = []
         self.pushed = []
+        self.unfinished = False
+        self.resumes = []
 
-    def prepare_new(self, repository, branch, base):
+    def prepare_new(self, repository, branch, base, *, resume, progress):
         self.prepared.append((repository, branch, base))
-        return Path("worktree"), "base"
+        self.resumes.append(resume)
+        return Path("worktree"), "base", self.unfinished and resume
 
     def head(self, worktree):
         return self.head_sha
@@ -56,7 +61,7 @@ class FakeRunner:
         self.results = list(results)
         self.calls = []
 
-    def __call__(self, argv, *, timeout_s, limit_patterns):
+    def __call__(self, argv, *, timeout_s, limit_patterns, **kwargs):
         self.calls.append(argv)
         return self.results.pop(0)
 
@@ -91,7 +96,7 @@ def store(tmp_path):
     store.close()
 
 
-def run(store, workspace=None, github=None, runner=None, paused=None):
+def run(store, workspace=None, github=None, runner=None, paused=None, progress=None):
     return build_once(
         task(),
         store,
@@ -101,7 +106,19 @@ def run(store, workspace=None, github=None, runner=None, paused=None):
         runner=runner or FakeRunner(RunResult("Implemented.", "none", "")),
         now=NOW,
         paused=paused,
+        progress=progress,
     )
+
+
+def test_build_shows_live_steps_and_clears_them(store):
+    def runner(argv, *, on_step, **kwargs):
+        assert live_steps.current("builder").text == "Starting"
+        on_step("Running tests")
+        assert live_steps.current("builder").text == "Running tests"
+        return RunResult("Implemented.", "none", "")
+
+    assert run(store, runner=runner).startswith("opened ")
+    assert live_steps.current("builder") is None
 
 
 def test_build_claims_opens_one_pr_and_releases(store):
@@ -152,7 +169,7 @@ def test_no_commit_says_why_opens_no_pr_and_the_next_start_runs(store):
 
 def test_a_git_failure_is_recorded_and_the_next_start_runs(store):
     class Broken(FakeWorkspace):
-        def prepare_new(self, repository, branch, base):
+        def prepare_new(self, repository, branch, base, **kwargs):
             raise WorkspaceError("disk full")
 
     with pytest.raises(WorkspaceError):
@@ -167,7 +184,7 @@ def test_paused_refuses_without_claiming(store):
     assert claim(store, REPO) is None
 
 
-def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store):
+def test_a_stop_between_two_models_names_the_earlier_failure_and_releases_the_claim(store):
     paused = [False]
     calls = []
     github, workspace = FakeGitHub(), FakeWorkspace()
@@ -176,7 +193,7 @@ def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store
         autopilot=replace(CONFIG.autopilot, worker_models=(FLASH, "opencode-go/glm-5.3")),
     )
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         calls.append(argv)
         paused[0] = True
         return RunResult("", "limit", "429 rate limit")
@@ -192,12 +209,27 @@ def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store
         paused=lambda: paused[0],
     )
 
-    assert status == "paused"
+    reason = "deepseek-v4.1-flash: 429 rate limit"
+    assert status == f"stopped: {reason}"
     assert len(calls) == 1
     assert store.count_events(REPO, 308, "builder_start", BRANCH) == 1
-    assert store.count_events(REPO, 308, "builder_failed", "paused") == 0
+    assert store.count_events(REPO, 308, "builder_stopped", f"Stopped by you · {reason}") == 1
+    assert store.last_build_failure() is None
     assert claim(store, REPO) is None
     assert workspace.pushed == [] and github.pulls == []
+
+
+def test_a_build_ended_by_stop_is_no_failure_and_the_next_start_runs(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    status = run(store, workspace, github, FakeRunner(RunResult("", "interrupted", "")))
+
+    assert status == "stopped"
+    assert store.count_events(REPO, 308, "builder_stopped", "Stopped by you") == 1
+    assert store.last_build_failure() is None
+    assert claim(store, REPO) is None
+    assert workspace.pushed == [] and github.pulls == []
+    assert run(store, workspace, github).startswith("opened ")
 
 
 def test_the_worker_gets_one_set_of_git_rules(store):
@@ -283,7 +315,7 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
     message = "Free usage limit reached (weekly, resets in 2d 12h)"
     github, workspace = FakeGitHub(), FakeWorkspace()
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         current[0] = end
         return RunResult("", "limit", message)
 
@@ -304,3 +336,148 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
     assert store.count_events(REPO, 308, "builder_failed", reason) == 1
     assert store.resting_models(end) == {FLASH: end + timedelta(days=2, hours=12)}
     assert workspace.pushed == [] and github.pulls == []
+
+
+def timed_out():
+    return FakeRunner(RunResult("", "other", "timeout"))
+
+
+def test_a_timed_out_build_is_carried_on_with_its_files(store, tmp_path):
+    remote, _ = seed_bare_remote(tmp_path)
+    clone_url = f"https://github.com/{REPO}.git"
+
+    def git(argv):
+        return _git([str(remote) if part == clone_url else part for part in argv])
+
+    workspace = Workspace(tmp_path / "root", run=git)
+    github = FakeGitHub()
+    github.integration_branch = lambda repository: "main"
+    folder = workspace.root / "SumukhaK__GitKeeper__build"
+
+    def cut_off(argv, **kwargs):
+        (folder / "half.txt").write_text("half", encoding="utf-8")
+        return RunResult("", "other", "timeout")
+
+    seen = []
+
+    def second(argv, **kwargs):
+        seen.append(((folder / "half.txt").read_text(encoding="utf-8"), argv[-1]))
+        return RunResult("", "other", "timeout")
+
+    assert run(store, workspace, github, cut_off) == "failed: timeout"
+    lines = []
+    run(store, workspace, github, second, progress=lines.append)
+
+    ((text, message),) = seen
+    assert text == "half" and "An earlier run was cut off" in message
+    assert "#308: carrying on from the last build's files" in lines
+    assert store.count_events(REPO, 308, "builder_resumed", BRANCH) == 1
+
+
+def test_a_fresh_build_says_nothing_about_an_earlier_run(store):
+    runner = FakeRunner(RunResult("Implemented.", "none", ""))
+
+    run(store, runner=runner)
+
+    assert "An earlier run" not in runner.calls[0][-1]
+    assert store.count_events(REPO, 308, "builder_resumed", BRANCH) == 0
+
+
+def test_the_start_after_two_resumes_is_fresh_and_the_count_begins_again(store):
+    workspace = FakeWorkspace()
+    workspace.unfinished = True
+
+    for _ in range(4):
+        run(store, workspace, runner=timed_out())
+
+    assert workspace.resumes == [True, True, False, True]
+
+
+def test_a_build_that_opens_a_pr_sets_the_resume_count_back(store):
+    workspace = FakeWorkspace()
+    workspace.unfinished = True
+    run(store, workspace, runner=timed_out())
+
+    assert run(store, workspace).startswith("opened ")
+    for _ in range(3):
+        run(store, workspace, runner=timed_out())
+
+    assert workspace.resumes == [True, True, True, True, False]
+
+
+CUT_OFF = "GitKeeper closed while this build was running"
+
+
+def failures(store):
+    db = sqlite3.connect(store.path)
+    try:
+        query = "SELECT number, detail FROM events WHERE kind = 'builder_failed'"
+        return db.execute(query).fetchall()
+    finally:
+        db.close()
+
+
+def leave_claim(store, **claimed):
+    store.record_event(REPO, 308, "builder_start", BRANCH, at=NOW)
+    store.set_setting(f"builder_claim/{REPO}", json.dumps({"number": 308, **claimed}))
+
+
+def test_a_claim_left_at_startup_is_recorded_as_a_cut_off_build_once(store):
+    leave_claim(store, started_at=NOW.isoformat())
+
+    end_cut_off_build(store, REPO)
+    end_cut_off_build(store, REPO)
+
+    detail = f"{CUT_OFF} (started {NOW.astimezone():%Y-%m-%d %H:%M})."
+    assert failures(store) == [(308, detail)]
+    assert store.last_build_failure() == (REPO, 308, detail)
+    assert claim(store, REPO) is None
+    assert run(store).startswith("opened ")
+
+
+@pytest.mark.parametrize("started_at", [{}, {"started_at": "yesterday"}, {"started_at": None}])
+def test_a_cut_off_build_without_a_readable_start_time_is_still_recorded(store, started_at):
+    leave_claim(store, **started_at)
+
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == [(308, f"{CUT_OFF}.")]
+
+
+@pytest.mark.parametrize("raw", ["", "not json", "[]", "{}", '{"number": "308"}'])
+def test_no_claim_or_an_unreadable_one_records_nothing(store, raw):
+    store.set_setting(f"builder_claim/{REPO}", raw)
+
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == []
+    assert claim(store, REPO) is None
+
+
+def test_a_build_that_ended_by_itself_gets_no_second_event(store):
+    run(store, runner=FakeRunner(RunResult("", "other", "timeout")))
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == [(308, "timeout")]
+
+
+@pytest.mark.parametrize(
+    "outcome", ["builder_failed", "builder_no_commit", "builder_pr", "builder_stopped"]
+)
+def test_an_outcome_recorded_just_before_the_app_closed_is_kept(store, outcome):
+    leave_claim(store, started_at=NOW.isoformat())
+    store.record_event(REPO, 308, outcome, "GitKeeper is closing.", at=NOW)
+
+    end_cut_off_build(store, REPO)
+
+    assert all(CUT_OFF not in detail for _, detail in failures(store))
+    assert claim(store, REPO) is None
+
+
+def test_an_older_outcome_does_not_hide_a_cut_off_build(store):
+    run(store, runner=FakeRunner(RunResult("", "other", "timeout")))
+    leave_claim(store)
+
+    end_cut_off_build(store, REPO)
+
+    assert failures(store) == [(308, "timeout"), (308, f"{CUT_OFF}.")]

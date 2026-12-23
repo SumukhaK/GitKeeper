@@ -1,0 +1,260 @@
+"""Everything the Queue page draws: the tasks of every repository in the owner's order."""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from collections import deque
+from collections.abc import Callable, Sequence
+from contextlib import closing
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+from gitkeeper.queue.errors import QueueError, StorageUnavailable
+from gitkeeper.relay import queue_order
+from gitkeeper.relay.github_reads import TaskCandidate
+from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState, TaskKey, merge
+from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.tasks import all_candidates, blockers
+from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.role_cards import seal
+
+_HUES = 4
+_STORAGE = ""  # the errors entry that belongs to this computer, not to a repository
+
+
+@dataclass
+class _Loaded:
+    """One look at GitHub and at the saved order, which is None when it can't be read."""
+
+    tasks: list[TaskCandidate]
+    errors: dict[str, str]
+    unreadable: frozenset[str]
+    state: QueueState | None = None
+    unseen: set[TaskKey] = field(default_factory=set)
+    blocked_by: dict[TaskKey, tuple[int, ...]] = field(default_factory=dict)
+    parked: dict[str, list[dict]] = field(default_factory=dict)
+
+
+def _name(repository: str) -> str:
+    return repository.rsplit("/", 1)[-1]
+
+
+class QueueViewModel(QObject):
+    changed = Signal()
+    _loaded = Signal(object, int)
+    _save_failed = Signal(str)
+
+    def __init__(
+        self,
+        repositories: Sequence[str],
+        github,
+        open_store: Callable[[], RelayStore],
+        translator: Translator | None = None,
+        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        run_async: bool = True,
+    ) -> None:
+        super().__init__()
+        self._repositories, self._github = tuple(repositories), github
+        self._open_store = open_store  # sqlite connections stay on their own thread
+        self._translator = translator or Translator()
+        self._now, self._run_async = now, run_async
+        self._state, self._edits = QueueState(), 0
+        self._tasks: dict[TaskKey, TaskCandidate] = {}
+        self._blocked_by: dict[TaskKey, tuple[int, ...]] = {}
+        self._parked: dict[str, list] = {}
+        self._stale: frozenset[str] = frozenset()
+        self._new: set[TaskKey] = set()
+        self._seen: set[TaskKey] = set()  # since the start; a running load may not know it
+        self._errors: dict[str, str] = {}
+        self._hidden: set[str] = set()
+        self._filter, self._loading = "", False
+        self._saves: deque[Callable[[RelayStore], object]] = deque()
+        self._saving = threading.Lock()
+        self._loaded.connect(self._apply)
+        self._save_failed.connect(self._show_save_failure)
+        self._translator.changed.connect(self.changed.emit)
+
+    rows = Property("QVariantList", lambda self: self._rows(), notify=changed)
+    count = Property(int, lambda self: len(self._order()), notify=changed)
+    mode = Property(str, lambda self: self._state.mode, notify=changed)
+    groups = Property("QVariantList", lambda self: self._groups(), notify=changed)
+    loading = Property(bool, lambda self: self._loading, notify=changed)
+    parked = Property("QVariantList", lambda self: self._parked_rows(), notify=changed)
+    errors = Property(
+        "QVariantList",
+        lambda self: [{"repository": r, "message": m} for r, m in self._errors.items()],
+        notify=changed,
+    )
+
+    @Slot()
+    def refresh(self) -> None:
+        if self._loading:
+            return
+        self._loading, edits = True, self._edits
+        self.changed.emit()
+        self._start(lambda: self._loaded.emit(self._load(), edits), "gitkeeper-queue-load")
+
+    @Slot(str)
+    def setMode(self, mode: str) -> None:
+        if mode in (MIXED, GROUPED) and mode != self._state.mode:
+            self._edit(lambda state: replace(state, mode=mode))
+
+    @Slot(str)
+    def toggleRepository(self, repository: str) -> None:
+        self._hidden ^= {repository}
+        self.changed.emit()
+
+    @Slot(str)
+    def setFilter(self, text: str) -> None:
+        self._filter = text.strip().casefold()
+        self.changed.emit()
+
+    @Slot()
+    def markSeen(self) -> None:
+        """The owner has seen the queue: tasks shown until now are no longer new."""
+        tasks, self._new = self._order(), set()
+        self._seen.update(tasks)
+        self._save(lambda store: store.mark_seen(tasks))
+        self.changed.emit()
+
+    def _start(self, work: Callable[[], None], name: str) -> None:
+        if self._run_async:
+            threading.Thread(target=work, name=name, daemon=True).start()
+        else:
+            work()
+
+    def _load(self) -> _Loaded:
+        tasks, errors = all_candidates(self._repositories, self._github)
+        loaded = _Loaded(tasks, errors, frozenset(errors))
+        try:
+            with closing(self._open_store()) as store:
+                loaded.state = store.update_queue(
+                    lambda saved: merge(saved, tasks, self._repositories, loaded.unreadable)[0]
+                )
+                loaded.unseen = store.unseen_tasks()
+        except (sqlite3.Error, StorageUnavailable):
+            errors[_STORAGE] = str(StorageUnavailable())
+        for repository in self._repositories:
+            if repository not in loaded.unreadable:
+                try:
+                    self._load_details(repository, loaded)
+                except QueueError as error:
+                    errors[repository] = str(error)
+        return loaded
+
+    def _load_details(self, repository: str, loaded: _Loaded) -> None:
+        loaded.parked[repository] = [
+            self._names(repository) | {"number": issue.number, "title": issue.title}
+            for issue in self._github.parked_issues(repository)
+        ]
+        for task in loaded.tasks:
+            if task.repository == repository:
+                loaded.blocked_by[repository, task.number] = blockers(task, self._github)
+
+    def _apply(self, loaded: _Loaded, edits: int) -> None:
+        kept = {key: task for key, task in self._tasks.items() if key[0] in loaded.unreadable}
+        self._tasks = kept | {(task.repository, task.number): task for task in loaded.tasks}
+        self._blocked_by |= loaded.blocked_by
+        self._parked |= loaded.parked
+        self._stale, self._errors = loaded.unreadable, loaded.errors
+        if loaded.state is not None and edits == self._edits:
+            self._state = loaded.state
+        else:  # the order on screen is newer than the one that was read
+            self._state, _ = merge(self._state, loaded.tasks, self._repositories, self._stale)
+        # In a queue that nobody has opened yet, "new" would mark every task.
+        unseen = loaded.unseen - self._seen
+        self._new = unseen if set(self._order()) - unseen else set()
+        self._loading = False
+        self.changed.emit()
+
+    def _edit(self, change: Callable[[QueueState], QueueState]) -> None:
+        """Change the order on screen now, and the saved one in the background."""
+        self._state, self._edits = change(self._state), self._edits + 1
+        self._save(lambda store: store.update_queue(change))
+        self.changed.emit()
+
+    def _save(self, save: Callable[[RelayStore], object]) -> None:
+        self._saves.append(save)
+        self._start(self._run_saves, "gitkeeper-queue-save")
+
+    def _run_saves(self) -> None:
+        with self._saving:  # one at a time, in the order they were made
+            try:
+                with closing(self._open_store()) as store:
+                    while self._saves:
+                        self._saves.popleft()(store)
+            except (sqlite3.Error, StorageUnavailable):
+                self._save_failed.emit(str(StorageUnavailable()))
+
+    def _show_save_failure(self, message: str) -> None:
+        self._errors = self._errors | {_STORAGE: message}
+        self.changed.emit()
+
+    def _order(self) -> list[TaskKey]:
+        return [key for key in queue_order.effective_order(self._state) if key in self._tasks]
+
+    def _task_state(self, key: TaskKey) -> str:
+        if key[0] in self._stale:
+            return "stale"
+        task = self._tasks[key]
+        if self._blocked_by.get(key, task.open_blockers or not task.blockers_known):
+            return "blocked"
+        return "new" if key in self._new else "ready"
+
+    def _rows(self) -> list[dict]:
+        rows, has_next = [], False
+        for position, key in enumerate(self._order(), 1):
+            state = self._task_state(key)
+            if state in ("new", "ready") and not has_next:
+                state, has_next = "next", True
+            if self._shown(key):
+                rows.append(self._row(key, position, state))
+        return rows
+
+    def _shown(self, key: TaskKey) -> bool:
+        repository, number = key
+        text = f"{_name(repository)} #{number} {self._tasks[key].title}".casefold()
+        return repository not in self._hidden and self._filter in text
+
+    def _names(self, repository: str) -> dict:
+        hue = self._repositories.index(repository) % _HUES
+        return {
+            "repository": repository,
+            "name": _name(repository),
+            "seal": seal(repository),
+            "hue": hue,
+        }
+
+    def _parked_rows(self) -> list[dict]:
+        return [row for name in self._repositories for row in self._parked.get(name, ())]
+
+    def _row(self, key: TaskKey, position: int, state: str) -> dict:
+        (repository, number), task = key, self._tasks[key]
+        opened = self._opened(task.created_at)
+        return self._names(repository) | {
+            "key": f"{repository}#{number}",
+            "number": number,
+            "title": task.title,
+            "meta": f"{_name(repository)} · #{number} · {opened}",
+            "position": position,
+            "state": state,
+            "blockedBy": list(self._blocked_by.get(key, ())),
+        }
+
+    def _opened(self, created_at: str) -> str:
+        opened = datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone()
+        days = (self._now().astimezone().date() - opened.date()).days
+        if days < 2:
+            return self._translator.text(f"queue.opened{'Yesterday' if days == 1 else 'Today'}")
+        return self._translator.message("queue.openedDays", {"n": days})
+
+    def _groups(self) -> list[dict]:
+        tasks = [repository for repository, _ in self._order()]
+        return [
+            self._names(repository)
+            | {"count": tasks.count(repository), "shown": repository not in self._hidden}
+            for repository in self._state.group_order
+        ]

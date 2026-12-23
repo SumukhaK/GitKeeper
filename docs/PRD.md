@@ -62,7 +62,8 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
    *approve* or *changes requested*.
 6. **Changes requested.** GitKeeper records the review on the PR as a comment and prepares the
    change request for the worker on the same branch. The worker updates the PR and the loop
-   returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
+   returns to step 2. A second review checks the earlier points, the fix and anything serious; small new
+   points become follow-ups. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
 7. **Approved.** GitKeeper shows "ready to merge". I click Merge. Autopilot never merges.
 8. **After merge.** GitKeeper closes the linked issue, also when the PR merged into `develop`. GitKeeper shows the next open issue with a
    ready-to-copy worker prompt. The owner can press **Start builder** to run that one task.
@@ -123,11 +124,23 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - **Less cleaning up:** GitKeeper closes the issue after a merge into `develop` and removes the work folders
   of finished PRs. A model limit names the model and when it is back.
 
-## Upcoming: new Home cards and Kitsune (agreed 2026-12-20, from v0.1.7)
+## Shipped in v0.1.7 (2026-12-23)
 
-Home gets two permanent cards, Builder and Reviewer, that show what each is doing right now and with which
-model. Kitsune becomes a real fox who walks around Home. Design: [`design/final/`](design/final/README.md).
-Tasks: #607–#611 and #615–#618 in [`TRACKER.md`](TRACKER.md).
+- **Home shows who is doing what:** two permanent cards, Builder and Reviewer, name the model, the task or PR,
+  the latest real step and the time. Reviews lists a build that is on its way.
+- **Stop ends the running model**, and that never counts as a failed try. A build that was cut off is
+  reported, and Start builder carries on from its files.
+- **Second reviews finish:** they block only on an earlier point, the fix, or something serious. The rest
+  becomes follow-ups. A fix that can't fit the PR size limit stops at once.
+- **Kept on my computer:** a log file and every model run with its reply, for 14 days or up to 200 MB, without
+  tokens or keys. The pages that show them come next.
+
+## Upcoming: the order of the releases (agreed 2026-12-23)
+
+#762 lists every open issue in the order it is built. In short: the task queue and problem details in v0.1.8,
+Windows notifications and the calmer look in v0.1.9, other AI tools in v0.2.0, Kitsune as a real fox who walks
+around Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
+[`design/final/`](design/final/README.md).
 
 ## Upcoming: Telegram remote control (planned 2026-12-10)
 
@@ -146,7 +159,7 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
-## Upcoming: Problem details and logs (planned 2026-12-18)
+## Upcoming: Problem details (planned 2026-12-18, saving shipped in v0.1.7)
 
 When something fails, GitKeeper shows one line, such as "Autopilot stopped: …". That line
 stays, but I need a place to find out why without reading the code. Design:

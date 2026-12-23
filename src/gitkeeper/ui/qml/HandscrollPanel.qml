@@ -14,13 +14,30 @@ Rectangle {
     property var settingsViewModel
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
     readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
+    readonly property var repositories: (settingsViewModel?.repositories ?? []).map(
+        function(entry) { return entry.name })
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
     signal closeRequested()
 
     Theme { id: theme }
 
+    Connections {
+        target: root.homeModel
+        function onOpenReviews(repository, number) {
+            if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
+            pageStack.currentIndex = 1
+        }
+    }
+
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
+
+    // Home has a clock of its own; under the other tabs this one follows a run.
+    Timer {
+        interval: 1000; repeat: true
+        running: root.panelVisible && pageStack.currentIndex !== 0
+        onTriggered: root.homeModel?.followRun()
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -93,7 +110,6 @@ Rectangle {
             GkButton {
                 objectName: "handscrollCloseButton"
                 text: t["panel.close"]
-                Accessible.name: "Close handscroll"
                 tone: "ghost"
                 compact: true
                 onClicked: root.closeRequested()
@@ -118,8 +134,6 @@ Rectangle {
                     id: homeTab
                     objectName: "homeTabButton"
                     text: t["nav.home"]
-                    property string accessibleLabel: "Show home"
-                    Accessible.name: accessibleLabel
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
@@ -141,12 +155,11 @@ Rectangle {
                     id: reviewsTab
                     objectName: "reviewsTabButton"
                     text: t["nav.reviews"]
-                    property string accessibleLabel: "Show reviews"
-                    Accessible.name: accessibleLabel
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
-                    badge: root.queueCount > 0 ? String(root.queueCount) : ""
+                    badge: root.reviewsModel && root.reviewsModel.youCount > 0
+                        ? String(root.reviewsModel.youCount) : ""
                     readonly property bool current: pageStack.currentIndex === 1
                     foreground: current ? theme.text : theme.muted
                     onClicked: pageStack.currentIndex = 1
@@ -166,8 +179,6 @@ Rectangle {
                     id: settingsTab
                     objectName: "settingsTabButton"
                     text: t["nav.settings"]
-                    property string accessibleLabel: "Show settings"
-                    Accessible.name: accessibleLabel
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
@@ -207,10 +218,13 @@ Rectangle {
                 active: root.panelVisible && pageStack.currentIndex === 0
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
+                repositories: root.repositories
             }
 
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
+                onItsWay: root.homeModel?.onItsWay ?? ({})
+                repositories: root.repositories
             }
 
             SettingsPage {
@@ -235,15 +249,14 @@ Rectangle {
 
             Text {
                 objectName: "panelAutopilotStatus"
-                text: root.reviewsModel ? root.reviewsModel.autopilotStatus : ""
-                color: theme.dim
-                font.family: theme.mono
-                font.pixelSize: 10
-                font.letterSpacing: 0.4
+                Layout.fillWidth: true
+                text: root.homeModel ? root.homeModel.footer : ""
+                color: theme.muted
+                font.pixelSize: 12
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 Accessible.name: text
             }
-
-            Item { Layout.fillWidth: true }
 
             Text {
                 objectName: "panelQueueCount"

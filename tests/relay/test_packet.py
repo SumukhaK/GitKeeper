@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from gitkeeper.relay.packet import EarlierReview, PacketIssue, PacketPr, build_review_packet
+from gitkeeper.relay.packet import (
+    EarlierReview,
+    FixChanges,
+    PacketIssue,
+    PacketPr,
+    build_review_packet,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -176,3 +182,43 @@ def test_diff_fence_is_longer_than_any_backtick_run_in_the_diff(diff: str, fence
     section = _diff_section(build_review_packet(**kwargs))
 
     assert section == f"{fence}diff\n{diff}\n{fence}"
+
+
+def test_earlier_follow_ups_are_listed_under_their_review_without_an_ask_number() -> None:
+    kwargs = _kwargs()
+    kwargs["earlier_reviews"] = (
+        EarlierReview("CHANGES_REQUESTED", "a" * 40, "Fix it.", ("Rename `x`.", "Add a case.")),
+        EarlierReview("APPROVE", "b" * 40, None, ("Shorten the test.",)),
+    )
+
+    packet = build_review_packet(**kwargs)
+
+    noted = "Follow-ups already noted (not asks, so they need no ASKS line):"
+    assert f"Fix it.\n{noted}\n- Rename `x`.\n- Add a case.\n### Earlier review" in packet
+    assert f"WORKER PROMPT: (none)\n{noted}\n- Shorten the test." in packet
+    assert "### Ask 2" not in packet
+
+
+def test_the_scope_names_what_may_block_and_sends_the_rest_to_follow_ups() -> None:
+    packet = build_review_packet(**_kwargs(), fix_changes=FixChanges("a" * 40, "+fix"))
+
+    scope = packet[packet.index("## Re-review scope") : packet.index("## Issue")]
+    for rule in ("An open ask", "The fix", "Something serious, anywhere", "not sure", "approve"):
+        assert rule in scope
+    for serious in ("acceptance criterion", "wrong result", "crash", "security", "weakened"):
+        assert serious in scope
+    assert "FOLLOW-UPS:\n- " in scope
+    assert packet.index("## Changes since the last review\n") < packet.index("## Diff\n")
+
+
+@pytest.mark.parametrize(
+    ("diff", "fix"),
+    [("+one\n+two", "+one"), ("+one", "+one\n+two"), ("+one", " \n")],
+    ids=["long-diff", "long-fix", "empty-fix"],
+)
+def test_a_diff_that_cannot_be_shown_whole_keeps_the_full_review(diff: str, fix: str) -> None:
+    kwargs = _kwargs() | {"diff": diff, "max_diff_chars": 6}
+
+    packet = build_review_packet(**kwargs, fix_changes=FixChanges("a" * 40, fix))
+
+    assert packet == build_review_packet(**kwargs)

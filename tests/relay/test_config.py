@@ -372,6 +372,41 @@ def test_save_repositories_preserves_comments_and_validates(tmp_path):
         save_repositories(path, ["SumukhaK/GitKeeper"], {})
 
 
+def _checks_problem(call):
+    with pytest.raises(ConfigError, match="required_checks") as caught:
+        call()
+    return caught.value.key, caught.value.values, str(caught.value)
+
+
+def test_a_config_error_names_the_repository_whose_checks_do_not_match(tmp_path):
+    line = f'"{REPO}" = ["build", "test"]\n'
+    unwatched = write_config(tmp_path / "a.toml", EXAMPLE.replace(line, line + '"o/old" = []\n'))
+    missing = write_config(tmp_path / "b.toml", EXAMPLE.replace(line, ""))
+    for call in (
+        lambda: load_config(unwatched),
+        lambda: save_repositories(unwatched, [REPO], {REPO: (), "o/old": ()}),
+        lambda: create_config(tmp_path / "c.toml", OWNER, [REPO], {REPO: (), "o/old": ()}),
+    ):
+        key, values, message = _checks_problem(call)
+        assert (key, values) == ("config.checksUnwatched", {"repository": "o/old"})
+        assert "o/old" in message and "not watched" in message
+    for call in (
+        lambda: load_config(missing),
+        lambda: save_repositories(missing, [REPO], {}),
+        lambda: create_config(tmp_path / "c.toml", OWNER, [REPO], {}),
+    ):
+        key, values, message = _checks_problem(call)
+        assert (key, values) == ("config.checksMissing", {"repository": REPO})
+        assert REPO in message and "checks are missing" in message
+
+
+def test_an_empty_check_name_keeps_its_own_message(tmp_path):
+    path = write_config(tmp_path / "config.toml", EXAMPLE.replace('"build", "test"', '""'))
+    key, _, message = _checks_problem(lambda: load_config(path))
+    assert key == "config.checksPerRepository"
+    assert message == "required_checks must contain non-empty names for every repository."
+
+
 def test_create_config_writes_a_valid_config_with_autopilot_off(tmp_path):
     path = tmp_path / "GitKeeper" / "config.toml"
     create_config(

@@ -5,6 +5,7 @@ import pytest
 from gitkeeper.relay.prompts import (
     CiFailure,
     autopilot_push_addendum,
+    builder_addendum,
     changes_prompt,
     ci_fix_prompt,
     task_prompt,
@@ -304,6 +305,8 @@ def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
     assert "never push to another branch" in text
     assert "never force-push" in text
     assert "never merge" in text
+    assert "`BLOCKED: size_cap <measured>/<limit>`" in text
+    assert "Both are whole numbers of changed lines, never of files." in text
 
 
 @pytest.mark.parametrize("branch", ["", "   ", None])
@@ -329,3 +332,13 @@ def test_ci_fix_prompt_shows_the_log_excerpt_of_each_check() -> None:
     )
     assert "From the job log:\n```\nAdbdRecoveryTest > p10 FAILED\n" in prompt
     assert "java.lang.AssertionError: boom\n```" in prompt
+
+
+def test_builder_addendum_tells_a_resumed_worker_to_carry_on() -> None:
+    fresh = builder_addendum("feature/x", "develop")
+    resumed = builder_addendum("feature/x", "develop", resumed=True)
+
+    assert "cut off" not in fresh and resumed.startswith(fresh)
+    added = resumed.removeprefix(fresh)
+    assert "An earlier run was cut off" in added and "unfinished work is in this folder" in added
+    assert "`git status`" in added and "`git diff`" in added and "carry on" in added

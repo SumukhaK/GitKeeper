@@ -1,15 +1,21 @@
 """Small metadata-only SQLite store for the pull-request relay."""
 
+import json
 import sqlite3
+from collections.abc import Callable, Iterable
 from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.opencode import RunUsage
+from gitkeeper.relay.queue_order import MIXED, QueueState, TaskKey
 from gitkeeper.relay.state import Phase, PrRecord
 
 _USAGE_DAYS = 90
+_RESOLVED_DAYS = 30
+_DETAIL_CHARS = 20_000
+_SEVERITIES = ("stopped", "warning", "info")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS pull_requests (
@@ -39,7 +45,18 @@ CREATE TABLE IF NOT EXISTS run_usage (
     kind TEXT NOT NULL, model TEXT NOT NULL,
     input INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL,
     cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
-    cost REAL, outcome TEXT NOT NULL
+    cost REAL, outcome TEXT NOT NULL, run_id TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS problems (
+    id INTEGER PRIMARY KEY, first_at TEXT NOT NULL, last_at TEXT NOT NULL,
+    count INTEGER NOT NULL, source TEXT NOT NULL, severity TEXT NOT NULL,
+    code TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL,
+    summary TEXT NOT NULL, detail TEXT NOT NULL, run_id TEXT NOT NULL, resolved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS task_queue (
+    repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
+    first_seen TEXT NOT NULL, seen INTEGER NOT NULL,
+    PRIMARY KEY (repository, number)
 );
 """
 
@@ -59,10 +76,33 @@ class ModelTotals:
     cost: float | None
 
 
+@dataclass(frozen=True)
+class Problem:
+    """A failure the owner can look up; its times are UTC in ISO form."""
+
+    id: int
+    first_at: str
+    last_at: str
+    count: int
+    source: str
+    severity: str
+    code: str
+    repository: str
+    number: int
+    summary: str
+    detail: str
+    run_id: str
+    resolved_at: str | None
+
+
 _RECORD_COLUMNS = (
     "repository, number, head_sha, phase, review_rounds, ci_attempts, reviewed_sha, "
     "blocked_reason, title"
 )
+
+
+def _utc(at: datetime) -> str:
+    return at.astimezone(timezone.utc).isoformat()
 
 
 class RelayStore:
@@ -83,21 +123,21 @@ class RelayStore:
                 ).fetchone()
             ):
                 raise SchemaMismatch()
-            if version not in (0, 1, 2, 3, 4):
+            if version not in (0, 1, 2, 3, 4, 5, 6):
                 raise SchemaMismatch()
             self._db.execute("PRAGMA journal_mode = WAL")
             self._db.executescript(_SCHEMA)
-            columns = {
-                row["name"]
-                for row in self._db.execute("PRAGMA table_info(pull_requests)").fetchall()
-            }
-            if "title" not in columns:
-                self._db.execute(
-                    "ALTER TABLE pull_requests ADD COLUMN title TEXT NOT NULL DEFAULT ''"
-                )
+            for table, column in (("pull_requests", "title"), ("run_usage", "run_id")):
+                info = self._db.execute(f"PRAGMA table_info({table})")
+                if column not in {row["name"] for row in info}:
+                    self._db.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                    )
             cutoff = datetime.now(timezone.utc) - timedelta(days=_USAGE_DAYS)
             self._db.execute("DELETE FROM run_usage WHERE at < ?", (cutoff.isoformat(),))
-            self._db.execute("PRAGMA user_version = 4")
+            cutoff = datetime.now(timezone.utc) - timedelta(days=_RESOLVED_DAYS)
+            self._db.execute("DELETE FROM problems WHERE resolved_at < ?", (cutoff.isoformat(),))
+            self._db.execute("PRAGMA user_version = 6")
             self._db.commit()
         except Exception:
             self._db.close()
@@ -179,13 +219,36 @@ class RelayStore:
                 (repo, number, at.astimezone(timezone.utc).isoformat(), kind, detail),
             )
 
-    def count_events(self, repo: str, number: int, kind: str, detail: str) -> int:
+    def count_events(
+        self, repo: str, number: int, kind: str, detail: str, *, after: str = ""
+    ) -> int:
+        """Count a PR's matching events; with after, only those since its last such event."""
         row = self._db.execute(
             "SELECT COUNT(*) FROM events"
-            " WHERE repository = ? AND number = ? AND kind = ? AND detail = ?",
-            (repo, number, kind, detail),
+            " WHERE repository = ? AND number = ? AND kind = ? AND detail = ?"
+            " AND rowid > (SELECT COALESCE(MAX(rowid), 0) FROM events"
+            " WHERE repository = ? AND number = ? AND kind = ?)",
+            (repo, number, kind, detail, repo, number, after),
         ).fetchone()
         return int(row[0])
+
+    def build_ended(self, repo: str, number: int) -> bool:
+        """Whether the issue's newest build has an outcome in the log."""
+        row = self._db.execute(
+            "SELECT kind FROM events WHERE repository = ? AND number = ? AND kind IN "
+            "('builder_start', 'builder_failed', 'builder_no_commit', 'builder_pr', "
+            "'builder_stopped') ORDER BY rowid DESC LIMIT 1",
+            (repo, number),
+        ).fetchone()
+        return row is not None and row["kind"] != "builder_start"
+
+    def last_build_failure(self) -> tuple[str, int, str] | None:
+        row = self._db.execute(
+            "SELECT repository, number, detail FROM events WHERE rowid = ("
+            "SELECT MAX(rowid) FROM events WHERE kind IN ('builder_start', 'builder_failed'))"
+            " AND kind = 'builder_failed'"
+        ).fetchone()
+        return tuple(row) if row is not None else None
 
     def list_active(self) -> list[PrRecord]:
         rows = self._db.execute(
@@ -216,15 +279,14 @@ class RelayStore:
         model: str,
         usage: RunUsage | None,
         outcome: str,
+        run_id: str = "",
     ) -> None:
         """One review, fix or build call; a run that reported nothing counts as zero."""
         counts = usage or RunUsage(0, 0, 0, 0, 0, None)
         with self._db:
             self._db.execute(
-                "INSERT INTO run_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (at.astimezone(timezone.utc).isoformat(), repository, number, kind, model)
-                + astuple(counts)
-                + (outcome,),
+                "INSERT INTO run_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (_utc(at), repository, number, kind, model) + astuple(counts) + (outcome, run_id),
             )
 
     def usage_since(self, since: datetime) -> list[ModelTotals]:
@@ -236,16 +298,135 @@ class RelayStore:
         ).fetchall()
         return [ModelTotals(*row) for row in rows]
 
+    def record_problem(
+        self,
+        source: str,
+        severity: str,
+        code: str,
+        summary: str,
+        detail: str,
+        *,
+        repository: str = "",
+        number: int = 0,
+        run_id: str = "",
+        at: datetime,
+    ) -> int:
+        """Save a failure, or count it again while the same one is still open."""
+        if severity not in _SEVERITIES:
+            raise ValueError(f"Unknown problem severity: {severity}")
+        when, detail = _utc(at), detail[-_DETAIL_CHARS:]
+        same = (code, repository, number)
+        where = "code = ? AND repository = ? AND number = ? AND resolved_at IS NULL"
+        with self._db:
+            updated = self._db.execute(
+                "UPDATE problems SET count = count + 1, last_at = ?, summary = ?, detail = ?, "
+                f"run_id = ? WHERE {where}",
+                (when, summary, detail, run_id, *same),
+            )
+            if updated.rowcount:
+                query = f"SELECT id FROM problems WHERE {where}"
+                return int(self._db.execute(query, same).fetchone()[0])
+            added = self._db.execute(
+                "INSERT INTO problems VALUES (NULL, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                (when, when, source, severity, *same, summary, detail, run_id),
+            )
+        return int(added.lastrowid)
+
+    def problem(self, problem_id: int) -> Problem | None:
+        row = self._db.execute("SELECT * FROM problems WHERE id = ?", (problem_id,)).fetchone()
+        return Problem(*row) if row is not None else None
+
+    def problems(
+        self,
+        *,
+        open_only: bool = True,
+        repository: str | None = None,
+        number: int | None = None,
+        limit: int = 200,
+    ) -> list[Problem]:
+        """The newest failures first; None means any repository or number."""
+        rows = self._db.execute(
+            "SELECT * FROM problems WHERE (NOT ? OR resolved_at IS NULL) "
+            "AND repository = COALESCE(?, repository) AND number = COALESCE(?, number) "
+            "ORDER BY last_at DESC, id DESC LIMIT ?",
+            (open_only, repository, number, limit),
+        ).fetchall()
+        return [Problem(*row) for row in rows]
+
+    def open_problem_count(self) -> int:
+        query = "SELECT COUNT(*) FROM problems WHERE resolved_at IS NULL"
+        return int(self._db.execute(query).fetchone()[0])
+
+    def resolve_problem(self, problem_id: int, at: datetime) -> None:
+        with self._db:
+            self._db.execute(
+                "UPDATE problems SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL",
+                (_utc(at), problem_id),
+            )
+
+    def resolve_problems(self, code: str, repository: str, number: int, at: datetime) -> None:
+        with self._db:
+            self._db.execute(
+                "UPDATE problems SET resolved_at = ? WHERE code = ? AND repository = ? "
+                "AND number = ? AND resolved_at IS NULL",
+                (_utc(at), code, repository, number),
+            )
+
     def get_setting(self, key: str, default: str) -> str:
         row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return default if row is None else row["value"]
 
+    def _write_setting(self, key: str, value: str) -> None:
+        self._db.execute(
+            "INSERT INTO settings VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
     def set_setting(self, key: str, value: str) -> None:
         with self._db:
-            self._db.execute(
-                "INSERT INTO settings VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, value),
+            self._write_setting(key, value)
+
+    def load_queue(self) -> QueueState:
+        rows = self._db.execute("SELECT repository, number FROM task_queue ORDER BY rank")
+        return QueueState(
+            tuple((row["repository"], row["number"]) for row in rows),
+            self.get_setting("queue.mode", MIXED),
+            tuple(json.loads(self.get_setting("queue.group_order", "[]"))),
+        )
+
+    def save_queue(self, state: QueueState) -> None:
+        """Rewrite every rank at once; a task that left the queue loses its row."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._db:
+            self._db.execute("UPDATE task_queue SET rank = -1")
+            self._db.executemany(
+                "INSERT INTO task_queue VALUES (?, ?, ?, ?, 0) "
+                "ON CONFLICT(repository, number) DO UPDATE SET rank = excluded.rank",
+                [(*key, rank, now) for rank, key in enumerate(state.sequence)],
+            )
+            self._db.execute("DELETE FROM task_queue WHERE rank = -1")
+            self._write_setting("queue.mode", state.mode)
+            self._write_setting("queue.group_order", json.dumps(state.group_order))
+
+    def update_queue(self, change: Callable[[QueueState], QueueState]) -> QueueState:
+        """Apply a change to the saved queue, with no other writer between read and save."""
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            saved = self.load_queue()
+            state = change(saved)
+            if state != saved:
+                self.save_queue(state)
+        return state
+
+    def unseen_tasks(self) -> set[TaskKey]:
+        rows = self._db.execute("SELECT repository, number FROM task_queue WHERE seen = 0")
+        return {(row["repository"], row["number"]) for row in rows}
+
+    def mark_seen(self, tasks: Iterable[TaskKey]) -> None:
+        with self._db:
+            self._db.executemany(
+                "UPDATE task_queue SET seen = 1 WHERE repository = ? AND number = ?", tasks
             )
 
     def forget_setting(self, key: str) -> None:
@@ -261,6 +442,13 @@ class RelayStore:
 
     def last_model(self, repo: str, number: int) -> str:
         return self.get_setting(f"last_model/{repo}#{number}", "")
+
+    def set_last_reviewed(self, repo: str, number: int, head_sha: str) -> None:
+        self.set_setting(f"last_reviewed/{repo}#{number}", head_sha)
+
+    def last_reviewed(self, repo: str, number: int) -> str:
+        """The commit this PR's newest recorded verdict is about, or "" when it has none."""
+        return self.get_setting(f"last_reviewed/{repo}#{number}", "")
 
     def set_focus_pr(self, repo: str, number: int) -> None:
         self.set_setting("focus_pr", f"{repo}#{number}")

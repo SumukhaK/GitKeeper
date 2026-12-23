@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,9 @@ from gitkeeper.relay.opencode import (
     RunResult,
     RunUsage,
     _resolve_executable,
+    allow_runs,
     build_argv,
+    interrupt_runs,
     parse_events,
     run_opencode,
     run_process,
@@ -50,12 +53,13 @@ class FakeRun:
         return self.result
 
 
-def _fake_process(pid, communicate):
+def _fake_process(pid, wait, stdout=""):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
     process.returncode = 0
     process.stderr = io.StringIO()
-    process.communicate = communicate
+    process.stdout = io.StringIO(stdout)
+    process.wait = wait
     return process
 
 
@@ -207,7 +211,7 @@ def test_run_opencode_timeout_with_stderr_returns_exactly_timeout():
 
 
 def test_default_runner_returns_parsed_output(monkeypatch):
-    process = _fake_process(4242, lambda timeout=None: (event_lines("success.jsonl"), ""))
+    process = _fake_process(4242, lambda timeout=None: None, event_lines("success.jsonl"))
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     result = run_opencode(["opencode", "run"], timeout_s=5, run=None)
     assert result == RunResult("PONG", "none", "", SUCCESS_USAGE)
@@ -232,12 +236,14 @@ def test_default_runner_kills_process_tree_on_timeout(monkeypatch):
 
 
 def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatch):
-    def never_finishes(timeout=None):
-        raise subprocess.TimeoutExpired(["opencode"], timeout)
-
-    process = _fake_process(4242, never_finishes)
     waits = []
-    process.wait = lambda timeout=None: waits.append(timeout)
+
+    def wait(timeout=None):
+        waits.append(timeout)
+        if len(waits) == 1:
+            raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, wait)
 
     monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.Popen", lambda argv, **_: process)
     monkeypatch.setattr(
@@ -246,7 +252,7 @@ def test_default_runner_waits_for_a_killed_process_to_exit_on_timeout(monkeypatc
     )
     run_opencode(["opencode", "run"], timeout_s=5, run=None)
 
-    assert waits == [5]
+    assert waits == [5, 5]
 
 
 def test_run_opencode_forwards_limit_error_from_parser():
@@ -285,11 +291,12 @@ def test_run_process_resolves_the_command_shim(monkeypatch):
 
     class Process:
         stderr = io.StringIO()
+        stdout = io.StringIO("ok")
         pid = 1
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "ok", ""
+        def wait(self, timeout=None):
+            return 0
 
     def fake_popen(argv, **kwargs):
         seen["argv"] = argv
@@ -445,11 +452,12 @@ def test_run_process_passes_the_environment_to_the_process(monkeypatch):
 
     class Process:
         stderr = io.StringIO()
+        stdout = io.StringIO()
         pid = 1
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "", ""
+        def wait(self, timeout=None):
+            return 0
 
     def fake_popen(argv, **kwargs):
         seen.update(kwargs)
@@ -562,6 +570,60 @@ def test_closing_the_app_kills_a_running_model_and_starts_no_other(monkeypatch):
         run_process(["opencode", "run"], timeout=5)
 
 
+def in_thread(work):
+    """Run `work` on a thread; return the thread and the list its result lands in."""
+    outcome = []
+    thread = threading.Thread(target=lambda: outcome.append(work()))
+    thread.start()
+    return thread, outcome
+
+
+INTERRUPTED = RunResult("", "interrupted", "", SUCCESS_USAGE)
+
+
+def test_interrupt_ends_the_running_model_and_refuses_new_runs_until_allowed(held_model):
+    thread, outcome = in_thread(lambda: run_opencode(["opencode", "run"], timeout_s=60))
+    assert held_model.started.wait(5)
+
+    interrupt_runs()
+    refused = run_opencode(["opencode", "run"], timeout_s=5)
+    thread.join(5)
+
+    assert outcome == [INTERRUPTED]
+    assert refused == RunResult("", "interrupted", "")
+    ((pid, killer),) = held_model.kills
+    assert pid == "4242" and killer is not threading.current_thread()
+
+    allow_runs()
+    assert run_opencode(["opencode", "run"], timeout_s=5).error_kind == "none"
+
+
+def test_a_run_stays_interrupted_when_runs_are_allowed_before_it_has_gone(held_model):
+    held_model.exits.clear()
+    thread, outcome = in_thread(lambda: run_opencode(["opencode", "run"], timeout_s=60))
+    assert held_model.started.wait(5)
+
+    interrupt_runs()
+    allow_runs()
+    held_model.exits.set()
+    thread.join(5)
+
+    assert outcome == [INTERRUPTED]
+
+
+def test_interrupt_leaves_other_commands_alone(held_model):
+    thread, outcome = in_thread(lambda: run_process(["opencode", "models"], timeout=30))
+    assert held_model.started.wait(5)
+
+    interrupt_runs()
+    assert held_model.kills == []
+    held_model.killed.set()
+    thread.join(5)
+
+    assert outcome[0].returncode == 0
+    assert run_process(["opencode", "models"], timeout=5).returncode == 0
+
+
 def test_run_process_reads_the_models_reply_as_utf8():
     reply = "\u201cLooks good\u201d \u2014 caf\u00e9"
     code = f"import sys; sys.stdout.buffer.write({reply!a}.encode('utf-8'))"
@@ -613,3 +675,76 @@ def test_a_failed_run_reports_its_own_error_without_the_log():
 
     parsed = parse_events(result.stdout, result.stderr, result.returncode, ("429", "usage limit"))
     assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
+
+
+def test_run_process_calls_on_line_before_the_child_ends(caplog):
+    first, seen, outcome = threading.Event(), [], []
+    code = "import time; [print(x, flush=True) or time.sleep(1) for x in ('one','two','three')]"
+
+    def on_line(line):
+        seen.append(line)
+        first.set()
+        raise ValueError("callback broke")
+
+    def work():
+        outcome.append(run_process([sys.executable, "-c", code], timeout=30, on_line=on_line))
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    assert first.wait(5) and thread.is_alive()
+    thread.join(30)
+    assert outcome[0].stdout.splitlines() == ["one", "two", "three"]
+    assert seen == ["one\n", "two\n", "three\n"]
+    assert len(caplog.records) == 1
+
+
+def test_a_descendant_holding_stdout_open_does_not_outlive_the_timeout(monkeypatch):
+    c = "import subprocess,sys;subprocess.Popen([sys.executable,'-c','import time;time.sleep(6)'])"
+    monkeypatch.setattr("gitkeeper.relay.opencode.subprocess.run", lambda argv, **kw: completed())
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process(_prints("", then=c), timeout=2)
+    assert time.monotonic() - started < 5
+
+
+def test_run_opencode_sends_step_texts_from_json_lines():
+    lines = event_lines("denied_edit.jsonl").splitlines()
+    texts = []
+
+    def run(argv, *, on_line, **kwargs):
+        for line in lines:
+            on_line(line)
+        return completed('{"type":"text","part":{"text":"done"}}')
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=texts.append)
+    assert result.text == "done" and {"Thinking", "Reading x.txt", "Asking a helper"} <= set(texts)
+
+
+def test_a_failing_on_step_callback_does_not_stop_the_run(caplog):
+    def run(argv, *, on_line, **kwargs):
+        for _ in range(2):
+            on_line('{"type":"step_start"}')
+        return completed('{"type":"text","part":{"text":"done"}}')
+
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=lambda text: 1 / 0)
+    assert result.text == "done" and len(caplog.records) == 1
+
+
+def test_a_result_keeps_the_raw_output_of_a_finished_run():
+    out = event_lines("success.jsonl")
+    fake = FakeRun(result=completed(out, "log line\n"))
+    result = run_opencode(["opencode", "run"], timeout_s=5, run=fake)
+    assert (result.stdout, result.stderr) == (out, "log line\n")
+
+
+def test_a_timed_out_run_keeps_what_it_printed_before_it_was_killed(monkeypatch):
+    def never_finishes(timeout=None):
+        raise subprocess.TimeoutExpired(["opencode"], timeout)
+
+    process = _fake_process(4242, never_finishes, "half an answer\n")
+    process.stderr = io.StringIO("slow model\n")
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: completed())
+    result = run_opencode(["opencode", "run"], timeout_s=5)
+    assert result == RunResult("", "other", "timeout")
+    assert (result.stdout, result.stderr) == ("half an answer\n", "slow model\n")

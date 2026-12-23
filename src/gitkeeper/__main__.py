@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,19 +17,22 @@ from typing import Any
 
 from PySide6.QtCore import QMetaObject, Qt
 
-from gitkeeper.queue.errors import QueueError, SchemaMismatch
+from gitkeeper.queue.errors import QueueError, SchemaMismatch, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
-from gitkeeper.relay.builder import build_once, reset_claim
+from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.diagnostics import logs_dir, setup_logging
 from gitkeeper.relay.go_key import GoKey
-from gitkeeper.relay.opencode import stop_all
+from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
+from gitkeeper.relay.queue_order import effective_order, merge
+from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
-from gitkeeper.relay.tasks import find_next_task
+from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
@@ -35,10 +40,13 @@ from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.queue import QueueViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 _PROMPTS = ("review", "changes", "task")
+# Under "python -m gitkeeper" this module is called __main__, outside the logger's tree.
+_log = logging.getLogger("gitkeeper.main")
 
 _PHASE_STATUS = {
     Phase.ci_pending: "CI running",
@@ -119,6 +127,7 @@ class Composition:
     _last_ignored: str = ""
     _owner: str = field(default="", repr=False)
     translator: Any = None
+    queue: QueueViewModel | None = None
 
     def follow_owner(self, owner: str) -> None:
         """Point the poller at the account that is now signed in."""
@@ -143,6 +152,7 @@ class Composition:
             try:
                 loop()
             except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
+                _log.exception("%s stopped", what)
                 self.reviews.autopilot_status_posted.emit(
                     f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
                 )
@@ -153,6 +163,8 @@ class Composition:
         # Each poller connection is created and closed by the thread that uses it.
         worker_store = RelayStore(self._database)
         try:
+            with suppress(OSError):  # Cleaning up must not keep GitKeeper from watching.
+                archive_for(worker_store).prune(datetime.now(timezone.utc))
             self.poller = RelayPoller(
                 self.github, worker_store, self._config, self._clock, self.refresh
             )
@@ -203,19 +215,34 @@ class Composition:
         self._stop.set()
         self.wake.set()
         self._step_wanted.set()
-        for thread in (self._thread, self._stepper):
+        for thread in (self._thread, self._stepper, self.reviews._refresh_thread):
             if thread is not None:
                 thread.join()
         self.store.close()
 
 
-def _next_task_finder(config: Config, github: Any, templates: Any) -> Callable[[], Any]:
+def _next_task_finder(
+    config: Config, github: Any, templates: Any, database: Path
+) -> Callable[[], Any]:
+    def queue_order(candidates, unreadable):
+        try:
+            # sqlite connections stay on their own thread
+            with closing(RelayStore(database)) as store:
+                state = store.update_queue(
+                    lambda saved: merge(saved, candidates, config.repositories, unreadable)[0]
+                )
+        except sqlite3.Error:
+            raise StorageUnavailable() from None
+        return effective_order(state)
+
     def next_task():
-        for repository in config.repositories:
-            task = find_next_task(repository, github, templates)
-            if task is not None:
-                return task
-        return None
+        candidates, errors = all_candidates(config.repositories, github)
+        tasks = {(task.repository, task.number): task for task in candidates}
+        ordered = [tasks[key] for key in queue_order(candidates, errors) if key in tasks]
+        task = pick_next(ordered, github, templates)
+        if task is None and errors:
+            raise TasksUnavailable(errors)
+        return task
 
     return next_task
 
@@ -297,7 +324,7 @@ def compose(
     store = store or RelayStore(database or store_path())
     database = Path(database or store.path)
     for repository in config.repositories:
-        reset_claim(store, repository)
+        end_cut_off_build(store, repository)
     translator = Translator(store=store)
     go_key = GoKey()
     go_key.migrate(store)
@@ -312,6 +339,10 @@ def compose(
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
+        ladders=lambda ladder_store: (
+            ladder.review_models(config, ladder_store),
+            ladder.worker_models(config, ladder_store),
+        ),
     )
     settings = SettingsViewModel(
         store,
@@ -334,12 +365,14 @@ def compose(
     start_composition: Callable[[], None]
 
     def start_runtime() -> None:
+        allow_runs()
         runtime.set()
         wake.set()
         start_composition()
 
     def stop_runtime() -> None:
         runtime.clear()
+        interrupt_runs()
 
     home = HomeViewModel(
         store,
@@ -349,16 +382,20 @@ def compose(
         connection_check=connection_status,
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
-        ladders=lambda: (
-            ladder.review_models(config, store),
-            ladder.worker_models(config, store),
+        ladders=lambda ladder_store: (
+            ladder.review_models(config, ladder_store),
+            ladder.worker_models(config, ladder_store),
         ),
-        next_task=_next_task_finder(config, github, templates),
+        next_task=_next_task_finder(config, github, templates, database),
         start_builder=_builder_starter(config, github, store, runtime, wake),
         connections_async=True,
         translator=translator,
+        translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    reviews.refreshed.connect(home.refreshStore)
+    settings.ladders_changed.connect(home.refreshStore)
+    home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
 
@@ -395,14 +432,23 @@ def compose(
         runtime=runtime,
         wake=wake,
         translator=translator,
+        queue=QueueViewModel(config.repositories, github, lambda: RelayStore(database), translator),
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
     return composition
 
 
+def _start_log() -> None:
+    try:
+        setup_logging(logs_dir(), secrets=(GoKey().read(),))
+    except OSError as error:  # GitKeeper is still useful without a log.
+        print(f"GitKeeper could not open its log file: {error}", file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
+        _start_log()
         path = config_path()
         if not path.exists():
             try:

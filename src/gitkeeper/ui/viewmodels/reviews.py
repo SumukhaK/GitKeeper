@@ -5,13 +5,15 @@ import threading
 from datetime import datetime, timezone
 from functools import wraps
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, state
+from gitkeeper.relay import ladder, live_steps, state
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
+from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.review_points import points_text, review_points
 
 _ACTIONS = {
     state.Phase.ci_failed: ["ci_fix_prompt"],
@@ -28,7 +30,77 @@ _STATUS_KEYS = {
     "autopilot stopped": "autopilot.stopped",
     "autopilot starting": "autopilot.starting",
     "idle: nothing to do": "autopilot.idle",
+    "Stopped. Nothing is running.": "home.nothingRuns",
 }
+
+_REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
+_FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
+_YOU_PHASES = (*_REVIEW_PHASES, *_FIX_PHASES)
+
+
+def owner(item, live, context, runs, text, now):
+    """Who takes the next step on one PR; the first match wins."""
+    phase = state.Phase(item["phase"])
+    if live and live["repository"] == item["repository"] and live["number"] == item["pr_number"]:
+        key = "reviews.owner.runningFix" if live["kind"] == "fix" else "reviews.owner.runningReview"
+        seconds = max(0, int((now - datetime.fromisoformat(live["startedAt"])).total_seconds()))
+        timer = f"{seconds // 60}:{seconds % 60:02d}"
+        return "running", text(key).replace("{model}", live["model"]).replace("{time}", timer)
+    if phase is state.Phase.ready_to_merge:
+        return "you", ""
+    if phase is state.Phase.blocked:
+        key = context.get("blockedKey", "")
+        details = context.get("blockedAsks", "")
+        size, _, limit = details.partition("/")
+        line = text(key).replace("{asks}", details).replace("{checks}", details) if key else ""
+        return "you", line.replace("{size}", size).replace("{limit}", limit)
+    if not runs and phase in _YOU_PHASES:
+        return "you", text("reviews.owner.stopped")
+    if context.get("restingKey"):
+        return "you", text(context["restingKey"]).replace("{time}", context["restingTime"])
+    if phase is state.Phase.ci_pending:
+        return "gitkeeper", text("reviews.owner.waitingCi")
+    if phase in _REVIEW_PHASES:
+        line = text("reviews.owner.nextReview").replace("{n}", str(item["review_rounds"] + 1))
+        return "gitkeeper", line.replace("{max}", str(state.MAX_REVIEW_ROUNDS))
+    if phase is state.Phase.changes_requested:
+        points = points_text(text, context.get("points", 1))
+        return "gitkeeper", text("reviews.owner.nextFix").replace("{points}", points)
+    if phase is state.Phase.ci_failed:
+        line = text("reviews.owner.nextCiFix").replace("{n}", str(item["ci_attempts"]))
+        return "gitkeeper", line.replace("{max}", str(state.MAX_CI_ATTEMPTS))
+    return "gitkeeper", ""
+
+
+def _owner_context(items, store, now, ladders):
+    """The store-backed facts the owner rule needs, gathered off the UI thread."""
+    review, fix = ladders(store) if ladders is not None else ((), ())
+    resting = store.resting_models(now)
+    pairs = (("review", review), ("fix", fix))
+    unavailable = {k: ladder.all_unavailable(m, store) for k, m in pairs}
+    context = {}
+    for item in items:
+        phase = state.Phase(item["phase"])
+        if phase in _REVIEW_PHASES:
+            models, kind = review, "review"
+        elif phase in _FIX_PHASES:
+            models, kind = fix, "fix"
+        else:
+            models, kind = (), ""
+        times = [resting[model] for model in models if model in resting]
+        resting_key, resting_time = "", ""
+        if times and unavailable.get(kind):
+            resting_key = f"reviews.owner.resting{'Fix' if kind == 'fix' else 'Review'}"
+            resting_time = f"{min(times).astimezone():%H:%M}"
+        code, _, asks = item["blocked_reason"].partition(":")
+        context[f"{item['repository']}#{item['pr_number']}"] = {
+            "restingKey": resting_key,
+            "restingTime": resting_time,
+            "blockedKey": f"blocked.{code}" if code else "",
+            "blockedAsks": asks.strip(),
+            "points": review_points(item["worker_prompt"]),
+        }
+    return context
 
 
 def _error_text(error: Exception) -> str:
@@ -55,6 +127,7 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    refreshed = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     actionCompleted = Signal(str, str, int, str)
@@ -72,6 +145,7 @@ class ReviewsViewModel(QObject):
         refresh_async=False,
         actions_async=False,
         translator=None,
+        ladders=None,
     ) -> None:
         super().__init__()
         self._review_status = frozenset(review_status)
@@ -88,7 +162,7 @@ class ReviewsViewModel(QObject):
         self._autopilot_status = "autopilot starting" if autopilot_enabled else "autopilot off"
         self._resting = ""
         self._paused = False
-        self._focus_pr = ""
+        self._focus_pr = self._stored_focus = self._opened_pr = ""
         self._focus_notice = ""
         self._translator = translator
         self._refresh_async = refresh_async
@@ -98,9 +172,16 @@ class ReviewsViewModel(QObject):
         self._action_thread = None
         self._busy = {}
         self._merged = set()
+        self._ladders = ladders
+        self._owner_context = {}
+        self._live_reviewer = {}
+        self._text = translator.text if translator is not None else Translator().text
+        self._live_timer = QTimer(self)
+        self._live_timer.setInterval(1000)
+        self._live_timer.timeout.connect(self._poll_live_reviewer)
         self._items_loaded.connect(self._apply_items)
         if translator is not None:
-            translator.changed.connect(self.changed.emit)
+            translator.changed.connect(self._apply_owners)
         self.autopilot_status_posted.connect(self._show_autopilot_status)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
@@ -126,11 +207,45 @@ class ReviewsViewModel(QObject):
     restingModels = Property(str, lambda self: self._resting, notify=changed)
     focusPr = Property(str, lambda self: self._focus_pr, notify=changed)
     focusNotice = Property(str, lambda self: self._focus_notice, notify=changed)
+    liveReviewer = Property("QVariantMap", lambda self: dict(self._live_reviewer), notify=changed)
+    youCount = Property(
+        int, lambda self: sum(i["owner"] == "you" for i in self._items), notify=changed
+    )
+
+    def _runs_reviews(self) -> bool:
+        return self.autopilotEnabled and not self.autopilotPaused
+
+    def _apply_owners(self) -> None:
+        now = datetime.now(timezone.utc)
+        runs = self._runs_reviews()
+        for item in self._items:
+            key = f"{item['repository']}#{item['pr_number']}"
+            item["owner"], item["ownerLine"] = owner(
+                item, self._live_reviewer, self._owner_context.get(key, {}), runs, self._text, now
+            )
+        self.changed.emit()
+
+    def _poll_live_reviewer(self) -> None:
+        step = live_steps.current("reviewer")
+        if step is None:
+            self._live_timer.stop()
+            self._live_reviewer = {}
+        else:
+            self._live_reviewer = {
+                "repository": step.repository,
+                "number": step.number,
+                "kind": step.kind.removesuffix("_ci"),  # A CI fix is a fix here too.
+                "model": ladder.short_name(step.model),
+                "startedAt": step.started_at.isoformat(),
+            }
+            if not self._live_timer.isActive():
+                self._live_timer.start()
+        self._apply_owners()
 
     @Slot(str)
     def _show_autopilot_status(self, status: str) -> None:
         self._autopilot_status = status
-        self.changed.emit()
+        self._poll_live_reviewer()
 
     @_safe
     @Slot(bool, result=bool)
@@ -187,6 +302,8 @@ class ReviewsViewModel(QObject):
                     else ""
                 ),
                 "last_model": store.last_model(record.repository, record.number).split("/", 1)[-1],
+                "owner": "",
+                "ownerLine": "",
             }
             for record in store.list_active()
         ]
@@ -199,11 +316,11 @@ class ReviewsViewModel(QObject):
             store.clear_focus_pr()
             focus_notice = f"Focused PR {focus_pr} is no longer open; focus cleared."
             focus_pr = ""
-        items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != focus_pr)
+        now = datetime.now(timezone.utc)
         paused, resting_text = self._paused, self._resting
         if self._autopilot_enabled:
             paused = ladder.is_paused(store)
-            resting = store.resting_models(datetime.now(timezone.utc))
+            resting = store.resting_models(now)
             resting_text = ", ".join(
                 f"{model.split('/', 1)[-1]} until {until.astimezone():%H:%M}"
                 for model, until in sorted(resting.items())
@@ -214,6 +331,7 @@ class ReviewsViewModel(QObject):
             "focus_notice": focus_notice,
             "paused": paused,
             "resting": resting_text,
+            "owner_context": _owner_context(items, store, now, self._ladders),
         }
 
     def _apply_items(self, data: dict) -> bool:
@@ -224,17 +342,35 @@ class ReviewsViewModel(QObject):
             self.changed.emit()
             return False
         self._items = data["items"]
-        self._focus_pr = data["focus_pr"]
+        self._stored_focus = data["focus_pr"]
+        self._apply_focus()
         self._focus_notice = data["focus_notice"]
         self._paused = data["paused"]
         self._resting = data["resting"]
-        self.changed.emit()
+        self._owner_context = data["owner_context"]
+        self._poll_live_reviewer()
+        self.refreshed.emit()
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
         for key in self._merged - listed:
             self._busy.pop(key, None)
             self._merged.discard(key)
             self.busyChanged.emit()
         return True
+
+    @Slot(str, int)
+    def focusOn(self, repository: str, number: int) -> None:
+        """Show one pull request first. Only here: the stored focus also steers the autopilot."""
+        self._opened_pr = f"{repository}#{number}"
+        self._apply_focus()
+        self.changed.emit()
+
+    def _apply_focus(self) -> None:
+        """The pull request opened from Home is on top until it closes, then the stored one."""
+        listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
+        if self._opened_pr not in listed:
+            self._opened_pr = ""
+        self._focus_pr = self._opened_pr or self._stored_focus
+        self._items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != self._focus_pr)
 
     def _call_action(self, work):
         try:

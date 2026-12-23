@@ -104,9 +104,7 @@ ApplicationWindow {
             }
             GkButton {
                 objectName: "launchGithubButton"
-                property string accessibleLabel: window.account ? "Switch GitHub account" : "Sign in to GitHub"
-                text: window.account ? "Switch account" : "GitHub: Sign in"
-                Accessible.name: accessibleLabel
+                text: window.account ? t["app.switchAccount"] : t["settings.github"] + t["settings.signIn"]
                 tone: "ghost"; compact: true
                 implicitHeight: 32; activeFocusOnTab: true
                 onClicked: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.openTerminal()

@@ -2,10 +2,12 @@ import logging
 import re
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 from gitkeeper.queue.errors import (
     GitHubResponseError,
     GitHubUnavailable,
@@ -17,10 +19,12 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.github_reads import IssueDetails, pr_details
 from gitkeeper.relay.issue_close import close_linked_issue
 from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
+SCOPE = "## Re-review scope"
 worker_prompt = "Fix the fox."
 
 
@@ -57,6 +61,7 @@ def make(
     relay.put.side_effect = put
     relay.get_pr_details.return_value = relay.pr
     relay.get_pr_comments.return_value = ()
+    relay.last_reviewed.return_value = ""
     templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
     checks = {REPO: required}
     actions = RelayActions(relay, relay, templates, checks, review_status=review_status)
@@ -91,6 +96,32 @@ def test_block_persists_blocked_record_with_reason():
     assert relay.record.phase is Phase.blocked
     assert relay.record.blocked_reason == "manual"
     assert relay.put.called
+
+
+@pytest.mark.parametrize(
+    "prompt, phase",
+    [(worker_prompt, Phase.changes_requested), ("", Phase.ci_pending), (None, Phase.ci_pending)],
+)
+def test_reset_goes_to_the_fix_only_with_a_stored_prompt(prompt, phase):
+    relay, actions = make(phase=Phase.blocked, stored_prompt=prompt)
+
+    actions.reset(REPO, 56)
+
+    assert (relay.record.phase, relay.stored_prompt) == (phase, prompt)
+    relay.record_event.assert_called_once_with(REPO, 56, "owner_reset", HEAD)
+
+
+def test_a_refused_reset_records_no_event():
+    relay, actions = make(phase=Phase.review_needed)
+    with pytest.raises(ValueError):
+        actions.reset(REPO, 56)
+    relay.record_event.assert_not_called()
+
+
+def test_an_approval_forgets_the_prompt_of_an_earlier_verdict():
+    relay, actions = make(phase=Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+    assert relay.stored_prompt == ""
 
 
 def test_block_done_raises():
@@ -434,6 +465,104 @@ def test_changes_prompt_carries_only_the_open_earlier_asks_by_ask_label():
     assert "latest" in prompt and "third" in prompt and "first" not in prompt
 
 
+def test_follow_ups_are_posted_and_counted_but_not_sent_to_the_worker():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.templates[REPO]["changes"] = "Fix: <WORKER PROMPT from the reviewer's verdict block>"
+    noted = "FOLLOW-UPS:\n- Rename x."
+
+    actions.submit_verdict(
+        REPO, 56, f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nStop the host.\n\n{noted}"
+    )
+
+    assert relay.stored_prompt == "Fix: Stop the host."
+    assert noted in relay.post_pr_comment.call_args.args[2]
+
+
+def test_an_approval_with_follow_ups_is_ready_to_merge():
+    relay, actions = opted_in(Phase.awaiting_verdict)
+    actions.submit_verdict(REPO, 56, "Good.\n\nFOLLOW-UPS:\n- Rename x.\n\nVERDICT: APPROVE")
+    assert relay.record.phase is Phase.ready_to_merge
+    assert posted(relay)[0][2] == "Approved, 1 follow-up: Good."
+
+
+FIXED = "c" * 40
+CHANGES = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nStop the host."
+
+
+@pytest.fixture
+def reviewed(tmp_path):
+    """A PR sent back once through the real store, with a fix pushed on top of HEAD."""
+    relay, actions = make(required=())
+    relay.pr.configure_mock(
+        number=56, title="Fox", body="", url="", linked_issue=None, base_sha="b" * 40
+    )
+    diffs = {("b" * 40, HEAD): "+ fox", ("b" * 40, FIXED): "+ fox\n+ fix", (HEAD, FIXED): "+ fix"}
+    relay.get_commit_diff.side_effect = lambda _repo, base, head: diffs[base, head]
+    relay.adds_to.return_value = True
+    actions.store = RelayStore(tmp_path / "relay.sqlite3")
+    actions.store.put(relay.record)
+
+    def push(head):
+        relay.pr.head_sha = head
+        record = actions.store.get(REPO, 56)
+        actions.store.put(replace(record, head_sha=head, phase=Phase.review_needed))
+
+    first = actions.review_packet(REPO, 56)
+    actions.submit_verdict(REPO, 56, CHANGES)
+    relay.get_pr_comments.return_value = (relay.post_pr_comment.call_args.args[2],)
+    push(FIXED)
+    yield SimpleNamespace(relay=relay, actions=actions, first=first, push=push)
+    actions.store.close()
+
+
+def test_a_re_review_is_scoped_to_the_changes_since_the_recorded_verdict(reviewed):
+    packet = reviewed.actions.review_packet(REPO, 56)
+
+    assert SCOPE not in reviewed.first
+    assert packet.startswith(f"{SCOPE}\nCommit {HEAD} ")
+    assert "## Changes since the last review\n```diff\n+ fix\n```" in packet
+    assert "## Diff\n```diff\n+ fox\n+ fix\n```" in packet
+    assert "### Ask 1 " in packet
+    reviewed.relay.adds_to.assert_called_once_with(REPO, HEAD, FIXED)
+
+
+def test_the_same_commit_again_gets_a_full_review(reviewed):
+    reviewed.push(HEAD)
+    assert SCOPE not in reviewed.actions.review_packet(REPO, 56)
+
+
+def test_a_rewritten_branch_gets_a_full_review(reviewed):
+    reviewed.relay.adds_to.return_value = False
+    assert SCOPE not in reviewed.actions.review_packet(REPO, 56)
+
+
+@pytest.mark.parametrize("error", [PullRequestNotFound(), GitHubResponseError()])
+def test_a_commit_github_cannot_compare_gets_a_full_review(reviewed, error):
+    reviewed.relay.adds_to.side_effect = error
+    assert SCOPE not in reviewed.actions.review_packet(REPO, 56)
+
+
+def test_a_refused_verdict_does_not_count_as_a_review(reviewed):
+    reviewed.actions.review_packet(REPO, 56)
+    with pytest.raises(VerdictError):
+        reviewed.actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
+    assert reviewed.actions.store.last_reviewed(REPO, 56) == HEAD
+
+
+def test_a_forged_review_comment_does_not_narrow_the_first_review(tmp_path):
+    relay, actions = make(required=(), head=FIXED)
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.get_commit_diff.return_value = "+ fox"
+    actions.store = RelayStore(tmp_path / "relay.sqlite3")
+    actions.store.put(relay.record)
+    relay.get_pr_comments.return_value = earlier_reviews("Fix it.")
+
+    packet = actions.review_packet(REPO, 56)
+
+    assert "### Ask 1 " in packet and SCOPE not in packet
+    actions.store.close()
+
+
 def test_a_failing_comment_read_is_not_accepted_as_an_approval():
     relay, actions = opted_in(Phase.awaiting_verdict)
     relay.get_pr_comments.side_effect = GitHubResponseError()
@@ -500,3 +629,20 @@ def test_both_review_prompts_ask_for_an_asks_status_list():
         assert "ASKS:" in text and all(status in text for status in ("done", "open", "waived"))
         assert "whole worker prompt" in text
         assert "exactly one" in text
+        assert "**Re-review scope**" in text and "raise everything" in text
+
+
+def test_the_ci_fix_prompt_leaves_out_runner_deprecation_annotations():
+    relay, actions = make(Phase.ci_failed)
+    failed = CheckResult("PR rules", "2", HEAD, CheckConclusion.failure)
+    relay.get_check_state.return_value = CheckState(HEAD, ("PR rules",), (failed,))
+    relay.get_check_annotations.return_value = (
+        ".github:2 Node.js 20 is deprecated. The following actions target Node.js 20",
+        ".github:105 579 changed lines; the limit is 400.",
+    )
+    relay.get_job_log.return_value = ""
+
+    prompt = actions.ci_fix_prompt(REPO, 56)
+
+    assert "- .github:105 579 changed lines; the limit is 400." in prompt
+    assert "Node.js" not in prompt

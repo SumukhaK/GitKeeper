@@ -1,13 +1,15 @@
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from gitkeeper.queue.errors import ErrorCategory, SchemaMismatch
 from gitkeeper.relay.opencode import RunUsage
+from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState
 from gitkeeper.relay.state import Phase, PrRecord
-from gitkeeper.relay.store import ModelTotals, RelayStore
+from gitkeeper.relay.store import ModelTotals, Problem, RelayStore
 
 REPO = "SumukhaK/GitKeeper"
 
@@ -48,7 +50,7 @@ def record(
     )
 
 
-def test_creates_one_wal_database_with_version_four_and_the_required_schema(
+def test_creates_one_wal_database_with_version_six_and_the_required_schema(
     tmp_path,
 ) -> None:
     path = tmp_path / "state" / "relay.sqlite3"
@@ -56,7 +58,7 @@ def test_creates_one_wal_database_with_version_four_and_the_required_schema(
     try:
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 6
             columns = {row[1] for row in db.execute("PRAGMA table_info(pull_requests)").fetchall()}
             assert columns == {
                 "repository",
@@ -100,6 +102,7 @@ def test_creates_one_wal_database_with_version_four_and_the_required_schema(
                 "cache_write",
                 "cost",
                 "outcome",
+                "run_id",
             ]
     finally:
         store.close()
@@ -229,7 +232,7 @@ def test_migrates_a_version_one_database_and_keeps_its_data(tmp_path) -> None:
         assert store.get(REPO, 56) == record()
         assert store.get_prompt(REPO, 56) == "stored prompt"
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 6
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
         now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
         store.rest_model("a/model", now + timedelta(minutes=30))
@@ -354,7 +357,7 @@ def test_focus_pr_round_trips_clears_and_rejects_garbage(tmp_path) -> None:
         store.close()
 
 
-@pytest.mark.parametrize("version", [0, 5])
+@pytest.mark.parametrize("version", [0, 7])
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
 ) -> None:
@@ -383,7 +386,7 @@ def usage_rows(path):
     with closing(sqlite3.connect(path)) as db:
         return db.execute(
             "SELECT at, repository, number, kind, model, input, output, reasoning, "
-            "cache_read, cache_write, cost, outcome FROM run_usage ORDER BY rowid"
+            "cache_read, cache_write, cost, outcome, run_id FROM run_usage ORDER BY rowid"
         ).fetchall()
 
 
@@ -392,11 +395,11 @@ def test_record_run_usage_stores_one_row_with_utc_time(tmp_path) -> None:
     try:
         at = datetime.now(timezone(timedelta(hours=5, minutes=30)))
         store.record_run_usage(at, REPO, 7, "review", "anthropic/claude-x", USAGE, "none")
-        store.record_run_usage(at, REPO, 7, "fix", "ollama/qwen", None, "limit")
+        store.record_run_usage(at, REPO, 7, "fix", "ollama/qwen", None, "limit", run_id="r1")
         utc = at.astimezone(timezone.utc).isoformat()
         assert usage_rows(store.path) == [
-            (utc, REPO, 7, "review", "anthropic/claude-x", 100, 20, 5, 300, 7, 0.5, "none"),
-            (utc, REPO, 7, "fix", "ollama/qwen", 0, 0, 0, 0, 0, None, "limit"),
+            (utc, REPO, 7, "review", "anthropic/claude-x", 100, 20, 5, 300, 7, 0.5, "none", ""),
+            (utc, REPO, 7, "fix", "ollama/qwen", 0, 0, 0, 0, 0, None, "limit", "r1"),
         ]
     finally:
         store.close()
@@ -459,6 +462,245 @@ def test_upgrades_a_version_three_database_and_keeps_its_data(tmp_path) -> None:
         )
         assert len(usage_rows(path)) == 1
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     finally:
         upgraded.close()
+
+
+QUEUE = QueueState(((REPO, 7), ("o/r", 1), (REPO, 3)), GROUPED, ("o/r", REPO))
+
+
+def queue_rows(path):
+    with closing(sqlite3.connect(path)) as db:
+        return db.execute(
+            "SELECT repository, number, rank, first_seen, seen FROM task_queue ORDER BY rank"
+        ).fetchall()
+
+
+def test_the_queue_survives_a_restart(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    with closing(RelayStore(path)) as store:
+        assert store.load_queue() == QueueState((), MIXED, ())
+        store.save_queue(QUEUE)
+    with closing(RelayStore(path)) as store:
+        assert store.load_queue() == QUEUE
+
+
+def test_saving_the_queue_rewrites_ranks_deletes_closed_tasks_and_keeps_first_seen(
+    tmp_path,
+) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+        first_seen = {row[:2]: row[3] for row in queue_rows(store.path)}
+        with closing(sqlite3.connect(store.path)) as db:
+            db.execute("UPDATE task_queue SET seen = 1")
+            db.commit()
+
+        store.save_queue(QueueState(((REPO, 9), (REPO, 3), (REPO, 7)), MIXED, (REPO,)))
+
+        rows = queue_rows(store.path)
+        assert [row[:3] for row in rows] == [(REPO, 9, 0), (REPO, 3, 1), (REPO, 7, 2)]
+        assert [row[4] for row in rows] == [0, 1, 1]
+        assert [row[3] for row in rows[1:]] == [first_seen[(REPO, 3)], first_seen[(REPO, 7)]]
+
+
+def test_a_failed_save_leaves_the_queue_as_it_was(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+        with pytest.raises(sqlite3.Error):
+            store.save_queue(QueueState(((REPO, 3), (REPO, None)), MIXED, ()))
+        assert store.load_queue() == QUEUE
+
+
+def test_no_one_else_can_write_the_queue_while_it_is_being_changed(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+
+        def change(saved):
+            with (
+                closing(sqlite3.connect(store.path, timeout=0)) as other,
+                pytest.raises(sqlite3.OperationalError, match="locked"),
+            ):
+                other.execute("UPDATE task_queue SET rank = 0")
+            return replace(saved, mode=MIXED)
+
+        assert store.update_queue(change) == replace(QUEUE, mode=MIXED)
+        assert store.load_queue() == replace(QUEUE, mode=MIXED)
+
+
+def test_a_task_stays_unseen_until_it_is_marked(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+        assert store.unseen_tasks() == set(QUEUE.sequence)
+        store.mark_seen([(REPO, 7), ("o/r", 1)])
+        store.save_queue(replace(QUEUE, mode=MIXED))
+        assert store.unseen_tasks() == {(REPO, 3)}
+
+
+def test_a_version_four_database_gains_the_queue_and_keeps_its_data(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    with closing(RelayStore(path)) as store:
+        store.put(record(title="Kept"))
+        store.set_setting("autopilot_paused", "true")
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("DROP TABLE task_queue")
+        db.execute("PRAGMA user_version = 4")
+        db.commit()
+
+    with closing(RelayStore(path)) as store:
+        store.save_queue(QUEUE)
+        assert store.load_queue() == QUEUE
+        assert store.get(REPO, 56) == record(title="Kept")
+        assert store.get_setting("autopilot_paused", "false") == "true"
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+
+
+NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+
+
+def later(minutes: int) -> datetime:
+    return NOW + timedelta(minutes=minutes)
+
+
+def fail(store, code="worker.failed", number=56, minutes=0, *, repository=REPO, **changes) -> int:
+    values = {"source": "fix", "severity": "warning", "summary": "It failed", "detail": "log"}
+    values |= {"repository": repository, "number": number, "at": later(minutes)} | changes
+    return store.record_problem(code=code, **values)
+
+
+def test_a_repeated_failure_counts_up_and_keeps_the_newest_details(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        first = fail(store, run_id="r1")
+        saved = store.problem(first)
+        new = (later(0).isoformat(),) * 2 + (1, "fix", "warning", "worker.failed", REPO, 56)
+        assert saved == Problem(first, *new, "It failed", "log", "r1", None)
+
+        changes = {"summary": "Again", "detail": "new log", "run_id": "r2"}
+        assert fail(store, minutes=5, **changes) == first
+        again = replace(saved, last_at=later(5).isoformat(), count=2, **changes)
+        assert store.problem(first) == again
+        others = {fail(store, "ci.infra"), fail(store, number=57), fail(store, repository="o/r")}
+        assert len(others | {first}) == 4
+        assert store.problem(999) is None
+
+
+def test_the_same_failure_after_it_was_resolved_is_a_new_problem(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        first = fail(store)
+        store.resolve_problem(first, later(1))
+        store.resolve_problem(first, later(9))
+        second = fail(store, minutes=2)
+
+        assert second != first
+        assert store.problem(first).resolved_at == later(1).isoformat()
+        assert (store.problem(first).count, store.problem(second).count) == (1, 1)
+        assert store.open_problem_count() == 1
+
+
+def test_resolving_by_code_leaves_other_problems_open(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        solved = fail(store, "github.unavailable")
+        kept = {
+            fail(store, "github.auth"),
+            fail(store, "github.unavailable", 57),
+            fail(store, "github.unavailable", repository="o/r"),
+        }
+        store.resolve_problems("github.unavailable", REPO, 56, later(3))
+
+        assert {problem.id for problem in store.problems()} == kept
+        assert store.problem(solved).resolved_at == later(3).isoformat()
+
+
+def test_problems_are_listed_newest_first_and_filtered(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        one, two = fail(store, number=1), fail(store, number=2, minutes=1)
+        three = fail(store, repository="o/r", number=1, minutes=2)
+        fail(store, number=1, minutes=3)
+        store.resolve_problem(two, later(4))
+
+        def ids(**filters):
+            return [problem.id for problem in store.problems(**filters)]
+
+        assert ids() == [one, three]
+        assert ids(open_only=False) == [one, three, two]
+        assert ids(open_only=False, repository=REPO) == [one, two]
+        assert ids(number=1) == [one, three]
+        assert ids(repository="o/r", number=1) == [three]
+        assert ids(limit=1) == [one]
+
+
+def test_a_problem_needs_a_known_severity_and_keeps_the_end_of_a_long_detail(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        with pytest.raises(ValueError, match="severity"):
+            fail(store, severity="fatal")
+        assert store.open_problem_count() == 0
+
+        new = fail(store, detail="start" + "x" * 20_000)
+        assert store.problem(new).detail == "x" * 20_000
+        fail(store, detail="y" * 20_000 + "end")
+        assert store.problem(new).detail == "y" * 19_997 + "end"
+
+
+def test_opening_the_store_deletes_problems_resolved_over_30_days_ago(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    now = datetime.now(timezone.utc)
+    with closing(RelayStore(path)) as store:
+        old, recent, still_open = (
+            fail(store, number=number, at=now - timedelta(days=99)) for number in (1, 2, 3)
+        )
+        store.resolve_problem(old, now - timedelta(days=31))
+        store.resolve_problem(recent, now - timedelta(days=29))
+    with closing(RelayStore(path)) as store:
+        assert {p.id for p in store.problems(open_only=False)} == {recent, still_open}
+
+
+_V4_SCHEMA = f"""{_V1_SCHEMA}
+ALTER TABLE pull_requests ADD COLUMN title TEXT NOT NULL DEFAULT '';
+CREATE TABLE model_rest (model TEXT PRIMARY KEY, until TEXT NOT NULL);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE run_usage (
+    at TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL,
+    kind TEXT NOT NULL, model TEXT NOT NULL,
+    input INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+    cost REAL, outcome TEXT NOT NULL
+);
+"""
+_V5_TABLE = """
+CREATE TABLE task_queue (
+    repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
+    first_seen TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (repository, number)
+);
+"""
+
+
+@pytest.mark.parametrize("version", [4, 5])
+def test_an_older_database_gains_problems_and_keeps_every_row(tmp_path, version: int) -> None:
+    path = tmp_path / "relay.sqlite3"
+    at = datetime.now(timezone.utc).isoformat()
+    rows = {
+        "pull_requests": (REPO, 56, "abc", "blocked", 2, 1, "abc", "why", "prompt", at, "Title"),
+        "events": (REPO, 56, at, "phase", "blocked"),
+        "model_rest": ("a/x", at),
+        "settings": ("autopilot_paused", "true"),
+        "run_usage": (at, REPO, 56, "review", "a/x", 1, 2, 3, 4, 5, 0.5, "none"),
+    }
+    if version == 5:
+        rows["task_queue"] = (REPO, 7, 0, at, 1)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(_V4_SCHEMA + (_V5_TABLE if version == 5 else ""))
+        for table, row in rows.items():
+            db.execute(f"INSERT INTO {table} VALUES ({', '.join('?' * len(row))})", row)
+        db.execute(f"PRAGMA user_version = {version}")
+        db.commit()
+
+    with closing(RelayStore(path)) as store:
+        fail(store)
+        assert store.open_problem_count() == 1
+        store.record_run_usage(NOW, REPO, 56, "fix", "a/x", USAGE, "none", run_id="r1")
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+        for table, row in rows.items():
+            kept = row + ("",) if table == "run_usage" else row
+            assert db.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchone() == kept

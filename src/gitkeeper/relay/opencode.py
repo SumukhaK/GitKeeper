@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import re
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.live_steps import step_text
 from gitkeeper.relay.process import NO_WINDOW, UTF8
 
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
@@ -67,12 +71,18 @@ class RunUsage:
     cost: float | None
 
 
+INTERRUPTED = "interrupted"  # the owner pressed Stop; not a failure of the model
+
+
 @dataclass(frozen=True)
 class RunResult:
     text: str
     error_kind: str
     raw_error: str
     usage: RunUsage | None = None
+    # What the CLI printed, for the run archive only; often long.
+    stdout: str = field(default="", compare=False, repr=False)
+    stderr: str = field(default="", compare=False, repr=False)
 
 
 def build_argv(
@@ -243,9 +253,12 @@ def parse_events(
     return RunResult(text, "other", error_text, usage)
 
 
-_live: set[subprocess.Popen[str]] = set()
+# Each live process, with the event that marks its model run as cut off by Stop.
+_live: dict[subprocess.Popen[str], threading.Event | None] = {}
+_runs: set[threading.Event] = set()
 _live_lock = threading.Lock()
 _closing = threading.Event()
+_stopped = threading.Event()  # Unlike _closing, Start clears it.
 
 
 def _kill_tree(process: subprocess.Popen[str]) -> None:
@@ -266,21 +279,82 @@ def stop_all() -> None:
         _kill_tree(process)
 
 
-def _stop_if_closing() -> None:
+def interrupt_runs() -> None:
+    """Refuse new model runs, and end the live ones on a thread: taskkill can take seconds."""
+    with _live_lock:
+        _stopped.set()
+        for cut in _runs:
+            cut.set()
+        running = [process for process, cut in _live.items() if cut is not None]
+
+    def kill() -> None:
+        for process in running:
+            _kill_tree(process)
+
+    threading.Thread(target=kill, name="gitkeeper-stop", daemon=True).start()
+
+
+def allow_runs() -> None:
+    """Let model runs start again; a run that was cut off stays cut off."""
+    _stopped.clear()
+
+
+class _CutOff(Exception):
+    """Stop was pressed before this model run's process started."""
+
+
+def _refuse_if_ended(cut: threading.Event | None = None) -> None:
     # An OSError, so a cut-off run is reported as an error and never as the model's result.
     if _closing.is_set():
         raise InterruptedError("GitKeeper is closing.")
+    if cut is not None and cut.is_set():
+        raise _CutOff
+
+
+def _safe(callback, value, warned) -> None:
+    if callback is None:
+        return
+    try:
+        callback(value)
+    except Exception as error:
+        if not warned[0]:
+            warned[0] = True
+            logging.getLogger(__name__).warning("live step callback: %s", error, exc_info=True)
+
+
+def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
+    try:
+        event = json.loads(line)
+    except (ValueError, TypeError):
+        return
+    if isinstance(event, dict) and (text := step_text(event)):
+        _safe(on_step, text, warned)
+
+
+def _end_timed_out(process, readers) -> None:
+    """Kill the run, then give its readers a moment to take in what it had printed."""
+    _kill_tree(process)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=5)
+    for reader in readers:
+        reader.join(1)
 
 
 def run_process(
-    argv: Sequence[str], *, timeout: int, env: Mapping[str, str] | None = None, **_: Any
+    argv: Sequence[str],
+    *,
+    timeout: int,
+    env: Mapping[str, str] | None = None,
+    on_line: Callable[[str], None] | None = None,
+    cut: threading.Event | None = None,
+    **_: Any,
 ) -> subprocess.CompletedProcess[str]:
     """Run one CLI command; end it early once its log says the plan is used up."""
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
     with _live_lock:
-        _stop_if_closing()
+        _refuse_if_ended(cut)
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -291,9 +365,11 @@ def run_process(
             creationflags=NO_WINDOW,
             env=env,
         )
-        _live.add(process)
-    errors, log = [], process.stderr
-    process.stderr = None  # communicate() would wait for the end before showing a line
+        _live[process] = cut
+    errors, lines, out, log, warned = [], [], process.stdout, process.stderr, [False]
+    process.stdout = None  # reading a pipe on a thread shows each line as it arrives
+    process.stderr = None
+    deadline = time.monotonic() + timeout
 
     def read_log() -> None:
         with log:
@@ -302,21 +378,31 @@ def run_process(
                 if _waits_for_reset(line):
                     _kill_tree(process)
 
-    reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
-    reader.start()
+    def read_output() -> None:
+        with out:
+            for line in out:
+                lines.append(line)
+                _safe(on_line, line, warned)
+
+    log_reader = threading.Thread(target=read_log, name="gitkeeper-opencode-log", daemon=True)
+    out_reader = threading.Thread(target=read_output, name="gitkeeper-opencode-out", daemon=True)
+    log_reader.start()
+    out_reader.start()
     try:
-        stdout = process.communicate(timeout=timeout)[0]
-    except subprocess.TimeoutExpired:
-        _kill_tree(process)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(timeout=5)
+        process.wait(timeout=timeout)
+        for reader in (out_reader, log_reader):
+            reader.join(max(0, deadline - time.monotonic()))
+            if reader.is_alive():
+                raise subprocess.TimeoutExpired(command, timeout)
+    except subprocess.TimeoutExpired as expired:
+        _end_timed_out(process, (out_reader, log_reader))
+        expired.output, expired.stderr = "".join(lines), "".join(errors)
         raise
     finally:
         with _live_lock:
-            _live.discard(process)
-    reader.join()
-    _stop_if_closing()
-    return subprocess.CompletedProcess(argv, process.returncode, stdout, "".join(errors))
+            _live.pop(process, None)
+    _refuse_if_ended()
+    return subprocess.CompletedProcess(argv, process.returncode, "".join(lines), "".join(errors))
 
 
 def run_opencode(
@@ -326,9 +412,31 @@ def run_opencode(
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
     env: Mapping[str, str] | None = None,
+    on_step: Callable[[str], None] | None = None,
 ) -> RunResult:
-    execute = run_process if run is None else run
+    """Run one model. Stop ends it as `interrupted`, whatever it had printed by then."""
+    with _live_lock:
+        if _stopped.is_set():
+            return RunResult("", INTERRUPTED, "")
+        cut = threading.Event()
+        _runs.add(cut)
+    try:
+        execute = partial(run_process, cut=cut) if run is None else run
+        result = _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
+    except _CutOff:
+        result = RunResult("", INTERRUPTED, "")
+    finally:
+        with _live_lock:
+            _runs.discard(cut)
+    if cut.is_set():
+        return replace(result, text="", error_kind=INTERRUPTED, raw_error="")
+    return result
+
+
+def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunResult:
     extra = {} if env is None else {"env": env}
+    if on_step is not None:
+        extra["on_line"] = partial(_on_line, on_step=on_step, warned=[False])
     try:
         completed = execute(
             list(argv),
@@ -338,18 +446,16 @@ def run_opencode(
             timeout=timeout_s,
             **extra,
         )
-    except subprocess.TimeoutExpired:
-        return RunResult("", "other", "timeout")
-    result = parse_events(
-        _coerce_text(completed.stdout),
-        _coerce_text(completed.stderr),
-        completed.returncode,
-        limit_patterns,
-    )
+    except subprocess.TimeoutExpired as expired:
+        printed = _coerce_text(expired.stdout), _coerce_text(expired.stderr)
+        return RunResult("", "other", "timeout", None, *printed)
+    out, log = _coerce_text(completed.stdout), _coerce_text(completed.stderr)
+    result = parse_events(out, log, completed.returncode, limit_patterns)
+    result = replace(result, stdout=out, stderr=log)
     if result.error_kind != "other":
         return result
     unsupported = installed_version_error(execute, timeout_s=min(timeout_s, _VERSION_TIMEOUT_S))
-    return RunResult("", "other", unsupported, result.usage) if unsupported else result
+    return replace(result, text="", raw_error=unsupported) if unsupported else result
 
 
 def installed_version_error(

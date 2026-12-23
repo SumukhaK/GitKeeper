@@ -254,6 +254,22 @@ def test_owner_reset_restarts_blocked_pr() -> None:
     assert result.blocked_reason is None
 
 
+@pytest.mark.parametrize("reason", ["worker_no_progress", "review_rounds_exhausted"])
+def test_owner_reset_goes_back_to_the_fix_when_the_head_has_open_changes(reason: str) -> None:
+    current = record(Phase.blocked, review_rounds=3, ci_attempts=2, blocked_reason=reason)
+    result = owner_reset(current, changes_open=True)
+    assert result.phase is Phase.changes_requested
+    assert (result.review_rounds, result.ci_attempts) == (0, 0)
+    assert result.blocked_reason is None
+
+
+def test_a_blocked_pr_keeps_its_counts_when_its_head_is_polled_again() -> None:
+    current = record(
+        Phase.blocked, review_rounds=2, ci_attempts=1, blocked_reason="worker_no_progress"
+    )
+    assert advance(current, facts("passed")) is current
+
+
 def test_repeated_failed_poll_does_not_double_count_attempt() -> None:
     current = record(Phase.ci_failed, ci_attempts=1)
     assert advance(current, facts("failed")) is current

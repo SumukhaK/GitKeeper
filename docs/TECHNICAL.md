@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-20 (v0.1.6). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-23 (v0.1.7). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -85,7 +85,8 @@ actions are separate pure functions. Caps: `MAX_CI_ATTEMPTS = 3` fix attempts,
 | `changes_requested`, `ci_failed`, `ready_to_merge`, `review_needed`, `awaiting_verdict` | **new head SHA** | from checks: `ci_pending` / `review_needed` / `ci_failed` | any verdict for the old SHA is void; a failure counts as an attempt and the CI cap applies (4th failure → `blocked`) |
 | `ready_to_merge` | owner clicks Merge | (merge call) → `done` on next poll | merge pinned with `sha = reviewed_sha` |
 | `blocked` | new head SHA | `blocked` | head updated; still needs the owner |
-| `blocked` | owner Reset | `ci_pending` | counters reset to 0; recomputed next poll |
+| `blocked`, a verdict on this head asked for changes (stored worker prompt) | owner Reset | `changes_requested` | counters reset to 0; prompt kept, so the fix runs next and the commit is not reviewed again; two new tries |
+| `blocked`, no stored worker prompt | owner Reset | `ci_pending` | counters reset to 0; recomputed next poll |
 
 Illegal owner actions raise `ValueError` and the UI shows why. Merge is allowed only in
 `ready_to_merge` **and** when the current head equals `reviewed_sha`.
@@ -123,6 +124,13 @@ judges it. GitKeeper never summarises or edits the diff. Each earlier review tha
 worker prompt is one numbered **Ask**, even when its prompt holds a list. The diff's fence is
 longer than any backtick run inside it, so the diff can't close it.
 
+**Re-reviews are narrower.** Recording a verdict saves the reviewed commit in the store. When the
+head has new commits on top of it, the packet starts with a **Re-review scope** section and gets a
+**Changes since the last review** diff before the full one. Only an open ask, a problem in the fix,
+or something serious anywhere may block; the rest goes in `FOLLOW-UPS:` (§6) and costs no round.
+The packet stays a full review for a first review, the same commit, a rewritten branch, or a diff
+that GitHub can't give or that doesn't fit whole. PR comments never narrow it: anyone can write one.
+
 ## 6. Verdict format
 
 The reviewer ends its reply with exactly one block (defined in `prompts/review.md`):
@@ -144,6 +152,11 @@ When the packet has Asks, the review also ends with an `ASKS:` list just before 
 one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
 refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
+A review may also carry a `FOLLOW-UPS:` list, one point per line, for small points that don't
+block. It ends at a blank line or the next block. Follow-ups never change the verdict and never
+reach the worker; the next packet lists them under their review as already noted, and an
+approval's `gitkeeper/review` status counts them.
+
 ## 7. Prompts
 
 Templates are read from the watched repo's `prompts/` folder on its default branch, so each
@@ -154,7 +167,7 @@ project's own wording is used; copies bundled in `relay/default_prompts/` are th
 | Review packet | `review_needed` | `prompts/review.md` + §5 |
 | Changes | `changes_requested` | `prompts/changes.md` + the verdict's worker prompt |
 | CI fix | `ci_failed` | failing checks + up to 20 annotations each + summary (≤ 4,000 chars), "attempt N of 3" |
-| Next task | after `done` | `prompts/task.md` + the oldest open `task` issue no open PR links to |
+| Next task | after `done` | `prompts/task.md` + the first `task` issue in the saved queue order (new ones last, oldest first) that no open issue blocks and no open PR links to; `queued` issues are never picked |
 
 ## 8. GitHub API
 
@@ -189,8 +202,8 @@ stores it: not config, SQLite, logs, exceptions or QML. A missing or logged-out 
 
 ## 10. Storage
 
-`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 4`.
-The path must not be inside a git checkout. Opening an older version (1 to 3) upgrades it in
+`%LOCALAPPDATA%\GitKeeper\relay.sqlite3` (or `~/.gitkeeper/` elsewhere), WAL, `user_version = 6`.
+The path must not be inside a git checkout. Opening an older version (1 to 5) upgrades it in
 place and keeps its data; any other version is refused.
 
 - `pull_requests(repository, number, head_sha, phase, review_rounds, ci_attempts,
@@ -199,22 +212,35 @@ place and keeps its data; any other version is refused.
 - `events(repository, number, at, kind, detail)`, append-only, for the PRD metrics (review
   rounds, CI attempts, and later revert detection).
 - `model_rest(model, until)` and `settings(key, value)` (pause switch, saved ladders, the last
-  good model catalog, focus PR). Secrets are not kept here: the optional Go key lives in
+  good model catalog, focus PR, last reviewed commit per PR). Secrets are not kept here: the optional Go key lives in
   Windows Credential Manager (below).
 - `run_usage(at, repository, number, kind, model, input, output, reasoning, cache_read,
-  cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older
+  cache_write, cost, outcome, run_id)`: one per review, fix or build call, kept for 90 days (older
   rows are deleted when the store opens). `usage_since(since)` totals it per model.
 
-It holds metadata only: no diffs or GitHub tokens. Reviewer text is posted to the PR, not stored.
+- `task_queue(repository, number, rank, first_seen, seen)`: the owner's order of the open
+  tasks. All ranks are rewritten in one transaction; a closed task loses its row. The layout
+  and the order of the groups are the settings `queue.mode` and `queue.group_order`. The rules
+  are in `relay/queue_order.py`.
+- `problems(id, first_at, last_at, count, source, severity, code, repository, number, summary,
+  detail, run_id, resolved_at)`: one row per open failure. A repeat (same code and PR) counts
+  up; `detail` keeps its last 20,000 characters; resolved rows are deleted after 30 days, when
+  the store opens. Nothing records problems yet (#561).
 
-**Planned: diagnostics** ([ADR 0005](adr/0005-local-diagnostics.md), #556, ED1–ED9). Schema
-v5 will add `problems(id, first_at, last_at, count, source, severity, code, repository,
-number, summary, detail, run_id, resolved_at)` and `run_usage.run_id`. Beside the database:
-`logs/gitkeeper.log` (2 MB × 5) and `runs/<run_id>/` (`meta.json`, `reply.md`,
-`events.jsonl`, `opencode.log`; 14 days or 200 MB). SQLite stays metadata only: model
-replies are kept only in the run archive, locally, and every file is redacted before it is
-written. This paragraph becomes the description of the shipped behaviour when ED2 and ED4
-merge.
+It holds metadata only: no diffs, model replies or GitHub tokens.
+
+Beside the database, on this computer only ([ADR 0005](adr/0005-local-diagnostics.md)):
+
+- `logs/gitkeeper.log` (`relay/diagnostics.py`) holds every status line and activity entry, and
+  the full traceback of a crashed loop or an uncaught error. It is UTF-8, 2 MB with 5 backups.
+- `runs/<run_id>/` (`relay/run_archive.py`) holds each review, fix and build run: `meta.json`,
+  `reply.md`, `events.jsonl` and `opencode.log`. `run_usage.run_id` names the folder. So a
+  reviewer's reply stays on the PC for 14 days, also when it is not posted to the PR; beyond
+  200 MB the oldest runs go first. The settings `diagnostics.keep_runs` and
+  `diagnostics.keep_days` change this. Old runs are deleted at the start and after each save.
+
+GitHub tokens, `sk-` keys, `Bearer` values and the saved Go key become `[redacted]` before
+anything is written to either. Showing problems and runs in the window is planned (#556).
 
 ## 11. Polling
 
@@ -279,13 +305,13 @@ which takes the hash algorithm from the server, so they need no change.
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
   reduced or disabled motion; state is always text, never colour alone.
-- **Home** (first tab): Kitsune, the headline, Start/Stop, the next task, the activity log and the usage card
+- **Home** (first tab): Kitsune, the headline, Start/Stop, the Builder and Reviewer cards, the activity log and the usage card
   (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
   fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
   (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
 - **Reviews page:** per PR — Copy review packet · paste box + Record verdict · Re-review · Copy worker
   prompt · Merge (confirm dialog showing the head SHA) · Reset (when blocked) · Copy next task prompt.
-- **Planned from v0.1.7:** [`design/final/`](design/final/README.md).
+- **Planned:** the rest of [`design/final/`](design/final/README.md), in the order of #762.
 
 ## 13. Testing and CI
 
@@ -338,6 +364,11 @@ copied packet) is picked up again, so it cannot stay stuck there. The owner can 
 without resetting the review-round cap.
 
 Paused, or every model in the needed list resting → no action; the UI says why.
+
+**Stop** also ends the model that is running: `interrupt_runs()` refuses new runs at once and
+kills the process tree on its own thread. The run returns `interrupted`, which counts as nothing:
+no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
+and CI attempts, so Start runs the same review or fix again.
 
 ### OpenCode runs
 
@@ -415,6 +446,8 @@ Settings name such a ladder and the other skipped entries.
    never push to another branch, never force-push, never merge.*
 3. Read the PR head afterwards. A new head SHA is the normal path (CI and review follow). No
    new head → the run failed; after 2 failed runs for the same head and phase, `block(worker_no_progress)`.
+   A reply that ends with `BLOCKED: size_cap <measured>/<limit>` and pushed nothing blocks at once with
+   `size_cap: <measured>/<limit>`.
 4. Post a PR comment: model, outcome, new head SHA.
 
 Pushing uses the owner's git credentials (`gh auth setup-git`), the same as a manual push.
@@ -448,8 +481,9 @@ guess until more are recorded.
 ### UI
 
 The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
-"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. A
-Pause switch stops every model call and merge; it is stored, so it survives a restart.
+"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. The
+**Autopilot** switch in the header panel, like Start and Stop on Home, turns every model call and
+merge on or off; it is stored, so it survives a restart.
 
 ### Model settings (A11, A12)
 
@@ -510,8 +544,17 @@ body. A reply without proof says so in the PR.
 
 It never merges, never pushes the default branch, and never edits docs/status or guardrails.
 Paused/off refuses; a worker error or no commit opens no PR and reports the
-reason. The claim exists only while a build runs; evidence (branch, model, PR, reason) lives in
+reason. The claim exists only while a build runs, so one found at startup is recorded as a build
+that GitKeeper's exit cut off (`builder_failed`); evidence (branch, model, PR, reason) lives in
 the event log.
+
+A build that was cut off, for example by the time limit, keeps its folder. The next Start on the
+same issue carries on from those files and commits, and the worker is told so (`builder_resumed`).
+That happens at most twice in a row; a build that opens a PR sets the count back. Before the folder
+is wiped, for another issue or after two resumes, unfinished work is committed to a local
+`saved/<branch>-<date and time>` branch, which is never pushed. If saving fails, the build stops
+and the folder stays as it is.
+
 `relay/worker.py` is the shared ladder pass; `relay/builder.py` is the orchestration.
 
 ## 17. Decisions

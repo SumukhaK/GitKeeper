@@ -18,6 +18,7 @@ from PySide6.QtCore import (
     QPointF,
     Qt,
     QUrl,
+    qInstallMessageHandler,
 )
 from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
@@ -26,6 +27,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
@@ -101,7 +103,7 @@ def load_main_window(
         auth_check=lambda: "",
         connection_check=home_connection_check,
         quota_provider=quota_provider,
-        ladders=lambda: quota_ladders,
+        ladders=lambda _store: quota_ladders,
         quota_async=False,
         next_task=home_next_task,
         next_task_async=home_next_task is None,
@@ -230,18 +232,27 @@ def next_task_card_task(number=306, state="ready", blocked_by=(), prompt_availab
     )
 
 
-def show_next_task(window, task=None, error="", loading=False):
+def show_next_task(window, task=None, error=""):
     home = window._home_view_model
-    home._next_task_value = task
-    home._next_task_error = error
-    home._next_task_loading = loading
-    home.changed.emit()
-    card = find_control(window, "nextTaskCard")
-    if card is not None and card.property("visible") is False:
+    home._next_task_value, home._next_task_error = task, error
+    home.tick()
+    if not window.property("panelVisible"):
         window.findChild(QObject, "foxPetButton").click()
+    QApplication.processEvents()
 
 
-def test_next_task_card_loads_on_startup():
+def card_part(window, card, part):
+    return find_visual_child(find_control(window, card), f"roleCard{part}")
+
+
+def press(window, card, part):
+    button = card_part(window, card, part)
+    assert button.property("visible") is True
+    QMetaObject.invokeMethod(button, "clicked")
+    QApplication.processEvents()
+
+
+def test_the_builder_card_shows_the_next_task_on_startup():
     task = NextTask(
         "SumukhaK/Setu-mobile",
         306,
@@ -258,80 +269,112 @@ def test_next_task_card_loads_on_startup():
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
 
-    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
+    headline = card_part(window, "builderCard", "Headline").property("text")
+    assert headline == "Next up #306 · AT-07 · Connected desktops"
     engine.deleteLater()
 
 
-def test_next_task_card_shows_builder_progress():
+def test_the_builder_card_follows_a_build():
     application, engine, window, *_ = load_main_window()
-    window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task())
     home = window._home_view_model
-    home._builder_state = "running"
-    home._builder_message = "building with worker-x"
-    home.changed.emit()
-    application.processEvents()
-
-    status = find_control(window, "nextTaskBuilderStatus")
-    assert status.property("visible") is True
-    assert status.property("text") == "building with worker-x"
-    assert find_control(window, "nextTaskStart").property("enabled") is False
+    home._state = "working"
+    show_next_task(window, next_task_card_task())
+    start = card_part(window, "builderCard", "Primary")
+    line = card_part(window, "builderCard", "Line")
+    for state, text, startable in (
+        ("starting", "Builder is running.", False),
+        ("stopped", "On branch feature/AT-07-connected-desktops", True),
+    ):
+        home._builder_state = state
+        home.tick()
+        application.processEvents()
+        assert (line.property("text"), start.property("visible")) == (text, startable)
     engine.deleteLater()
 
 
-def test_next_task_card_ready_shows_the_task_and_actions():
+def test_copy_worker_prompt_copies_it_and_says_so():
     application, engine, window, *_ = load_main_window()
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
-    application.processEvents()
+    copy = card_part(window, "builderCard", "Secondary")
+    assert copy.property("text") == "Copy worker prompt"
+    press(window, "builderCard", "Secondary")
+    assert application.clipboard().text() == "# prompt"
+    assert copy.property("text") == "Copied"
+    engine.deleteLater()
 
-    assert find_control(window, "nextTaskCard").property("visible") is True
-    assert find_control(window, "nextTaskTitle").property("text") == "AT-07 · Connected desktops"
-    assert "AT-07" in find_control(window, "nextTaskMeta").property("text")
-    assert find_control(window, "nextTaskStart").property("enabled") is True
-    assert find_control(window, "nextTaskCopy").property("enabled") is True
 
-    click(window, "nextTaskCopy")
-    assert find_control(window, "nextTaskCopied").property("visible") is True
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("authenticating", "Waiting for sign-in"),
+        ("auth_needed", "Sign in to build"),
+        ("paused", "Autopilot is off. Turn it on to build."),
+    ],
+)
+def test_the_builder_card_shows_what_start_waits_for(state, reason):
+    application, engine, window, *_ = load_main_window()
+    window._home_view_model._state = state
+    show_next_task(window, next_task_card_task())
+    assert card_part(window, "builderCard", "Primary").property("visible") is False
+    assert card_part(window, "builderCard", "Line").property("text") == reason
+    engine.deleteLater()
 
-    window._home_view_model._state = "paused"
-    window._home_view_model.changed.emit()
-    application.processEvents()
-    start = find_control(window, "nextTaskStart")
-    assert start.property("enabled") is False
-    assert "Autopilot is paused." in start.property("accessibleLabel")
 
+@pytest.mark.parametrize(
+    ("task", "error", "headline"),
+    [
+        (dict(state="blocked", blocked_by=(300, 305)), "", "Waiting on #300"),
+        (None, "", "Nothing to build"),
+        (None, "GitHub is unavailable.", "GitHub is unavailable."),
+    ],
+)
+def test_the_builder_card_offers_no_build_without_a_ready_task(task, error, headline):
+    application, engine, window, *_ = load_main_window()
     window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task(prompt_available=False))
-    application.processEvents()
-    assert start.property("enabled") is False
-    assert "No worker prompt" in start.property("accessibleLabel")
+    show_next_task(window, next_task_card_task(**task) if task else None, error)
+    assert card_part(window, "builderCard", "Headline").property("text") == headline
+    assert card_part(window, "builderCard", "Primary").property("visible") is False
     engine.deleteLater()
 
 
-def test_next_task_card_blocked_disables_start_with_the_reason():
+def test_home_checks_the_next_task_again_only_while_active_and_not_building():
     application, engine, window, *_ = load_main_window()
-    show_next_task(window, next_task_card_task(state="blocked", blocked_by=(300, 305)))
+    home, timer = window._home_view_model, window.findChild(QObject, "nextTaskTimer")
+    assert timer.property("running") is False
+    window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
+    assert timer.property("running") is True
 
-    start = find_control(window, "nextTaskStart")
-    assert "Waiting on #300, #305" in find_control(window, "nextTaskMeta").property("text")
-    assert start.property("enabled") is False
-    assert "Waiting on #300, #305" in start.property("accessibleLabel")
+    for builder_state, running in (("starting", False), ("running", False), ("failed", True)):
+        home._builder_state = builder_state
+        home.changed.emit()
+        application.processEvents()
+        assert timer.property("running") is running
+
+    window.findChild(QObject, "reviewsTabButton").click()
+    application.processEvents()
+    assert timer.property("running") is False
     engine.deleteLater()
 
 
-def test_next_task_card_none_and_error_states_offer_a_refresh():
-    application, engine, window, *_ = load_main_window()
-    show_next_task(window)
+def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
+    started = []
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    home = window._home_view_model
+    home._state = "working"
+    show_next_task(window, next_task_card_task(306))
     application.processEvents()
-    assert "No ready tasks" in find_control(window, "nextTaskNone").property("text")
-    assert find_control(window, "nextTaskRefresh") is not None
+    find_control(window, "nextTaskDialog").startRequested.connect(
+        lambda repository, number: started.append(number)
+    )
+    press(window, "builderCard", "Primary")
 
-    show_next_task(window, error="GitHub is unavailable.")
+    show_next_task(window, next_task_card_task(307))
     application.processEvents()
-    assert find_control(window, "nextTaskError").property("text") == "GitHub is unavailable."
-    assert find_control(window, "nextTaskRetry") is not None
+    assert "306" in find_control(window, "nextTaskDialogText").property("text")
+    click(window, "nextTaskDialogStart")
+    assert started == [306]
     engine.deleteLater()
 
 
@@ -342,13 +385,13 @@ def test_next_task_start_requires_confirmation():
     application.processEvents()
     dialog = find_control(window, "nextTaskDialog")
 
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
     assert dialog.property("visible") is True
     assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
     click(window, "nextTaskDialogCancel")
     assert dialog.property("visible") is False
 
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
     click(window, "nextTaskDialogStart")
     assert dialog.property("visible") is False
     engine.deleteLater()
@@ -359,7 +402,7 @@ def test_next_task_dialog_reads_as_an_indigo_handscroll():
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
     application.processEvents()
-    click(window, "nextTaskStart")
+    press(window, "builderCard", "Primary")
 
     dialog = find_control(window, "nextTaskDialog")
     assert dialog.property("visible") is True
@@ -373,24 +416,52 @@ def test_next_task_dialog_reads_as_an_indigo_handscroll():
     engine.deleteLater()
 
 
-def test_next_task_card_stacks_when_narrow_and_yields_to_a_review():
+def test_the_two_cards_share_a_row_and_stack_when_narrow():
     application, engine, window, *_ = load_main_window()
     show_next_task(window, next_task_card_task())
+    builder, reviewer = (find_control(window, name) for name in ("builderCard", "reviewerCard"))
+    assert builder.property("accessibleLabel").startswith("Builder, ")
+    assert reviewer.property("accessibleLabel").startswith("Reviewer, ")
+    window.setWidth(1000)
     application.processEvents()
-    card = find_control(window, "nextTaskCard")
+    assert builder.y() == reviewer.y()
+    assert abs(builder.width() - reviewer.width()) <= 1
+    assert abs(reviewer.x() - builder.x() - builder.width() - 14) <= 1
 
     window.setWidth(700)
     application.processEvents()
-    assert card.property("stacked") is True
+    assert builder.x() == reviewer.x() and builder.width() == reviewer.width()
+    assert reviewer.y() == builder.y() + builder.height() + 14
+    window.setHeight(720)
+    QTest.qWait(50)
+    page, activity = find_control(window, "homePage"), find_control(window, "homeActivity")
+    assert activity.height() >= 44
+    assert activity.mapToItem(page, QPointF(0, activity.height())).y() <= page.height()
+    engine.deleteLater()
 
+
+@pytest.mark.parametrize(
+    ("phase", "part"), [(Phase.ready_to_merge, "Primary"), (Phase.blocked, "Secondary")]
+)
+def test_the_reviewer_card_opens_its_pull_request_in_reviews(phase, part):
+    application, engine, window, *_ = load_main_window(
+        home_store=HomeFakeStore([home_record(56, phase)])
+    )
+    window.findChild(QObject, "foxPetButton").click()
+    opened = []
+    window._home_view_model.openReviews.connect(lambda *pr: opened.append(pr))
+    press(window, "reviewerCard", part)
+    assert opened == [("repo", 56)]
+    engine.deleteLater()
+
+
+def test_the_reviewer_card_starts_gitkeeper():
+    application, engine, window, *_ = load_main_window(home_store=HomeFakeStore([home_record(56)]))
     home = window._home_view_model
-    home._current_pr_number = 57
-    home.changed.emit()
-    application.processEvents()
-    after = find_control(window, "nextTaskAfter")
-    assert after.property("visible") is True
-    assert "#306" in after.property("text") and "##" not in after.property("text")
-    assert find_control(window, "nextTaskStart").property("visible") is False
+    home.stop()
+    window.findChild(QObject, "foxPetButton").click()
+    press(window, "reviewerCard", "Primary")
+    assert home.state == "working"
     engine.deleteLater()
 
 
@@ -413,7 +484,7 @@ def test_pet_opens_and_closes_handscroll_panel():
     close_button = window.findChild(QObject, "handscrollCloseButton")
 
     assert fox_button is not None
-    assert fox_button.property("accessibleLabel") == "Open GitKeeper handscroll"
+    assert fox_button.property("accessibleLabel") == "Open the GitKeeper panel"
     assert fox_button.property("activeFocusOnTab") is True
     assert window.property("panelVisible") is False
 
@@ -486,6 +557,12 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     engine.deleteLater()
 
 
+def visual_children(root):
+    yield root
+    for child in root.childItems():
+        yield from visual_children(child)
+
+
 def find_control(window, object_name):
     visual = find_visual_child(window.contentItem(), object_name)
     return visual if visual is not None else window.findChild(QObject, object_name)
@@ -534,48 +611,29 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     engine.deleteLater()
 
 
-def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
-    store = HomeFakeStore(active=[home_record(56, Phase.review_needed, 0, 0)])
+def test_home_shows_no_round_chip():
+    store = HomeFakeStore(active=[home_record(56, Phase.changes_requested, 2, 0)])
     application, engine, window, *_ = load_main_window(home_store=store)
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
-
-    chip = find_control(window, "homeReviewChip")
-    text = find_control(window, "homeReviewChipText")
-    assert chip.property("visible") is True
-    assert chip.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
-    assert text.property("text") == "Review 1 / 3"
-    assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
-
-    store.active = [home_record(56, Phase.changes_requested, 1, 2)]
-    window._home_view_model.tick()
-    application.processEvents()
-    assert text.property("text") == "Re-review 2 / 3"
-    assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
-
-    store.active = [home_record(56, Phase.blocked, 3, 2)]
-    window._home_view_model.tick()
-    application.processEvents()
-    assert text.property("text") == "Re-review 3 / 3"
-    assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
-
-    store.active = []
-    window._home_view_model.tick()
-    application.processEvents()
-    assert chip.property("visible") is False
+    texts = [item.property("text") for item in visual_children(find_control(window, "homePage"))]
+    assert not [text for text in texts if isinstance(text, str) and "/ 3" in text]
+    assert find_control(window, "homeReviewChip") is None
     engine.deleteLater()
 
 
-def test_home_re_review_chip_stays_visible_with_reduced_motion():
-    store = HomeFakeStore(active=[home_record(56, Phase.awaiting_verdict, 1, 0)])
-    application, engine, window, *_ = load_main_window(home_store=store)
-    window.setProperty("motionPreference", "reduced")
+def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top(qtbot):
+    application, engine, window, _, reviews = load_main_window(review_phase=Phase.ready_to_merge)
     window.findChild(QObject, "foxPetButton").click()
+    pages = window.findChild(QObject, "handscrollPages")
+    assert pages.property("currentIndex") == 0
+    window._home_view_model.openReviewsFor(REPO, 56)
     application.processEvents()
-
-    chip = find_control(window, "homeReviewChip")
-    assert chip.property("visible") is True
-    assert find_control(window, "homeReviewChipText").property("text") == "Re-review 2 / 3"
+    assert pages.property("currentIndex") == 1
+    assert reviews.focusPr == f"{REPO}#56"
+    # The list draws its cards at the next frame.
+    qtbot.waitUntil(lambda: find_control(window, "reviewsFocusChip56") is not None)
+    assert find_control(window, "reviewsFocusChip56").property("visible") is True
     engine.deleteLater()
 
 
@@ -1131,6 +1189,18 @@ def test_autopilot_line_shows_status_without_a_second_switch():
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
 
 
+def test_an_empty_reviews_page_lays_out_without_a_binding_loop():
+    warnings = []
+    previous = qInstallMessageHandler(lambda kind, context, text: warnings.append(text))
+    try:
+        _, _, window, _ = open_reviews(Phase.done)
+        window.grabWindow()
+    finally:
+        qInstallMessageHandler(previous)
+    assert find_control(window, "reviewsEmptyText").property("height") > 0
+    assert [text for text in warnings if "Binding loop" in text] == []
+
+
 def test_reviews_empty_state_and_absent_model_are_safe():
     _, _, window, _ = open_reviews(Phase.done)
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 1
@@ -1208,10 +1278,10 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
         background = combo.property("background")
 
         fill = QColor(combo.property("controlFill"))
-        assert fill == QColor("#17171A"), object_name
+        assert fill == QColor("#1E1E1C"), object_name
         assert QColor(background.property("color")) == fill, object_name
         assert background.property("radius") == 6, object_name
-        assert QColor(combo.property("chevronInk")) == QColor("#9C9CA3"), object_name
+        assert QColor(combo.property("chevronInk")) == QColor("#A9A398"), object_name
         assert combo.property("indicator").property("source") is None, object_name
         assert combo.property("implicitHeight") == 40, object_name
 
@@ -1256,9 +1326,7 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     for object_name in buttons:
         control = find_control(window, object_name)
         assert control is not None, object_name
-        assert control.property("accessibleLabel"), object_name
-    refresh = find_control(window, "settingsRefreshCatalog")
-    assert refresh.property("accessibleLabel") == "Refresh the model list"
+        assert control.property("accessibleLabel") or control.property("text"), object_name
     for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
         add_label = find_control(window, object_name)
         assert add_label is not None, object_name
@@ -1324,7 +1392,7 @@ def test_repositories_section_lists_and_names_its_controls():
         "settingsRepositoryAdd",
     ):
         control = find_control(window, name)
-        assert control is not None and control.property("accessibleLabel"), name
+        assert control.property("accessibleLabel") or control.property("text"), name
     engine.deleteLater()
 
 
@@ -1551,13 +1619,10 @@ def _launch_status(**overrides):
 
 
 @pytest.mark.parametrize(
-    ("account", "text", "label"),
-    [
-        ("", "GitHub: Sign in", "Sign in to GitHub"),
-        ("Octo-Dev", "Switch account", "Switch GitHub account"),
-    ],
+    ("account", "text"),
+    [("", "GitHub: Sign in"), ("Octo-Dev", "Switch account")],
 )
-def test_launch_account_control(account, text, label):
+def test_launch_account_control(account, text):
     opened = []
     status = _launch_status(github="signed in" if account else "not signed in", account=account)
     _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
@@ -1565,7 +1630,7 @@ def test_launch_account_control(account, text, label):
     window._home_view_model.refreshConnections()
     QGuiApplication.instance().processEvents()
     button = find_control(window, "launchGithubButton")
-    assert (button.property("text"), button.property("accessibleLabel")) == (text, label)
+    assert button.property("text") == text
     assert button.property("implicitHeight") >= 32
     assert find_control(window, "launchGithubStatus").property("text") == (
         "GitHub: @Octo-Dev" if account else ""
@@ -1607,7 +1672,7 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     ).property("text")
     assert "expired" in errors and "not installed" in errors
     button = find_control(window, "settingsSignOut")
-    assert button.property("accessibleLabel") == "Sign out of the GitHub CLI"
+    assert button.property("text") == "Sign out"
     click(window, "settingsSignOut")
     dialog = find_control(window, "settingsSignOutDialog")
     assert "Other local tools" in find_control(window, "settingsSignOutWarning").property("text")
@@ -1670,3 +1735,311 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
         assert popup.top() >= 0 and popup.bottom() <= height
     dialog.close()
     window._popup_engine.deleteLater()
+
+
+OWNER_EDGE = {"pass": "#9dbb86", "accent": "#ff6b2c", "fail": "#ec7b70", "hairline": "#2a2927"}
+ACTION_BUTTONS = (
+    "reviewPacket56Button",
+    "reviewVerdictRecord56Button",
+    "reviewReReview56Button",
+    "reviewCiPrompt56Button",
+    "reviewWorkerPrompt56Button",
+    "reviewMerge56Button",
+    "reviewReset56Button",
+)
+
+
+def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
+    _, _, window, _ = open_reviews(autopilot=True)
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    line = find_control(window, "reviewsOwnerLine56")
+    assert line.property("visible") is True
+    assert line.property("text") == "GitKeeper reviews this next · round 2 of 3"
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    by_hand = find_control(window, "reviewByHand56Button")
+    assert by_hand.property("visible") is True
+    assert by_hand.property("text") == "Do it by hand"
+    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
+    )
+
+
+def test_ci_pending_card_has_no_buttons_or_escape_hatch():
+    _, _, window, _ = open_reviews(Phase.ci_pending, autopilot=True)
+    assert find_control(window, "reviewsPhase56").property("text") == "CI running"
+    assert find_control(window, "reviewsOwnerLine56").property("text") == "Waiting for CI"
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+
+
+def test_by_hand_shows_the_buttons_and_the_warning_line():
+    _, _, window, _ = open_reviews(autopilot=True)
+    warning = find_control(window, "reviewByHandWarning56")
+    assert warning.property("visible") is False
+    assert find_control(window, "reviewPacket56Button").property("visible") is False
+
+    click(window, "reviewByHand56Button")
+
+    assert warning.property("visible") is True
+    assert warning.property("text") == "GitKeeper may start on this at any moment."
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+
+
+def test_by_hand_collapses_on_the_next_phase_change():
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(autopilot=True)
+    click(window, "reviewByHand56Button")
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+
+    reviews._store.list_active.return_value = [
+        replace(reviews._store.record, phase=Phase.awaiting_verdict)
+    ]
+    reviews.refresh()
+    application.processEvents()
+
+    assert find_control(window, "reviewPacket56Button").property("visible") is False
+    assert find_control(window, "reviewByHandWarning56").property("visible") is False
+    assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+
+@pytest.mark.parametrize(("shift", "duration"), [(0, "4 minutes"), (3, "1 minute")])
+def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, duration):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from tests.ui.test_reviews_viewmodel import live_step, set_live
+
+    application, _, window, reviews = open_reviews(autopilot=True)
+    click(window, "reviewByHand56Button")
+    assert find_control(window, "reviewPacket56Button").property("visible") is True
+    step = live_step("fix", "opencode-go/hy4")
+    step.started_at += timedelta(minutes=shift)
+    set_live(monkeypatch, step)
+    reviews._poll_live_reviewer()
+    application.processEvents()
+
+    assert find_control(window, "reviewsPhase56").property("text") == "Fixing"
+    owner_line = find_control(window, "reviewsOwnerLine56").property("text")
+    assert owner_line.startswith(f"hy4 is fixing this now · {4 - shift}:")
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["pass"])
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        f"PR 56, fixing, hy4 is fixing this now, {duration}"
+    )
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewsLastModel56").property("visible") is False
+    reviews._live_timer.stop()
+
+    set_live(monkeypatch, None)
+    reviews._poll_live_reviewer()
+    application.processEvents()
+
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
+    )
+    assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
+    assert find_control(window, "reviewByHandWarning56").property("visible") is False
+    assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+    for phase in (Phase.awaiting_verdict, Phase.review_needed):
+        reviews._store.list_active.return_value = [replace(reviews._store.record, phase=phase)]
+        reviews.refresh()
+        application.processEvents()
+        assert all(
+            find_control(window, name).property("visible") is False for name in ACTION_BUTTONS
+        )
+        assert find_control(window, "reviewByHandWarning56").property("visible") is False
+        assert find_control(window, "reviewByHand56Button").property("visible") is True
+
+
+@pytest.mark.parametrize(
+    ("phase", "chip", "button", "edge"),
+    [
+        (Phase.review_needed, "review needed", "reviewPacket56Button", "accent"),
+        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "accent"),
+        (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
+    ],
+)
+def test_you_cards_keep_todays_chip_buttons_and_edge(phase, chip, button, edge):
+    _, _, window, _ = open_reviews(phase)
+
+    assert find_control(window, "reviewsPhase56").property("text") == chip
+    assert find_control(window, button).property("visible") is True
+    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE[edge])
+    assert find_control(window, "reviewByHand56Button").property("visible") is False
+
+
+def test_you_card_line_and_accessible_name_name_the_owner():
+    _, _, window, _ = open_reviews()
+
+    assert find_control(window, "reviewsOwnerLine56").property("text") == (
+        "GitKeeper is stopped. Start it on Home, or do this by hand."
+    )
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, review needed, GitKeeper is stopped. Start it on Home, or do this by hand."
+    )
+
+
+def test_ready_to_merge_card_has_no_owner_line():
+    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+
+    assert find_control(window, "reviewsOwnerLine56").property("visible") is False
+    assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
+        "PR 56, ready to merge, your turn"
+    )
+
+
+def test_blocked_card_line_is_todays_reason():
+    _, _, window, _ = open_reviews(Phase.blocked)
+
+    assert find_control(window, "reviewsOwnerLine56").property("visible") is False
+    reason = find_control(window, "reviewsBlockedReason56")
+    assert reason.property("visible") is True
+    assert reason.property("text") == (
+        "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
+    )
+
+
+@pytest.mark.parametrize(
+    "stored, resolved",
+    [
+        (
+            "checks_missing: lint, test",
+            "These required checks never ran: lint, test. "
+            "Compare their names in Settings with the workflow on GitHub.",
+        ),
+        (
+            "size_cap: 624/400",
+            "The fix needs about 624 lines; the limit is 400. Split the work into a second "
+            "issue, or push a smaller fix yourself.",
+        ),
+    ],
+)
+def test_blocked_accessible_name_resolves_the_details(stored, resolved):
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(Phase.blocked)
+    reviews._store.list_active.return_value = [
+        replace(reviews._store.record, blocked_reason=stored)
+    ]
+    reviews.refresh()
+    application.processEvents()
+
+    assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
+    assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
+    assert "{" not in find_control(window, "reviewsItem56").property("accessibleLabel")
+
+
+def test_reviews_tab_badge_counts_only_you_cards():
+    from dataclasses import replace
+
+    application, _, window, reviews = open_reviews(autopilot=True)
+    tab = find_control(window, "reviewsTabButton")
+    assert tab.property("badge") == ""
+
+    reviews._store.list_active.return_value = [
+        reviews._store.record,
+        replace(reviews._store.record, number=57, phase=Phase.ready_to_merge),
+    ]
+    reviews.refresh()
+    application.processEvents()
+    assert tab.property("badge") == "1"
+
+    reviews.setAutopilotOn(False)
+    reviews.refresh()
+    application.processEvents()
+    assert tab.property("badge") == "2"
+
+
+def test_owner_chip_and_by_hand_button_follow_the_chosen_language():
+    translator = Translator()
+    application, _, window, _ = open_reviews(autopilot=True, translator=translator)
+    by_hand = find_control(window, "reviewByHand56Button")
+    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    translator.select_language(1)
+    application.processEvents()
+    assert find_control(window, "reviewsPhase56").property("text") == "A continuación"
+    assert by_hand.property("text") == "Hazlo a mano"
+    assert by_hand.property("accessibleLabel") == "Hazlo a mano #56"
+
+
+def test_owner_strings_are_in_every_language():
+    from gitkeeper.ui import i18n
+
+    keys = (
+        "reviews.chip.fixing",
+        "reviews.chip.reviewing",
+        "reviews.chip.ciRunning",
+        "reviews.chip.upNext",
+        "reviews.action.byHand",
+        "reviews.byHandWarning",
+        "reviews.owner.accessible",
+        "reviews.owner.youTurn",
+        "reviews.owner.minute",
+        "reviews.owner.minutes",
+    )
+    for code, _ in i18n.LANGUAGES:
+        catalogue = i18n._CATALOGUES[code]
+        assert all(catalogue.get(key, "").strip() for key in keys), code
+        assert "{n}" in catalogue["reviews.owner.minutes"]
+        assert "{pr}" in catalogue["reviews.owner.accessible"]
+    assert i18n._CATALOGUES["es"]["reviews.chip.upNext"] != "Up next"
+
+
+def test_the_footer_follows_a_run_under_every_tab():
+    application, engine, window, *_ = load_main_window(Phase.review_needed)
+    window.findChild(QObject, "foxPetButton").click()
+    click(window, "reviewsTabButton")
+    footer = find_control(window, "panelAutopilotStatus")
+    assert footer.property("text") == window._home_view_model.headline
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "repo", 58, "Title")
+    try:
+        deadline = time.time() + 5
+        while time.time() < deadline and footer.property("text") != "Building #58 with hy4":
+            QTest.qWait(50)
+        assert footer.property("text") == "Building #58 with hy4"
+    finally:
+        live_steps.end("builder")
+    font = footer.property("font")
+    assert (font.pixelSize(), font.letterSpacing()) == (12, 0)
+    assert font.family() == application.font().family()
+
+
+def test_a_build_is_on_its_way_in_reviews_until_its_pull_request_opens():
+    _, _, window, _ = open_reviews()
+    section = find_control(window, "onItsWay")
+    assert section.property("visible") is False
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu-desktop", 58, "Pair by QR")
+    try:
+        window._home_view_model.followRun()
+        QTest.qWait(50)
+        assert section.property("visible") is True
+        card = find_control(window, "reviewsItem56")
+        below = card.mapToItem(section, QPointF(0, card.height())).y()
+        assert below < 0
+        texts = {
+            "Title": "#58 · Pair by QR",
+            "Line": "hy4 is building this one. Its PR appears here when it is done.",
+            "Count": "1",
+            "Timer": "0:00",
+        }
+        for name, text in texts.items():
+            assert find_control(window, f"onItsWay{name}").property("text") == text
+        steps = [find_control(window, f"onItsWayStep{n}") for n in range(4)]
+        assert [s.property("text") for s in steps] == ["Build", "CI", "Review", "Merge"]
+        assert [s.property("font").bold() for s in steps] == [True, False, False, False]
+        assert find_control(window, "onItsWayRow").property("accessibleLabel") == (
+            "On its way, setu-desktop issue 58, Pair by QR, building with hy4, 0 minutes"
+        )
+    finally:
+        live_steps.end("builder")
+    window._home_view_model.followRun()
+    QApplication.processEvents()
+    assert section.property("visible") is False

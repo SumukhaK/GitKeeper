@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
@@ -15,10 +16,11 @@ from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
+from tests.relay.test_opencode import in_thread
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -82,7 +84,7 @@ class FakeRunner:
         self.calls = []
         self.timeouts = []
 
-    def __call__(self, argv, *, timeout_s, limit_patterns):
+    def __call__(self, argv, *, timeout_s, limit_patterns, **kwargs):
         self.calls.append(argv)
         self.timeouts.append(timeout_s)
         result = self.results.pop(0)
@@ -134,7 +136,7 @@ def run(env, runner, config=CONFIG, on_push=None):
         REPO,
         18,
         config=config,
-        runner=runner,
+        runner=runner or run_opencode,
         now=NOW,
         **({} if on_push is None else {"on_push": on_push}),
     )
@@ -277,6 +279,70 @@ def test_no_push_rotates_once_then_blocks_for_worker_no_progress(env):
     assert sum(1 for _, kind, _ in events(env) if kind == "fix_no_push") == 2
 
 
+def test_reset_after_two_no_push_fixes_runs_a_fix_and_never_a_second_review(env):
+    """PR #628 on 21 Dec 2026: each Reset sent the same head back to a review."""
+    env.store.put(PrRecord(REPO, 18, HEAD, Phase.review_needed, 0, 0, None, None))
+    runner = FakeRunner(*[ok("Too big, pushed nothing.")] * 4)
+    autopilot, reviews = pilot(env, runner)
+
+    def review(*args, **kwargs):
+        reviews.append(args[3])
+        record = replace(env.store.get(REPO, 18), phase=Phase.changes_requested, review_rounds=1)
+        env.store.put(record, worker_prompt="1. Fix the host.")
+        return "changes requested"
+
+    autopilot.review = review
+    later = [NOW + timedelta(hours=n) for n in range(5)]
+    for at in later[:3]:
+        autopilot.step(at)
+    assert env.store.get(REPO, 18).blocked_reason == "worker_no_progress"
+
+    env.actions.reset(REPO, 18)
+    polled = advance(env.store.get(REPO, 18), PrFacts(HEAD, True, False, False, "passed"))
+    env.store.put(polled)
+
+    assert "no push by" in autopilot.step(later[3])
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+    assert autopilot.step(later[4]) == "#18: blocked: worker_no_progress"
+    assert reviews == [18]
+    assert len(runner.calls) == 4
+
+
+def test_a_fix_that_cannot_fit_the_size_limit_blocks_after_one_run(env):
+    reply = "The full change is too big.\n\nBLOCKED: size_cap 624/400\n"
+    runner = FakeRunner(ok(reply))
+
+    assert run(env, runner) == "blocked: size_cap 624/400"
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "size_cap: 624/400")
+    assert len(runner.calls) == 1
+    assert env.store.resting_models(NOW) == {}
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · blocked · size_cap 624/400\n\n{reply.strip()}"
+    ]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "BLOCKED: size_cap about 624/400",
+        "BLOCKED: size_cap 624",
+        "`BLOCKED: size_cap 624/400`",
+        "BLOCKED: size_cap 624/400\nI pushed nothing.",
+    ],
+)
+def test_a_malformed_size_cap_line_is_an_ordinary_run_without_a_push(env, reply):
+    assert run(env, FakeRunner(ok(reply))) == "no push by deepseek-v4.1-flash"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
+def test_a_run_that_pushed_is_not_blocked_by_a_size_cap_line(env):
+    runner = FakeRunner(pushed(env, "BLOCKED: size_cap 624/400"))
+    assert run(env, runner) == "pushed by deepseek-v4.1-flash"
+    assert env.store.get(REPO, 18).phase is Phase.changes_requested
+
+
 def test_first_model_limit_rests_it_and_the_second_pushes(env):
     runner = FakeRunner(LIMIT, pushed(env))
     status = run(env, runner)
@@ -339,7 +405,7 @@ def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(en
     current = [NOW]
     message = "Free usage limit reached (monthly, resets in 3d)"
 
-    def runner(argv, *, timeout_s, limit_patterns):
+    def runner(argv, *, timeout_s, limit_patterns, **kwargs):
         current[0] = end
         return RunResult("", "limit", message)
 
@@ -463,3 +529,68 @@ def test_every_fix_call_records_its_usage(env):
     finally:
         db.close()
     assert rows == [(18, "fix", FLASH, "limit"), (18, "fix", PRO, "other")]
+
+
+def event_kinds(store):
+    db = sqlite3.connect(store.path)
+    try:
+        return [kind for (kind,) in db.execute("SELECT kind FROM events")]
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("phase", [Phase.changes_requested, Phase.ci_failed])
+def test_stop_during_a_fix_costs_nothing_and_the_same_fix_runs_again(env, phase):
+    before = PrRecord(REPO, 18, HEAD, phase, 1, 1, None, None)
+    env.store.put(before, worker_prompt="1. Fix the host.")
+
+    for _ in range(3):
+        assert run(env, FakeRunner(RunResult("", "interrupted", ""))) == "fix stopped"
+
+    assert env.store.get(REPO, 18) == before
+    assert event_kinds(env.store) == [] and env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+
+    assert run(env, FakeRunner(pushed(env))).startswith("pushed by")
+
+
+def test_start_pressed_before_the_old_process_has_gone_still_costs_nothing(env, held_model):
+    before = env.store.get(REPO, 18)
+    held_model.exits.clear()
+    path = env.store.path
+
+    def fix():
+        store = RelayStore(path)  # sqlite connections stay on their own thread
+        try:
+            actions = RelayActions(env.github, store, {REPO: {}}, {REPO: ("Android CI",)})
+            return run(SimpleNamespace(**{**vars(env), "store": store, "actions": actions}), None)
+        finally:
+            store.close()
+
+    thread, outcome = in_thread(fix)
+    assert held_model.started.wait(5)
+    interrupt_runs()
+    allow_runs()
+    held_model.exits.set()
+    thread.join(5)
+
+    assert outcome == ["fix stopped"]
+    assert env.store.get(REPO, 18) == before
+    assert event_kinds(env.store) == [] and env.github.comments == []
+
+
+@pytest.mark.parametrize(
+    ("phase", "kind"), [(Phase.ci_failed, "fix_ci"), (Phase.changes_requested, "fix")]
+)
+def test_the_live_step_says_what_the_fix_is_for(env, phase, kind):
+    env.store.put(replace(env.store.get(REPO, 18), phase=phase, ci_attempts=1))
+    seen = []
+
+    def note():
+        seen.append(live_steps.current("reviewer").kind)
+        env.github.head = NEW_HEAD
+        return ok("done")
+
+    run(env, FakeRunner(note))
+    assert seen == [kind]
+    assert live_steps.current("reviewer") is None

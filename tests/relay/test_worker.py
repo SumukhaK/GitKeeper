@@ -1,5 +1,9 @@
+import json
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import RunResult
@@ -19,7 +23,7 @@ class Runner:
         return RunResult("done", "none", "")
 
 
-def work(tmp_path, environment, notes):
+def work(tmp_path, environment, notes, **options):
     runner = Runner()
     store = RelayStore(tmp_path / "relay.db")
     result = run_worker(
@@ -34,6 +38,7 @@ def work(tmp_path, environment, notes):
         NOW,
         notes.append,
         environment=environment,
+        **options,
     )
     return result, runner
 
@@ -43,7 +48,8 @@ def test_the_worker_runs_with_the_worker_environment(tmp_path):
     env = {"GH_TOKEN": "github_pat_worker"}
     (model, _, _), runner = work(tmp_path, lambda: env, notes)
     assert model == MODEL
-    assert runner.kwargs[0]["env"] is env
+    assert runner.kwargs[0]["env"]["GH_TOKEN"] == "github_pat_worker"
+    assert env == {"GH_TOKEN": "github_pat_worker"}
     assert not any("own GitHub login" in note for note in notes)
 
 
@@ -51,8 +57,35 @@ def test_without_a_worker_token_the_log_says_workers_use_the_owner_login(tmp_pat
     notes = []
     (model, _, _), runner = work(tmp_path, lambda: None, notes)
     assert model == MODEL
-    assert "env" not in runner.kwargs[0]
     assert any("own GitHub login" in note for note in notes)
+
+
+@pytest.mark.parametrize("env", [None, {"GH_TOKEN": "github_pat_worker", "PATH": "x"}])
+def test_pip_refuses_to_install_into_the_owners_python(tmp_path, monkeypatch, env):
+    monkeypatch.setenv("PATH", "x")
+    monkeypatch.delenv("PIP_REQUIRE_VIRTUALENV", raising=False)
+    _, runner = work(tmp_path, lambda: env, [])
+    assert runner.kwargs[0]["env"]["PIP_REQUIRE_VIRTUALENV"] == "1"
+    assert runner.kwargs[0]["env"]["PATH"] == "x"
+    assert "PIP_REQUIRE_VIRTUALENV" not in os.environ
+
+
+def test_the_workers_python_imports_the_code_in_its_own_folder(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    source = tmp_path / "src"
+    source.mkdir()
+    _, runner = work(tmp_path, lambda: None, [])
+    assert runner.kwargs[0]["env"]["PYTHONPATH"] == str(source)
+
+    monkeypatch.setenv("PYTHONPATH", "owner")
+    _, runner = work(tmp_path, lambda: None, [])
+    assert runner.kwargs[0]["env"]["PYTHONPATH"] == os.pathsep.join((str(source), "owner"))
+
+
+def test_a_folder_without_src_keeps_the_python_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    _, runner = work(tmp_path, lambda: None, [])
+    assert "PYTHONPATH" not in runner.kwargs[0]["env"]
 
 
 def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
@@ -143,3 +176,79 @@ def test_a_limit_hit_mid_run_rests_and_records_usage_from_the_end_time(tmp_path)
         assert rows == [(end.isoformat(), "limit")]
     finally:
         store.close()
+
+
+@pytest.mark.parametrize(
+    ("first", "earlier"),
+    [
+        ((), ""),
+        ((RunResult("", "other", "timeout"),), "glm-5.3: timeout"),
+        ((RunResult("", "limit", "429 rate limit"),), "glm-5.3: 429 rate limit"),
+    ],
+    ids=["alone", "after-a-timeout", "after-a-limit"],
+)
+def test_an_interrupted_run_starts_no_other_model_and_keeps_the_earlier_failure(
+    tmp_path, first, earlier
+):
+    models = [MODEL, "opencode-go/kimi-k3.1", "opencode-go/minimax-m3"]
+    results = [*first, RunResult("", "interrupted", "")]
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+        outcome = run_worker(
+            store,
+            "o/r",
+            7,
+            models,
+            "do it",
+            tmp_path,
+            lambda argv, **kwargs: results.pop(0),
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: None,
+        )
+        resting = store.resting_models(NOW)
+    finally:
+        store.close()
+    assert outcome == (None, earlier, "interrupted")
+    assert results == []
+    assert models[len(first)] not in resting
+
+
+def test_a_pause_between_models_keeps_the_earlier_failure(tmp_path):
+    paused = iter([False, True])
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+        outcome = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL, "opencode-go/kimi-k3.1"],
+            "do it",
+            tmp_path,
+            lambda argv, **kwargs: RunResult("", "other", "timeout"),
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: None,
+            paused=lambda: next(paused),
+        )
+    finally:
+        store.close()
+    assert outcome == (None, "glm-5.3: timeout", "paused")
+
+
+@pytest.mark.parametrize("kind", ["fix", "build"])
+def test_a_fix_and_a_build_are_saved_and_linked_to_their_usage(tmp_path, kind):
+    start, end = NOW, NOW + timedelta(seconds=90)
+    times = iter([start, end])
+    work(tmp_path, lambda: {}, [], kind=kind, clock=lambda: next(times))
+
+    with sqlite3.connect(tmp_path / "relay.db") as db:
+        (run_id,) = db.execute("SELECT run_id FROM run_usage").fetchone()
+    folder = tmp_path / "runs" / run_id
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert (meta["kind"], meta["number"], meta["model"]) == (kind, 7, MODEL)
+    assert meta["seconds"] == 90
+    assert "do it" not in meta["argv"]
+    assert (folder / "reply.md").read_text(encoding="utf-8") == "done"

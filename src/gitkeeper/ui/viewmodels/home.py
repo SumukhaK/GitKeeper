@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import subprocess
 import threading
 import time
-from contextlib import suppress
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, process, state, usage
+from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels import home_snapshot
+from gitkeeper.ui.viewmodels.role_cards import builder_card, on_its_way, reviewer_card
+
+_log = logging.getLogger(__name__)
+_LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
 
 _MAX_ENTRIES = 200
 AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -35,7 +41,17 @@ _ERROR_KEYS = {
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
 _LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
+_NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
+_BUILD_WAITS = {
+    "authenticating": "nextTask.signingIn",
+    "auth_needed": "nextTask.signIn",
+    "paused": "nextTask.paused",
+    "idle": "nextTask.paused",
+}
 _IDLE = "Idle · nothing to do"
+_ROLES = ("builder", "reviewer")
+_NOTHING_RUNS = "Stopped. Nothing is running."
+_STEP_LINE = re.compile(r"#\d+: ")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
 _RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
@@ -152,6 +168,8 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
 class HomeViewModel(QObject):
     changed = Signal()
     _quota_loaded = Signal(object)
+    _store_read = Signal(object)
+    _worker_done = Signal()
     _next_task_loaded = Signal(object, str)
     _builder_progress = Signal(str)
     _builder_finished = Signal(str, str)
@@ -160,6 +178,8 @@ class HomeViewModel(QObject):
     _auth_checked = Signal(str)
     account_seen = Signal(str)
     autopilot_changed = Signal(bool)
+    nothing_runs = Signal(str)
+    openReviews = Signal(str, int)
     _retry_done = Signal(object, object)
 
     def __init__(
@@ -179,6 +199,7 @@ class HomeViewModel(QObject):
         quota_key=None,
         ladders=None,
         translator=None,
+        translate: Callable[[str], str] | None = None,
         quota_async=True,
         next_task=None,
         next_task_async=True,
@@ -205,10 +226,9 @@ class HomeViewModel(QObject):
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
-        self._loop_stopped = False
+        self._loop_stopped = self._say_when_stopped = False
         self._current_pr, self._queue = "", 0
-        self._current_pr_number, self._current_review_rounds = 0, 0
-        self._current_phase = ""
+        self._current_pr_number, self._current_phase = 0, ""
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
@@ -219,10 +239,13 @@ class HomeViewModel(QObject):
         self._quota_async, self._quota_thread = quota_async, None
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
         self._translator = translator or Translator()
+        self.translate = translate or self._translator.text
         self._quota = usage.UsageSnapshot()
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
+        self._data = home_snapshot.HomeSnapshot()
+        self._refresh_running, self._refresh_queue = False, []
         self._next_task = next_task
         self._next_task_async = next_task_async
         self._next_task_interval = next_task_interval
@@ -231,6 +254,7 @@ class HomeViewModel(QObject):
         self._next_task_thread = None
         self._next_task_value = None
         self._next_task_loading = False
+        self._next_task_quiet = False
         self._next_task_error = ""
         self._start_builder = start_builder
         self._builder_async = builder_async
@@ -239,9 +263,12 @@ class HomeViewModel(QObject):
         self._builder_message = ""
         self._builder_started = None
         self._headline = ""
+        self._run_followed = False
         if translator is not None:
             translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
+        self._store_read.connect(self._apply_snapshot)
+        self._worker_done.connect(self._finish_refresh)
         self._next_task_loaded.connect(self._apply_next_task)
         self._builder_progress.connect(self._builder_line)
         self._builder_finished.connect(self._apply_builder)
@@ -254,17 +281,23 @@ class HomeViewModel(QObject):
                 self._state, self._status = "working", "Working"
             else:
                 self._state, self._status = "paused", "Autopilot off"
-        self.tick()
+        # The one read on this thread: the window isn't open yet and must not start empty.
+        self._usage_loaded_at = self._now()
+        self._apply_snapshot(home_snapshot.read_snapshot(self._store, *self._reading()))
 
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     headline = Property(str, lambda self: self._headline, notify=changed)
+    onItsWay = Property(
+        "QVariantMap",
+        lambda self: on_its_way(self.translate, self._utcnow(), live_steps.current("builder")),
+        notify=changed,
+    )
+    footer = Property(str, lambda self: self._footer_text(), notify=changed)
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
-    currentReviewRounds = Property(int, lambda self: self._current_review_rounds, notify=changed)
     currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
-    maxReviewRounds = Property(int, lambda self: state.MAX_REVIEW_ROUNDS, notify=changed)
     hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
     queue = Property(int, lambda self: self._queue, notify=changed)
     elapsed = Property(str, lambda self: self._elapsed, notify=changed)
@@ -305,18 +338,21 @@ class HomeViewModel(QObject):
     nextTaskPromptAvailable = Property(
         bool, lambda self: self._task("prompt_available", False), notify=changed
     )
-    nextTaskLoading = Property(bool, lambda self: self._next_task_loading, notify=changed)
+    nextTaskLoading = Property(
+        bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
+    )
     nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
     hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
+    builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
+    reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
 
     def _next_task_model(self) -> str:
-        ladders = self._ladders() if self._ladders else ((), ())
-        return ladders[1][0] if len(ladders) > 1 and ladders[1] else ""
+        return self._data.worker[0] if self._data.worker else ""
 
     def _source(self) -> str:
         source = self._quota_source
@@ -362,43 +398,73 @@ class HomeViewModel(QObject):
             value = when.strftime("%d %b").lstrip("0")
         return t("quota.reset").replace("{time}", value)
 
-    def _ladder_pair(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        """The review and worker ladders; a missing one is empty."""
-        ladders = ()
-        with suppress(sqlite3.Error, ValueError):
-            ladders = tuple(self._ladders()) if self._ladders else ()
-        return (*ladders, (), ())[:2]
-
     def _tracks_go(self) -> bool:
         key = self._quota_key() if self._quota_key is not None else ""
-        return usage.tracks_go(self._ladder_pair(), bool(key))
+        return usage.tracks_go((self._data.review, self._data.worker), bool(key))
 
     @Slot(str)
     def setUsagePeriod(self, period: str) -> None:
         if period in _USAGE_PERIODS and period != self._usage_period:
             self._usage_period = period
-            self._load_usage()
+            self.changed.emit()
+            self.refreshStore()
 
-    def _load_usage(self) -> None:
-        """GitKeeper's own runs per model that ran, for any provider."""
+    def _reading(self) -> tuple:
+        """What a read needs besides the store."""
         now = self._utcnow()
         if self._usage_period == "week":
             since = now - timedelta(days=7)
         else:
             since = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-        totals, resting = {}, {}
-        if self._store is not None:
-            with suppress(sqlite3.Error):
-                totals = {row.model: row for row in self._store.usage_since(since)}
-                resting = self._store.resting_models(now)
-        review, worker = self._ladder_pair()
-        self._usage_rows = [
-            self._usage_row(model, totals[model], resting.get(model))
-            for model in dict.fromkeys((*review, *worker, *totals))
-            if model in totals
-        ]
-        self._usage_loaded_at = self._now()
-        self.changed.emit()
+        return self._ladders, since, now
+
+    @Slot()
+    def refreshStore(self) -> None:
+        """Read the store again now, off the UI thread, for example after a new status."""
+        self._refresh()
+
+    def _refresh(self, load_quota=None) -> None:
+        """One worker reads the store, then the Go plan when asked to."""
+        if self._refresh_running:
+            self._refresh_queue.append(load_quota)
+            return
+        self._usage_loaded_at, reading = self._now(), self._reading()
+        if not self._quota_async:
+            self._apply_snapshot(home_snapshot.read_snapshot(self._store, *reading))
+            if load_quota is not None:
+                self._apply_quota(load_quota())
+            return
+        path = getattr(self._store, "path", None)
+        self._refresh_running = True
+
+        def work() -> None:
+            try:
+                if path is not None:
+                    self._store_read.emit(home_snapshot.read_snapshot_from(path, *reading))
+                if load_quota is not None:
+                    self._quota_loaded.emit(load_quota())
+            finally:
+                self._worker_done.emit()
+
+        self._quota_thread = threading.Thread(target=work, name="gitkeeper-quota", daemon=True)
+        self._quota_thread.start()
+
+    def _finish_refresh(self) -> None:
+        self._refresh_running = False
+        if queue := self._refresh_queue:
+            self._refresh_queue = []
+            self._refresh(next(filter(None, queue), None))
+
+    def _apply_snapshot(self, data: home_snapshot.HomeSnapshot | None) -> None:
+        """Show what a read found; a failed read keeps the last answer."""
+        if data is not None:
+            self._data = data
+            self._usage_rows = [
+                self._usage_row(model, data.usage[model], data.resting.get(model))
+                for model in dict.fromkeys((*data.review, *data.worker, *data.usage))
+                if model in data.usage
+            ]
+        self.tick()
 
     def _usage_row(self, model: str, totals, resting_until) -> dict:
         t = self._translator.text
@@ -426,20 +492,12 @@ class HomeViewModel(QObject):
             return usage.UsageSnapshot(error="unreachable")
 
     def _fetch_quota(self, refresh: bool) -> None:
-        self._load_usage()
         if self._quota_provider is None or self._quota_loading or not self._tracks_go():
-            return
+            return self._refresh()
         key = self._quota_key() if self._quota_key is not None else None
         self._quota_loading = True
         self.changed.emit()
-        if not self._quota_async:
-            return self._apply_quota(self._snapshot(refresh, key))
-        self._quota_thread = threading.Thread(
-            target=lambda: self._quota_loaded.emit(self._snapshot(refresh, key)),
-            name="gitkeeper-quota",
-            daemon=True,
-        )
-        self._quota_thread.start()
+        self._refresh(lambda: self._snapshot(refresh, key))
 
     def _apply_quota(self, snapshot) -> None:
         self._quota_loading = False
@@ -479,6 +537,8 @@ class HomeViewModel(QObject):
             and now - self._next_task_fetched_at < self._next_task_interval
         ):
             return
+        # The card hides while it loads, so a repeat lookup keeps showing the last answer.
+        self._next_task_quiet = not force and self._next_task_fetched_at is not None
         self._next_task_fetched_at = now
         self._next_task_loading = True
         self.changed.emit()
@@ -492,9 +552,14 @@ class HomeViewModel(QObject):
         )
         self._next_task_thread.start()
 
+    def _building(self) -> bool:
+        return self._builder_state in ("starting", "running")
+
     def _apply_next_task(self, task, error: str) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
+        if self._building():
+            return  # the card and headline name the task being built
         if error:
             self._next_task_error = error
         else:
@@ -503,8 +568,9 @@ class HomeViewModel(QObject):
 
     @Slot()
     def refreshNextTask(self) -> None:
-        """Poll-tick refresh: at most one lookup per configured interval."""
-        self._fetch_next_task()
+        """Poll-tick refresh: at most one lookup per configured interval, none during a build."""
+        if not self._building():
+            self._fetch_next_task()
 
     @Slot()
     def reloadNextTask(self) -> None:
@@ -515,6 +581,8 @@ class HomeViewModel(QObject):
     def startBuilder(self, repository: str, number: int) -> None:
         if self._start_builder is None or self._builder_thread is not None:
             return
+        if self._state in _NO_BUILD_STATES:
+            return  # The card already says what it waits for.
         task = self._next_task_value
         if task is None or task.repository != repository or task.number != number:
             self._builder_state, self._builder_message = (
@@ -548,7 +616,7 @@ class HomeViewModel(QObject):
         self._builder_state = "running"
         self._builder_message = message
         self.append("INFO", message)
-        self._headline = self._headline_text(self._active())
+        self._headline = self._headline_text(self._data.active)
         self.changed.emit()
 
     def _apply_builder(self, status: str, error: str) -> None:
@@ -557,18 +625,29 @@ class HomeViewModel(QObject):
         if error:
             self._builder_state, self._builder_message = "failed", error
             self.append("ERROR", f"Builder failed: {error}")
+        elif status.startswith("stopped"):
+            reason = status.removeprefix("stopped").removeprefix(": ")
+            message = self.translate("nextTask.stopped") + (f" · {reason}" if reason else "")
+            self._builder_state, self._builder_message = "stopped", message
+            self.append("INFO", f"Builder: {message}")
         else:
+            if status == "paused":
+                status = self.translate("nextTask.paused")
             done = status.startswith("opened")
             self._builder_state = "done" if done else "failed"
             self._builder_message = status
             self.append("OK" if done else "WARN", f"Builder: {status}")
             if done:
                 self.reloadNextTask()
-        self._headline = self._headline_text(self._active())
-        self.changed.emit()
+        self._refresh()
+        self.tick()
 
     @Slot(str, str)
     def append(self, level: str, message: str) -> None:
+        _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", message)
+        self._add_entry(level, message)
+
+    def _add_entry(self, level: str, message: str) -> None:
         entry = {"time": self._now().strftime("%H:%M:%S"), "level": level, "message": message}
         self._entries = (self._entries + [entry])[-_MAX_ENTRIES:]
         self.changed.emit()
@@ -586,29 +665,17 @@ class HomeViewModel(QObject):
             for record in active:
                 if record.number == int(number):
                     return record
-        with suppress(sqlite3.Error):
-            focus = self._store.focus_pr()
-        if focus is not None:
-            for record in active:
-                if (record.repository, record.number) == focus:
-                    return record
+        for record in active:
+            if (record.repository, record.number) == self._data.focus:
+                return record
         return active[0]
 
     def _apply_current_record(self, record) -> None:
         if record is None:
-            self._current_pr_number, self._current_review_rounds = 0, 0
-            self._current_phase = ""
+            self._current_pr_number, self._current_phase = 0, ""
             return
         self._current_pr_number = record.number
-        self._current_review_rounds = record.review_rounds
         self._current_phase = record.phase.value
-
-    def _active(self):
-        active = []
-        if self._store is not None:
-            with suppress(sqlite3.Error, QueueError):
-                active = self._store.list_active()
-        return active
 
     def _timer(self, started) -> str:
         seconds = max(0, int((self._now() - started).total_seconds()))
@@ -625,30 +692,16 @@ class HomeViewModel(QObject):
             text += self._timer(self._builder_started)
         return f"Working · {text}"
 
-    def _no_models(self) -> bool:
-        if self._store is None or self._ladders is None:
-            return False
-        with suppress(sqlite3.Error, ValueError):
-            return any(
-                models and ladder.all_unavailable(models, self._store)
-                for models in self._ladder_pair()
-            )
-        return False
-
     def _resting_until(self, active):
-        if self._store is None or self._ladders is None:
-            return None
-        review, worker = self._ladder_pair()
         needed = []
         if any(record.phase in _REVIEW_PHASES for record in active):
-            needed.append(review)
+            needed.append(self._data.review)
         if any(record.phase in _FIX_PHASES for record in active):
-            needed.append(worker)
-        with suppress(sqlite3.Error, ValueError):
-            resting = self._store.resting_models(self._utcnow())
-            for models in needed:
-                if models and all(model in resting for model in models):
-                    return min(resting[model] for model in models)
+            needed.append(self._data.worker)
+        resting = self._data.resting
+        for models in needed:
+            if models and all(model in resting for model in models):
+                return min(resting[model] for model in models)
         return None
 
     def _waiting_headline(self, active) -> str:
@@ -660,26 +713,72 @@ class HomeViewModel(QObject):
             return f"Waiting · models back at {until.astimezone():%H:%M}"
         return _IDLE
 
+    def _stopping_headline(self) -> str:
+        """What Stop is still ending; empty while Home is on or once the run has gone."""
+        run = live_steps.current("reviewer") or live_steps.current("builder")
+        if self._state != "paused" or run is None:
+            return ""
+        text = self.translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
+        return text.format(model=ladder.short_name(run.model), n=run.number)
+
+    def _report_stopped(self) -> None:
+        """Once per Stop, when the last run has gone: say that nothing runs any more."""
+        if not self._say_when_stopped or self._building() or self._stopping_headline():
+            return
+        self._say_when_stopped = False
+        if self._state == "paused":
+            self.nothing_runs.emit(_NOTHING_RUNS)
+
     def _headline_text(self, active) -> str:
         if self._state in _LEGACY_STATES:
             return f"{self._status} · {self._stage}" if self._stage else self._status
+        if stopping := self._stopping_headline():
+            return stopping
         action = _running_action(self._progress_label, active) if self._progress_started else ""
         if action:
             return f"Working · {action}{self._timer(self._progress_started)}"
-        if self._builder_state in ("starting", "running"):
+        if self._building():
             return self._builder_headline()
         if self._state == "paused":
             return _off_headline(active)
         owner = _owner_headline(active, "Your turn")
         if owner:
             return owner
-        if self._no_models():
+        if self._data.no_models:
             return "Your turn · pick models in Settings"
         return self._waiting_headline(active)
 
+    @Slot(str, int)
+    def openReviewsFor(self, repository: str, number: int) -> None:
+        """Ask the window to show one pull request in Reviews."""
+        self.openReviews.emit(repository, number)
+
+    def _footer_text(self) -> str:
+        """What runs now, for the row under every tab; Home's headline when nothing does."""
+        runs = [run for role in _ROLES if (run := live_steps.current(role))]
+        if not runs or self._state == "paused":
+            return self._headline
+        first, *rest = (
+            self.translate(f"footer.{run.kind}").format(
+                n=run.number, model=ladder.short_name(run.model)
+            )
+            for run in runs
+        )
+        return " · ".join([first, *(text[0].lower() + text[1:] for text in rest)])
+
+    @Slot()
+    def followRun(self) -> None:
+        """Keep the footer true where Home's own clock is off, until the run has ended."""
+        running = any(map(live_steps.current, _ROLES))
+        if running or self._run_followed:
+            self.tick()
+        self._run_followed = running
+
     @Slot()
     def tick(self) -> None:
-        active = self._active()
+        if self._now() - self._usage_loaded_at >= _USAGE_REFRESH:
+            self._refresh()
+        active = self._data.active
         if self._store is not None:
             self._queue = len(active)
             self._apply_current_record(self._current_record(active))
@@ -688,14 +787,30 @@ class HomeViewModel(QObject):
         if self._started_at is not None:
             seconds = max(0, int((self._now() - self._started_at).total_seconds()))
             self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
-        loaded = self._usage_loaded_at
-        if loaded is None or self._now() - loaded >= _USAGE_REFRESH:
-            self._load_usage()
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
+        self._builder_card = builder_card(
+            self.translate,
+            self._utcnow(),
+            live_steps.current("builder"),
+            build_models=self._data.worker,
+            resting=self._data.resting,
+            next_task=self._next_task_value,
+            failure=self._data.failure,
+            wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
+            error=self._next_task_error,
+        )
+        self._reviewer_card = reviewer_card(
+            self.translate,
+            self._utcnow(),
+            live_steps.current("reviewer"),
+            self._data,
+            self._state,
+        )
         self.changed.emit()
+        self._report_stopped()
 
     def _set_autopilot(self, enabled: bool) -> bool:
         if self._store is not None:
@@ -708,6 +823,7 @@ class HomeViewModel(QObject):
         if not enabled:
             self._progress_started, self._progress_label = None, ""
         self.autopilot_changed.emit(enabled)
+        self._refresh()
         return True
 
     def _check_connection(self) -> tuple[dict, str]:
@@ -783,7 +899,7 @@ class HomeViewModel(QObject):
             return
         try:
             catalog = ladder.saved_catalog(self._store)
-            review, worker = self._ladders()
+            review, worker = self._ladders(self._store)
         except sqlite3.Error:
             return
         if catalog is None:
@@ -844,6 +960,7 @@ class HomeViewModel(QObject):
         self._started_at = None
         if self._set_autopilot(False):
             self._state, self._status, self._stage = "paused", "Autopilot off", ""
+            self._say_when_stopped = True
             self.append("INFO", "Autopilot off.")
         self.tick()
 
@@ -896,6 +1013,20 @@ class HomeViewModel(QObject):
         if not status:
             return
         lowered = status.lower()
+        level = (
+            "ERROR"
+            if "error" in lowered
+            else "OK"
+            if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
+            else "INFO"
+        )
+        # Logged here, not with the entry: Home leaves some lines out of its list.
+        _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", status)
+        if status == _NOTHING_RUNS:
+            return
+        if self._state == "paused" and _STEP_LINE.match(status):
+            self._say_when_stopped = True  # The step that Stop ended has the status line again.
+        self._refresh()  # A status line follows a change in the store.
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
         )
@@ -907,13 +1038,6 @@ class HomeViewModel(QObject):
         else:
             self._progress_label = ""
             self._progress_started = None
-        level = (
-            "ERROR"
-            if "error" in lowered
-            else "OK"
-            if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
-            else "INFO"
-        )
         stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
@@ -927,6 +1051,6 @@ class HomeViewModel(QObject):
             and not lowered.startswith(("idle", "autopilot"))
         ):
             self._state, self._status = "working", "Working"
-        if lowered != "idle: nothing to do" or self._headline_text(self._active()) == _IDLE:
-            self.append(level, status)
+        if lowered != "idle: nothing to do" or self._headline_text(self._data.active) == _IDLE:
+            self._add_entry(level, status)
         self.tick()

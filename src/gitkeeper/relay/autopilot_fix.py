@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from gitkeeper.relay import ladder
+from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
-from gitkeeper.relay.opencode import RunResult, run_opencode
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.worker import run_worker
 
 NO_PUSH_REST_MINUTES = 10
+_SIZE_CAP = re.compile(r"BLOCKED: size_cap ([0-9]+/[0-9]+)")
 
 
 def _prompt(actions, record) -> str:
@@ -23,7 +25,66 @@ def _prompt(actions, record) -> str:
     raise ValueError(f"fix is not allowed from {record.phase.value}")
 
 
-def fix_once(
+def _size_cap(output: str) -> str:
+    """The "<measured>/<limit>" a worker reports on its last line, or "" when it reports none."""
+    lines = output.strip().splitlines()
+    match = _SIZE_CAP.fullmatch(lines[-1].strip()) if lines else None
+    return match.group(1) if match else ""
+
+
+def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
+    """True when this head and phase already had a run without a push since the last Reset."""
+    return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
+
+
+def _without_a_push(actions, store, github, record, model: str, output: str, at: datetime) -> str:
+    """Record a run that pushed nothing; block the PR when another try can't help."""
+    repository, number = record.repository, record.number
+    if output:
+        store.record_event(
+            repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
+        )
+    detail = f"{record.head_sha} {record.phase.value}"
+    blocked = _no_push_before(store, repository, number, detail)
+    store.record_event(repository, number, "fix_no_push", detail, at=at)
+    tail = f"\n\n{output[-600:]}" if output else ""
+    size_cap = _size_cap(output)
+    if size_cap:
+        actions.block(repository, number, f"size_cap: {size_cap}")
+        github.post_pr_comment(
+            repository,
+            number,
+            f"GitKeeper autopilot fix · {model} · blocked · size_cap {size_cap}{tail}",
+        )
+        return f"blocked: size_cap {size_cap}"
+    if blocked:
+        actions.block(repository, number, "worker_no_progress")
+        github.post_pr_comment(
+            repository, number, f"GitKeeper autopilot fix · {model} · blocked · no push{tail}"
+        )
+        return "blocked: worker_no_progress"
+    store.rest_model(model, at + timedelta(minutes=NO_PUSH_REST_MINUTES))
+    github.post_pr_comment(
+        repository, number, f"GitKeeper autopilot fix · {model} · failed · no push{tail}"
+    )
+    return f"no push by {ladder.short_name(model)}"
+
+
+def fix_once(*args, **kwargs) -> str:
+    try:
+        return _fix_once(*args, **kwargs)
+    finally:
+        live_steps.end("reviewer")
+
+
+def _no_result(store, repository: str, number: int, failure: str, at: datetime) -> str:
+    if failure == INTERRUPTED:
+        return "fix stopped"
+    store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
+    return f"fix failed: {failure}"
+
+
+def _fix_once(
     actions,
     store,
     workspace,
@@ -55,6 +116,13 @@ def fix_once(
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
+    kind = "fix_ci" if record.phase is Phase.ci_failed else "fix"
+
+    def run_model(argv, **kwargs):
+        m = argv[argv.index("-m") + 1]
+        live_steps.begin_run("reviewer", kind, m, repository, number, record.title)
+        return runner(argv, on_step=lambda text: live_steps.step("reviewer", text), **kwargs)
+
     model, output, failure = run_worker(
         store,
         repository,
@@ -62,7 +130,7 @@ def fix_once(
         models,
         message,
         worktree,
-        runner,
+        run_model,
         autopilot,
         now,
         notify,
@@ -73,10 +141,9 @@ def fix_once(
 
     if model is None:
         if failure:
-            store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
-            return f"fix failed: {failure}"
+            return _no_result(store, repository, number, failure, at)
         detail = f"{pr.head_sha} {record.phase.value}"
-        blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
+        blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)
         if blocked:
             actions.block(repository, number, "worker_no_progress")
@@ -91,22 +158,4 @@ def fix_once(
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"
 
-    if output:
-        store.record_event(
-            repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
-        )
-    detail = f"{pr.head_sha} {record.phase.value}"
-    blocked = store.count_events(repository, number, "fix_no_push", detail) >= 1
-    store.record_event(repository, number, "fix_no_push", detail, at=at)
-    tail = f"\n\n{output[-600:]}" if output else ""
-    if blocked:
-        actions.block(repository, number, "worker_no_progress")
-        github.post_pr_comment(
-            repository, number, f"GitKeeper autopilot fix · {model} · blocked · no push{tail}"
-        )
-        return "blocked: worker_no_progress"
-    store.rest_model(model, at + timedelta(minutes=NO_PUSH_REST_MINUTES))
-    github.post_pr_comment(
-        repository, number, f"GitKeeper autopilot fix · {model} · failed · no push{tail}"
-    )
-    return f"no push by {ladder.short_name(model)}"
+    return _without_a_push(actions, store, github, record, model, output, at)
