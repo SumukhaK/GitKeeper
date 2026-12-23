@@ -30,6 +30,7 @@ def main(
     settings_view_model: Any = None,
     home_view_model: Any = None,
     setup_view_model: Any = None,
+    problems_view_model: Any = None,
     store: Any = None,
     translator: Any = None,
 ) -> int:
@@ -44,6 +45,7 @@ def main(
     context.setContextProperty("appReviewsViewModel", reviews_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
+    context.setContextProperty("appProblemsViewModel", problems_view_model)
     translator = translator or Translator(store=store)
     context.setContextProperty("i18n", translator)
 
