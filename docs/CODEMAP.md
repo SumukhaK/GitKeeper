@@ -33,6 +33,7 @@
 - `src/gitkeeper/relay/prompts.py`: Build ready-to-copy worker prompts from already-fetched repository data. `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
 - `src/gitkeeper/relay/queue_order.py`: Every rule for the order of the task queue, with no reading or writing. `class QueueState`, `def merge`, `def effective_order`, `def move`, `def move_group`, `def arrange`
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
+- `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `class TasksUnavailable`, `def all_candidates`, `def pick_next`
