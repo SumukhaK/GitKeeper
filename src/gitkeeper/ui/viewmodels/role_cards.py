@@ -71,7 +71,18 @@ def _running(translate, now, build) -> dict:
     return _card(**values)
 
 
-def _task(translate, next_task, first) -> dict:
+def _buttons(translate, next_task, wait_key) -> dict:
+    """What the owner can do with the next task; a build starts only when nothing is in the way."""
+    if next_task is None or next_task.blocked_by:
+        return {}
+    start = next_task.prompt_available and not wait_key
+    return dict(
+        primary=translate("nextTask.start") if start else "",
+        secondary=translate("reviews.action.workerPrompt") if next_task.prompt_available else "",
+    )
+
+
+def _task(translate, next_task, first, wait_key) -> dict:
     repo, num = next_task.repository, next_task.number
     values = dict(repository=repo, number=num, seal=seal(repo))
     if next_task.blocked_by:
@@ -81,17 +92,31 @@ def _task(translate, next_task, first) -> dict:
         )
         key, args = "builder.waitingLine", dict(repo=repo, n=num, blocker=blocker)
     else:
-        values |= dict(state="ready", model=first, primary=translate("nextTask.start"))
-        values |= dict(secondary=translate("reviews.action.workerPrompt"))
+        values |= dict(state="ready", model=first, **_buttons(translate, next_task, wait_key))
         args = dict(n=num, title=next_task.title)
         values |= dict(headline=_text(translate, "builder.ready", **args))
-        key = "builder.readyLine"
+        key = wait_key or "builder.readyLine"
+        if not next_task.prompt_available:
+            key = "nextTask.noPrompt"
         args = dict(branch=next_task.branch)
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(translate, now, live, build_models=(), resting=None, next_task=None, failure=None):
-    """The Builder card's state, first match wins, in the current language."""
+def builder_card(
+    translate,
+    now,
+    live,
+    build_models=(),
+    resting=None,
+    next_task=None,
+    failure=None,
+    wait_key="",
+    error="",
+):
+    """The Builder card's state, first match wins, in the current language.
+
+    `wait_key` names why no build can start now, and `error` why the next task isn't known.
+    """
     resting = resting or {}
     build = live if live is not None and live.kind == "build" else None
     first = _first(build_models)
@@ -101,6 +126,7 @@ def builder_card(translate, now, live, build_models=(), resting=None, next_task=
         repo, num, message = failure
         values = dict(state="stopped", repository=repo, number=num, edge="problem")
         values |= dict(headline=_text(translate, "builder.stopped", n=num))
+        values |= _buttons(translate, next_task, wait_key)
         return _card(**values, line=message.splitlines()[0] if message else "")
     if build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
@@ -108,7 +134,9 @@ def builder_card(translate, now, live, build_models=(), resting=None, next_task=
         values = dict(state="resting", line=translate("builder.restingLine"))
         return _card(**values, headline=_text(translate, "builder.resting", time=time))
     if next_task is not None:
-        return _task(translate, next_task, first)
+        return _task(translate, next_task, first, wait_key)
+    if error:
+        return _card(state="unknown", model=first, headline=error, edge="problem")
     return _card(
         model=first, headline=translate("builder.empty"), line=translate("builder.emptyLine")
     )
