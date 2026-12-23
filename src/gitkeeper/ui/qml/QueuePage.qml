@@ -81,7 +81,7 @@ ColumnLayout {
                 objectName: "queueGroup" + entry.modelData.repository
                 visible: entry.startsGroup
                 height: 44; spacing: theme.space12
-                RepositorySeal { task: entry.modelData }
+                Seal { letters: entry.modelData.seal; place: entry.modelData.hue; size: 24 }
                 Caption { text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold }
                 Caption {
                     text: root.groups.filter(g => g.repository === entry.modelData.repository).map(g => g.count).join()
