@@ -11,13 +11,19 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
+from gitkeeper.__main__ import (
+    _next_task_finder,
+    bundled_templates,
+    compose,
+    load_templates,
+    main,
+)
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.queue.errors import SchemaMismatch
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
-from gitkeeper.relay.github_reads import IssueDetails
+from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
@@ -67,7 +73,7 @@ def github_client():
         title="Setu-mobile pilot", is_open=True, is_merged=False
     )
     client.get_pr_comments.return_value = ()
-    client.next_task_issue.return_value = None
+    client.task_candidates.return_value = []
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"
     return client
@@ -967,22 +973,45 @@ def test_a_build_cut_off_by_a_crash_is_shown_once_and_does_not_block_the_next_st
             assert (card["state"], card["number"], card["line"]) == ("stopped", 308, detail)
 
 
-def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
+def test_compose_offers_the_oldest_ready_task_of_the_configured_repositories(relay):
     config, store = relay
+    title = "Home: expose next task state"
+    created = "2026-12-14T09:00:00Z"
     github = github_client()
-    github.next_task_issue.side_effect = lambda repository: (
-        IssueDetails(306, "Home: expose next task state", "Scope", True)
-        if repository == REPO
-        else None
-    )
+    github.blocked_by_issue_numbers.return_value = (300,)
+    github.task_candidates.side_effect = lambda repository: [
+        TaskCandidate(repository, 305, "Blocked", "Scope", created, 1),
+        TaskCandidate(repository, 306, title, "Scope", created, 0),
+    ]
 
     with closing(compose(config, github=github, store=store, database=store.path)) as composed:
         task = composed.home._next_task()
 
-    assert task.repository == REPO
-    assert task.number == 306
+    assert (task.repository, task.number, task.state) == (REPO, 306, "ready")
+    assert task.skipped_blocked == ((REPO, 305),)
     assert task.branch == "feature/306-home-expose-next-task-state"
     assert "Scope" in task.prompt
+
+
+def test_the_next_task_names_an_unreadable_repository_only_when_nothing_else_is_found():
+    other = "SumukhaK/GitKeeper"
+    task = TaskCandidate(other, 60, "Task", "Body", "2026-12-14T09:00:00Z", 0)
+    found = {REPO: GitHubUnavailable(), other: [task]}
+    github = github_client()
+
+    def candidates(repository):
+        if isinstance(found[repository], Exception):
+            raise found[repository]
+        return found[repository]
+
+    github.task_candidates.side_effect = candidates
+    next_task = _next_task_finder(Config(OWNER, (REPO, other), {}), github, {})
+
+    assert next_task().number == 60
+
+    found[other] = []
+    with pytest.raises(QueueError, match=f"{REPO}: GitHub is unavailable."):
+        next_task()
 
 
 def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
