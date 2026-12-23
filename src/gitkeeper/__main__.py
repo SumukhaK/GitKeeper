@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import sys
 import threading
@@ -38,10 +39,13 @@ from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.queue import QueueViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 _PROMPTS = ("review", "changes", "task")
+# Under "python -m gitkeeper" this module is called __main__, outside the logger's tree.
+_log = logging.getLogger("gitkeeper.main")
 
 _PHASE_STATUS = {
     Phase.ci_pending: "CI running",
@@ -122,6 +126,7 @@ class Composition:
     _last_ignored: str = ""
     _owner: str = field(default="", repr=False)
     translator: Any = None
+    queue: QueueViewModel | None = None
 
     def follow_owner(self, owner: str) -> None:
         """Point the poller at the account that is now signed in."""
@@ -146,6 +151,7 @@ class Composition:
             try:
                 loop()
             except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
+                _log.exception("%s stopped", what)
                 self.reviews.autopilot_status_posted.emit(
                     f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
                 )
@@ -423,6 +429,7 @@ def compose(
         runtime=runtime,
         wake=wake,
         translator=translator,
+        queue=QueueViewModel(config.repositories, github, lambda: RelayStore(database)),
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
