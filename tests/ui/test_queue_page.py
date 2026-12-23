@@ -286,3 +286,17 @@ def test_the_now_row_shows_only_while_a_build_runs(queue, open_window):  # noqa:
         live_steps.end("builder")
     window._home_view_model.tick()
     assert not visible(window, "queueNow")
+
+
+def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa: F811
+    queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 41)], B: []}
+    model = queue.make()
+    window = open_window(model)
+    rows = find_control(window, "queueList")
+    rows.setProperty("contentY", 600)
+    QTest.qWait(20)
+
+    model.refresh()
+    QTest.qWait(20)
+    assert rows.property("contentY") == 600
+    assert find_control(window, f"queueRow{A}#12").isVisible()
