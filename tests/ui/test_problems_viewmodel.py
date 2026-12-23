@@ -1,4 +1,5 @@
 import logging
+import sys
 import threading
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -254,7 +255,9 @@ def test_a_report_about_gitkeeper_itself_has_no_link(store):
     assert "github.com" not in QApplication.clipboard().text()
 
 
-def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(store):
+def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(store, monkeypatch):
+    for module in (sys, threading):  # Put back after the test: the log sets its own hooks.
+        monkeypatch.setattr(module, "excepthook", module.excepthook)
     handler = setup_logging(store.path.parent / "logs")
     try:
         home = HomeViewModel(store, auth_check=lambda: "", quota_async=False)

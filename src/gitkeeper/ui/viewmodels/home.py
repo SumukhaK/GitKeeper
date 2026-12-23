@@ -636,7 +636,11 @@ class HomeViewModel(QObject):
             done = status.startswith("opened")
             self._builder_state = "done" if done else "failed"
             self._builder_message = status
-            self.append("OK" if done else "WARN", f"Builder: {status}")
+            level = "OK" if done else "WARN"
+            # After "no commit" come the reply's last words: for this list, not for the log.
+            logged = "no commit" if status.startswith("no commit") else status
+            _log.log(_LOG_LEVELS.get(level, logging.INFO), "Builder: %s", logged)
+            self._add_entry(level, f"Builder: {status}")
             if done:
                 self.reloadNextTask()
         self._refresh()
