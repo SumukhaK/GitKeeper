@@ -147,8 +147,9 @@ def test_only_an_activity_line_with_a_problem_has_a_details_link(window):
     home.autopilotStatus("Autopilot stopped: Something went wrong.")
     home.showProblem(1)
     home.append("INFO", "a normal line")
-    window.app.processEvents()
     rows = find_control(window, "homeActivity")
+    # The list makes its rows when the window is drawn next.
+    assert QTest.qWaitFor(lambda: rows.itemAtIndex(rows.property("count") - 1), 5000)
     links = [
         find_visual_child(rows.itemAtIndex(index), "homeActivityDetails")
         for index in range(rows.property("count"))

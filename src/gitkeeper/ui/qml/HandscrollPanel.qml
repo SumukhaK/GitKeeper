@@ -223,6 +223,7 @@ Rectangle {
             HomePage {
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
+                onProblemWanted: (id) => root.problemsModel.open(id)
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
                 repositories: root.repositories
