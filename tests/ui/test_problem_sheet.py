@@ -23,7 +23,7 @@ def window(tmp_path, request):
         store.record_problem(
             source, "stopped", code, "", detail, repository="o/setu", number=number, at=now
         )
-    problems = ProblemsViewModel(store, translator)
+    problems = ProblemsViewModel(store, translator, logs=tmp_path / "logs")
     problems.refresh()
     application, engine, window, *_ = load_main_window(problems=problems, translator=translator)
     window.resize(1000, 700)
@@ -64,6 +64,30 @@ def test_the_footer_opens_the_newest_problem_and_escape_gives_focus_back(window)
     assert not sheet.property("opened")
     assert window.activeFocusItem().objectName() == "panelProblemCount"
     assert window.problems.current == {}
+
+
+def test_the_tabs_show_the_proof_and_follow_the_arrow_keys(window):
+    click(window, "panelProblemCount")
+    assert shown(window, "problemText") == "Traceback\nWorkspaceError: disk full"
+    assert find_control(window, "problemText").property("readOnly")
+    find_control(window, "problemTab_error").forceActiveFocus()
+
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    assert window.problems.tab == "output"
+    assert window.activeFocusItem().objectName() == "problemTab_output"
+    assert shown(window, "problemText") == "The model's output was not kept."
+
+    QTest.keyClick(window, Qt.Key.Key_Left)
+    QTest.keyClick(window, Qt.Key.Key_Left)
+    assert window.problems.tab == "log"
+    assert shown(window, "problemText") == "The log has no lines from around this time."
+
+
+def test_copy_report_says_that_it_copied(window):
+    click(window, "panelProblemCount")
+    click(window, "problemCopy")
+    assert "WorkspaceError: disk full" in window.app.clipboard().text()
+    assert shown(window, "problemCopy") == "Copied"
 
 
 def test_mark_as_solved_closes_the_sheet_and_lowers_the_count(window):
