@@ -28,6 +28,13 @@ def _outcome(result: RunResult) -> str:
     return result.error_kind
 
 
+def _size(folder: Path) -> int:
+    try:
+        return sum(file.stat().st_size for file in folder.iterdir())
+    except FileNotFoundError:  # A review and a build may clean up at the same time.
+        return 0
+
+
 def _without_prompt(argv: Sequence[str]) -> list[str]:
     """The prompt is the last argument before the attached files (see build_argv)."""
     shown = [redact(item) for item in argv]
@@ -84,10 +91,13 @@ class RunArchive:
             folder.mkdir(parents=True)
             for name, text in files.items():
                 (folder / name).write_text(text, encoding="utf-8", errors="replace", newline="")
-            self.prune(finished)
         except OSError as error:  # A full disk must not end a review or a build.
             _log.warning("Could not save a model run: %s", error)
             return ""
+        try:
+            self.prune(finished)
+        except OSError as error:  # Such as a file that another program has open.
+            _log.warning("Could not delete old model runs: %s", error)
         return run_id
 
     def prune(self, now: datetime) -> None:
@@ -102,10 +112,41 @@ class RunArchive:
             if match and match[1] < oldest:
                 shutil.rmtree(folder, ignore_errors=True)
             elif match:
-                kept.append((folder, sum(file.stat().st_size for file in folder.iterdir())))
+                kept.append((folder, _size(folder)))
         size = sum(used for _, used in kept)
         for folder, used in kept:
             if size <= self.max_mb * 1_000_000:
                 break
             shutil.rmtree(folder, ignore_errors=True)
             size -= used
+
+
+def archive_for(store) -> RunArchive:
+    """The archive beside the store, as the owner's settings want it."""
+    days = store.get_setting("diagnostics.keep_days", "")
+    return RunArchive(
+        store.path.parent,
+        keep_days=int(days) if days.isdecimal() else RunArchive.keep_days,
+        enabled=store.get_setting("diagnostics.keep_runs", "true") == "true",
+    )
+
+
+def record_run(
+    store,
+    kind: str,
+    repository: str,
+    number: int,
+    model: str,
+    argv: Sequence[str],
+    result: RunResult,
+    started: datetime,
+    finished: datetime,
+) -> str:
+    """Keep what a run printed and count its usage; the usage row names the saved folder."""
+    run_id = archive_for(store).save(
+        kind, repository, number, model, argv, result, started, finished
+    )
+    store.record_run_usage(
+        finished, repository, number, kind, model, result.usage, result.error_kind, run_id
+    )
+    return run_id

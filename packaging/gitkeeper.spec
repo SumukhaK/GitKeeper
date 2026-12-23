@@ -10,6 +10,9 @@ datas = [
     (str(root / "src" / "gitkeeper" / "relay" / "default_prompts"), "gitkeeper/relay/default_prompts"),
     (str(pyside / "qml"), "PySide6/qml"),
 ]
+# A pattern, not the folder: PyInstaller refuses a folder that does not exist yet.
+assets = root / "src" / "gitkeeper" / "ui" / "assets"
+datas += [(str(picture), "gitkeeper/ui/assets") for picture in assets.glob("*.png")]
 datas += collect_data_files("PySide6", subdir="plugins")
 datas += copy_metadata("gitkeeper")
 
