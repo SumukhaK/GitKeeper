@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals
 from gitkeeper.relay.tasks import NextTask
@@ -961,6 +962,103 @@ def test_start_builder_surfaces_a_storage_failure():
     home.startBuilder("repo", 306)
 
     assert (home.builderState, home.builderMessage) == ("failed", "cross-thread store")
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        ("stopped", "Stopped by you"),
+        ("stopped: hy4: timeout", "Stopped by you · hy4: timeout"),
+    ],
+)
+def test_a_build_ended_by_stop_says_so_and_is_no_failure(status, message):
+    home = make(start_builder=lambda task, progress: status, builder_async=False)
+    home._next_task_value = next_task()
+
+    home.startBuilder("repo", 306)
+
+    assert (home.builderState, home.builderMessage) == ("stopped", message)
+    assert home.activity[-1]["message"] == f"Builder: {message}"
+    assert home.activity[-1]["level"] == "INFO"
+
+
+STOPPED = "Stopped. Nothing is running."
+
+
+@pytest.fixture
+def stopping_home():
+    """A working Home with a list of what it says once nothing runs any more."""
+    home = headline_home([record(628, F)])
+    said = []
+    home.nothing_runs.connect(said.append)
+    yield home, said
+    live_steps.end("reviewer")
+    live_steps.end("builder")
+
+
+@pytest.mark.parametrize(
+    ("role", "kind", "model", "headline"),
+    [
+        ("reviewer", "fix", "hy4", "Stopping… ending the hy4 fix of #628"),
+        ("reviewer", "review", "step-5", "Stopping… ending the step-5 review of #628"),
+        ("builder", "build", "hy4", "Stopping… ending the hy4 build of #628"),
+    ],
+)
+def test_home_says_stopping_until_the_run_has_gone(stopping_home, role, kind, model, headline):
+    home, said = stopping_home
+    live_steps.begin_run(role, kind, f"opencode-go/{model}", "repo", 628, "Title")
+
+    home.stop()
+    home.tick()
+    assert (home.headline, said) == (headline, [])
+
+    live_steps.end(role)
+    home.tick()
+    home.tick()
+    assert home.headline == "Autopilot off · #628 waits for a fix"
+    assert said == [STOPPED]
+
+
+def test_stop_with_nothing_running_says_so_at_once(stopping_home):
+    home, said = stopping_home
+    home.stop()
+    assert said == [STOPPED]
+
+
+def test_the_ended_steps_own_line_does_not_stay_on_the_status_line(stopping_home):
+    home, said = stopping_home
+    home.stop()
+    home.autopilotStatus("#628: pushed by hy4")
+    assert said == [STOPPED, STOPPED]
+
+    home.autopilotStatus("GitHub is unavailable.")
+    home.autopilotStatus(STOPPED)
+    assert said == [STOPPED, STOPPED]
+    assert home.activity[-1]["message"] == "GitHub is unavailable."
+
+
+def test_a_build_without_a_model_yet_still_counts_as_running(stopping_home):
+    home, said = stopping_home
+    home._next_task_value = next_task()
+    home._builder_state = "running"
+    home.stop()
+    assert said == []
+
+    home._apply_builder("stopped", "")
+    assert said == [STOPPED]
+
+
+def test_start_while_still_stopping_goes_back_to_work(stopping_home):
+    home, said = stopping_home
+    live_steps.begin_run("reviewer", "fix", "opencode-go/hy4", "repo", 628, "Title")
+    home.stop()
+
+    home.start()
+    assert home.state == "working" and "Stopping" not in home.headline
+
+    live_steps.end("reviewer")
+    home.tick()
+    assert said == [] and "Stopping" not in home.headline
 
 
 def builder_home(status="opened https://github.com/x/pull/1", **kwargs):
