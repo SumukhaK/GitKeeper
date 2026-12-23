@@ -253,7 +253,7 @@ class HomeViewModel(QObject):
         self._next_task_fetched_at = None
         self._next_task_thread = None
         self._next_task_value = None
-        self._next_task_loading = False
+        self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
         self._start_builder = start_builder
@@ -528,7 +528,10 @@ class HomeViewModel(QObject):
             return None, "The next task could not be loaded."
 
     def _fetch_next_task(self, *, force: bool = False) -> None:
-        if self._next_task is None or self._next_task_loading:
+        if self._next_task is None:
+            return
+        if self._next_task_loading:
+            self._next_task_again |= force  # the running lookup may have read the old order
             return
         now = self._next_task_clock()
         if (
@@ -565,6 +568,9 @@ class HomeViewModel(QObject):
         else:
             self._next_task_value, self._next_task_error = task, ""
         self.changed.emit()
+        if self._next_task_again:
+            self._next_task_again = False
+            self.reloadNextTask()
 
     @Slot()
     def refreshNextTask(self) -> None:
