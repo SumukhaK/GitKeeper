@@ -83,6 +83,7 @@ def load_main_window(
     quota_ladders=((), ()),
     settings_updates=None,
     home_next_task=None,
+    problems=None,
     queue_view_model=None,
 ):
     application = QApplication.instance() or QApplication([])
@@ -115,6 +116,7 @@ def load_main_window(
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
+    context.setContextProperty("appProblemsViewModel", problems)
     context.setContextProperty("appQueueViewModel", queue_view_model)
     translator = translator or Translator()
     translator.setParent(engine)

@@ -9,9 +9,10 @@ from collections.abc import Callable, Mapping
 from contextlib import closing, nullcontext
 from datetime import datetime, timezone
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError
+from gitkeeper.relay.diagnostics import logs_dir
 from gitkeeper.relay.explain import explain
 from gitkeeper.relay.store import Problem, RelayStore
 
@@ -22,7 +23,6 @@ class ProblemsViewModel(QObject):
     changed = Signal()
     # What only the window can do.
     modelsWanted = Signal()
-    logWanted = Signal()
     linkWanted = Signal(str)
     _read = Signal(object)
 
@@ -117,7 +117,7 @@ class ProblemsViewModel(QObject):
         elif action == "open_models":
             self.modelsWanted.emit()
         elif action == "open_logs":
-            self.logWanted.emit()
+            self.linkWanted.emit(QUrl.fromLocalFile(str(logs_dir())).toString())
         elif action == "open_pr":
             page = "issues" if problem.source == "build" else "pull"
             self.linkWanted.emit(f"https://github.com/{problem.repository}/{page}/{problem.number}")

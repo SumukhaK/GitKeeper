@@ -3,8 +3,10 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.relay.diagnostics import logs_dir
 from gitkeeper.relay.explain import ACTIONS
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
@@ -113,7 +115,6 @@ def test_every_action_calls_its_own_command(store):
     }
     problems = make(store, actions=actions)
     problems.modelsWanted.connect(lambda: calls.append("models"))
-    problems.logWanted.connect(lambda: calls.append("log"))
     problems.linkWanted.connect(calls.append)
 
     assert set(CODE_FOR) == set(ACTIONS)
@@ -129,7 +130,7 @@ def test_every_action_calls_its_own_command(store):
         "models",
         ("reset", REPO, 58),
         "https://github.com/o/r/pull/58",
-        "log",
+        QUrl.fromLocalFile(str(logs_dir())).toString(),
     ]
 
 
