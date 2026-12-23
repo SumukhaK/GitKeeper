@@ -11,13 +11,20 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from gitkeeper.__main__ import bundled_templates, compose, load_templates, main
+from gitkeeper.__main__ import (
+    _next_task_finder,
+    bundled_templates,
+    compose,
+    load_templates,
+    main,
+)
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.queue.errors import SchemaMismatch
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch, StorageUnavailable
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
-from gitkeeper.relay.github_reads import IssueDetails
+from gitkeeper.relay.github_reads import TaskCandidate
+from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
@@ -28,6 +35,12 @@ REPO = "SumukhaK/Setu-mobile"
 OWNER = "SumukhaK"
 SHA = "a" * 40
 API = "https://api.github.com"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_log(monkeypatch):
+    """main() never writes to the developer's own log."""
+    monkeypatch.setattr("gitkeeper.__main__._start_log", lambda: None)
 
 
 @pytest.fixture
@@ -61,7 +74,7 @@ def github_client():
         title="Setu-mobile pilot", is_open=True, is_merged=False
     )
     client.get_pr_comments.return_value = ()
-    client.next_task_issue.return_value = None
+    client.task_candidates.return_value = []
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"
     return client
@@ -422,6 +435,7 @@ def test_home_and_header_share_one_state_and_restart_keeps_it_on(relay, monkeypa
         app.home._auth_check = lambda: ""
         app.home._connection_check = lambda: {}
         app.home._connections_async = False
+        app.home._quota_async = False
 
         app.home.start()
         assert app.home.state == "working"
@@ -960,22 +974,102 @@ def test_a_build_cut_off_by_a_crash_is_shown_once_and_does_not_block_the_next_st
             assert (card["state"], card["number"], card["line"]) == ("stopped", 308, detail)
 
 
-def test_compose_wires_the_next_task_from_the_configured_repositories(relay):
+def test_compose_offers_the_oldest_ready_task_of_the_configured_repositories(relay):
     config, store = relay
+    title = "Home: expose next task state"
+    created = "2026-12-14T09:00:00Z"
     github = github_client()
-    github.next_task_issue.side_effect = lambda repository: (
-        IssueDetails(306, "Home: expose next task state", "Scope", True)
-        if repository == REPO
-        else None
-    )
+    github.blocked_by_issue_numbers.return_value = (300,)
+    github.task_candidates.side_effect = lambda repository: [
+        TaskCandidate(repository, 305, "Blocked", "Scope", created, 1),
+        TaskCandidate(repository, 306, title, "Scope", created, 0),
+    ]
 
     with closing(compose(config, github=github, store=store, database=store.path)) as composed:
         task = composed.home._next_task()
 
-    assert task.repository == REPO
-    assert task.number == 306
+    assert (task.repository, task.number, task.state) == (REPO, 306, "ready")
+    assert task.skipped_blocked == ((REPO, 305),)
     assert task.branch == "feature/306-home-expose-next-task-state"
     assert "Scope" in task.prompt
+
+
+def test_the_next_task_follows_the_saved_order_after_a_restart(relay):
+    _, store = relay
+    other = "SumukhaK/GitKeeper"
+    found = {
+        REPO: [
+            TaskCandidate(REPO, number, "Task", "", f"2026-12-0{number}T09:00:00Z", 0)
+            for number in (1, 2, 3)
+        ],
+        other: GitHubUnavailable(),
+    }
+
+    def candidates(repository):
+        if isinstance(found[repository], Exception):
+            raise found[repository]
+        return found[repository]
+
+    github = github_client()
+    github.task_candidates.side_effect = candidates
+    next_task = _next_task_finder(Config(OWNER, (REPO, other), {}), github, {}, store.path)
+    store.save_queue(QueueState(((other, 9), (REPO, 3), (REPO, 5), (REPO, 1))))
+
+    assert next_task().number == 3
+
+    with closing(RelayStore(store.path)) as reopened:
+        saved = reopened.load_queue()
+    # 5 was closed, 2 is new, and 9 stays because its repository could not be read.
+    assert saved.sequence == ((other, 9), (REPO, 3), (REPO, 1), (REPO, 2))
+    assert saved.group_order == (REPO, other)
+
+
+def test_the_queue_is_saved_only_when_it_changed(relay, monkeypatch):
+    _, store = relay
+    github = github_client()
+    github.task_candidates.return_value = [TaskCandidate(REPO, 1, "Task", "", "2026-12-01", 0)]
+    next_task = _next_task_finder(Config(OWNER, (REPO,), {}), github, {}, store.path)
+    saves = []
+    save = RelayStore.save_queue
+    monkeypatch.setattr(
+        RelayStore, "save_queue", lambda self, state: (saves.append(state), save(self, state))
+    )
+
+    next_task()
+    next_task()
+
+    assert [state.sequence for state in saves] == [((REPO, 1),)]
+
+
+def test_an_unreadable_queue_is_an_error_the_home_page_can_show(relay, monkeypatch):
+    _, store = relay
+    monkeypatch.setattr(RelayStore, "load_queue", Mock(side_effect=sqlite3.OperationalError()))
+    next_task = _next_task_finder(Config(OWNER, (REPO,), {}), github_client(), {}, store.path)
+
+    with pytest.raises(StorageUnavailable):
+        next_task()
+
+
+def test_the_next_task_names_an_unreadable_repository_only_when_nothing_else_is_found(relay):
+    _, store = relay
+    other = "SumukhaK/GitKeeper"
+    task = TaskCandidate(other, 60, "Task", "Body", "2026-12-14T09:00:00Z", 0)
+    found = {REPO: GitHubUnavailable(), other: [task]}
+    github = github_client()
+
+    def candidates(repository):
+        if isinstance(found[repository], Exception):
+            raise found[repository]
+        return found[repository]
+
+    github.task_candidates.side_effect = candidates
+    next_task = _next_task_finder(Config(OWNER, (REPO, other), {}), github, {}, store.path)
+
+    assert next_task().number == 60
+
+    found[other] = []
+    with pytest.raises(QueueError, match=f"{REPO}: GitHub is unavailable."):
+        next_task()
 
 
 def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
@@ -994,6 +1088,22 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         autopilot = app.autopilot_factory(store)
         assert autopilot.actions.review_status == {REPO}
         assert app.reviews._actions.review_status == {REPO}
+
+
+def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+    config, store = relay
+    store.put(PrRecord(REPO, 19, SHA, Phase.ci_pending, 0, 0, None, None))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        qtbot.waitUntil(lambda: app.home.currentPhase == "review_needed")
+        store.put(PrRecord(REPO, 19, SHA, Phase.ready_to_merge, 1, 0, SHA, None))
+        app.refresh()  # What a poll without a status line does.
+        qtbot.waitUntil(lambda: app.home.currentPhase == "ready_to_merge")
+        app.settings._catalog = ["opencode-go/new", *app.settings._review]
+        app.settings._worker = ["opencode-go/new"]
+        app.settings.save()
+        qtbot.waitUntil(lambda: app.home.nextTaskModel == "opencode-go/new")
+        app.settings.resetToConfig()
+        qtbot.waitUntil(lambda: app.home.nextTaskModel == config.autopilot.worker_models[0])
 
 
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):

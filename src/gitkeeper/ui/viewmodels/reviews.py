@@ -130,6 +130,7 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    refreshed = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     actionCompleted = Signal(str, str, int, str)
@@ -164,7 +165,7 @@ class ReviewsViewModel(QObject):
         self._autopilot_status = "autopilot starting" if autopilot_enabled else "autopilot off"
         self._resting = ""
         self._paused = False
-        self._focus_pr = ""
+        self._focus_pr = self._stored_focus = self._opened_pr = ""
         self._focus_notice = ""
         self._translator = translator
         self._refresh_async = refresh_async
@@ -236,7 +237,7 @@ class ReviewsViewModel(QObject):
             self._live_reviewer = {
                 "repository": step.repository,
                 "number": step.number,
-                "kind": step.kind,
+                "kind": step.kind.removesuffix("_ci"),  # A CI fix is a fix here too.
                 "model": ladder.short_name(step.model),
                 "startedAt": step.started_at.isoformat(),
             }
@@ -318,7 +319,6 @@ class ReviewsViewModel(QObject):
             store.clear_focus_pr()
             focus_notice = f"Focused PR {focus_pr} is no longer open; focus cleared."
             focus_pr = ""
-        items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != focus_pr)
         now = datetime.now(timezone.utc)
         paused, resting_text = self._paused, self._resting
         if self._autopilot_enabled:
@@ -345,18 +345,35 @@ class ReviewsViewModel(QObject):
             self.changed.emit()
             return False
         self._items = data["items"]
-        self._focus_pr = data["focus_pr"]
+        self._stored_focus = data["focus_pr"]
+        self._apply_focus()
         self._focus_notice = data["focus_notice"]
         self._paused = data["paused"]
         self._resting = data["resting"]
         self._owner_context = data["owner_context"]
         self._poll_live_reviewer()
+        self.refreshed.emit()
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
         for key in self._merged - listed:
             self._busy.pop(key, None)
             self._merged.discard(key)
             self.busyChanged.emit()
         return True
+
+    @Slot(str, int)
+    def focusOn(self, repository: str, number: int) -> None:
+        """Show one pull request first. Only here: the stored focus also steers the autopilot."""
+        self._opened_pr = f"{repository}#{number}"
+        self._apply_focus()
+        self.changed.emit()
+
+    def _apply_focus(self) -> None:
+        """The pull request opened from Home is on top until it closes, then the stored one."""
+        listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
+        if self._opened_pr not in listed:
+            self._opened_pr = ""
+        self._focus_pr = self._opened_pr or self._stored_focus
+        self._items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != self._focus_pr)
 
     def _call_action(self, work):
         try:

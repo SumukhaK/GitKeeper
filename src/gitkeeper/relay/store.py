@@ -1,12 +1,15 @@
 """Small metadata-only SQLite store for the pull-request relay."""
 
+import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from gitkeeper.queue.errors import SchemaMismatch
 from gitkeeper.relay.opencode import RunUsage
+from gitkeeper.relay.queue_order import MIXED, QueueState
 from gitkeeper.relay.state import Phase, PrRecord
 
 _USAGE_DAYS = 90
@@ -40,6 +43,11 @@ CREATE TABLE IF NOT EXISTS run_usage (
     input INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL,
     cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
     cost REAL, outcome TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_queue (
+    repository TEXT NOT NULL, number INTEGER NOT NULL, rank INTEGER NOT NULL,
+    first_seen TEXT NOT NULL, seen INTEGER NOT NULL,
+    PRIMARY KEY (repository, number)
 );
 """
 
@@ -83,7 +91,7 @@ class RelayStore:
                 ).fetchone()
             ):
                 raise SchemaMismatch()
-            if version not in (0, 1, 2, 3, 4):
+            if version not in (0, 1, 2, 3, 4, 5):
                 raise SchemaMismatch()
             self._db.execute("PRAGMA journal_mode = WAL")
             self._db.executescript(_SCHEMA)
@@ -97,7 +105,7 @@ class RelayStore:
                 )
             cutoff = datetime.now(timezone.utc) - timedelta(days=_USAGE_DAYS)
             self._db.execute("DELETE FROM run_usage WHERE at < ?", (cutoff.isoformat(),))
-            self._db.execute("PRAGMA user_version = 4")
+            self._db.execute("PRAGMA user_version = 5")
             self._db.commit()
         except Exception:
             self._db.close()
@@ -263,13 +271,48 @@ class RelayStore:
         row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return default if row is None else row["value"]
 
+    def _write_setting(self, key: str, value: str) -> None:
+        self._db.execute(
+            "INSERT INTO settings VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
     def set_setting(self, key: str, value: str) -> None:
         with self._db:
-            self._db.execute(
-                "INSERT INTO settings VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, value),
+            self._write_setting(key, value)
+
+    def load_queue(self) -> QueueState:
+        rows = self._db.execute("SELECT repository, number FROM task_queue ORDER BY rank")
+        return QueueState(
+            tuple((row["repository"], row["number"]) for row in rows),
+            self.get_setting("queue.mode", MIXED),
+            tuple(json.loads(self.get_setting("queue.group_order", "[]"))),
+        )
+
+    def save_queue(self, state: QueueState) -> None:
+        """Rewrite every rank at once; a task that left the queue loses its row."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._db:
+            self._db.execute("UPDATE task_queue SET rank = -1")
+            self._db.executemany(
+                "INSERT INTO task_queue VALUES (?, ?, ?, ?, 0) "
+                "ON CONFLICT(repository, number) DO UPDATE SET rank = excluded.rank",
+                [(*key, rank, now) for rank, key in enumerate(state.sequence)],
             )
+            self._db.execute("DELETE FROM task_queue WHERE rank = -1")
+            self._write_setting("queue.mode", state.mode)
+            self._write_setting("queue.group_order", json.dumps(state.group_order))
+
+    def update_queue(self, change: Callable[[QueueState], QueueState]) -> QueueState:
+        """Apply a change to the saved queue, with no other writer between read and save."""
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            saved = self.load_queue()
+            state = change(saved)
+            if state != saved:
+                self.save_queue(state)
+        return state
 
     def forget_setting(self, key: str) -> None:
         """Delete a setting and leave no copy of its value in the file or the WAL."""
@@ -284,6 +327,13 @@ class RelayStore:
 
     def last_model(self, repo: str, number: int) -> str:
         return self.get_setting(f"last_model/{repo}#{number}", "")
+
+    def set_last_reviewed(self, repo: str, number: int, head_sha: str) -> None:
+        self.set_setting(f"last_reviewed/{repo}#{number}", head_sha)
+
+    def last_reviewed(self, repo: str, number: int) -> str:
+        """The commit this PR's newest recorded verdict is about, or "" when it has none."""
+        return self.get_setting(f"last_reviewed/{repo}#{number}", "")
 
     def set_focus_pr(self, repo: str, number: int) -> None:
         self.set_setting("focus_pr", f"{repo}#{number}")

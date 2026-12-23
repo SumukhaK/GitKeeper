@@ -59,6 +59,12 @@ _ERRORS: tuple[tuple[type[BaseException], str], ...] = (
 _REASONS = (
     ("review_unreadable", "review.unreadable"),
     ("review_failing", "review.failing"),
+<<<<<<< HEAD
+=======
+    ("asks_missing", "review.asks_missing"),
+    ("asks_invalid", "review.asks_missing"),
+    ("worker_no_progress", "worker.no_push"),
+>>>>>>> origin/develop
     ("ci_infrastructure", "ci.infra"),
     ("all review models are resting", "review.models_resting"),
     ("GitKeeper needs OpenCode", "opencode.version"),

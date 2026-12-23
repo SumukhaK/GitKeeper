@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
-from gitkeeper.relay.store import ModelTotals
+from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.viewmodels import home as home_module
@@ -91,6 +91,9 @@ class FakeStore:
     def list_active(self):
         return self.active
 
+    def get_prompt(self, repository, number):
+        return self.settings.get(f"prompt {repository}#{number}")
+
     def usage_since(self, since):
         return []
 
@@ -106,6 +109,7 @@ class FakeStore:
 
 def make(auth="", store=None, times=None, **kwargs):
     times = times or [NOW]
+    kwargs.setdefault("quota_async", False)
     return HomeViewModel(store, auth_check=lambda: auth, now=lambda: times[0], **kwargs)
 
 
@@ -125,7 +129,7 @@ def headline_home(
     return make(
         store=store,
         autopilot_on=autopilot_on,
-        ladders=lambda: ladders,
+        ladders=lambda _store: ladders,
         times=times,
         utcnow=lambda: datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc),
         **kwargs,
@@ -223,30 +227,30 @@ def test_headline_follows_the_winning_situation_in_order():
     home.tick()
     assert home.headline == "Your turn · #604 is ready to merge"
     store.active = [record(591, Phase.ci_pending)]
-    home.tick()
+    home.refreshStore()
     assert home.headline == "Waiting · CI on #591"
     store.active = [record(591, Phase.review_needed)]
     store.resting = {"opencode-go/step-5": BACK_AT}
-    home.tick()
+    home.refreshStore()
     assert home.headline == "Waiting · models back at 22:40"
     store.active, store.resting = [], {}
-    home.tick()
+    home.refreshStore()
     assert home.headline == "Idle · nothing to do"
 
 
-def test_merged_pr_changes_the_headline_at_the_next_tick():
+def test_merged_pr_changes_the_headline_at_the_next_read():
     home = headline_home([record(604, Phase.ready_to_merge)])
     assert home.headline == "Your turn · #604 is ready to merge"
     home._store.active = []
-    home.tick()
+    home.refreshStore()
     assert home.headline == "Idle · nothing to do"
 
 
 @pytest.mark.parametrize("setup", [reviewing_home, fixing_home])
-def test_a_vanished_running_pr_falls_through_at_the_next_tick(setup):
+def test_a_vanished_running_pr_falls_through_at_the_next_read(setup):
     home = setup()
     home._store.active = []
-    home.tick()
+    home.refreshStore()
     assert home.headline == "Idle · nothing to do"
 
 
@@ -255,7 +259,7 @@ def test_a_second_ready_pr_wins_once_the_running_pr_disappears():
     home.autopilotStatus("#604: reviewing with step-5")
     assert home.headline == "Working · reviewing #604 with step-5 · 0:00"
     home._store.active = [record(610, Phase.ready_to_merge)]
-    home.tick()
+    home.refreshStore()
     assert home.headline == "Your turn · #610 is ready to merge"
 
 
@@ -540,7 +544,7 @@ def test_a_good_check_says_which_ladder_models_cannot_run(slot):
     store = FakeStore()
     store.settings["model_catalog"] = json.dumps(["anthropic/claude-sonnet-4-5"])
     ladders = (("opencode-go/kimi",), ("anthropic/claude-sonnet-4-5", "ollama/qwen"))
-    home = make("", store=store, ladders=lambda: ladders)
+    home = make("", store=store, ladders=lambda _store: ladders)
 
     getattr(home, slot)()
 
@@ -554,7 +558,7 @@ def test_a_good_check_says_which_ladder_models_cannot_run(slot):
 
 def test_no_saved_catalog_means_no_model_notice():
     store = FakeStore()
-    home = make("", store=store, ladders=lambda: (("a/x",), ("b/y",)))
+    home = make("", store=store, ladders=lambda _store: (("a/x",), ("b/y",)))
     home.checkAuth()
     assert home.activity[-1]["message"] == "GitHub and OpenCode are signed in."
 
@@ -701,18 +705,17 @@ def test_current_review_metrics_follow_the_active_store_record():
 
     assert home.hasCurrentReview is True
     assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
-    assert home.currentReviewRounds == 1
 
     store.active = [record(56, Phase.review_needed, 2, 3)]
-    home.tick()
-    assert home.currentReviewRounds == 2
+    home.refreshStore()
+    assert home.currentPhase == "review_needed"
 
 
 def test_current_review_metrics_are_empty_without_an_active_pr():
     home = make(store=FakeStore())
 
     assert home.hasCurrentReview is False
-    assert (home.currentPrNumber, home.currentReviewRounds) == (0, 0)
+    assert home.currentPrNumber == 0
     assert home.currentPhase == ""
 
 
@@ -720,7 +723,7 @@ def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
     store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
     home = make(store=store)
 
-    assert (home.currentPrNumber, home.currentReviewRounds) == (57, 1)
+    assert home.currentPrNumber == 57
 
 
 def test_the_current_autopilot_pr_wins_when_it_is_active():
@@ -728,7 +731,7 @@ def test_the_current_autopilot_pr_wins_when_it_is_active():
     home = make(store=store)
     home.autopilotStatus("#56: reviewing")
 
-    assert (home.currentPrNumber, home.currentReviewRounds) == (56, 0)
+    assert home.currentPrNumber == 56
 
 
 def test_default_auth_check_runs_the_token_provider(monkeypatch):
@@ -775,7 +778,7 @@ def quota_home(provider, ladders=(("opencode-go/kimi-k3.1-pro",), ()), quota_key
         now=lambda: NOW,
         quota_provider=provider,
         quota_key=quota_key,
-        ladders=lambda: ladders,
+        ladders=lambda _store: ladders,
         quota_async=False,
         utcnow=lambda: datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc),
     )
@@ -916,9 +919,9 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
 
 
 def test_next_task_model_handles_short_ladders():
-    assert make(ladders=lambda: ()).nextTaskModel == ""
-    assert make(ladders=lambda: (("review",),)).nextTaskModel == ""
-    assert make(ladders=lambda: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
+    assert make(ladders=lambda _store: ()).nextTaskModel == ""
+    assert make(ladders=lambda _store: (("review",),)).nextTaskModel == ""
+    assert make(ladders=lambda _store: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
 
 
 def test_start_builder_reports_progress_and_done():
@@ -1000,6 +1003,7 @@ def stopping_home():
     ("role", "kind", "model", "headline"),
     [
         ("reviewer", "fix", "hy4", "Stopping… ending the hy4 fix of #628"),
+        ("reviewer", "fix_ci", "hy4", "Stopping… ending the hy4 fix of #628"),
         ("reviewer", "review", "step-5", "Stopping… ending the step-5 review of #628"),
         ("builder", "build", "hy4", "Stopping… ending the hy4 build of #628"),
     ],
@@ -1333,3 +1337,92 @@ def test_a_saved_go_key_keeps_the_go_card_for_non_go_ladders():
     home = quota_home(provider, NON_GO, quota_key=lambda: "key", store=UsageStore())
     home.refreshQuota()
     assert (home.tracksGo, provider.keys) == (True, ["key"])
+
+
+def test_tick_never_reads_the_store():
+    catalog = [*LADDERS[0], *LADDERS[1]]
+    home = headline_home([record(604, R)], resting=RESTING, catalog=catalog)
+    for name in (name for name in dir(FakeStore) if not name.startswith("_")):
+        setattr(home._store, name, lambda *_: pytest.fail("the store was read on the UI thread"))
+    home._ladders = lambda _store: pytest.fail("the ladders were read on the UI thread")
+    home.tick()
+    assert (home.headline, home.queue) == ("Waiting · models back at 22:40", 1)
+    assert (home.currentPrNumber, home.nextTaskModel) == (604, "opencode-go/hy4")
+
+
+@pytest.fixture
+def real_store(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    yield store
+    store.close()
+
+
+def test_the_store_is_read_again_off_the_ui_thread_after_thirty_seconds(real_store, monkeypatch):
+    times, threads = [NOW], []
+    home = make(store=real_store, times=times, quota_async=True)
+    read = home_module.home_snapshot.read_snapshot_from
+    monkeypatch.setattr(
+        home_module.home_snapshot,
+        "read_snapshot_from",
+        lambda *args: threads.append(threading.current_thread()) or read(*args),
+    )
+    real_store.record_event("repo", 58, "builder_failed", "Out of time", at=BACK_AT)
+    times[0] = NOW + timedelta(seconds=29)
+    home.tick()
+    assert (threads, home.builderCard["state"]) == ([], "empty")
+    times[0] = NOW + timedelta(seconds=30)
+    home.tick()
+    home._quota_thread.join(5)
+    QApplication.processEvents()
+    assert threads and threads[0] is not threading.main_thread()
+    assert home.builderCard["state"] == "stopped"
+
+
+def test_a_read_asked_for_during_a_read_runs_after_it(real_store):
+    home = make(store=real_store, quota_async=True)
+    home.refreshStore()
+    first = home._quota_thread
+    home.refreshStore()
+    assert home._quota_thread is first
+    first.join(5)
+    QApplication.processEvents()
+    second = home._quota_thread
+    assert second is not first
+    second.join(5)
+    QApplication.processEvents()
+    assert home._refresh_running is False
+
+
+def test_a_failed_read_keeps_the_last_answer():
+    home = headline_home([record(604, M)])
+
+    def locked():
+        raise sqlite3.OperationalError("database is locked")
+
+    home._store.list_active = locked
+    home.refreshStore()
+    assert home.headline == "Your turn · #604 is ready to merge"
+
+
+def test_new_resting_data_changes_the_builder_card():
+    home = headline_home()
+    assert home.builderCard["state"] == "empty"
+    home._store.resting = {"opencode-go/hy4": BACK_AT}
+    home.refreshStore()
+    assert home.builderCard["headline"] == "Models back at 22:40"
+
+
+def test_a_finished_build_leaves_the_card_before_the_next_read():
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "repo", 58, "Title")
+    home = headline_home()
+    assert home.builderCard["state"] == "building"
+    live_steps.end("builder")
+    home.tick()
+    assert home.builderCard["state"] == "empty"
+
+
+def test_open_reviews_for_names_the_pull_request():
+    home, asked = make(), []
+    home.openReviews.connect(lambda *pr: asked.append(pr))
+    home.openReviewsFor("SumukhaK/GitKeeper", 606)
+    assert asked == [("SumukhaK/GitKeeper", 606)]

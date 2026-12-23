@@ -25,6 +25,41 @@ class EarlierReview:
     verdict: str
     head_sha: str
     worker_prompt: str | None
+    follow_ups: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class FixChanges:
+    """What a pull request gained since the commit its last verdict was about."""
+
+    reviewed_sha: str
+    diff: str
+
+
+_RE_REVIEW_SCOPE = """## Re-review scope
+Commit {reviewed} of this pull request was already reviewed. This is a re-review, and these \
+rules decide what may block it. Request changes only for:
+
+1. **An open ask.** An earlier ask that is not done.
+2. **The fix.** A problem in what changed since that review (see "Changes since the last \
+review"), or something those changes broke elsewhere. Changes that only came in from the base \
+branch are not part of the fix.
+3. **Something serious, anywhere in the pull request,** even if earlier reviews missed it: an \
+acceptance criterion that is not met or has no proof, a wrong result, a crash or lost data, a \
+security hole or leaked secret, a test or check that was removed, skipped or weakened, or a \
+broken rule of this repository. If you are not sure whether a point is serious, it is.
+
+Everything else is a follow-up: naming, wording, style, an extra test case, or a nicer way to do \
+something that works, in the fix too. Put those points in this list, before any `ASKS:` list and \
+the verdict, and never in the worker prompt:
+
+```
+FOLLOW-UPS:
+- <file, what to improve>
+```
+
+Follow-ups do not block. If only follow-ups are left, approve. Do not repeat a follow-up an \
+earlier review already noted."""
 
 
 def _issue_section(issue: PacketIssue | None) -> str:
@@ -71,6 +106,9 @@ def _earlier_reviews_section(earlier_reviews: tuple[EarlierReview, ...]) -> str:
             )
             lines.append("WORKER PROMPT:")
             lines.append(review.worker_prompt)
+        if review.follow_ups:
+            lines.append("Follow-ups already noted (not asks, so they need no ASKS line):")
+            lines.extend(f"- {point}" for point in review.follow_ups)
     return "\n".join(lines)
 
 
@@ -98,6 +136,11 @@ def _fence_for(text: str) -> str:
     return "`" * (longest + 1)
 
 
+def _diff_block(title: str, diff: str) -> str:
+    fence = _fence_for(diff)
+    return f"## {title}\n{fence}diff\n{diff}\n{fence}"
+
+
 def build_review_packet(
     *,
     review_prompt: str,
@@ -106,9 +149,13 @@ def build_review_packet(
     checks: tuple[tuple[str, str], ...],
     diff: str,
     earlier_reviews: tuple[EarlierReview, ...] = (),
+    fix_changes: FixChanges | None = None,
     max_diff_chars: int = 60_000,
 ) -> str:
-    """Insert or append the review packet without fetching or altering source data."""
+    """Insert or append the review packet without fetching or altering source data.
+
+    fix_changes narrows a re-review, but only when the reviewer can see both diffs whole.
+    """
     issue_text = _issue_section(issue)
     pr_text = f"## Pull request #{pr.number}: {pr.title}\n{pr.url} · head {pr.head_sha}\n{pr.body}"
     checks_text = "## CI results\n" + "\n".join(
@@ -116,11 +163,18 @@ def build_review_packet(
     )
     earlier_text = _earlier_reviews_section(earlier_reviews)
     shown_diff, truncation_notice = _truncate_diff(diff, max_diff_chars, pr.url)
-    fence = _fence_for(shown_diff)
-    diff_text = f"## Diff\n{fence}diff\n{shown_diff}\n{fence}"
+    diff_text = _diff_block("Diff", shown_diff)
     if truncation_notice is not None:
         diff_text += f"\n{truncation_notice}"
-    packet = "\n\n".join((issue_text, pr_text, checks_text, earlier_text, diff_text))
+    sections = [issue_text, pr_text, checks_text, earlier_text, diff_text]
+    if (
+        fix_changes is not None
+        and fix_changes.diff.strip()
+        and max(len(diff), len(fix_changes.diff)) <= max_diff_chars
+    ):
+        sections.insert(0, _RE_REVIEW_SCOPE.format(reviewed=fix_changes.reviewed_sha))
+        sections.insert(-1, _diff_block("Changes since the last review", fix_changes.diff))
+    packet = "\n\n".join(sections)
 
     placeholder = "<REVIEW PACKET>"
     if placeholder in review_prompt:

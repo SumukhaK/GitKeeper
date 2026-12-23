@@ -39,10 +39,6 @@ _ENGLISH = {
     "home.thirdRetry": "Third retry (runs locally)",
     "home.runRetry": "Run retry",
     "home.noActivity": "No activity yet.",
-    "home.reviewRound": "Review {n} / {max}",
-    "home.reReviewRound": "Re-review {n} / {max}",
-    "home.reviewRoundAccessible": "Review round {n} of {max} for PR {pr}",
-    "home.reReviewRoundAccessible": "Re-review round {n} of {max} for PR {pr}",
     "quota.header": "OpenCode Go plan · live",
     "usage.header": "GitKeeper usage",
     "usage.today": "Today",
@@ -142,6 +138,9 @@ _ENGLISH = {
     "settings.notInPlan": "not in your model list",
     "settings.moveUp": "Move up",
     "settings.moveDown": "Move down",
+    "settings.moveUpNamed": "Move {name} up",
+    "settings.moveDownNamed": "Move {name} down",
+    "settings.removeNamed": "Remove {name}",
     "settings.addModel": "Add model",
     "settings.fixModels": "Fix models",
     "settings.refresh": "Refresh",
@@ -290,6 +289,14 @@ _ENGLISH = {
     "config.checksPerRepository": (
         "required_checks must contain non-empty names for every repository."
     ),
+    "config.checksUnwatched": (
+        "required_checks names {repository}, which is not watched. In config.toml, add it "
+        "to repositories or delete its line under [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks has no line for {repository}, so its checks are missing. In "
+        "config.toml, add one under [required_checks]; [] means no checks."
+    ),
     "config.ownerLogin": "owner must be a valid GitHub login.",
     "config.models": "{field} must be non-empty unique provider/model strings.",
     "tray.show": "Show GitKeeper",
@@ -365,6 +372,17 @@ _ENGLISH = {
         "Open the pull request to see what is still asked. Push a fix yourself, or press Reset if "
         "the pull request is blocked."
     ),
+    "reviewer.fixingCi": "Fixing CI on #{n}",
+    "reviewer.fixing": "Fixing #{n} · {points}",
+    "reviewer.point": "{n} review point",
+    "reviewer.points": "{n} review points",
+    "reviewer.reviewing": "Reviewing #{n} · {title}",
+    "reviewer.attempt": "attempt {n} of {max}",
+    "reviewer.round": "round {n} of {max}",
+    "reviewer.buildModel": "fixes with a build model",
+    "reviewer.stuckLine": "No sign of life for 5 min",
+    "reviewer.idle": "No open PRs",
+    "reviewer.idleLine": "Reviews start when CI passes",
 }
 
 _SPANISH = {
@@ -389,10 +407,6 @@ _SPANISH = {
     "home.thirdRetry": "Tercer intento (en local)",
     "home.runRetry": "Ejecutar intento",
     "home.noActivity": "Aún no hay actividad.",
-    "home.reviewRound": "Revisión {n} / {max}",
-    "home.reReviewRound": "Nueva revisión {n} / {max}",
-    "home.reviewRoundAccessible": "Ronda de revisión {n} de {max} para el PR {pr}",
-    "home.reReviewRoundAccessible": "Nueva ronda de revisión {n} de {max} para el PR {pr}",
     "quota.header": "Plan OpenCode Go · en vivo",
     "usage.header": "Uso de GitKeeper",
     "usage.today": "Hoy",
@@ -503,6 +517,9 @@ _SPANISH = {
     "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUp": "Subir",
     "settings.moveDown": "Bajar",
+    "settings.moveUpNamed": "Subir {name}",
+    "settings.moveDownNamed": "Bajar {name}",
+    "settings.removeNamed": "Quitar {name}",
     "settings.addModel": "Añadir modelo",
     "settings.fixModels": "Modelos de arreglo",
     "settings.refresh": "Actualizar",
@@ -665,6 +682,14 @@ _SPANISH = {
     "config.checksPerRepository": (
         "required_checks debe contener nombres no vacíos para cada repositorio."
     ),
+    "config.checksUnwatched": (
+        "required_checks nombra {repository}, que no se vigila. En config.toml, añádelo "
+        "a repositories o borra su línea en [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks no tiene ninguna línea para {repository}: faltan sus comprobaciones. "
+        "En config.toml, añade una en [required_checks]; [] significa sin comprobaciones."
+    ),
     "config.ownerLogin": "owner debe ser un inicio de sesión de GitHub válido.",
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
     "tray.show": "Mostrar GitKeeper",
@@ -742,6 +767,17 @@ _SPANISH = {
         "Abre el PR para ver qué falta. Sube tú una corrección o pulsa Restablecer si el PR está "
         "bloqueado."
     ),
+    "reviewer.fixingCi": "Arreglando la CI de #{n}",
+    "reviewer.fixing": "Arreglando #{n} · {points}",
+    "reviewer.point": "{n} punto de revisión",
+    "reviewer.points": "{n} puntos de revisión",
+    "reviewer.reviewing": "Revisando #{n} · {title}",
+    "reviewer.attempt": "intento {n} de {max}",
+    "reviewer.round": "ronda {n} de {max}",
+    "reviewer.buildModel": "arregla con un modelo de construcción",
+    "reviewer.stuckLine": "Sin señales de vida durante 5 min",
+    "reviewer.idle": "No hay PR abiertos",
+    "reviewer.idleLine": "Las revisiones empiezan cuando pasa la CI",
 }
 
 _FRENCH = {
@@ -766,10 +802,6 @@ _FRENCH = {
     "home.thirdRetry": "Troisième essai (en local)",
     "home.runRetry": "Lancer l'essai",
     "home.noActivity": "Aucune activité pour l'instant.",
-    "home.reviewRound": "Revue {n} / {max}",
-    "home.reReviewRound": "Nouvelle revue {n} / {max}",
-    "home.reviewRoundAccessible": "Ronde de revue {n} sur {max} pour la PR {pr}",
-    "home.reReviewRoundAccessible": "Nouvelle ronde de revue {n} sur {max} pour la PR {pr}",
     "quota.header": "Offre OpenCode Go · en direct",
     "usage.header": "Usage de GitKeeper",
     "usage.today": "Aujourd'hui",
@@ -878,6 +910,9 @@ _FRENCH = {
     "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUp": "Monter",
     "settings.moveDown": "Descendre",
+    "settings.moveUpNamed": "Monter {name}",
+    "settings.moveDownNamed": "Descendre {name}",
+    "settings.removeNamed": "Retirer {name}",
     "settings.addModel": "Ajouter un modèle",
     "settings.fixModels": "Modèles de correction",
     "settings.refresh": "Actualiser",
@@ -1040,6 +1075,14 @@ _FRENCH = {
     "config.checksPerRepository": (
         "required_checks doit contenir des noms non vides pour chaque dépôt."
     ),
+    "config.checksUnwatched": (
+        "required_checks cite {repository}, qui n’est pas surveillé. Dans config.toml, "
+        "ajoutez-le à repositories ou supprimez sa ligne sous [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks n’a pas de ligne pour {repository} : ses vérifications manquent. "
+        "Dans config.toml, ajoutez-en une sous [required_checks] ; [] signifie aucune."
+    ),
     "config.ownerLogin": "owner doit être un identifiant GitHub valide.",
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
     "tray.show": "Afficher GitKeeper",
@@ -1123,6 +1166,17 @@ _FRENCH = {
         "Ouvrez la PR pour voir ce qui reste demandé. Poussez vous-même une correction, ou "
         "cliquez sur Réinitialiser si la PR est bloquée."
     ),
+    "reviewer.fixingCi": "Correction de la CI de #{n}",
+    "reviewer.fixing": "Correction de #{n} · {points}",
+    "reviewer.point": "{n} point de revue",
+    "reviewer.points": "{n} points de revue",
+    "reviewer.reviewing": "Revue de #{n} · {title}",
+    "reviewer.attempt": "essai {n} sur {max}",
+    "reviewer.round": "ronde {n} sur {max}",
+    "reviewer.buildModel": "corrige avec un modèle de construction",
+    "reviewer.stuckLine": "Aucun signe de vie depuis 5 min",
+    "reviewer.idle": "Aucune PR ouverte",
+    "reviewer.idleLine": "Les revues commencent quand la CI passe",
 }
 
 _GERMAN = {
@@ -1147,10 +1201,6 @@ _GERMAN = {
     "home.thirdRetry": "Dritter Versuch (lokal)",
     "home.runRetry": "Versuch starten",
     "home.noActivity": "Noch keine Aktivität.",
-    "home.reviewRound": "Review {n} / {max}",
-    "home.reReviewRound": "Erneute Review {n} / {max}",
-    "home.reviewRoundAccessible": "Review-Runde {n} von {max} für PR {pr}",
-    "home.reReviewRoundAccessible": "Erneute Review-Runde {n} von {max} für PR {pr}",
     "quota.header": "OpenCode-Go-Plan · live",
     "usage.header": "GitKeeper-Nutzung",
     "usage.today": "Heute",
@@ -1254,6 +1304,9 @@ _GERMAN = {
     "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUp": "Nach oben",
     "settings.moveDown": "Nach unten",
+    "settings.moveUpNamed": "{name} nach oben",
+    "settings.moveDownNamed": "{name} nach unten",
+    "settings.removeNamed": "{name} entfernen",
     "settings.addModel": "Modell hinzufügen",
     "settings.fixModels": "Fix-Modelle",
     "settings.refresh": "Aktualisieren",
@@ -1418,6 +1471,14 @@ _GERMAN = {
     "config.urlKinds": "Nur Repository-, tree- oder Pull-Request-URLs werden akzeptiert.",
     "config.prNumber": "Die Pull-Request-Nummer fehlt oder ist ungültig.",
     "config.checksPerRepository": "required_checks braucht nicht-leere Namen für jedes Repository.",
+    "config.checksUnwatched": (
+        "required_checks nennt {repository}, das nicht überwacht wird. Trage es in config.toml "
+        "unter repositories ein oder lösche seine Zeile unter [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks hat keine Zeile für {repository}, seine Prüfungen fehlen. Ergänze in "
+        "config.toml eine unter [required_checks]; [] heißt keine Prüfungen."
+    ),
     "config.ownerLogin": "owner muss ein gültiger GitHub-Login sein.",
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
@@ -1499,6 +1560,17 @@ _GERMAN = {
         "Öffne den PR, um zu sehen, was noch verlangt wird. Pushe selbst einen Fix oder klicke "
         "auf Zurücksetzen, wenn der PR blockiert ist."
     ),
+    "reviewer.fixingCi": "Behebt die CI von #{n}",
+    "reviewer.fixing": "Behebt #{n} · {points}",
+    "reviewer.point": "{n} Review-Punkt",
+    "reviewer.points": "{n} Review-Punkte",
+    "reviewer.reviewing": "Prüft #{n} · {title}",
+    "reviewer.attempt": "Versuch {n} von {max}",
+    "reviewer.round": "Runde {n} von {max}",
+    "reviewer.buildModel": "behebt mit einem Build-Modell",
+    "reviewer.stuckLine": "Seit 5 min kein Lebenszeichen",
+    "reviewer.idle": "Keine offenen PRs",
+    "reviewer.idleLine": "Reviews starten, sobald die CI grün ist",
 }
 
 _CHINESE = {
@@ -1523,10 +1595,6 @@ _CHINESE = {
     "home.thirdRetry": "第三次重试（本地）",
     "home.runRetry": "运行重试",
     "home.noActivity": "暂无活动。",
-    "home.reviewRound": "审查 {n} / {max}",
-    "home.reReviewRound": "重新审查 {n} / {max}",
-    "home.reviewRoundAccessible": "PR {pr} 第 {n} 轮审查，共 {max} 轮",
-    "home.reReviewRoundAccessible": "PR {pr} 第 {n} 轮重新审查，共 {max} 轮",
     "quota.header": "OpenCode Go 套餐 · 实时",
     "usage.header": "GitKeeper 用量",
     "usage.today": "今天",
@@ -1619,6 +1687,9 @@ _CHINESE = {
     "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUp": "上移",
     "settings.moveDown": "下移",
+    "settings.moveUpNamed": "上移 {name}",
+    "settings.moveDownNamed": "下移 {name}",
+    "settings.removeNamed": "移除 {name}",
     "settings.addModel": "添加模型",
     "settings.fixModels": "修复模型",
     "settings.refresh": "刷新",
@@ -1747,6 +1818,14 @@ _CHINESE = {
     "config.urlKinds": "只接受仓库、tree 或 pull request URL。",
     "config.prNumber": "缺少 pull request 编号或编号无效。",
     "config.checksPerRepository": "required_checks 必须为每个仓库提供非空名称。",
+    "config.checksUnwatched": (
+        "required_checks 中的 {repository} 未被监视。请在 config.toml 中将其加入 repositories，"
+        "或删除 [required_checks] 下对应的行。"
+    ),
+    "config.checksMissing": (
+        "required_checks 中没有 {repository} 的行，缺少其检查。请在 config.toml 的 "
+        "[required_checks] 下添加一行；[] 表示没有检查。"
+    ),
     "config.ownerLogin": "owner 必须是有效的 GitHub 登录名。",
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",
@@ -1812,6 +1891,17 @@ _CHINESE = {
     "problem.worker.no_push.step": (
         "打开 PR 查看还需要什么。请自行推送修复；如果 PR 被阻塞，请点击“重置”。"
     ),
+    "reviewer.fixingCi": "正在修复 #{n} 的 CI",
+    "reviewer.fixing": "正在修复 #{n} · {points}",
+    "reviewer.point": "{n} 个审查意见",
+    "reviewer.points": "{n} 个审查意见",
+    "reviewer.reviewing": "正在审查 #{n} · {title}",
+    "reviewer.attempt": "第 {n} 次，共 {max} 次",
+    "reviewer.round": "第 {n} 轮，共 {max} 轮",
+    "reviewer.buildModel": "用构建模型修复",
+    "reviewer.stuckLine": "5 分钟没有动静",
+    "reviewer.idle": "没有打开的 PR",
+    "reviewer.idleLine": "CI 通过后开始审查",
 }
 
 _CATALOGUES = {

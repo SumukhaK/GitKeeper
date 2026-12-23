@@ -94,6 +94,12 @@ def test_classify_names_an_error(error, code):
         ("review_unreadable", "review.unreadable"),
         ("review_failing", "review.failing"),
         ("blocked: review_failing (exit code 1)", "review.failing"),
+<<<<<<< HEAD
+=======
+        ("asks_missing: 2, 3", "review.asks_missing"),
+        ("asks_invalid: expected 1, got 2", "review.asks_missing"),
+        ("worker_no_progress", "worker.no_push"),
+>>>>>>> origin/develop
         ("ci_infrastructure", "ci.infra"),
         ("timeout", "model.timeout"),
         ("all review models are resting", "review.models_resting"),
