@@ -1245,12 +1245,13 @@ def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
     def broken(self):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr("gitkeeper.__main__.Poller.poll_once", broken)
     with closing(
         compose(
             config, github=github_client(), store=store, database=store.path, reviews_async=False
         )
     ) as app:
+        QApplication.processEvents()  # The first refresh is over before the crash.
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller.poll_once", broken)
         app.start()
         app._thread.join(5)
         assert not app._thread.is_alive()
