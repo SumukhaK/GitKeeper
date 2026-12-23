@@ -1262,6 +1262,7 @@ def test_the_window_counts_and_acts_on_open_problems(relay):
 
 
 def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
+    QApplication.instance() or QApplication([])
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
     stepped = threading.Event()
@@ -1292,14 +1293,32 @@ def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
     ) as app:
         app.start()
         deadline = time.monotonic() + 5
-        while not (rows := [r for r in app.home.activity if "failed" in r["message"]]):
-            assert time.monotonic() < deadline
+        linked = []
+        while not linked or not stepped.is_set() or app.reviews.lastProblemId:
+            assert time.monotonic() < deadline, (app.home.activity, app.reviews.lastProblemId)
             app._step_wanted.set()
             QApplication.processEvents()
-        assert stepped.wait(5)
-        QApplication.processEvents()
-        assert store.problem(rows[0]["problem"]).source == "fix"
-        assert app.reviews.lastProblemId == 0
+            linked = [r["problem"] for r in app.home.activity if r["problem"]]
+        assert store.problem(linked[0]).source == "fix"
+
+
+def test_no_other_loops_line_comes_between_a_line_and_its_problem(relay):
+    config, store = relay
+    posted = []
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        other = threading.Thread(target=lambda: app._post("other line"))
+
+        def line_posted(line):
+            posted.append(line)
+            if line == "failed line":
+                other.start()
+                other.join(0.2)  # Time enough to come in between.
+
+        app.reviews.autopilot_status_posted.connect(line_posted, Qt.ConnectionType.DirectConnection)
+        app.reviews.problem_posted.connect(posted.append, Qt.ConnectionType.DirectConnection)
+        app._post("failed line", 7)
+        other.join(5)
+    assert posted == ["failed line", 7, "other line", 0]
 
 
 def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
