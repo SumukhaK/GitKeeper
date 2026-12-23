@@ -70,6 +70,17 @@ def test_pick_next_skips_blocked_tasks_and_names_them():
 
     assert (task.number, task.state, task.blocked_by) == (62, "ready", ())
     assert task.skipped_blocked == ((REPO, 60), (OTHER, 61))
+    assert (task.following, task.queue_count) == (((REPO, 63),), 4)
+
+
+def test_pick_next_names_the_two_ready_tasks_that_follow_without_asking_again():
+    client = github()
+    after = [candidate(2, blockers=1), candidate(3, repository=OTHER), candidate(4, known=False)]
+
+    task = pick_next([candidate(1), *after, candidate(5), candidate(6)], client, TEMPLATES)
+
+    assert (task.following, task.queue_count) == (((OTHER, 3), (REPO, 5)), 6)
+    client.blocked_by_issue_numbers.assert_not_called()
 
 
 def test_pick_next_returns_the_first_task_as_blocked_when_all_are():
@@ -78,7 +89,7 @@ def test_pick_next_returns_the_first_task_as_blocked_when_all_are():
     task = pick_next([candidate(307, blockers=2), candidate(308, blockers=1)], client, TEMPLATES)
 
     assert (task.number, task.state, task.blocked_by) == (307, "blocked", (300, 305))
-    assert task.skipped_blocked == ()
+    assert (task.skipped_blocked, task.following, task.queue_count) == ((), (), 2)
 
 
 @pytest.mark.parametrize("blocked_by, state", [((), "ready"), ((300,), "blocked")])
