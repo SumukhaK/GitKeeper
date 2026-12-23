@@ -2,6 +2,7 @@ import logging
 import re
 import sys
 import threading
+from contextlib import closing
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -11,7 +12,10 @@ import pytest
 from gitkeeper import __main__ as app
 from gitkeeper.relay import diagnostics, go_key
 from gitkeeper.relay.config import data_dir
-from gitkeeper.relay.diagnostics import logs_dir, redact, setup_logging
+from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, redact, setup_logging
+from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.verdict import VerdictError
+from gitkeeper.ui.i18n import Translator
 
 TOKENS = {
     "personal token": "ghp_" + "a1B2" * 9,
@@ -161,14 +165,51 @@ def test_the_app_opens_without_a_log_when_the_folder_cannot_be_made(tmp_path, mo
     assert open_app(monkeypatch, tmp_path, tmp_path / "file" / "logs") == (0, [False])
 
 
+def test_a_recorded_problem_has_a_code_a_plain_summary_and_a_redacted_traceback(tmp_path) -> None:
+    setup_logging(tmp_path / "logs")
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        recorder = ProblemRecorder(store, Translator().text)
+        try:
+            raise VerdictError("ASKS list is wrong " + TOKENS["personal token"])
+        except VerdictError as error:
+            first = recorder.record(
+                "review", error, repository="o/r", number=5, run_id="r1", severity="warning"
+            )
+        second = recorder.record("fix", reason="worker_no_progress", severity="warning")
+
+        problem = store.problem(first)
+        assert (problem.code, problem.source, problem.severity) == (
+            "review.asks_missing",
+            "review",
+            "warning",
+        )
+        assert (problem.repository, problem.number, problem.run_id) == ("o/r", 5, "r1")
+        assert problem.summary == "A review reply skipped an earlier ask"
+        assert problem.detail.startswith("Traceback")
+        assert "VerdictError: ASKS list is wrong [redacted]" in problem.detail
+        assert store.problem(second).code == "worker.no_push"
+        assert store.problem(second).detail == "worker_no_progress"
+    assert "WARNING diagnostics review: A review reply skipped an earlier ask" in log_text(tmp_path)
+
+
+def test_a_problem_that_cannot_be_saved_is_logged_and_does_not_raise(tmp_path) -> None:
+    setup_logging(tmp_path / "logs")
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.close()
+    recorder = ProblemRecorder(store, Translator().text)
+    assert recorder.record("poll", reason="timeout", severity="warning") == 0
+    assert "Could not save a problem" in log_text(tmp_path)
+
+
 def test_a_crashed_loop_leaves_its_traceback_in_the_log(tmp_path) -> None:
     setup_logging(tmp_path / "logs")
-    lines = Mock()
+    reviews = Mock()
+    composition = Mock(reviews=reviews, _database=tmp_path / "relay.sqlite3", translator=None)
 
     def loop():
         raise RuntimeError("boom " + TOKENS["personal token"])
 
-    thread = app.Composition._background(Mock(reviews=lines), "Autopilot", loop, "gitkeeper-test")
+    thread = app.Composition._background(composition, "Autopilot", loop, "gitkeeper-test")
     thread.start()
     thread.join()
 
@@ -177,4 +218,3 @@ def test_a_crashed_loop_leaves_its_traceback_in_the_log(tmp_path) -> None:
     assert "in loop" in text
     assert "RuntimeError: boom [redacted]" in text
     assert TOKENS["personal token"] not in text
-    lines.autopilot_status_posted.emit.assert_called_once()

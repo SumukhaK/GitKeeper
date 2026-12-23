@@ -366,10 +366,10 @@ def test_error_sign_in_and_stopped_headlines_stay():
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
     stopped = make()
     stopped.start()
-    stopped.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    stopped.autopilotStatus("Autopilot stopped: Something went wrong.")
     assert (stopped.state, stopped.headline) == (
         "stopped",
-        "Autopilot stopped · RuntimeError: boom. Restart GitKeeper.",
+        "Autopilot stopped · Something went wrong.",
     )
 
 
@@ -474,8 +474,8 @@ def test_a_persisted_off_state_starts_home_off_with_the_waiting_pr():
 @pytest.mark.parametrize(
     "line",
     [
-        "Autopilot stopped: RuntimeError: boom. Restart GitKeeper.",
-        "Watching GitHub stopped: RuntimeError: boom. Restart GitKeeper.",
+        "Autopilot stopped: Something went wrong.",
+        "Watching GitHub stopped: Something went wrong.",
     ],
 )
 def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
@@ -487,7 +487,7 @@ def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
 
     assert home.state == "stopped"
     assert home.status == "Autopilot stopped"
-    assert home.stage == "RuntimeError: boom. Restart GitKeeper."
+    assert home.stage == "Something went wrong."
 
     home.start()
     assert home.state == "working"
@@ -498,7 +498,7 @@ def test_a_crashed_loop_stays_stopped_on_an_unrelated_status_line():
     home.start()
     assert home.state == "working"
 
-    home.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
     assert (home.state, home.status) == ("stopped", "Autopilot stopped")
 
     home.autopilotStatus("Watching GitHub: connected")
@@ -1438,7 +1438,7 @@ def test_every_activity_entry_is_logged_at_its_level(caplog):
 def test_every_status_line_is_logged_once_even_when_home_does_not_list_it(caplog):
     caplog.set_level("INFO", "gitkeeper")
     home = HomeViewModel()
-    crash = "Autopilot stopped: RuntimeError: boom. Restart GitKeeper."
+    crash = "Autopilot stopped: Something went wrong."
     lines = ["#18: merged", "idle: nothing to do", "Stopped. Nothing is running.", crash]
     for line in (*lines, lines[0], lines[0], ""):
         home.autopilotStatus(line)
