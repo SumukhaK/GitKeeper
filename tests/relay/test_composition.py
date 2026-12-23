@@ -375,6 +375,9 @@ def test_stop_ends_the_running_model_and_start_allows_runs_again(relay, monkeypa
     with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
         app.home.stop()
         assert order.mock_calls == [call.interrupt()] and not app.runtime.is_set()
+        assert app.reviews.autopilotStatus == "Stopped. Nothing is running."
+        app.translator.set_language("de")
+        assert app.reviews.autopilotStatus == "Gestoppt. Es läuft nichts mehr."
         app.home.resume()
         assert order.mock_calls == [call.interrupt(), call.allow()] and app.runtime.is_set()
 

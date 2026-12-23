@@ -184,7 +184,7 @@ def test_paused_refuses_without_claiming(store):
     assert claim(store, REPO) is None
 
 
-def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store):
+def test_a_stop_between_two_models_names_the_earlier_failure_and_releases_the_claim(store):
     paused = [False]
     calls = []
     github, workspace = FakeGitHub(), FakeWorkspace()
@@ -209,12 +209,27 @@ def test_a_pause_between_two_models_stops_as_paused_and_releases_the_claim(store
         paused=lambda: paused[0],
     )
 
-    assert status == "paused"
+    reason = "deepseek-v4.1-flash: 429 rate limit"
+    assert status == f"stopped: {reason}"
     assert len(calls) == 1
     assert store.count_events(REPO, 308, "builder_start", BRANCH) == 1
-    assert store.count_events(REPO, 308, "builder_failed", "paused") == 0
+    assert store.count_events(REPO, 308, "builder_stopped", f"Stopped by you · {reason}") == 1
+    assert store.last_build_failure() is None
     assert claim(store, REPO) is None
     assert workspace.pushed == [] and github.pulls == []
+
+
+def test_a_build_ended_by_stop_is_no_failure_and_the_next_start_runs(store):
+    github, workspace = FakeGitHub(), FakeWorkspace()
+
+    status = run(store, workspace, github, FakeRunner(RunResult("", "interrupted", "")))
+
+    assert status == "stopped"
+    assert store.count_events(REPO, 308, "builder_stopped", "Stopped by you") == 1
+    assert store.last_build_failure() is None
+    assert claim(store, REPO) is None
+    assert workspace.pushed == [] and github.pulls == []
+    assert run(store, workspace, github).startswith("opened ")
 
 
 def test_the_worker_gets_one_set_of_git_rules(store):
