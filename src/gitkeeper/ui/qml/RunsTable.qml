@@ -7,8 +7,7 @@ ColumnLayout {
     id: root
     property var problems: null
     readonly property var t: i18n.strings
-    // The open row, by what it shows, so that a new run above it doesn't move it.
-    property string opened: ""
+    property int opened: 0  // The open row's id; 0 is none.
     readonly property var texts: problems ? problems.openedRun : ({})
     readonly property string body: texts.reply === texts.log ? texts.reply || ""
         : [texts.reply, texts.log].filter(Boolean).join("\n\n")
@@ -23,11 +22,9 @@ ColumnLayout {
             .map(column => shownText(run, column)).join(", ")
     }
     function toggle(run) {
-        var key = keyOf(run)
-        opened = opened === key ? "" : key
+        opened = opened === run.id ? 0 : run.id
         if (opened) problems.openRun(run.runId)
     }
-    function keyOf(run) { return [run.runId, run.time, run.kind, run.task, run.model].join(" ") }
 
     spacing: theme.space4
     Theme { id: theme }
@@ -63,17 +60,14 @@ ColumnLayout {
         }
     }
 
-    ListView {
+    KeyedList {
         id: table
         objectName: "runsTable"
         Layout.fillWidth: true; Layout.fillHeight: true
-        clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: root.problems ? root.problems.runs : []
-        activeFocusOnTab: true
-        Accessible.role: Accessible.List; Accessible.name: t["runs.title"]
+        rows: root.problems ? root.problems.runs : []
+        Accessible.name: t["runs.title"]
         Keys.onReturnPressed: if (currentItem) root.toggle(currentItem.modelData)
         Keys.onEnterPressed: if (currentItem) root.toggle(currentItem.modelData)
-        ScrollBar.vertical: ScrollBar {}
         Label {
             objectName: "runsEmpty"
             anchors.centerIn: parent
@@ -83,9 +77,10 @@ ColumnLayout {
         }
         delegate: Column {
             id: entry
-            required property var modelData
+            required property int key
             required property int index
-            readonly property bool open: root.opened === root.keyOf(modelData)
+            readonly property var modelData: table.byId[key] || ({})
+            readonly property bool open: root.opened === key
             width: ListView.view.width
             objectName: "runRow" + index
             signal clicked()
@@ -122,7 +117,7 @@ ColumnLayout {
                             objectName: "runText"
                             text: root.texts.runId === entry.modelData.runId ? root.body : ""
                             textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
-                            readOnly: true; selectByMouse: true
+                            readOnly: true; selectByMouse: true; persistentSelection: true
                             color: theme.text; font.family: theme.mono; font.pixelSize: 11
                             selectionColor: theme.accent; selectedTextColor: theme.accentInk
                             background: Rectangle { color: theme.surface; radius: theme.radiusSmall }
