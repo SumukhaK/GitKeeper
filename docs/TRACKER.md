@@ -196,8 +196,8 @@ Design: [#527](https://github.com/SumukhaK/GitKeeper/issues/527), with the looks
 
 ## Phase 12: Builder and Reviewer cards, and Kitsune (agreed 20 Dec 2026, from v0.1.7)
 
-Design: [`design/final/`](design/final/README.md). All tasks are labeled `queued` until the owner
-relabels them `task`.
+Design: [`design/final/`](design/final/README.md). HC1 to HC5 shipped in v0.1.7. Kitsune is planned for
+v0.2.1; her tasks stay labeled `queued` until the owner relabels them `task`.
 
 | Task | Issue | Depends on | Lane |
 | --- | --- | --- | --- |
@@ -213,7 +213,8 @@ relabels them `task`.
 
 ## Order at a glance
 
-- **Home lane (next):** HC1 -> HC2 -> HC3 -> HC4, HC5 after HC2; KI1 any time, then KI2 (after HC4) -> KI3 -> KI4.
+- **Across all phases:** [#762](https://github.com/SumukhaK/GitKeeper/issues/762) lists the open issues, release by release.
+- **Home lane:** HC1 to HC5 merged; then KI1 -> KI2 -> KI3 -> KI4.
 
 - **Telegram lane:** TG1–TG5 in parallel -> TG6 -> TG7 -> TG8 -> TG11; TG9 -> TG10 alongside TG7/TG8.
 - **Problem details lane:** ED1, ED2, ED3 in parallel -> ED4 -> ED5 -> ED6 -> ED7/ED8; ED9 after ED4.
