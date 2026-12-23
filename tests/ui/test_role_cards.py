@@ -54,7 +54,7 @@ def card(monkeypatch):
         home = make(
             store=FakeStore(resting=resting, failure=failure),
             utcnow=lambda: NOW,
-            ladders=lambda: LADDERS,
+            ladders=lambda _store: LADDERS,
             translator=translator,
         )
         home._next_task_value = next_task
@@ -141,7 +141,7 @@ def test_a_real_store_records_and_clears_the_stopped_card(tmp_path):
     try:
         store.record_event("setu-desktop", 58, "builder_failed", LINE, at=NOW)
         assert store.last_build_failure() == ("setu-desktop", 58, LINE)
-        home = make(store=store, utcnow=lambda: NOW, ladders=lambda: LADDERS)
+        home = make(store=store, utcnow=lambda: NOW, ladders=lambda _store: LADDERS)
         assert (home.builderCard["state"], home.builderCard["line"]) == ("stopped", LINE)
         store.record_event("setu-desktop", 58, "builder_start", "feature/x", at=NOW)
         assert store.last_build_failure() is None

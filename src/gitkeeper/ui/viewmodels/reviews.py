@@ -130,6 +130,7 @@ def _safe(method):
 
 class ReviewsViewModel(QObject):
     changed = Signal()
+    refreshed = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     actionCompleted = Signal(str, str, int, str)
@@ -351,6 +352,7 @@ class ReviewsViewModel(QObject):
         self._resting = data["resting"]
         self._owner_context = data["owner_context"]
         self._poll_live_reviewer()
+        self.refreshed.emit()
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
         for key in self._merged - listed:
             self._busy.pop(key, None)
