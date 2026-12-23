@@ -35,8 +35,12 @@ Rectangle {
     ProblemSheet {
         id: problemSheet
         problems: root.problemsModel
-        onModelsWanted: pageStack.currentIndex = 2
+        onModelsWanted: { settingsPage.section = "models"; pageStack.currentIndex = 2 }
     }
+
+    // Clearing solves every problem, so the counts and lists follow.
+    readonly property bool diagnosticsBusy: settingsViewModel?.diagnosticsBusy ?? false
+    onDiagnosticsBusyChanged: if (!diagnosticsBusy) problemsModel?.refresh()
 
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
 
@@ -256,7 +260,9 @@ Rectangle {
             }
 
             SettingsPage {
+                id: settingsPage
                 settingsViewModel: root.settingsViewModel
+                onFolderWanted: root.problemsModel?.openLogs()
                 active: root.panelVisible && pageStack.currentIndex === 2
             }
 

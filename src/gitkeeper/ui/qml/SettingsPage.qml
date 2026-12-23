@@ -7,6 +7,7 @@ Item {
     objectName: "settingsPage"
     property string section: "models"
     onSectionChanged: settingsScroll.contentY = 0
+    signal folderWanted()
     property var settingsViewModel: null
     property bool active: false
     readonly property var t: i18n.strings
@@ -37,7 +38,8 @@ Item {
         spacing: theme.space4
         boundsBehavior: Flickable.StopAtBounds; activeFocusOnTab: true
         model: [["models", t["settings.models"]], ["repositories", t["settings.repositories"]],
-            ["notifications", t["settings.notifications"]], ["general", t["settings.general"]]]
+            ["notifications", t["settings.notifications"]], ["general", t["settings.general"]],
+            ["diagnostics", t["diagnostics.title"]]]
         Accessible.role: Accessible.PageTabList; Accessible.name: t["nav.settings"]
         Keys.onReturnPressed: root.section = model[currentIndex][0]
         Keys.onEnterPressed: root.section = model[currentIndex][0]
@@ -292,6 +294,13 @@ Item {
                         text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
                             ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
                 }
+            }
+
+            DiagnosticsSettings {
+                visible: root.section === "diagnostics"
+                Layout.fillWidth: true
+                settingsViewModel: root.settingsViewModel
+                onFolderWanted: root.folderWanted()
             }
 
             Label {
