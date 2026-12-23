@@ -208,6 +208,8 @@ def parse_repository_input(text: str) -> RepositoryInput:
             "Enter a repository such as owner/repo or a GitHub URL.",
             key="config.enterRepository",
         )
+    if value.startswith(("github.com", "www.github.com")):
+        value = f"https://{value}"
     if "://" in value:
         owner, name, pr_number = _parse_repository_url(value)
     else:

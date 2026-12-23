@@ -333,6 +333,8 @@ def test_config_path_is_the_data_directory_file(tmp_path, monkeypatch):
         ("SumukhaK/GitKeeper", None),
         ("https://github.com/SumukhaK/GitKeeper.git/tree/main", None),
         ("https://github.com/SumukhaK/GitKeeper/pull/123/files?diff=split", 123),
+        ("github.com/SumukhaK/GitKeeper", None),
+        ("github.com/SumukhaK/GitKeeper/pull/5", 5),
     ],
 )
 def test_parse_repository_input_normalizes(text, pr):
