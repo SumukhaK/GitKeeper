@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Mapping
 from datetime import datetime
+from pathlib import Path
 
 from gitkeeper.relay import ladder
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv
 from gitkeeper.relay.worker_token import worker_environment
+
+
+def _keep_installs_out(env: Mapping[str, str], folder: Path) -> dict[str, str]:
+    """A worker shares the owner's Python: pip may only install into a virtual environment."""
+    env = {**env, "PIP_REQUIRE_VIRTUALENV": "1"}
+    source = folder / "src"
+    if source.is_dir():
+        paths = (str(source), env.get("PYTHONPATH", ""))
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, paths))
+    return env
 
 
 def run_worker(
@@ -36,9 +48,10 @@ def run_worker(
     """
     tick = clock or (lambda: now)
     env = environment()
-    extra = {} if env is None else {"env": env}
     if env is None:
         notify(f"#{number}: no worker token saved; workers use your own GitHub login")
+        env = os.environ
+    env = _keep_installs_out(env, Path(worktree))
     tried: set[str] = set()
     failure = earlier = ""
     while True:
@@ -57,7 +70,7 @@ def run_worker(
             argv,
             timeout_s=autopilot.fix_timeout_s,
             limit_patterns=autopilot.limit_patterns,
-            **extra,
+            env=env,
         )
         at = tick()
         store.record_run_usage(
