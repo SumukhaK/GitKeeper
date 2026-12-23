@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from gitkeeper.queue.errors import ErrorCategory, QueueError
+from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.prompts import task_prompt
 
 _SLUG = re.compile(r"[^a-z0-9]+")
@@ -24,6 +26,7 @@ class NextTask:
     branch: str
     prompt: str
     prompt_available: bool
+    skipped_blocked: tuple[tuple[str, int], ...] = ()
 
 
 def _branch(number: int, title: str) -> str:
@@ -50,26 +53,69 @@ def render_task_prompt(template: str, issue, base_branch: str) -> str:
     )
 
 
-def find_next_task(repository: str, github, templates: Mapping) -> NextTask | None:
-    issue = github.next_task_issue(repository)
-    if issue is None:
-        return None
-    template = _template(templates, repository)
+class TasksUnavailable(QueueError):
+    """No task was found and at least one repository could not be read."""
+
+    def __init__(self, errors: Mapping[str, str]) -> None:
+        super().__init__(ErrorCategory.github_unavailable)
+        self.args = ("; ".join(f"{name}: {text}" for name, text in errors.items()),)
+
+
+def all_candidates(
+    repositories: Iterable[str], github
+) -> tuple[list[TaskCandidate], dict[str, str]]:
+    """Every repository's tasks, oldest first, and why a repository could not be read."""
+    candidates: list[TaskCandidate] = []
+    errors: dict[str, str] = {}
+    for repository in repositories:
+        try:
+            candidates.extend(github.task_candidates(repository))
+        except QueueError as error:
+            errors[repository] = str(error)
+    return sorted(candidates, key=lambda task: task.created_at), errors
+
+
+def _blockers(task: TaskCandidate, github) -> tuple[int, ...]:
+    if task.blockers_known and task.open_blockers == 0:
+        return ()
+    return tuple(github.blocked_by_issue_numbers(task.repository, task.number))
+
+
+def pick_next(candidates: Iterable[TaskCandidate], github, templates: Mapping) -> NextTask | None:
+    """The first task that can start, or the first of all when every one is blocked."""
+    blocked: list[tuple[TaskCandidate, tuple[int, ...]]] = []
+    for task in candidates:
+        blocked_by = _blockers(task, github)
+        if not blocked_by:
+            skipped = tuple((item.repository, item.number) for item, _ in blocked)
+            return _next_task(task, (), skipped, github, templates)
+        blocked.append((task, blocked_by))
+    return _next_task(*blocked[0], (), github, templates) if blocked else None
+
+
+def _next_task(
+    task: TaskCandidate,
+    blocked_by: tuple[int, ...],
+    skipped_blocked: tuple[tuple[str, int], ...],
+    github,
+    templates: Mapping,
+) -> NextTask:
+    template = _template(templates, task.repository)
     prompt = (
-        render_task_prompt(template, issue, github.integration_branch(repository))
+        render_task_prompt(template, task, github.integration_branch(task.repository))
         if template.strip()
         else ""
     )
-    blocked_by = tuple(github.blocked_by_issue_numbers(repository, issue.number))
     return NextTask(
-        repository=repository,
-        number=issue.number,
-        title=issue.title,
-        body=issue.body,
-        url=f"https://github.com/{repository}/issues/{issue.number}",
+        repository=task.repository,
+        number=task.number,
+        title=task.title,
+        body=task.body,
+        url=f"https://github.com/{task.repository}/issues/{task.number}",
         state="blocked" if blocked_by else "ready",
         blocked_by=blocked_by,
-        branch=_branch(issue.number, issue.title),
+        branch=_branch(task.number, task.title),
         prompt=prompt,
         prompt_available=bool(prompt.strip()),
+        skipped_blocked=skipped_blocked,
     )
