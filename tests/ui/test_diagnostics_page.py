@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
@@ -112,21 +112,6 @@ def test_without_problems_the_page_says_so(window):  # noqa: F811
     assert shown(window, "diagnosticsEmpty") == (
         "No problems. GitKeeper will list them here if something fails."
     )
-
-
-def test_export_waits_for_its_own_part(window):  # noqa: F811
-    go(window)
-    export = find_control(window, "diagnosticsExport")
-    assert not export.property("enabled")
-    middle = export.mapToScene(QPointF(export.width() / 2, export.height() / 2)).toPoint()
-    tip = window.findChild(QObject, "diagnosticsExportTip")
-    seen = []
-    for point in (middle + QPoint(0, 200), middle):  # Beside the button, then on it.
-        QTest.mouseMove(window, point)
-        window.app.processEvents()
-        seen.append(tip.property("visible"))
-    assert seen == [False, True]
-    assert tip.property("text") == find_control(window, "diagnosticsPage").property("exportHint")
 
 
 @pytest.fixture

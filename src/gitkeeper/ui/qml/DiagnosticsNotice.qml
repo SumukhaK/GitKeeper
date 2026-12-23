@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// How the last clear or change of a choice went.
+// How the last export or clear went.
 Label {
     property var settingsViewModel: null
     readonly property var t: i18n.strings
