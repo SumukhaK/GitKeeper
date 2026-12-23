@@ -24,13 +24,19 @@ def go(window, entry="shortcut"):  # noqa: F811
     window.app.processEvents()
 
 
+def draw(window):  # noqa: F811
+    """Draws a frame now: a list makes its rows only then."""
+    window.app.processEvents()
+    assert not window.grabWindow().isNull()
+
+
 def page(window):  # noqa: F811
     return window.findChild(QObject, "handscrollPages").property("currentIndex")
 
 
 def rows(window, table="diagnosticsList", row="problemRow"):  # noqa: F811
     """What a screen reader says for each row, from the top."""
-    QTest.qWait(20)  # The list makes its rows when the next frame is drawn.
+    draw(window)
     children = find_control(window, table).property("contentItem").childItems()
     found = [item for item in children if item.objectName().startswith(row)]
     return [
@@ -155,7 +161,7 @@ def test_a_run_opens_to_its_reply_and_log_with_the_keyboard_and_copies_them(runs
     find_control(runs, "runsTable").forceActiveFocus()
     QTest.keyClick(runs, Qt.Key.Key_Down)
     QTest.keyClick(runs, Qt.Key.Key_Return)
-    QTest.qWait(20)
+    draw(runs)
     text = find_control(runs, "runText")
     assert text.property("text") == "The build's reply\n\nbuild log"
     assert text.property("readOnly")
@@ -164,13 +170,13 @@ def test_a_run_opens_to_its_reply_and_log_with_the_keyboard_and_copies_them(runs
     assert runs.app.clipboard().text() == "The build's reply\n\nbuild log"
 
     QTest.keyClick(runs, Qt.Key.Key_Return)
-    QTest.qWait(20)
+    draw(runs)
     assert find_control(runs, "runDetails") is None
 
 
 def test_a_run_without_files_says_not_kept(runs):
     click(runs, "runRow0")
-    QTest.qWait(20)
+    draw(runs)
     assert shown(runs, "runText") == "Not kept"
 
 

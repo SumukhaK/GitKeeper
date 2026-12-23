@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.6" src="https://img.shields.io/badge/release-v0.1.6-orange">
+  <img alt="release: v0.1.7" src="https://img.shields.io/badge/release-v0.1.7-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -45,22 +45,30 @@ and captioned. The real black-UI app, showing the Home update:
 The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
 [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.1.6
+## What's new in v0.1.7
 
-**Reviews that finish**
-- **Every round knows the earlier ones.** A second review packet and the worker prompt carry the points raised
-  before, and an approval is refused while one of them is still open.
-- **A PR can't get stuck half-way.** **Re-review** on a PR's card starts an unfinished review again, and a
-  reopened PR is watched again. The limit of 3 review rounds is kept after a restart.
+**Home shows who is doing what**
+- **Two cards, Builder and Reviewer.** Each names the model, the task or PR, its latest step and how long it
+  has been running. When something waits for you, its button is on the card.
+- **Reviews lists a build that is on its way**, and the line at the bottom of every page names what is running.
+- New warm colours on Home, Reviews, Settings and the setup screen.
 
-**Home tells you what is going on**
-- **The headline names the PR or task and what it waits for**, such as "Waiting · CI on #604" or "Your turn ·
-  #604 is ready to merge".
-- The confirmation windows for Merge, Start builder and Sign out open in the middle of the window.
+**Stop means stop**
+- **Stop ends the running model at once.** It doesn't count as a failed try, and Start picks the work up again.
+- **A build that was cut off is not lost.** GitKeeper says so when it starts again, and **Start builder**
+  carries on from the files it left.
 
-**Less cleaning up**
-- The issue a PR names is closed when the PR merges into `develop`, with a comment that names the merge commit.
-- Every merge is logged once, whether you merge in GitKeeper or on GitHub.
+**Second reviews that finish**
+- **A second review checks the earlier points, the fix, and anything serious.** Smaller points become
+  follow-ups and don't cost another round.
+- A fix that can't fit the PR size limit stops at once and says why, instead of using up the rounds.
+
+**Easier to find out what happened**
+- GitKeeper keeps a log file and each model run, with its reply, on your computer only. Tokens and keys are
+  removed first. Runs are deleted after 14 days or beyond 200 MB.
+
+> **Updating from v0.1.6:** the first start upgrades the local database, and v0.1.6 can't open it afterwards.
+> Close GitKeeper and copy `%LOCALAPPDATA%\GitKeeper` first if you may want to go back.
 
 ## Home, first run and connections
 
@@ -69,10 +77,10 @@ checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **
 adds or removes watched projects, and Settings → **Connections** shows GitHub CLI and OpenCode
 sign-in status with a **Sign in** action for Windows Terminal.
 
-**Home** is the landing tab. The nine-tailed kitsune follows the current stage, the activity log
-shows what GitKeeper is doing, and Start/Stop control the runtime without a restart. Start checks
-authentication first; Stop lets the current action finish and starts nothing new. The Reviews
-tab keeps the per-PR detail and Pause switch.
+**Home** is the landing tab. The nine-tailed kitsune follows the current stage, the Builder and Reviewer
+cards show the work in progress, the activity log shows what GitKeeper is doing, and Start/Stop
+control the runtime without a restart. Start checks authentication first; Stop ends the running
+model and starts nothing new. The Reviews tab keeps the per-PR detail.
 
 ## Languages
 
@@ -84,7 +92,7 @@ language. It is a display setting — nothing in your repos, PRs or prompts is t
 The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
 English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
 headings from it, and so does the first-run setup screen. A key a translation leaves out falls back to
-English. Not translated yet: the Home headline, the activity log, and some error and notice lines, which
+English. Not translated yet: the Home headline, the live step on the cards, the activity log, and some error and notice lines, which
 come from the Python view models.
 
 ## How a review round works
@@ -188,9 +196,9 @@ and can fast-forward a clean tree; it never forces and never restarts itself. A 
 without `.git` checks the latest GitHub Release and opens its release page instead. No path
 installs or restarts an update without the user.
 
-Home → **Start** checks authentication and starts the loop at runtime; **Stop** pauses new
-actions without a restart. The Reviews page
-Pause switch is the immediate per-session control.
+Home → **Start** checks authentication and starts the loop at runtime; **Stop** ends the
+running model and starts nothing new. The **Autopilot** switch in the header panel does the same.
+GitKeeper remembers the choice after a restart.
 
 ## Repository layout
 
