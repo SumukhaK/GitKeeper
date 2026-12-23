@@ -630,7 +630,7 @@ def test_home_shows_no_round_chip():
     engine.deleteLater()
 
 
-def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top():
+def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top(qtbot):
     application, engine, window, _, reviews = load_main_window(review_phase=Phase.ready_to_merge)
     window.findChild(QObject, "foxPetButton").click()
     pages = window.findChild(QObject, "handscrollPages")
@@ -639,6 +639,8 @@ def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top():
     application.processEvents()
     assert pages.property("currentIndex") == 1
     assert reviews.focusPr == f"{REPO}#56"
+    # The list draws its cards at the next frame.
+    qtbot.waitUntil(lambda: find_control(window, "reviewsFocusChip56") is not None)
     assert find_control(window, "reviewsFocusChip56").property("visible") is True
     engine.deleteLater()
 
