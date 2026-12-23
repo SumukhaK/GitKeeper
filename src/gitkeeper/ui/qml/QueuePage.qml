@@ -61,6 +61,56 @@ ColumnLayout {
                 onClicked: root.queueViewModel.setMode(modelData)
             }
         }
+        Flow {
+            Layout.fillWidth: true; Layout.leftMargin: theme.space12
+            spacing: theme.space4
+            Repeater {
+                model: root.queueViewModel ? root.queueViewModel.groups : []
+                AbstractButton {
+                    id: chip
+                    required property var modelData
+                    objectName: "queueChip" + modelData.repository
+                    checkable: true; checked: modelData.shown
+                    height: 32; leftPadding: theme.space4; rightPadding: theme.space8
+                    opacity: modelData.shown ? 1 : 0.55
+                    text: modelData.name
+                    Accessible.role: Accessible.CheckBox; Accessible.checked: modelData.shown
+                    Accessible.name: t["queuePage.show"].replace("{repository}", text)
+                    onClicked: root.queueViewModel.toggleRepository(modelData.repository)
+                    contentItem: Row {
+                        spacing: theme.space8
+                        RepositorySeal { task: chip.modelData; anchors.verticalCenter: parent.verticalCenter }
+                        Caption {
+                            text: chip.text; anchors.verticalCenter: parent.verticalCenter
+                            font.strikeout: !chip.modelData.shown
+                        }
+                    }
+                    background: Rectangle {
+                        color: "transparent"; radius: theme.radiusControl
+                        border.width: chip.visualFocus ? 2 : 0; border.color: theme.ink
+                    }
+                }
+            }
+        }
+        TextField {
+            objectName: "queueFilter"
+            Layout.preferredWidth: 190; Layout.preferredHeight: 32
+            placeholderText: t["queuePage.filter"]; Accessible.name: placeholderText
+            color: theme.ink; placeholderTextColor: theme.ink2
+            font.family: theme.sans; font.pixelSize: theme.fontCaption
+            onTextEdited: root.queueViewModel.setFilter(text)
+            background: Rectangle {
+                radius: theme.radiusControl; color: theme.canvas
+                border.width: parent.activeFocus ? 2 : 1
+                border.color: parent.activeFocus ? theme.ink : theme.controlLine
+            }
+        }
+    }
+
+    Loader {
+        Layout.fillWidth: true
+        active: !!root.queueViewModel
+        sourceComponent: QueueStates { model: root.queueViewModel }
     }
 
     ListView {
@@ -89,6 +139,31 @@ ColumnLayout {
                 }
             }
             QueueRow { width: parent.width; task: entry.modelData; total: root.total }
+        }
+        footer: Column {
+            id: parked
+            readonly property var issues: root.queueViewModel ? root.queueViewModel.parked : []
+            property bool expanded: false
+            width: ListView.view.width
+            visible: issues.length > 0
+            BarButton {
+                objectName: "queueParked"; tone: "ghost"
+                height: 32
+                text: t[parked.issues.length === 1 ? "queuePage.parkedOne" : "queuePage.parked"]
+                    .replace("{n}", parked.issues.length)
+                Accessible.expandable: true; Accessible.expanded: parked.expanded
+                onClicked: parked.expanded = !parked.expanded
+            }
+            Repeater {
+                model: parked.expanded ? parked.issues : []
+                Caption {
+                    required property var modelData
+                    objectName: "queueParkedIssue"
+                    width: parked.width; leftPadding: theme.space12; topPadding: theme.space4
+                    textFormat: Text.PlainText; font.pixelSize: theme.fontCaption
+                    text: modelData.name + " · #" + modelData.number + " · " + modelData.title
+                }
+            }
         }
     }
 }

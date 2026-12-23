@@ -70,6 +70,7 @@ class QueueViewModel(QObject):
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
         self._filter, self._loading = "", False
+        self._updated, self._offline = "", False
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
         self._loaded.connect(self._apply)
@@ -82,6 +83,9 @@ class QueueViewModel(QObject):
     groups = Property("QVariantList", lambda self: self._groups(), notify=changed)
     loading = Property(bool, lambda self: self._loading, notify=changed)
     parked = Property("QVariantList", lambda self: self._parked_rows(), notify=changed)
+    waiting = Property(int, lambda self: self._can_start(), notify=changed)
+    updated = Property(str, lambda self: self._updated, notify=changed)
+    offline = Property(bool, lambda self: self._offline, notify=changed)
     errors = Property(
         "QVariantList",
         lambda self: [{"repository": r, "message": m} for r, m in self._errors.items()],
@@ -158,6 +162,9 @@ class QueueViewModel(QObject):
         self._blocked_by |= loaded.blocked_by
         self._parked |= loaded.parked
         self._stale, self._errors = loaded.unreadable, loaded.errors
+        self._offline = loaded.unreadable == frozenset(self._repositories)
+        if not self._offline:
+            self._updated = self._now().astimezone().strftime("%H:%M")
         if loaded.state is not None and edits == self._edits:
             self._state = loaded.state
         else:  # the order on screen is newer than the one that was read
@@ -200,6 +207,9 @@ class QueueViewModel(QObject):
         if self._blocked_by.get(key, task.open_blockers or not task.blockers_known):
             return "blocked"
         return "new" if key in self._new else "ready"
+
+    def _can_start(self) -> int:
+        return sum(self._task_state(key) != "blocked" for key in self._order())
 
     def _rows(self) -> list[dict]:
         rows, has_next = [], False
