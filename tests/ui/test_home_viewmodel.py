@@ -81,7 +81,7 @@ class FakeStore:
         self.settings, self.active, self.fail = {}, list(active), fail
         self.focus = focus
         self.resting = resting or {}
-        self.failure = failure
+        self.failure, self.open_problems = failure, []
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -111,6 +111,9 @@ class FakeStore:
 
     def last_build_failure(self):
         return self.failure
+
+    def problems(self, *, repository, number):
+        return self.open_problems
 
 
 def make(auth="", store=None, times=None, **kwargs):
@@ -1522,3 +1525,38 @@ def test_open_reviews_for_names_the_pull_request():
     home.openReviews.connect(lambda *pr: asked.append(pr))
     home.openReviewsFor("SumukhaK/GitKeeper", 606)
     assert asked == [("SumukhaK/GitKeeper", 606)]
+
+
+def test_only_the_status_line_about_a_problem_carries_its_id():
+    home = make(store=FakeStore())
+    home.autopilotStatus("Reviewing with step-5")
+    home.showProblem(0)
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
+    home.showProblem(7)
+    home.append("INFO", "later")
+    home.showProblem(8)
+    home.autopilotStatus("idle: nothing to do")
+    home.showProblem(9)  # Its line isn't in the list.
+    assert [(row["message"], row["problem"]) for row in home.activity] == [
+        ("Reviewing with step-5", 0),
+        ("Autopilot stopped: Something went wrong.", 8),
+        ("later", 0),
+    ]
+
+
+def test_the_line_of_a_failed_build_carries_the_builds_problem():
+    store = FakeStore(failure=("o/r", 306, "why"))
+    store.open_problems = [SimpleNamespace(id=3, source="review")]
+    home = make(store=store)
+    home._apply_builder("no models worked", "")
+    assert home.activity[-1]["problem"] == 0
+
+    store.open_problems = [
+        SimpleNamespace(id=6, source="review"),
+        SimpleNamespace(id=5, source="build"),
+    ]
+    home._apply_builder("", "disk full")
+    assert home.activity[-1]["problem"] == 5
+    home.append("INFO", "later")
+    home.refreshStore()
+    assert home.activity[-1]["problem"] == 0

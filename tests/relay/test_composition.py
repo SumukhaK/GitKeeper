@@ -1237,3 +1237,44 @@ def test_the_window_counts_and_acts_on_open_problems(relay):
         app.problems.open(problem_id)
         app.problems.runAction()
         assert store.get(REPO, 19).phase is Phase.ci_pending  # From there to a review.
+
+
+def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
+    config, store = relay
+    config = replace(config, autopilot=replace(config.autopilot, enabled=True))
+    stepped = threading.Event()
+
+    class Failing:
+        steps = 0
+
+        def __init__(self, worker_store):
+            self.store = worker_store
+
+        def step(self, now):
+            self.steps += 1
+            if self.steps == 1:
+                for source in ("fix", "Watching GitHub"):
+                    self.store.record_problem(source, "stopped", "worker.failed", "", "", at=now)
+                return "PR #5: the fix failed"
+            stepped.set()
+            return "idle: nothing to do"
+
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            autopilot_factory=Failing,
+        )
+    ) as app:
+        app.start()
+        deadline = time.monotonic() + 5
+        while not (rows := [r for r in app.home.activity if "failed" in r["message"]]):
+            assert time.monotonic() < deadline
+            app._step_wanted.set()
+            QApplication.processEvents()
+        assert stepped.wait(5)
+        QApplication.processEvents()
+        assert store.problem(rows[0]["problem"]).source == "fix"
+        assert app.reviews.lastProblemId == 0
