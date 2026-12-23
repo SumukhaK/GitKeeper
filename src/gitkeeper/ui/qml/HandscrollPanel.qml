@@ -38,7 +38,7 @@ Rectangle {
     }
     Shortcut {
         sequence: "Esc"
-        enabled: queuePage.active && !queuePage.menuOpen
+        enabled: queuePage.active && !queuePage.usesEsc
         onActivated: queuePage.backRequested()
     }
 

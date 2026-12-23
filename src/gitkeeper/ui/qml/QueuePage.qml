@@ -7,7 +7,9 @@ ColumnLayout {
     property var queueViewModel
     property bool active: false
     property var builderCard: ({})
-    readonly property bool menuOpen: rowMenu.visible
+    property string held: ""  // the key of the task that Space picked up
+    property int heldFrom: 0
+    readonly property bool usesEsc: rowMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
     readonly property var rows: queueViewModel ? queueViewModel.rows : []
@@ -24,7 +26,25 @@ ColumnLayout {
         rowMenu.popup(row, row.width - rowMenu.width, row.height)
     }
 
+    // Every change of the order goes through here: say it, show it, stay on the same task.
+    function change(edit) {
+        const key = list.currentItem ? list.currentItem.row.task.key : ""
+        edit()
+        list.currentIndex = Math.max(0, rows.findIndex(row => row.key === key))
+        list.Accessible.announce(queueViewModel.announcement)
+        toast.show(queueViewModel.lastMove)
+    }
+    function move(how) {
+        change(() => queueViewModel[how](list.currentItem.row.task.key))
+    }
+    function pickUpOrDrop(task) {
+        held = held ? "" : task.key
+        heldFrom = task.position - 1
+        if (held) list.Accessible.announce(t["queuePage.pickedUp"])
+    }
+
     onActiveChanged: {
+        held = ""
         if (active) list.forceActiveFocus()
         if (queueViewModel) active ? queueViewModel.refresh() : queueViewModel.markSeen()
     }
@@ -144,20 +164,45 @@ ColumnLayout {
         enabled: root.active
         onActivated: filter.forceActiveFocus()
     }
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: root.active && !filter.activeFocus
+        onActivated: root.change(() => root.queueViewModel.undo())
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: root.held !== ""
+        onActivated: {
+            root.change(() => root.queueViewModel.moveTo(root.held, root.heldFrom))
+            root.held = ""
+        }
+    }
+
+    component Entry: MenuItem { Accessible.name: text }
     Menu {
         id: rowMenu
         objectName: "queueMenu"
-        property var task
         palette { window: theme.s2; windowText: theme.ink; light: theme.s3; midlight: theme.s3 }
-        MenuItem {
+        onClosed: if (root.active) list.forceActiveFocus()  // a move redraws the row that had it
+        property var task
+        Entry {
             objectName: "queueMenuOpen"
-            text: t["queuePage.open"]; Accessible.name: text
+            text: t["queuePage.open"]
             onTriggered: root.openIssue(rowMenu.task)
         }
-        MenuItem {
+        Entry {
             objectName: "queueMenuCopy"
-            text: t["reviews.action.workerPrompt"]; Accessible.name: text
+            text: t["reviews.action.workerPrompt"]
             onTriggered: root.queueViewModel.copyPrompt(rowMenu.task.repository, rowMenu.task.number)
+        }
+        Repeater {
+            model: ["moveToTop", "moveUp", "moveDown", "moveToBottom"]
+            Entry {
+                required property string modelData
+                objectName: "queueMenu_" + modelData
+                text: t["queuePage." + modelData]
+                onTriggered: root.move(modelData)
+            }
         }
     }
 
@@ -166,10 +211,14 @@ ColumnLayout {
         objectName: "queueList"
         activeFocusOnTab: true; highlightMoveDuration: 0
         Keys.onPressed: event => {
-            if (!currentItem) return
+            if (!currentItem || !currentItem.row.activeFocus) return
+            const how = ({ [Qt.Key_Up]: "moveUp", [Qt.Key_Down]: "moveDown",
+                           [Qt.Key_Home]: "moveToTop", [Qt.Key_End]: "moveToBottom" })[event.key]
             const menu = event.key === Qt.Key_Menu
                 || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
-            if (menu) root.openMenu(currentItem.row)
+            if (how && (root.held || (event.modifiers & Qt.AltModifier))) root.move(how)
+            else if (event.key === Qt.Key_Space) root.pickUpOrDrop(currentItem.row.task)
+            else if (menu) root.openMenu(currentItem.row)
             else if (event.key === Qt.Key_Home) currentIndex = 0
             else if (event.key === Qt.Key_End) currentIndex = count - 1
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -207,8 +256,9 @@ ColumnLayout {
                 id: queueRow
                 y: entry.startsGroup ? header.height : 0
                 width: parent.width; focus: true
-                task: entry.modelData; total: root.total
+                task: entry.modelData; total: root.total; held: root.held === task.key
                 onMoreRequested: {
+                    root.held = ""
                     list.currentIndex = entry.index
                     list.forceActiveFocus()
                     root.openMenu(queueRow)
@@ -240,5 +290,12 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    QueueToast {
+        id: toast
+        parent: list; z: 2
+        anchors { bottom: parent.bottom; bottomMargin: theme.space12; horizontalCenter: parent.horizontalCenter }
+        onUndoRequested: root.change(() => root.queueViewModel.undo())
     }
 }
