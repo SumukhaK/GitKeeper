@@ -318,6 +318,47 @@ def test_next_task_card_blocked_disables_start_with_the_reason():
     assert "Waiting on #300, #305" in find_control(window, "nextTaskMeta").property("text")
     assert start.property("enabled") is False
     assert "Waiting on #300, #305" in start.property("accessibleLabel")
+    assert find_control(window, "nextTaskRefresh").property("visible") is True
+
+    show_next_task(window, next_task_card_task())
+    application.processEvents()
+    assert find_control(window, "nextTaskRefresh").property("visible") is False
+    engine.deleteLater()
+
+
+def test_home_checks_the_next_task_again_only_while_active_and_not_building():
+    application, engine, window, *_ = load_main_window()
+    home, timer = window._home_view_model, window.findChild(QObject, "nextTaskTimer")
+    assert timer.property("running") is True
+
+    for builder_state, running in (("starting", False), ("running", False), ("failed", True)):
+        home._builder_state = builder_state
+        home.changed.emit()
+        application.processEvents()
+        assert timer.property("running") is running
+
+    window.findChild(QObject, "homePage").setProperty("active", False)
+    assert timer.property("running") is False
+    engine.deleteLater()
+
+
+def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
+    started = []
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    home = window._home_view_model
+    home._state = "working"
+    show_next_task(window, next_task_card_task(306))
+    application.processEvents()
+    find_control(window, "nextTaskCard").startRequested.connect(
+        lambda repository, number: started.append(number)
+    )
+    click(window, "nextTaskStart")
+
+    show_next_task(window, next_task_card_task(307))
+    application.processEvents()
+    assert "306" in find_control(window, "nextTaskDialogText").property("text")
+    click(window, "nextTaskDialogStart")
+    assert started == [306]
     engine.deleteLater()
 
 
