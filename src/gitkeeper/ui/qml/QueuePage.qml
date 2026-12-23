@@ -6,6 +6,11 @@ ColumnLayout {
     id: root
     property var queueViewModel
     property bool active: false
+    property var builderCard: ({})
+    property string held: ""  // the key of the task that Space picked up
+    property int heldFrom: 0
+    property string lostHeader: ""  // the repository whose header had the focus when the rows went
+    readonly property bool usesEsc: rowMenu.visible || arrangeMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
     readonly property var rows: queueViewModel ? queueViewModel.rows : []
@@ -16,7 +21,64 @@ ColumnLayout {
     readonly property string chipNames: allGroups.map(group => group.repository).join("\n")
     signal backRequested()
 
-    onActiveChanged: if (queueViewModel) active ? queueViewModel.refresh() : queueViewModel.markSeen()
+    function openIssue(task) {
+        Qt.openUrlExternally("https://github.com/" + task.repository + "/issues/" + task.number)
+    }
+    function openMenu(row) {
+        rowMenu.task = row.task
+        rowMenu.popup(row, row.width - rowMenu.width, row.height)
+    }
+
+    // New rows make every row again: stay on the same task, or on the nearest when it is gone.
+    onRowsChanged: {
+        const at = list.currentIndex
+        const old = list.model ? list.model[at] : null
+        const key = held || (old ? old.key : "")
+        const now = rows.findIndex(row => row.key === key)
+        if (now < 0) held = ""
+        list.model = rows
+        list.currentIndex = Math.max(0, now < 0 ? Math.min(at, rows.length - 1) : now)
+        if (list.activeFocus && lostHeader) focusHeader(lostHeader)
+        lostHeader = ""
+    }
+    // Every change of the order goes through here: say it, show it, stay on the same task.
+    function change(edit) {
+        edit()
+        list.Accessible.announce(queueViewModel.announcement)
+        toast.show(queueViewModel.lastMove)
+    }
+    function move(how) {
+        change(() => queueViewModel[how](held || list.currentItem.row.task.key))
+    }
+    function undo() {
+        held = ""
+        change(() => queueViewModel.undo())
+    }
+    function moveGroup(repository, key) {
+        const at = groups.findIndex(group => group.repository === repository)
+        const to = ({ [Qt.Key_Up]: at - 1, [Qt.Key_Down]: at + 1,
+                      [Qt.Key_Home]: 0, [Qt.Key_End]: groups.length - 1 })[key]
+        if (!groups[to]) return
+        change(() => queueViewModel.moveGroup(repository, to))
+        focusHeader(repository)
+    }
+    function focusHeader(repository) {
+        const first = grouped ? rows.findIndex(row => row.repository === repository) : -1
+        if (first < 0) return
+        list.positionViewAtIndex(first, ListView.Contain)
+        list.itemAtIndex(first).header.forceActiveFocus()
+    }
+    function pickUpOrDrop(task) {
+        held = held ? "" : task.key
+        heldFrom = task.position - 1
+        if (held) list.Accessible.announce(t["queuePage.pickedUp"])
+    }
+
+    onActiveChanged: {
+        held = ""
+        if (active) list.forceActiveFocus()
+        if (queueViewModel) active ? queueViewModel.refresh() : queueViewModel.markSeen()
+    }
     spacing: theme.space12
     Theme { id: theme }
 
@@ -41,6 +103,11 @@ ColumnLayout {
             Layout.fillWidth: true
             text: t[root.groups.length > 1 ? "queuePage.waitingIn" : "queuePage.waiting"]
                 .replace("{n}", root.total).replace("{repositories}", root.groups.length)
+        }
+        Caption {
+            objectName: "queueNotice"
+            text: root.queueViewModel ? root.queueViewModel.notice : ""
+            font.pixelSize: theme.fontCaption
         }
         BarButton {
             objectName: "queueRefresh"; text: t["quota.refresh"]
@@ -99,6 +166,7 @@ ColumnLayout {
             }
         }
         TextField {
+            id: filter
             objectName: "queueFilter"
             Layout.preferredWidth: 190; Layout.preferredHeight: 32
             placeholderText: t["queuePage.filter"]; Accessible.name: placeholderText
@@ -111,6 +179,20 @@ ColumnLayout {
                 border.color: parent.activeFocus ? theme.ink : theme.controlLine
             }
         }
+        BarButton {
+            objectName: "queueArrange"; text: t["queuePage.arrange"]
+            onClicked: {
+                root.held = ""
+                arrangeMenu.popup(this, width - arrangeMenu.width, height)
+            }
+        }
+    }
+
+    QueueNowRow {
+        Layout.fillWidth: true
+        visible: root.builderCard.state === "building" || root.builderCard.state === "stuck"
+        card: root.builderCard
+        hue: root.groups.filter(g => g.repository === card.repository).map(g => g.hue)[0] || 0
     }
 
     Loader {
@@ -119,32 +201,138 @@ ColumnLayout {
         sourceComponent: QueueStates { model: root.queueViewModel }
     }
 
+    Shortcut {
+        sequence: "Ctrl+F"
+        enabled: root.active
+        onActivated: filter.forceActiveFocus()
+    }
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: root.active && !filter.activeFocus
+        onActivated: root.undo()
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: root.held !== ""
+        onActivated: {
+            root.change(() => root.queueViewModel.moveTo(root.held, root.heldFrom))
+            root.held = ""
+        }
+    }
+
+    component PageMenu: Menu {
+        palette { window: theme.s2; windowText: theme.ink; light: theme.s3; midlight: theme.s3 }
+    }
+    component Entry: MenuItem { Accessible.name: text }
+    PageMenu {
+        id: arrangeMenu
+        objectName: "queueArrangeMenu"
+        Repeater {
+            model: ["oldest", "take_turns", "by_repository", "ready_first"]
+            Entry {
+                required property string modelData
+                objectName: "queueArrange_" + modelData
+                text: t["queuePage.arrange." + modelData]
+                onTriggered: root.change(() => root.queueViewModel.arrange(modelData))
+            }
+        }
+    }
+    PageMenu {
+        id: rowMenu
+        objectName: "queueMenu"
+        onClosed: if (root.active) list.forceActiveFocus()  // a move redraws the row that had it
+        property var task
+        Entry {
+            objectName: "queueMenuOpen"
+            text: t["queuePage.open"]
+            onTriggered: root.openIssue(rowMenu.task)
+        }
+        Entry {
+            objectName: "queueMenuCopy"
+            text: t["reviews.action.workerPrompt"]
+            onTriggered: root.queueViewModel.copyPrompt(rowMenu.task.repository, rowMenu.task.number)
+        }
+        Repeater {
+            model: ["moveToTop", "moveUp", "moveDown", "moveToBottom"]
+            Entry {
+                required property string modelData
+                objectName: "queueMenu_" + modelData
+                text: t["queuePage." + modelData]
+                onTriggered: root.move(modelData)
+            }
+        }
+    }
+
     ListView {
+        id: list
         objectName: "queueList"
+        activeFocusOnTab: true; highlightMoveDuration: 0
+        Keys.onPressed: event => {
+            if (!currentItem || !currentItem.row.activeFocus) return
+            const how = ({ [Qt.Key_Up]: "moveUp", [Qt.Key_Down]: "moveDown",
+                           [Qt.Key_Home]: "moveToTop", [Qt.Key_End]: "moveToBottom" })[event.key]
+            const menu = event.key === Qt.Key_Menu
+                || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
+            if (how && (root.held || (event.modifiers & Qt.AltModifier))) root.move(how)
+            else if (event.key === Qt.Key_Space) root.pickUpOrDrop(currentItem.row.task)
+            else if (menu) root.openMenu(currentItem.row)
+            else if (event.key === Qt.Key_Home) currentIndex = 0
+            else if (event.key === Qt.Key_End) currentIndex = count - 1
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                root.openIssue(currentItem.row.task)
+            else return
+            event.accepted = true
+        }
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: root.rows
         Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
-        delegate: Column {
+        delegate: FocusScope {
             id: entry
+            readonly property alias row: queueRow
+            readonly property alias header: header
             required property var modelData
             required property int index
             readonly property bool startsGroup: root.grouped
-                && (index === 0 || root.rows[index - 1].repository !== modelData.repository)
+                && (index === 0 || list.model[index - 1].repository !== modelData.repository)
             width: ListView.view.width
+            implicitHeight: queueRow.y + queueRow.height
             RowLayout {
+                id: header
                 objectName: "queueGroup" + entry.modelData.repository
                 visible: entry.startsGroup
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Heading; Accessible.name: entry.modelData.name
+                Accessible.focusable: true
+                Component.onDestruction: if (activeFocus) root.lostHeader = entry.modelData.repository
+                Keys.onPressed: event => {
+                    if (!(event.modifiers & Qt.AltModifier)) return
+                    root.moveGroup(entry.modelData.repository, event.key)
+                    event.accepted = true
+                }
                 height: 44; spacing: theme.space12
                 Seal { letters: entry.modelData.seal; place: entry.modelData.hue; size: 24 }
-                Caption { text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold }
+                Caption {
+                    text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold
+                    font.underline: header.activeFocus
+                }
                 Caption {
                     text: root.groups.filter(g => g.repository === entry.modelData.repository).map(g => g.count).join()
                     font.pixelSize: theme.fontCaption
                 }
             }
-            QueueRow { width: parent.width; task: entry.modelData; total: root.total }
+            QueueRow {
+                id: queueRow
+                y: entry.startsGroup ? header.height : 0
+                width: parent.width; focus: true
+                task: entry.modelData; total: root.total; held: root.held === task.key
+                onMoreRequested: {
+                    root.held = ""
+                    list.currentIndex = entry.index
+                    list.forceActiveFocus()
+                    root.openMenu(queueRow)
+                }
+            }
         }
         footer: Column {
             id: parked
@@ -171,5 +359,12 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    QueueToast {
+        id: toast
+        parent: list; z: 2
+        anchors { bottom: parent.bottom; bottomMargin: theme.space12; horizontalCenter: parent.horizontalCenter }
+        onUndoRequested: root.undo()
     }
 }
