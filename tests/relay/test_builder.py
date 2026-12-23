@@ -461,7 +461,9 @@ def test_a_build_that_ended_by_itself_gets_no_second_event(store):
     assert failures(store) == [(308, "timeout")]
 
 
-@pytest.mark.parametrize("outcome", ["builder_failed", "builder_no_commit", "builder_pr"])
+@pytest.mark.parametrize(
+    "outcome", ["builder_failed", "builder_no_commit", "builder_pr", "builder_stopped"]
+)
 def test_an_outcome_recorded_just_before_the_app_closed_is_kept(store, outcome):
     leave_claim(store, started_at=NOW.isoformat())
     store.record_event(REPO, 308, outcome, "GitKeeper is closing.", at=NOW)
