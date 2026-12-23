@@ -31,39 +31,45 @@ Item {
         return theme.muted
     }
 
-    ListView {
+    Column {
         id: menu
         objectName: "settingsMenu"
-        width: 160; height: parent.height
-        spacing: theme.space4
-        boundsBehavior: Flickable.StopAtBounds; activeFocusOnTab: true
-        model: [["models", t["settings.models"]], ["repositories", t["settings.repositories"]],
+        property int currentIndex: 0
+        readonly property var entries: [["models", t["settings.models"]], ["repositories", t["settings.repositories"]],
             ["notifications", t["settings.notifications"]], ["general", t["settings.general"]],
             ["diagnostics", t["diagnostics.title"]]]
+        width: 160
+        spacing: theme.space4
+        activeFocusOnTab: true
         Accessible.role: Accessible.PageTabList; Accessible.name: t["nav.settings"]
-        Keys.onReturnPressed: root.section = model[currentIndex][0]
-        Keys.onEnterPressed: root.section = model[currentIndex][0]
-        delegate: Rectangle {
-            id: entry
-            required property var modelData
-            required property int index
-            readonly property bool current: root.section === modelData[0]
-            objectName: "settingsMenu_" + modelData[0]
-            width: ListView.view.width; height: 34; radius: theme.radiusControl
-            color: current ? theme.s2 : "transparent"
-            border.width: menu.activeFocus && ListView.isCurrentItem ? 2 : 0
-            border.color: theme.accent
-            Accessible.role: Accessible.PageTab; Accessible.name: modelData[1]
-            Accessible.selected: current
-            Accessible.onPressAction: choose()
-            function choose() { menu.currentIndex = index; root.section = modelData[0] }
-            TapHandler { onTapped: entry.choose() }
-            Label {
-                anchors.fill: parent; leftPadding: theme.space12; rightPadding: theme.space8
-                verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                text: entry.modelData[1]
-                color: entry.current ? theme.ink : theme.ink2
-                font.family: theme.sans; font.pixelSize: theme.fontBody
+        Keys.onUpPressed: currentIndex = Math.max(0, currentIndex - 1)
+        Keys.onDownPressed: currentIndex = Math.min(entries.length - 1, currentIndex + 1)
+        Keys.onReturnPressed: root.section = entries[currentIndex][0]
+        Keys.onEnterPressed: root.section = entries[currentIndex][0]
+        Repeater {
+            model: menu.entries
+            delegate: Rectangle {
+                id: entry
+                required property var modelData
+                required property int index
+                readonly property bool current: root.section === modelData[0]
+                objectName: "settingsMenu_" + modelData[0]
+                width: menu.width; height: 34; radius: theme.radiusControl
+                color: current ? theme.s2 : "transparent"
+                border.width: menu.activeFocus && menu.currentIndex === index ? 2 : 0
+                border.color: theme.accent
+                Accessible.role: Accessible.PageTab; Accessible.name: modelData[1]
+                Accessible.selected: current
+                Accessible.onPressAction: choose()
+                function choose() { menu.currentIndex = index; root.section = modelData[0] }
+                TapHandler { onTapped: entry.choose() }
+                Label {
+                    anchors.fill: parent; leftPadding: theme.space12; rightPadding: theme.space8
+                    verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                    text: entry.modelData[1]
+                    color: entry.current ? theme.ink : theme.ink2
+                    font.family: theme.sans; font.pixelSize: theme.fontBody
+                }
             }
         }
     }
