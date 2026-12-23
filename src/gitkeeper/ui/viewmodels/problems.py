@@ -33,7 +33,11 @@ def _result(run: ModelRun, archive: RunArchive) -> str:
     """How a run ended; only its saved facts tell a timeout from another failure."""
     if run.outcome in _RESULTS:
         return _RESULTS[run.outcome]
-    return json.loads(archive.read(run.run_id, "meta.json") or "{}").get("outcome", "failed")
+    try:
+        saved = json.loads(archive.read(run.run_id, "meta.json") or "{}")
+    except ValueError:  # Cut off, as by a crash or a full disk while it was written.
+        saved = {}
+    return saved.get("outcome", "failed") if isinstance(saved, dict) else "failed"
 
 
 class ProblemsViewModel(QObject):
@@ -297,7 +301,11 @@ class ProblemsViewModel(QObject):
             self._waiting.append(read)
 
     def _work(self, read: Callable[[RelayStore], dict]) -> None:
-        self._read.emit(self._ask(read))
+        found: dict = {}
+        try:
+            found = self._ask(read)
+        finally:  # Whatever went wrong, the next request must be able to start.
+            self._read.emit(found)
 
     def _ask(self, read: Callable[[RelayStore], dict], opened=None) -> dict:
         """What a request found; nothing when it failed, so that the last answer stays."""

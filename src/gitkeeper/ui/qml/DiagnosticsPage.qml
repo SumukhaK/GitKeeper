@@ -51,8 +51,10 @@ ColumnLayout {
             enabled: false
             Accessible.description: root.exportHint
             HoverHandler { id: exportHover }
-            ToolTip.visible: exportHover.hovered
-            ToolTip.text: root.exportHint
+            ToolTip {
+                objectName: "diagnosticsExportTip"
+                visible: exportHover.hovered; text: root.exportHint
+            }
         }
     }
 
