@@ -2,29 +2,46 @@ from unittest.mock import Mock
 
 import pytest
 
-from gitkeeper.queue.errors import GitHubUnavailable
-from gitkeeper.relay.github_reads import IssueDetails
-from gitkeeper.relay.tasks import find_next_task
+from gitkeeper.queue.errors import GitHubAuthorizationError, GitHubUnavailable
+from gitkeeper.relay.github_reads import TaskCandidate
+from gitkeeper.relay.tasks import all_candidates, pick_next
 
 REPO = "SumukhaK/GitKeeper"
+OTHER = "SumukhaK/Setu-mobile"
 TEMPLATE = (
     "#<ISSUE_NUMBER>: <ISSUE_TITLE> (<BASE_BRANCH>)\n"
     "<ISSUE_BODY — goal, acceptance criteria, files likely to change, expected proof>"
 )
+TEMPLATES = {REPO: {"task": TEMPLATE}, OTHER: {"task": TEMPLATE}}
 
 
-def github(issue, blocked_by=()):
+def candidate(number, title="Task", body="Body", *, repository=REPO, day=1, blockers=0, known=True):
+    created = f"2026-12-{day:02d}T09:00:00Z"
+    return TaskCandidate(repository, number, title, body, created, blockers, known)
+
+
+def github(blocked_by=None, tasks=None):
+    """A client whose blocked_by maps issue numbers and whose tasks maps repositories."""
     client = Mock()
-    client.next_task_issue.return_value = issue
-    client.blocked_by_issue_numbers.return_value = blocked_by
+    client.blocked_by_issue_numbers.side_effect = lambda _, number: (blocked_by or {})[number]
     client.integration_branch.return_value = "develop"
+
+    def candidates(repository):
+        found = tasks[repository]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    client.task_candidates.side_effect = candidates
     return client
 
 
-def test_find_next_task_returns_the_ready_issue_with_the_full_contract():
-    client = github(IssueDetails(306, "Home: expose next task state", "Scope\n\n- data", True))
+def test_pick_next_returns_the_ready_task_with_the_full_contract():
+    client = github()
 
-    task = find_next_task(REPO, client, {REPO: {"task": TEMPLATE}})
+    task = pick_next(
+        [candidate(306, "Home: expose next task state", "Scope\n\n- data")], client, TEMPLATES
+    )
 
     assert (task.repository, task.number, task.title) == (
         REPO,
@@ -41,35 +58,71 @@ def test_find_next_task_returns_the_ready_issue_with_the_full_contract():
         "#306: Home: expose next task state (develop)\nScope\n\n- data",
         True,
     )
-    client.next_task_issue.assert_called_once_with(REPO)
+    assert task.skipped_blocked == ()
+    client.blocked_by_issue_numbers.assert_not_called()
 
 
-def test_find_next_task_marks_the_oldest_task_blocked_by_open_issues():
-    client = github(
-        IssueDetails(307, "Home: Next-task card QML", "Body", True), blocked_by=(300, 305)
-    )
+def test_pick_next_skips_blocked_tasks_and_names_them():
+    client = github({60: (50,), 61: (60,)})
+    waiting = [candidate(60, blockers=1), candidate(61, repository=OTHER, blockers=1)]
 
-    task = find_next_task(REPO, client, {REPO: {"task": TEMPLATE}})
+    task = pick_next([*waiting, candidate(62), candidate(63)], client, TEMPLATES)
 
-    assert (task.state, task.blocked_by) == ("blocked", (300, 305))
-
-
-def test_find_next_task_is_none_when_no_ready_issue():
-    assert find_next_task(REPO, github(None), {REPO: {"task": TEMPLATE}}) is None
+    assert (task.number, task.state, task.blocked_by) == (62, "ready", ())
+    assert task.skipped_blocked == ((REPO, 60), (OTHER, 61))
 
 
-def test_find_next_task_surfaces_github_errors():
-    client = github(None)
-    client.next_task_issue.side_effect = GitHubUnavailable()
+def test_pick_next_returns_the_first_task_as_blocked_when_all_are():
+    client = github({307: (300, 305), 308: (307,)})
+
+    task = pick_next([candidate(307, blockers=2), candidate(308, blockers=1)], client, TEMPLATES)
+
+    assert (task.number, task.state, task.blocked_by) == (307, "blocked", (300, 305))
+    assert task.skipped_blocked == ()
+
+
+@pytest.mark.parametrize("blocked_by, state", [((), "ready"), ((300,), "blocked")])
+def test_pick_next_asks_github_when_the_blocker_count_is_unknown(blocked_by, state):
+    task = pick_next([candidate(306, known=False)], github({306: blocked_by}), TEMPLATES)
+
+    assert (task.state, task.blocked_by) == (state, blocked_by)
+
+
+def test_pick_next_is_none_without_candidates():
+    assert pick_next([], github(), TEMPLATES) is None
+
+
+def test_all_candidates_puts_the_oldest_first_across_repositories():
+    tasks = {
+        REPO: [candidate(60, day=5), candidate(61, day=9)],
+        OTHER: [candidate(7, repository=OTHER, day=2), candidate(8, repository=OTHER, day=6)],
+    }
+
+    found, errors = all_candidates((REPO, OTHER), github(tasks=tasks))
+
+    assert [task.number for task in found] == [7, 60, 8, 61]
+    assert errors == {}
+
+
+def test_a_failing_repository_does_not_hide_the_others():
+    tasks = {REPO: GitHubAuthorizationError(), OTHER: [candidate(7, repository=OTHER)]}
+
+    found, errors = all_candidates((REPO, OTHER), github(tasks=tasks))
+
+    assert [task.number for task in found] == [7]
+    assert errors == {REPO: "GitHub authorization failed."}
+
+
+def test_pick_next_surfaces_github_errors():
+    client = github()
+    client.blocked_by_issue_numbers.side_effect = GitHubUnavailable()
 
     with pytest.raises(GitHubUnavailable):
-        find_next_task(REPO, client, {REPO: {"task": TEMPLATE}})
+        pick_next([candidate(306, blockers=1)], client, TEMPLATES)
 
 
 def test_missing_template_and_slug_title_are_handled():
-    client = github(IssueDetails(8, "...#!?", "Body", True))
-
-    task = find_next_task(REPO, client, {})
+    task = pick_next([candidate(8, "...#!?")], github(), {})
 
     assert (task.branch, task.prompt, task.prompt_available, task.state) == (
         "feature/8-task",
@@ -80,9 +133,9 @@ def test_missing_template_and_slug_title_are_handled():
 
 
 def test_task_prompt_names_the_repository_integration_branch():
-    client = github(IssueDetails(27, "AT-08", "Body", True))
+    client = github()
 
-    task = find_next_task(REPO, client, {REPO: {"task": "Branch from <BASE_BRANCH>."}})
+    task = pick_next([candidate(27)], client, {REPO: {"task": "Branch from <BASE_BRANCH>."}})
 
     assert task.prompt == "Branch from develop."
     client.integration_branch.assert_called_once_with(REPO)
