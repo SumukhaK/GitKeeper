@@ -14,7 +14,9 @@ from gitkeeper.relay.opencode import (
     RunResult,
     RunUsage,
     _resolve_executable,
+    allow_runs,
     build_argv,
+    interrupt_runs,
     parse_events,
     run_opencode,
     run_process,
@@ -566,6 +568,60 @@ def test_closing_the_app_kills_a_running_model_and_starts_no_other(monkeypatch):
     assert kills == [["taskkill", "/T", "/F", "/PID", "4242"]]
     with pytest.raises(InterruptedError):
         run_process(["opencode", "run"], timeout=5)
+
+
+def in_thread(work):
+    """Run `work` on a thread; return the thread and the list its result lands in."""
+    outcome = []
+    thread = threading.Thread(target=lambda: outcome.append(work()))
+    thread.start()
+    return thread, outcome
+
+
+INTERRUPTED = RunResult("", "interrupted", "", SUCCESS_USAGE)
+
+
+def test_interrupt_ends_the_running_model_and_refuses_new_runs_until_allowed(held_model):
+    thread, outcome = in_thread(lambda: run_opencode(["opencode", "run"], timeout_s=60))
+    assert held_model.started.wait(5)
+
+    interrupt_runs()
+    refused = run_opencode(["opencode", "run"], timeout_s=5)
+    thread.join(5)
+
+    assert outcome == [INTERRUPTED]
+    assert refused == RunResult("", "interrupted", "")
+    ((pid, killer),) = held_model.kills
+    assert pid == "4242" and killer is not threading.current_thread()
+
+    allow_runs()
+    assert run_opencode(["opencode", "run"], timeout_s=5).error_kind == "none"
+
+
+def test_a_run_stays_interrupted_when_runs_are_allowed_before_it_has_gone(held_model):
+    held_model.exits.clear()
+    thread, outcome = in_thread(lambda: run_opencode(["opencode", "run"], timeout_s=60))
+    assert held_model.started.wait(5)
+
+    interrupt_runs()
+    allow_runs()
+    held_model.exits.set()
+    thread.join(5)
+
+    assert outcome == [INTERRUPTED]
+
+
+def test_interrupt_leaves_other_commands_alone(held_model):
+    thread, outcome = in_thread(lambda: run_process(["opencode", "models"], timeout=30))
+    assert held_model.started.wait(5)
+
+    interrupt_runs()
+    assert held_model.kills == []
+    held_model.killed.set()
+    thread.join(5)
+
+    assert outcome[0].returncode == 0
+    assert run_process(["opencode", "models"], timeout=5).returncode == 0
 
 
 def test_run_process_reads_the_models_reply_as_utf8():

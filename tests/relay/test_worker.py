@@ -1,6 +1,8 @@
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
@@ -143,3 +145,63 @@ def test_a_limit_hit_mid_run_rests_and_records_usage_from_the_end_time(tmp_path)
         assert rows == [(end.isoformat(), "limit")]
     finally:
         store.close()
+
+
+@pytest.mark.parametrize(
+    ("first", "earlier"),
+    [
+        ((), ""),
+        ((RunResult("", "other", "timeout"),), "glm-5.3: timeout"),
+        ((RunResult("", "limit", "429 rate limit"),), "glm-5.3: 429 rate limit"),
+    ],
+    ids=["alone", "after-a-timeout", "after-a-limit"],
+)
+def test_an_interrupted_run_starts_no_other_model_and_keeps_the_earlier_failure(
+    tmp_path, first, earlier
+):
+    models = [MODEL, "opencode-go/kimi-k3.1", "opencode-go/minimax-m3"]
+    results = [*first, RunResult("", "interrupted", "")]
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+        outcome = run_worker(
+            store,
+            "o/r",
+            7,
+            models,
+            "do it",
+            tmp_path,
+            lambda argv, **kwargs: results.pop(0),
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: None,
+        )
+        resting = store.resting_models(NOW)
+    finally:
+        store.close()
+    assert outcome == (None, earlier, "interrupted")
+    assert results == []
+    assert models[len(first)] not in resting
+
+
+def test_a_pause_between_models_keeps_the_earlier_failure(tmp_path):
+    paused = iter([False, True])
+    store = RelayStore(tmp_path / "relay.db")
+    try:
+        outcome = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL, "opencode-go/kimi-k3.1"],
+            "do it",
+            tmp_path,
+            lambda argv, **kwargs: RunResult("", "other", "timeout"),
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: None,
+            paused=lambda: next(paused),
+        )
+    finally:
+        store.close()
+    assert outcome == (None, "glm-5.3: timeout", "paused")
