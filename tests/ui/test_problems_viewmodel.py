@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 from gitkeeper.relay.diagnostics import setup_logging
 from gitkeeper.relay.explain import ACTIONS
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, RunUsage
-from gitkeeper.relay.run_archive import record_run
+from gitkeeper.relay.run_archive import archive_for, record_run
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.ui.i18n import Translator
@@ -157,8 +157,15 @@ def test_every_action_calls_its_own_command(store):
     ]
 
 
+def finish(problems):
+    deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
+    while problems.thread:
+        assert datetime.now(timezone.utc) < deadline
+        QApplication.processEvents()
+
+
 def test_the_store_is_read_off_the_ui_thread_one_request_at_a_time(store, monkeypatch):
-    application = QApplication.instance() or QApplication([])
+    QApplication.instance() or QApplication([])
     first = fail(store)
     threads = []
 
@@ -166,20 +173,14 @@ def test_the_store_is_read_off_the_ui_thread_one_request_at_a_time(store, monkey
         threads.append(threading.current_thread().name)
         return RelayStore(path)
 
-    def finish():
-        deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
-        while problems.thread:
-            assert datetime.now(timezone.utc) < deadline
-            application.processEvents()
-
     monkeypatch.setattr("gitkeeper.ui.viewmodels.problems.RelayStore", opened)
     problems = make(store, reads_async=True)
     problems.refresh()
     problems.open(first)
-    finish()
+    finish(problems)
     assert (problems.openCount, problems.current["id"]) == (1, first)
     problems.solve()
-    finish()
+    finish(problems)
 
     assert threads == ["gitkeeper-problems"] * 3
     assert (problems.openCount, problems.current) == (0, {})
@@ -338,6 +339,36 @@ def test_the_runs_are_listed_newest_first_with_what_is_known(store):
         "cost": "$0.02",
     }
     assert (rows[0]["runId"], rows[0]["tokens"], rows[0]["cost"]) == ("", "n/a", "n/a")
+
+
+@pytest.mark.parametrize("damaged", [b'{"outc', b"[]", b"\xff"])
+def test_a_run_with_a_damaged_file_counts_as_failed(store, damaged):
+    QApplication.instance() or QApplication([])
+    fail(store)
+    result = RunResult("", "other", "timeout")
+    run_id = record_run(store, "fix", REPO, 7, "m", ["opencode"], result, NOW, NOW)
+    (archive_for(store).root / "runs" / run_id / "meta.json").write_bytes(damaged)
+    problems = make(store, reads_async=True)
+
+    problems.listing = True
+    finish(problems)
+
+    assert [row["result"] for row in problems.runs] == ["failed"]
+    assert problems.openCount == 1
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_an_unforeseen_error_in_a_read_does_not_stop_the_next_one(store):
+    QApplication.instance() or QApplication([])
+    problems = make(store, reads_async=True)
+    problems._start(lambda _store: {}["missing"])
+    finish(problems)
+    fail(store)
+
+    problems.refresh()
+    finish(problems)
+
+    assert problems.openCount == 1
 
 
 def test_an_opened_run_gives_its_reply_and_log_or_says_they_are_not_kept(store):
