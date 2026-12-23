@@ -1544,19 +1544,41 @@ def test_only_the_status_line_about_a_problem_carries_its_id():
     ]
 
 
-def test_the_line_of_a_failed_build_carries_the_builds_problem():
-    store = FakeStore(failure=("o/r", 306, "why"))
-    store.open_problems = [SimpleNamespace(id=3, source="review")]
-    home = make(store=store)
-    home._apply_builder("no models worked", "")
-    assert home.activity[-1]["problem"] == 0
+def build_problem(problem_id, at, source="build"):
+    return SimpleNamespace(id=problem_id, source=source, last_at=at.isoformat())
+
+
+@pytest.mark.parametrize(
+    ("status", "linked"),
+    [
+        ("failed: exit code 1", True),
+        ("no commit: The SDK field is missing.", True),
+        ("disk full", True),
+        ("paused", False),
+        ("already building", False),
+        ("waiting: all worker models resting", False),
+    ],
+)
+def test_only_the_line_of_a_failed_build_carries_a_problem_and_only_its_own(status, linked):
+    start = datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc)
+    store = FakeStore(failure=("repo", 300, "an older build"))
+    store.open_problems = [build_problem(5, start - timedelta(hours=1))]
+
+    def run(task, progress):
+        if status == "disk full":
+            raise OSError(status)
+        return status
+
+    home = make(store=store, start_builder=run, builder_async=False, utcnow=lambda: start)
+    home._next_task_value = next_task()
+    home.startBuilder("repo", 306)
+    line = home.activity[-1]
+    assert line["problem"] == 0
 
     store.open_problems = [
-        SimpleNamespace(id=6, source="review"),
-        SimpleNamespace(id=5, source="build"),
+        build_problem(7, start + timedelta(minutes=9), source="review"),
+        build_problem(6, start + timedelta(minutes=9)),
     ]
-    home._apply_builder("", "disk full")
-    assert home.activity[-1]["problem"] == 5
     home.append("INFO", "later")
     home.refreshStore()
-    assert home.activity[-1]["problem"] == 0
+    assert [row["problem"] for row in home.activity[-2:]] == [6 if linked else 0, 0]
