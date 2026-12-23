@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 
 from gitkeeper.queue.checks import CheckConclusion
-from gitkeeper.queue.errors import PullRequestNotFound, StaleHead
+from gitkeeper.queue.errors import GitHubResponseError, PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt, is_runner_notice
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.packet import (
     EarlierReview,
+    FixChanges,
     PacketIssue,
     PacketPr,
     build_review_packet,
@@ -90,6 +91,23 @@ class RelayActions:
         reviews = (parse_earlier_review(comment) for comment in comments)
         return tuple(review for review in reviews if review is not None)
 
+    def _fix_changes(self, record: state.PrRecord) -> FixChanges | None:
+        """What was added since this PR's last verdict; None means it needs a full review.
+
+        Only the local store says a review happened: anyone can write a PR comment.
+        """
+        repository, head_sha = record.repository, record.head_sha
+        reviewed = self.store.last_reviewed(repository, record.number)
+        if not reviewed or reviewed == head_sha:
+            return None
+        try:
+            if not self.github.adds_to(repository, reviewed, head_sha):
+                return None
+            diff = self.github.get_commit_diff(repository, reviewed, head_sha)
+        except GitHubResponseError:
+            return None
+        return FixChanges(reviewed, diff)
+
     @staticmethod
     def _open_asks(
         asks: Mapping[int, EarlierReview], open_ask_ids: tuple[int, ...]
@@ -124,6 +142,7 @@ class RelayActions:
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
             diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
             earlier_reviews=earlier_reviews,
+            fix_changes=self._fix_changes(record),
         )
         self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
@@ -174,6 +193,7 @@ class RelayActions:
         )
         self._post_status(record, status)
         self.store.put(updated, worker_prompt=prompt)
+        self.store.set_last_reviewed(repository, pr_number, record.head_sha)
         return prompt
 
     def ci_fix_prompt(self, repository: str, pr_number: int) -> str:
