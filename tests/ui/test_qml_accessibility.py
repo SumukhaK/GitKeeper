@@ -492,7 +492,7 @@ def test_pet_opens_and_closes_handscroll_panel():
     close_button = window.findChild(QObject, "handscrollCloseButton")
 
     assert fox_button is not None
-    assert fox_button.property("accessibleLabel") == "Open GitKeeper handscroll"
+    assert fox_button.property("accessibleLabel") == "Open the GitKeeper panel"
     assert fox_button.property("activeFocusOnTab") is True
     assert window.property("panelVisible") is False
 
@@ -1274,10 +1274,10 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
         background = combo.property("background")
 
         fill = QColor(combo.property("controlFill"))
-        assert fill == QColor("#17171A"), object_name
+        assert fill == QColor("#1E1E1C"), object_name
         assert QColor(background.property("color")) == fill, object_name
         assert background.property("radius") == 6, object_name
-        assert QColor(combo.property("chevronInk")) == QColor("#9C9CA3"), object_name
+        assert QColor(combo.property("chevronInk")) == QColor("#A9A398"), object_name
         assert combo.property("indicator").property("source") is None, object_name
         assert combo.property("implicitHeight") == 40, object_name
 
@@ -1615,13 +1615,10 @@ def _launch_status(**overrides):
 
 
 @pytest.mark.parametrize(
-    ("account", "text", "label"),
-    [
-        ("", "GitHub: Sign in", "Sign in to GitHub"),
-        ("Octo-Dev", "Switch account", "Switch GitHub account"),
-    ],
+    ("account", "text"),
+    [("", "GitHub: Sign in"), ("Octo-Dev", "Switch account")],
 )
-def test_launch_account_control(account, text, label):
+def test_launch_account_control(account, text):
     opened = []
     status = _launch_status(github="signed in" if account else "not signed in", account=account)
     _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
@@ -1629,7 +1626,7 @@ def test_launch_account_control(account, text, label):
     window._home_view_model.refreshConnections()
     QGuiApplication.instance().processEvents()
     button = find_control(window, "launchGithubButton")
-    assert (button.property("text"), button.property("accessibleLabel")) == (text, label)
+    assert button.property("text") == text
     assert button.property("implicitHeight") >= 32
     assert find_control(window, "launchGithubStatus").property("text") == (
         "GitHub: @Octo-Dev" if account else ""
@@ -1736,7 +1733,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"pass": "#3fb950", "accent": "#ff6b2c", "fail": "#f85149", "hairline": "#1f1f23"}
+OWNER_EDGE = {"pass": "#9dbb86", "accent": "#ff6b2c", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",

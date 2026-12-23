@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import sys
 import threading
@@ -42,6 +43,8 @@ from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 
 _PROMPTS = ("review", "changes", "task")
+# Under "python -m gitkeeper" this module is called __main__, outside the logger's tree.
+_log = logging.getLogger("gitkeeper.main")
 
 _PHASE_STATUS = {
     Phase.ci_pending: "CI running",
@@ -146,6 +149,7 @@ class Composition:
             try:
                 loop()
             except Exception as error:  # noqa: BLE001 - no console to show why work stopped.
+                _log.exception("%s stopped", what)
                 self.reviews.autopilot_status_posted.emit(
                     f"{what} stopped: {type(error).__name__}: {error}. Restart GitKeeper."
                 )
