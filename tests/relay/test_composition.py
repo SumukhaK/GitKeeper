@@ -1,6 +1,7 @@
 import base64
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -284,6 +285,20 @@ def test_autopilot_off_runs_the_poller_loop_unchanged(relay, monkeypatch):
         app._thread.join(0.25)
     assert made == []
     assert app.autopilot_status == "autopilot off"
+
+
+def test_old_model_runs_are_deleted_once_the_app_starts(relay):
+    config, store = relay
+    runs = store.path.parent / "runs"
+    old, new = "20200101T000000-review-pr1-0a1b2c", "29990101T000000-review-pr1-0a1b2c"
+    for name in (old, new):
+        (runs / name).mkdir(parents=True)
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.start()
+        deadline = time.monotonic() + 5
+        while (runs / old).exists() and time.monotonic() < deadline:
+            QApplication.processEvents()
+    assert [folder.name for folder in runs.iterdir()] == [new]
 
 
 def test_autopilot_on_steps_after_each_poll_on_its_own_thread(relay):
