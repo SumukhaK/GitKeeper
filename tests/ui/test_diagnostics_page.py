@@ -153,7 +153,7 @@ def test_a_run_opens_to_its_reply_and_log_with_the_keyboard_and_copies_them(runs
 
     QTest.keyClick(runs, Qt.Key.Key_Return)
     QTest.qWait(20)
-    assert not find_control(runs, "runDetails").property("visible")
+    assert find_control(runs, "runDetails") is None
 
 
 def test_a_run_without_files_says_not_kept(runs):

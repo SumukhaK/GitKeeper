@@ -137,4 +137,9 @@ ColumnLayout {
             }
         }
     }
+
+    RunsTable {
+        Layout.fillWidth: true; Layout.fillHeight: true
+        problems: root.problems
+    }
 }
