@@ -130,6 +130,7 @@ class Composition:
     runtime: threading.Event = field(default_factory=threading.Event, repr=False)
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
+    _posting: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _step_wanted: threading.Event = field(default_factory=threading.Event, repr=False)
     _stepper: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
@@ -171,6 +172,12 @@ class Composition:
     def _text(self, key: str) -> str:
         return (self.translator or Translator()).text(key)
 
+    def _post(self, line: str, problem_id: int = 0) -> None:
+        """Show a status line and its problem, with no other loop's line in between."""
+        with self._posting:
+            self.reviews.autopilot_status_posted.emit(line)
+            self.reviews.problem_posted.emit(problem_id)
+
     def _report_crash(self, what: str, error: Exception) -> None:
         problem_id = 0
         cause = self._text(explain(classify(error)).title_key)
@@ -182,8 +189,7 @@ class Composition:
                 )
         except (sqlite3.Error, QueueError, OSError):
             _log.exception("Could not save why %s stopped", what)
-        self.reviews.autopilot_status_posted.emit(f"{what} stopped: {cause}.")
-        self.reviews.problem_posted.emit(problem_id)
+        self._post(f"{what} stopped: {cause}.", problem_id)
 
     def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
         problem_id = 0
@@ -194,8 +200,7 @@ class Composition:
         title = recorder.title(error) if error else None
         line, self._last_poll_error = poll_error_line(title, self._last_poll_error)
         if line:
-            self.reviews.autopilot_status_posted.emit(line)
-            self.reviews.problem_posted.emit(problem_id)
+            self._post(line, problem_id)
 
     def _run(self) -> None:
         # Each poller connection is created and closed by the thread that uses it.
@@ -219,7 +224,7 @@ class Composition:
                 owner = self._owner or self._config.owner
                 line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
                 if line:
-                    self.reviews.autopilot_status_posted.emit(line)
+                    self._post(line)
                 if self.runtime.is_set():
                     self._step_wanted.set()
                 self.refresh()
@@ -244,8 +249,7 @@ class Composition:
                     autopilot = self.autopilot_factory(worker_store)
                 started = datetime.now(timezone.utc)
                 self.autopilot_status = autopilot.step(started)
-                self.reviews.autopilot_status_posted.emit(self.autopilot_status)
-                self.reviews.problem_posted.emit(_step_problem(worker_store, started))
+                self._post(self.autopilot_status, _step_problem(worker_store, started))
                 self.refresh()
         finally:
             worker_store.close()
@@ -550,6 +554,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             settings_view_model=composition.settings,
             home_view_model=composition.home,
             problems_view_model=composition.problems,
+            queue_view_model=composition.queue,
             store=composition.store,
             translator=composition.translator,
         )
