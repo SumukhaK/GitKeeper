@@ -84,6 +84,10 @@ _ENGLISH = {
     "queue.one": "1 review",
     "queue.many": "{n} reviews",
     "settings.repositories": "Repositories",
+    "settings.models": "Models",
+    "settings.notifications": "Notifications",
+    "settings.general": "General",
+    "settings.noNotifications": "No notifications yet.",
     "settings.repositoriesNote": "All configured repositories are watched.",
     "settings.ownerHint": (
         "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
@@ -571,6 +575,10 @@ _SPANISH = {
     "queue.one": "1 revisión",
     "queue.many": "{n} revisiones",
     "settings.repositories": "Repositorios",
+    "settings.models": "Modelos",
+    "settings.notifications": "Notificaciones",
+    "settings.general": "General",
+    "settings.noNotifications": "Aún no hay notificaciones.",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
     "settings.ownerHint": (
         "El autor de los PR que GitKeeper vigila. Ajustes sigue la cuenta de GitHub "
@@ -1086,6 +1094,10 @@ _FRENCH = {
     "queue.one": "1 revue",
     "queue.many": "{n} revues",
     "settings.repositories": "Dépôts",
+    "settings.models": "Modèles",
+    "settings.notifications": "Notifications",
+    "settings.general": "Général",
+    "settings.noNotifications": "Aucune notification pour l'instant.",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
     "settings.ownerHint": (
         "L'auteur des PR que GitKeeper surveille. Les réglages suivent le compte GitHub "
@@ -1604,6 +1616,10 @@ _GERMAN = {
     "queue.one": "1 Review",
     "queue.many": "{n} Reviews",
     "settings.repositories": "Repositories",
+    "settings.models": "Modelle",
+    "settings.notifications": "Benachrichtigungen",
+    "settings.general": "Allgemein",
+    "settings.noNotifications": "Noch keine Benachrichtigungen.",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
     "settings.ownerHint": (
         "Der Autor der PRs, die GitKeeper beobachtet. Die Einstellungen folgen dem "
@@ -2122,6 +2138,10 @@ _CHINESE = {
     "queue.one": "1 个审查",
     "queue.many": "{n} 个审查",
     "settings.repositories": "仓库",
+    "settings.models": "模型",
+    "settings.notifications": "通知",
+    "settings.general": "通用",
+    "settings.noNotifications": "还没有通知。",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
     "settings.ownerHint": (
         "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
