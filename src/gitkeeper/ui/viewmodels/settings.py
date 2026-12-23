@@ -60,6 +60,7 @@ class SettingsViewModel(QObject):
     changed = Signal()
     autopilot_changed = Signal(bool)
     owner_changed = Signal(str)
+    ladders_changed = Signal()
     _catalog_loaded = Signal(object, str)
     _connections_loaded = Signal(object, str)
     _sign_out_done = Signal(str, str)
@@ -655,6 +656,7 @@ class SettingsViewModel(QObject):
             self._validation_error = translated_error(error, self._translator)
         else:
             self._ladder_source = "set in the app"
+            self.ladders_changed.emit()
         self.changed.emit()
 
     @Slot()
@@ -666,6 +668,7 @@ class SettingsViewModel(QObject):
         self._worker = list(self._config.autopilot.worker_models)
         self._ladder_source = "config.toml"
         self._validation_error = ""
+        self.ladders_changed.emit()
         self.changed.emit()
 
 

@@ -62,7 +62,8 @@ Me, working alone on my own repositories, on one Windows machine. There are no c
    *approve* or *changes requested*.
 6. **Changes requested.** GitKeeper records the review on the PR as a comment and prepares the
    change request for the worker on the same branch. The worker updates the PR and the loop
-   returns to step 2. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
+   returns to step 2. A second review checks the earlier points, the fix and anything serious; small new
+   points become follow-ups. After 3 review rounds without approval, GitKeeper stops and asks me what to do.
 7. **Approved.** GitKeeper shows "ready to merge". I click Merge. Autopilot never merges.
 8. **After merge.** GitKeeper closes the linked issue, also when the PR merged into `develop`. GitKeeper shows the next open issue with a
    ready-to-copy worker prompt. The owner can press **Start builder** to run that one task.
