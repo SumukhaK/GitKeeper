@@ -145,11 +145,11 @@ def autopilot_push_addendum(branch: str) -> str:
     )
 
 
-def builder_addendum(branch: str, base_branch: str) -> str:
+def builder_addendum(branch: str, base_branch: str, *, resumed: bool = False) -> str:
     """The one set of git rules for a build; it replaces the task prompt's branch and PR steps."""
     _require("branch", branch)
     _require("base branch", base_branch)
-    return (
+    rules = (
         "## You run inside GitKeeper\n\n"
         "These rules replace any step above about creating a branch or opening a pull request.\n\n"
         f"- `{branch}` is already checked out here, cut from `{base_branch}`. Commit on it.\n"
@@ -159,4 +159,10 @@ def builder_addendum(branch: str, base_branch: str) -> str:
         "- End your reply with the text of the pull request: a `## What changed` section, then a "
         "`## Verification` section with the commands you ran, their output, and anything you "
         "could not check."
+    )
+    if not resumed:
+        return rules
+    return (
+        f"{rules}\n\nAn earlier run was cut off before it finished. Its unfinished work is in this "
+        "folder. Read `git status` and `git diff` first, then carry on from there."
     )
