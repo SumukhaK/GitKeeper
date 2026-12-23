@@ -137,6 +137,7 @@ Item {
                 Accessible.role: opens ? Accessible.Link : Accessible.StaticText
                 Accessible.name: text
                 Accessible.onPressAction: if (opens) root.thenClicked()
+                Keys.enabled: opens
                 Keys.onReturnPressed: root.thenClicked()
                 Keys.onEnterPressed: root.thenClicked()
                 HoverHandler {
