@@ -7,6 +7,7 @@ from gitkeeper.relay.ci_log import (
     MAX_EXCERPT_LINES,
     failure_excerpt,
     infra_signature,
+    is_runner_notice,
 )
 
 LOGS = Path(__file__).parent / "fixtures" / "ci_logs"
@@ -133,3 +134,75 @@ def test_a_crash_line_above_a_long_stack_is_kept():
 
     assert excerpt[0] == "Fatal Python error: Bus error"
     assert len(excerpt) == FALLBACK_LINES + 1
+
+
+# GitKeeper run 49748535736 (PR #542): the PR rules job echoes the PR body as a variable.
+NODE_NOTICE = "Node.js 20 is deprecated. The following actions target Node.js 20 …"
+SIZE_LINES = [
+    "579 changed lines; the limit is 400. Split the work into smaller PRs.",
+    "15 files changed; the limit is 12. Split the work into smaller PRs.",
+]
+PR_RULES = (
+    f"{T}  PR_BODY: ## Linked issue\n"
+    "Closes #540\n"
+    'VerdictError("ASKS list is missing an earlier ask")\n'
+    "FAILED tests/relay/test_actions.py::test_incomplete_asks_list_is_refused_before_posting\n"
+    "\n"
+    "10 failed, 76 passed in 0.65s\n"
+    f"{T}  BASE_REF: develop\n"
+    f"{T}##[error]{SIZE_LINES[0]}\n"
+    f"{T}##[error]{SIZE_LINES[1]}\n"
+    f"{T}##[error]Process completed with exit code 1.\n"
+    f"{T}##[warning]{NODE_NOTICE}\n"
+)
+
+
+def test_an_echoed_pr_body_is_not_evidence_but_the_guard_errors_are():
+    assert failure_excerpt(PR_RULES).splitlines() == SIZE_LINES
+
+
+def test_the_first_line_of_an_echoed_multi_line_value_is_not_evidence():
+    log = PR_RULES.replace("## Linked issue", "Fix the TypeError")
+    assert failure_excerpt(log).splitlines() == SIZE_LINES
+
+
+def test_an_echoed_body_is_not_in_the_fallback_tail_either():
+    log = f"{T}  PR_BODY: ## Linked issue\nCloses #540\n{APT}"
+    assert failure_excerpt(log) == failure_excerpt(APT)
+
+
+def test_plain_output_after_a_timestamped_line_that_is_no_variable_is_kept():
+    log = f"{T}Run pytest\nFAILED tests/test_a.py::test_b\n"
+    assert failure_excerpt(log) == "FAILED tests/test_a.py::test_b"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Process completed with exit code 1.",
+        "The process '/usr/bin/git' failed with exit code 128",
+        "The operation was canceled.",
+    ],
+)
+def test_a_generic_error_message_still_gives_the_tail(message):
+    log = f"{T}fatal: repository not found\n{T}##[error]{message}\n"
+    assert failure_excerpt(log) == "fatal: repository not found"
+
+
+@pytest.mark.parametrize(
+    "text, notice",
+    [
+        (f".github:2 {NODE_NOTICE}", True),
+        ("Node.js 16 actions are deprecated. Please update the following actions", True),
+        ("The `set-output` command is deprecated and will be disabled soon.", True),
+        ("tests/test_a.py:3 DeprecationWarning: utcnow() is deprecated", False),
+        (".github:105 " + SIZE_LINES[0], False),
+    ],
+)
+def test_runner_deprecation_notices_are_told_from_project_warnings(text, notice):
+    assert is_runner_notice(text) is notice
+
+
+def test_a_deprecation_notice_reported_as_an_error_is_not_evidence():
+    log = PR_RULES.replace("##[warning]", "##[error]")
+    assert failure_excerpt(log).splitlines() == SIZE_LINES
