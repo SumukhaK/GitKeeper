@@ -181,8 +181,7 @@ def build_once(
             store.record_event(
                 repository, number, "builder_no_commit", f"{model}: {output[-700:]}", at=at
             )
-            reason = f"no commit: {output}"
-            _failed(problems, repository, number, reason=reason, code="builder.failed", since=now)
+            _failed(problems, repository, number, reason="no commit", since=now)
             return f"no commit: {(output or 'the worker said nothing').splitlines()[-1][:200]}"
 
         workspace.push(worktree, branch)

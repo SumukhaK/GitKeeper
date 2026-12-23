@@ -22,6 +22,7 @@ from gitkeeper.relay.verdict import (
     parse_follow_up_asks,
     parse_verdict,
 )
+from gitkeeper.relay.worker import error_line
 
 AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
@@ -209,10 +210,9 @@ class _Review:
             return _CallOutcome(limit=f"{name}: {result.raw_error or 'limit'}")
         self.store.set_last_model(self.repository, self.number, model)
         if result.error_kind != "none":
-            self.report(
-                reason=result.raw_error, otherwise="review.model_failed", severity="warning"
-            )
-            if self.give_back(f"{name} failed", result.raw_error):
+            error = error_line(result)
+            self.report(reason=error, otherwise="review.model_failed", severity="warning")
+            if self.give_back(f"{name} failed", error):
                 return _CallOutcome(status=f"blocked: review_failing ({result.raw_error})")
             return _CallOutcome(status=f"review failed on {name}: {result.raw_error}")
         return _CallOutcome(result=result)
@@ -289,9 +289,9 @@ class _Review:
         if unreadable:
             return self._block("review_unreadable")
         reason = "all review models are resting"
+        self.report(reason=reason, severity="warning")
         if limit_reason is not None:
             reason += f": {limit_reason}"
         self.actions.review_failed(self.repository, self.number, reason)
-        self.report(reason=reason, severity="warning")
         status = ladder.waiting("review", self.store, models, self.tick())
         return status if limit_reason is None else f"{status} ({limit_reason})"

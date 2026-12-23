@@ -24,6 +24,12 @@ def _keep_installs_out(env: Mapping[str, str], folder: Path) -> dict[str, str]:
     return env
 
 
+def error_line(result: RunResult) -> str:
+    """The last line of a run's error: the rest is OpenCode's log, which stays in the archive."""
+    lines = result.raw_error.strip().splitlines()
+    return lines[-1] if lines else "no error message"
+
+
 def run_worker(
     store,
     repository: str,
@@ -57,6 +63,7 @@ def run_worker(
     env = _keep_installs_out(env, Path(worktree))
     tried: set[str] = set()
     failure = earlier = code = ""
+    cause = "no worker ran"
     while True:
         at = tick()
         if paused is not None and paused():
@@ -68,7 +75,7 @@ def run_worker(
             if failure or kind == "build":
                 (problems or ProblemRecorder(store)).record(
                     kind,
-                    reason=failure or "no worker ran",
+                    reason=cause,
                     repository=repository,
                     number=number,
                     severity="stopped" if kind == "build" else "warning",
@@ -92,11 +99,12 @@ def run_worker(
             return None, earlier, INTERRUPTED
         if result.error_kind == "limit":
             failure = earlier = f"{ladder.short_name(candidate)}: {result.raw_error or 'limit'}"
-            code = "model.limit"
+            code, cause = "model.limit", error_line(result)
             ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
-            failure, code = result.raw_error or result.text or "worker error", ""
+            code, cause = "", error_line(result)
+            failure = result.raw_error or result.text or "worker error"
             earlier = f"{ladder.short_name(candidate)}: {failure}"
             store.record_event(
                 repository,
