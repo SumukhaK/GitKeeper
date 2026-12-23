@@ -18,7 +18,7 @@
 - `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def is_runner_notice`, `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: Validated local configuration for the review relay. `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
 - `src/gitkeeper/relay/credentials.py`: Read and write secrets in Windows Credential Manager with ctypes (no new dependency). `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
-- `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
+- `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class TaskCandidate`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
 - `src/gitkeeper/relay/http.py`: HTTPS requests with a CA bundle that survives Qt loading its own OpenSSL. `def ssl_context`, `def https_open`, `def https_open_no_redirect`
 - `src/gitkeeper/relay/issue_close.py`: Close the linked issue when a watched PR merges into the integration branch. `def close_linked_issue`, `def close_issues`
@@ -49,6 +49,7 @@
 - `src/gitkeeper/ui/tray.py`: The system-tray icon: the way back to a window that is hidden or behind others. `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
 - `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
+- `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `class ReviewsViewModel`
 - `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def seal`, `def builder_card`
 - `src/gitkeeper/ui/viewmodels/settings.py`: Settings and first-run setup state: repositories, connections, models, updates. `def translated_error`, `class SettingsViewModel`, `class SetupViewModel`

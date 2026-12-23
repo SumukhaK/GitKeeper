@@ -101,7 +101,7 @@ def load_main_window(
         auth_check=lambda: "",
         connection_check=home_connection_check,
         quota_provider=quota_provider,
-        ladders=lambda: quota_ladders,
+        ladders=lambda _store: quota_ladders,
         quota_async=False,
         next_task=home_next_task,
         next_task_async=home_next_task is None,
@@ -627,19 +627,19 @@ def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
     assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
 
     store.active = [home_record(56, Phase.changes_requested, 1, 2)]
-    window._home_view_model.tick()
+    window._home_view_model.refreshStore()
     application.processEvents()
     assert text.property("text") == "Re-review 2 / 3"
     assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
 
     store.active = [home_record(56, Phase.blocked, 3, 2)]
-    window._home_view_model.tick()
+    window._home_view_model.refreshStore()
     application.processEvents()
     assert text.property("text") == "Re-review 3 / 3"
     assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
 
     store.active = []
-    window._home_view_model.tick()
+    window._home_view_model.refreshStore()
     application.processEvents()
     assert chip.property("visible") is False
     engine.deleteLater()
@@ -1915,23 +1915,34 @@ def test_blocked_card_line_is_todays_reason():
     )
 
 
-def test_blocked_accessible_name_resolves_the_missing_checks():
+@pytest.mark.parametrize(
+    "stored, resolved",
+    [
+        (
+            "checks_missing: lint, test",
+            "These required checks never ran: lint, test. "
+            "Compare their names in Settings with the workflow on GitHub.",
+        ),
+        (
+            "size_cap: 624/400",
+            "The fix needs about 624 lines; the limit is 400. Split the work into a second "
+            "issue, or push a smaller fix yourself.",
+        ),
+    ],
+)
+def test_blocked_accessible_name_resolves_the_details(stored, resolved):
     from dataclasses import replace
 
     application, _, window, reviews = open_reviews(Phase.blocked)
     reviews._store.list_active.return_value = [
-        replace(reviews._store.record, blocked_reason="checks_missing: lint, test")
+        replace(reviews._store.record, blocked_reason=stored)
     ]
     reviews.refresh()
     application.processEvents()
 
-    resolved = (
-        "These required checks never ran: lint, test. "
-        "Compare their names in Settings with the workflow on GitHub."
-    )
     assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
     assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
-    assert "{checks}" not in find_control(window, "reviewsItem56").property("accessibleLabel")
+    assert "{" not in find_control(window, "reviewsItem56").property("accessibleLabel")
 
 
 def test_reviews_tab_badge_counts_only_you_cards():
