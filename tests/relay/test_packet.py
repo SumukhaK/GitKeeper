@@ -176,3 +176,18 @@ def test_diff_fence_is_longer_than_any_backtick_run_in_the_diff(diff: str, fence
     section = _diff_section(build_review_packet(**kwargs))
 
     assert section == f"{fence}diff\n{diff}\n{fence}"
+
+
+def test_earlier_follow_ups_are_listed_under_their_review_without_an_ask_number() -> None:
+    kwargs = _kwargs()
+    kwargs["earlier_reviews"] = (
+        EarlierReview("CHANGES_REQUESTED", "a" * 40, "Fix it.", ("Rename `x`.", "Add a case.")),
+        EarlierReview("APPROVE", "b" * 40, None, ("Shorten the test.",)),
+    )
+
+    packet = build_review_packet(**kwargs)
+
+    noted = "Follow-ups already noted (not asks, so they need no ASKS line):"
+    assert f"Fix it.\n{noted}\n- Rename `x`.\n- Add a case.\n### Earlier review" in packet
+    assert f"WORKER PROMPT: (none)\n{noted}\n- Shorten the test." in packet
+    assert "### Ask 2" not in packet

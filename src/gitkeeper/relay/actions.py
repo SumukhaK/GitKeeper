@@ -165,7 +165,13 @@ class RelayActions:
         byline = byline or f"GitKeeper review · recorded by the owner · {record.head_sha}"
         comment = f"{byline}\n\n{text}"
         comment_url = self.github.post_pr_comment(repository, pr_number, comment)
-        status = verdict_status(verdict.approved, text, verdict.worker_prompt, comment_url)
+        status = verdict_status(
+            verdict.approved,
+            text,
+            verdict.worker_prompt,
+            comment_url,
+            follow_ups=len(verdict.follow_ups),
+        )
         self._post_status(record, status)
         self.store.put(updated, worker_prompt=prompt)
         return prompt
