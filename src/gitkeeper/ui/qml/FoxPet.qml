@@ -11,7 +11,8 @@ Button {
     activeFocusOnTab: true
     focusPolicy: Qt.StrongFocus
     padding: 0
-    property string accessibleLabel: "Open GitKeeper handscroll"
+    readonly property var t: i18n.strings
+    property string accessibleLabel: t["fox.open"]
     property string motionPreference: "reduced"
     Accessible.name: accessibleLabel
     Accessible.description: "Abstract fox mark"
@@ -20,7 +21,7 @@ Button {
     Theme { id: theme }
 
     Rectangle {
-        objectName: "reviewWaitingBadge"; property string accessibleLabel: "Review waiting"
+        objectName: "reviewWaitingBadge"; property string accessibleLabel: t["reviews.waiting"]
         visible: !!appReviewsViewModel && appReviewsViewModel.review_waiting
         width: 9; height: 9; radius: 4.5
         anchors.right: parent.right; anchors.rightMargin: 15
