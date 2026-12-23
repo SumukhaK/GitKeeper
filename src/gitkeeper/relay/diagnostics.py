@@ -70,7 +70,8 @@ class ProblemRecorder:
         code: str = "",
     ) -> int:
         """Return the problem's id, or 0 when it could not be saved."""
-        summary = self.title(error, reason)
+        code = code or classify(error, reason)
+        summary = self._text(explain(code).title_key)
         detail = redact("".join(traceback.format_exception(error)) if error else reason)
         level = logging.WARNING if severity == "warning" else logging.ERROR
         _log.log(level, "%s: %s", source, summary)
@@ -78,7 +79,7 @@ class ProblemRecorder:
             return self._store.record_problem(
                 source,
                 severity,
-                code or classify(error, reason),
+                code,
                 summary,
                 detail,
                 repository=repository,

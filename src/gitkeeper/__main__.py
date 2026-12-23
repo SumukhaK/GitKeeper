@@ -161,7 +161,7 @@ class Composition:
 
     def _report_crash(self, what: str, error: Exception) -> None:
         problem_id = 0
-        summary = self._text(explain(classify(error)).title_key)
+        cause = self._text(explain(classify(error)).title_key)
         try:
             # The loop's own store is closed by now.
             with closing(RelayStore(self._database)) as store:
@@ -170,7 +170,7 @@ class Composition:
                 )
         except (sqlite3.Error, QueueError, OSError):
             _log.exception("Could not save why %s stopped", what)
-        self.reviews.autopilot_status_posted.emit(f"{what} stopped: {summary}.")
+        self.reviews.autopilot_status_posted.emit(f"{what} stopped: {cause}.")
         self.reviews.problem_posted.emit(problem_id)
 
     def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:

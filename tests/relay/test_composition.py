@@ -670,6 +670,7 @@ def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monk
             "Autopilot",
             "stopped",
         )
+        assert problem.summary == "GitKeeper's background work stopped"
         assert problem.detail.startswith("Traceback")
         assert "RuntimeError: boom" in problem.detail
 
