@@ -217,6 +217,12 @@ class RelayStore:
                 "title = excluded.title",
                 values,
             )
+            if record.phase is Phase.done:  # Nothing is left to do about its problems.
+                self._db.execute(
+                    "UPDATE problems SET resolved_at = ? WHERE repository = ? AND number = ? "
+                    "AND resolved_at IS NULL",
+                    (_utc(datetime.now(timezone.utc)), record.repository, record.number),
+                )
 
     def record_event(
         self,

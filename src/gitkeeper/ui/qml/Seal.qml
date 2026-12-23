@@ -7,9 +7,11 @@ Rectangle {
     property string letters: ""
     property string repository: ""
     property var repositories: []
-    implicitWidth: 20; implicitHeight: 20; radius: 6
-    color: ["#78BFC0", "#8DA6DB", "#B3A5DC", "#E0A7B0"][
-        Math.max(0, repositories.indexOf(repository)) % 4]
+    property int place: Math.max(0, repositories.indexOf(repository))
+    property int size: 20
+    implicitWidth: size; implicitHeight: size; radius: 6
+    Accessible.ignored: true
+    color: theme.repoHues[place % 4]
     Theme { id: theme }
     Label {
         anchors.centerIn: parent
