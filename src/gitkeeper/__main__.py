@@ -69,6 +69,14 @@ def _phase_status(record) -> str:
     return f"#{record.number}: {text}"
 
 
+def _step_problem(store: RelayStore, started: datetime) -> int:
+    """The open problem that the autopilot's step left; 0 when it left none."""
+    for problem in store.problems(limit=5):
+        if problem.source in ("autopilot", "fix", "review"):
+            return problem.id if datetime.fromisoformat(problem.last_at) >= started else 0
+    return 0
+
+
 def _activity_lines(result) -> list[str]:
     merged = set(result.merged)
     return [
@@ -234,8 +242,10 @@ class Composition:
                     continue
                 if autopilot is None:
                     autopilot = self.autopilot_factory(worker_store)
-                self.autopilot_status = autopilot.step(datetime.now(timezone.utc))
+                started = datetime.now(timezone.utc)
+                self.autopilot_status = autopilot.step(started)
                 self.reviews.autopilot_status_posted.emit(self.autopilot_status)
+                self.reviews.problem_posted.emit(_step_problem(worker_store, started))
                 self.refresh()
         finally:
             worker_store.close()
@@ -429,6 +439,7 @@ def compose(
         translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    reviews.problem_posted.connect(home.showProblem)
     reviews.refreshed.connect(home.refreshStore)
     settings.ladders_changed.connect(home.refreshStore)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
@@ -538,6 +549,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reviews_view_model=composition.reviews,
             settings_view_model=composition.settings,
             home_view_model=composition.home,
+            problems_view_model=composition.problems,
             queue_view_model=composition.queue,
             store=composition.store,
             translator=composition.translator,

@@ -151,10 +151,12 @@ def _builder_state(
     failure=None,
     wait_key="",
     error="",
+    problem=0,
 ):
     """The Builder card's state, first match wins, in the current language.
 
     `wait_key` names why no build can start now, and `error` why the next task isn't known.
+    `problem` is the id of the failed build's stored problem.
     """
     resting = resting or {}
     build = live if live is not None and live.kind == "build" else None
@@ -166,6 +168,8 @@ def _builder_state(
         values = dict(state="stopped", repository=repo, number=num, edge="problem")
         values |= dict(headline=_text(translate, "builder.stopped", n=num))
         values |= _buttons(translate, next_task, wait_key)
+        if problem:
+            values |= dict(secondary=translate("details.show"), problem=problem)
         return _card(**values, line=message.splitlines()[0] if message else "")
     if build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)

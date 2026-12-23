@@ -383,3 +383,17 @@ def test_a_running_build_is_on_its_way(card):
 def test_nothing_is_on_its_way_without_a_build(card):
     assert card().onItsWay == {}
     assert card(live=REVIEW).onItsWay == {}
+
+
+def test_a_stopped_build_offers_the_details_of_its_problem(card):
+    home = card(failure=FAILURE, next_task=task(), prompt="prompt")
+    assert home.builderCard["secondary"] == ""
+
+    home._store.open_problems = [SimpleNamespace(id=5, source="build")]
+    home.refreshStore()
+
+    shown = home.builderCard
+    assert (shown["state"], shown["secondary"], shown["problem"]) == ("stopped", "Details", 5)
+    assert (shown["primary"], shown["queue"]) == ("Start builder", "Queue")
+    assert shown["headline"] == "The build of #58 stopped"
+    assert "\n" not in shown["line"]

@@ -5,8 +5,9 @@ import QtQuick.Layouts
 Item {
     id: root
     objectName: "homePage"
-    property var homeViewModel: null
+    signal problemWanted(int id)
     signal queueRequested()
+    property var homeViewModel: null
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
@@ -279,6 +280,7 @@ Item {
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled
                 onPrimaryClicked: builderDialog.open()
+                onSecondaryClicked: root.problemWanted(card.problem)
                 onQueueClicked: root.queueRequested()
             }
             RoleCard {
@@ -312,10 +314,21 @@ Item {
                 clip: true
                 model: root.homeViewModel ? root.homeViewModel.activity : []
                 onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
-                delegate: Text {
-                    width: activity.width; wrapMode: Text.Wrap
-                    text: modelData.time + "  " + modelData.level + "  " + modelData.message
-                    color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
+                delegate: RowLayout {
+                    width: activity.width
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: modelData.time + "  " + modelData.level + "  " + modelData.message
+                        color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
+                    }
+                    GkButton {
+                        objectName: "homeActivityDetails"
+                        visible: modelData.problem > 0
+                        text: t["details.show"]; tone: "ghost"; compact: true
+                        Accessible.name: t["details.about"].replace("{what}", modelData.message)
+                        onClicked: root.problemWanted(modelData.problem)
+                    }
                 }
                 Text {
                     objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
