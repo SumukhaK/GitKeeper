@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.relay import queue_order
@@ -46,6 +47,7 @@ class QueueViewModel(QObject):
     changed = Signal()
     _loaded = Signal(object, int)
     _save_failed = Signal(str)
+    _prompt_ready = Signal(str, str)
 
     def __init__(
         self,
@@ -54,13 +56,14 @@ class QueueViewModel(QObject):
         open_store: Callable[[], RelayStore],
         translator: Translator | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        prompt: Callable[[TaskCandidate], str] = lambda task: "",
         run_async: bool = True,
     ) -> None:
         super().__init__()
         self._repositories, self._github = tuple(repositories), github
         self._open_store = open_store  # sqlite connections stay on their own thread
         self._translator = translator or Translator()
-        self._now, self._run_async = now, run_async
+        self._now, self._prompt, self._run_async = now, prompt, run_async
         self._state, self._edits = QueueState(), 0
         self._tasks: dict[TaskKey, TaskCandidate] = {}
         self._blocked_by: dict[TaskKey, tuple[int, ...]] = {}
@@ -70,11 +73,12 @@ class QueueViewModel(QObject):
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
         self._filter, self._loading = "", False
-        self._updated, self._offline = "", False
+        self._updated, self._offline, self._notice = "", False, ""
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
         self._loaded.connect(self._apply)
         self._save_failed.connect(self._show_save_failure)
+        self._prompt_ready.connect(self._copy_prompt)
         self._translator.changed.connect(self.changed.emit)
 
     rows = Property("QVariantList", lambda self: self._rows(), notify=changed)
@@ -85,6 +89,7 @@ class QueueViewModel(QObject):
     parked = Property("QVariantList", lambda self: self._parked_rows(), notify=changed)
     waiting = Property(int, lambda self: self._can_start(), notify=changed)
     updated = Property(str, lambda self: self._updated, notify=changed)
+    notice = Property(str, lambda self: self._notice, notify=changed)
     offline = Property(bool, lambda self: self._offline, notify=changed)
     errors = Property(
         "QVariantList",
@@ -118,8 +123,26 @@ class QueueViewModel(QObject):
     @Slot()
     def markSeen(self) -> None:
         """The owner has seen the queue: tasks shown until now are no longer new."""
-        tasks, self._new = self._order(), set()
+        tasks, self._new, self._notice = self._order(), set(), ""
         self._save(lambda store: store.mark_seen(tasks))
+        self.changed.emit()
+
+    @Slot(str, int)
+    def copyPrompt(self, repository: str, number: int) -> None:
+        task = self._tasks[repository, number]
+        self._start(lambda: self._prompt_ready.emit(*self._load_prompt(task)), "gitkeeper-prompt")
+
+    def _load_prompt(self, task: TaskCandidate) -> tuple[str, str]:
+        try:
+            return self._prompt(task), ""
+        except QueueError as error:
+            return "", str(error)
+
+    def _copy_prompt(self, prompt: str, error: str) -> None:
+        if prompt:
+            QGuiApplication.clipboard().setText(prompt)
+        key = "queuePage.copied" if prompt else "queuePage.noPrompt"
+        self._notice = error or self._translator.text(key)
         self.changed.emit()
 
     def _start(self, work: Callable[[], None], name: str) -> None:

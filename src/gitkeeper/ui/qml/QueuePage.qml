@@ -6,6 +6,8 @@ ColumnLayout {
     id: root
     property var queueViewModel
     property bool active: false
+    property var builderCard: ({})
+    readonly property bool menuOpen: rowMenu.visible
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
     readonly property var rows: queueViewModel ? queueViewModel.rows : []
@@ -14,7 +16,18 @@ ColumnLayout {
         ? queueViewModel.groups.filter(group => group.count > 0) : []
     signal backRequested()
 
-    onActiveChanged: if (queueViewModel) active ? queueViewModel.refresh() : queueViewModel.markSeen()
+    function openIssue(task) {
+        Qt.openUrlExternally("https://github.com/" + task.repository + "/issues/" + task.number)
+    }
+    function openMenu(row) {
+        rowMenu.task = row.task
+        rowMenu.popup(row, row.width - rowMenu.width, row.height)
+    }
+
+    onActiveChanged: {
+        if (active) list.forceActiveFocus()
+        if (queueViewModel) active ? queueViewModel.refresh() : queueViewModel.markSeen()
+    }
     spacing: theme.space12
     Theme { id: theme }
 
@@ -39,6 +52,11 @@ ColumnLayout {
             Layout.fillWidth: true
             text: t[root.groups.length > 1 ? "queuePage.waitingIn" : "queuePage.waiting"]
                 .replace("{n}", root.total).replace("{repositories}", root.groups.length)
+        }
+        Caption {
+            objectName: "queueNotice"
+            text: root.queueViewModel ? root.queueViewModel.notice : ""
+            font.pixelSize: theme.fontCaption
         }
         BarButton {
             objectName: "queueRefresh"; text: t["quota.refresh"]
@@ -93,6 +111,7 @@ ColumnLayout {
             }
         }
         TextField {
+            id: filter
             objectName: "queueFilter"
             Layout.preferredWidth: 190; Layout.preferredHeight: 32
             placeholderText: t["queuePage.filter"]; Accessible.name: placeholderText
@@ -107,27 +126,73 @@ ColumnLayout {
         }
     }
 
+    QueueNowRow {
+        Layout.fillWidth: true
+        visible: root.builderCard.state === "building" || root.builderCard.state === "stuck"
+        card: root.builderCard
+        hue: root.groups.filter(g => g.repository === card.repository).map(g => g.hue)[0] || 0
+    }
+
     Loader {
         Layout.fillWidth: true
         active: !!root.queueViewModel; visible: !!item && item.needed
         sourceComponent: QueueStates { model: root.queueViewModel }
     }
 
+    Shortcut {
+        sequence: "Ctrl+F"
+        enabled: root.active
+        onActivated: filter.forceActiveFocus()
+    }
+    Menu {
+        id: rowMenu
+        objectName: "queueMenu"
+        property var task
+        palette { window: theme.s2; windowText: theme.ink; light: theme.s3; midlight: theme.s3 }
+        MenuItem {
+            objectName: "queueMenuOpen"
+            text: t["queuePage.open"]; Accessible.name: text
+            onTriggered: root.openIssue(rowMenu.task)
+        }
+        MenuItem {
+            objectName: "queueMenuCopy"
+            text: t["reviews.action.workerPrompt"]; Accessible.name: text
+            onTriggered: root.queueViewModel.copyPrompt(rowMenu.task.repository, rowMenu.task.number)
+        }
+    }
+
     ListView {
+        id: list
         objectName: "queueList"
+        activeFocusOnTab: true; highlightMoveDuration: 0
+        Keys.onPressed: event => {
+            if (!currentItem) return
+            const menu = event.key === Qt.Key_Menu
+                || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
+            if (menu) root.openMenu(currentItem.row)
+            else if (event.key === Qt.Key_Home) currentIndex = 0
+            else if (event.key === Qt.Key_End) currentIndex = count - 1
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                root.openIssue(currentItem.row.task)
+            else return
+            event.accepted = true
+        }
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; boundsBehavior: Flickable.StopAtBounds
         model: root.rows
         Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
-        delegate: Column {
+        delegate: FocusScope {
             id: entry
+            readonly property alias row: queueRow
             required property var modelData
             required property int index
             readonly property bool startsGroup: root.grouped
                 && (index === 0 || root.rows[index - 1].repository !== modelData.repository)
             width: ListView.view.width
+            implicitHeight: queueRow.y + queueRow.height
             RowLayout {
+                id: header
                 objectName: "queueGroup" + entry.modelData.repository
                 visible: entry.startsGroup
                 height: 44; spacing: theme.space12
@@ -138,7 +203,17 @@ ColumnLayout {
                     font.pixelSize: theme.fontCaption
                 }
             }
-            QueueRow { width: parent.width; task: entry.modelData; total: root.total }
+            QueueRow {
+                id: queueRow
+                y: entry.startsGroup ? header.height : 0
+                width: parent.width; focus: true
+                task: entry.modelData; total: root.total
+                onMoreRequested: {
+                    list.currentIndex = entry.index
+                    list.forceActiveFocus()
+                    root.openMenu(queueRow)
+                }
+            }
         }
         footer: Column {
             id: parked

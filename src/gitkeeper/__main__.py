@@ -30,7 +30,7 @@ from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_
 from gitkeeper.relay.queue_order import effective_order, merge
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
-from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next
+from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next, worker_prompt
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
@@ -425,7 +425,13 @@ def compose(
         runtime=runtime,
         wake=wake,
         translator=translator,
-        queue=QueueViewModel(config.repositories, github, lambda: RelayStore(database), translator),
+        queue=QueueViewModel(
+            config.repositories,
+            github,
+            lambda: RelayStore(database),
+            translator,
+            prompt=lambda task: worker_prompt(task, github, templates),
+        ),
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
@@ -469,6 +475,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reviews_view_model=composition.reviews,
             settings_view_model=composition.settings,
             home_view_model=composition.home,
+            queue_view_model=composition.queue,
             store=composition.store,
             translator=composition.translator,
         )
