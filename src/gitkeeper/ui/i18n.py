@@ -346,8 +346,8 @@ _ENGLISH = {
     ),
     "problem.review.asks_missing.title": "A review reply skipped an earlier ask",
     "problem.review.asks_missing.step": (
-        "Press Start to resume. If it keeps happening with this model, move it down the review "
-        "ladder."
+        "Press Reset to review again. If it keeps happening with this model, move it down the "
+        "review ladder."
     ),
     "problem.review.failing.title": "The automatic review failed 3 times",
     "problem.review.failing.step": "Check the review models in Settings, then press Reset.",
@@ -803,8 +803,8 @@ _SPANISH = {
     ),
     "problem.review.asks_missing.title": "Una respuesta de revisión omitió una petición anterior",
     "problem.review.asks_missing.step": (
-        "Pulsa Iniciar para continuar. Si vuelve a pasar con este modelo, bájalo en la lista de "
-        "modelos de revisión."
+        "Pulsa Restablecer para revisar de nuevo. Si vuelve a pasar con este modelo, bájalo en la "
+        "lista de modelos de revisión."
     ),
     "problem.review.failing.title": "La revisión automática falló 3 veces",
     "problem.review.failing.step": (
@@ -1262,8 +1262,8 @@ _FRENCH = {
     ),
     "problem.review.asks_missing.title": "Une réponse de revue a oublié une demande précédente",
     "problem.review.asks_missing.step": (
-        "Cliquez sur Démarrer pour reprendre. Si cela se répète avec ce modèle, descendez-le dans "
-        "la liste des modèles de revue."
+        "Cliquez sur Réinitialiser pour relancer la revue. Si cela se répète avec ce modèle, "
+        "descendez-le dans la liste des modèles de revue."
     ),
     "problem.review.failing.title": "La revue automatique a échoué 3 fois",
     "problem.review.failing.step": (
@@ -1726,8 +1726,8 @@ _GERMAN = {
     ),
     "problem.review.asks_missing.title": "Eine Review-Antwort ließ eine frühere Bitte aus",
     "problem.review.asks_missing.step": (
-        "Klicke auf Starten, um fortzufahren. Passiert es mit diesem Modell öfter, setze es bei "
-        "den Review-Modellen weiter nach unten."
+        "Klicke auf Zurücksetzen, um das Review zu wiederholen. Passiert es mit diesem Modell "
+        "öfter, setze es bei den Review-Modellen weiter nach unten."
     ),
     "problem.review.failing.title": "Das automatische Review schlug 3-mal fehl",
     "problem.review.failing.step": (
@@ -2142,7 +2142,7 @@ _CHINESE = {
     ),
     "problem.review.asks_missing.title": "审查回复漏掉了之前的一项要求",
     "problem.review.asks_missing.step": (
-        "点击“开始”继续。如果这个模型经常这样，请在审查模型列表中把它下移。"
+        "点击“重置”重新审查。如果这个模型经常这样，请在审查模型列表中把它下移。"
     ),
     "problem.review.failing.title": "自动审查失败了 3 次",
     "problem.review.failing.step": "请在设置中检查审查模型，然后点击“重置”。",
