@@ -20,12 +20,7 @@ from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.role_cards import (
-    builder_card,
-    on_its_way,
-    reviewer_card,
-    with_queue,
-)
+from gitkeeper.ui.viewmodels.role_cards import builder_card, on_its_way, reviewer_card
 
 _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
@@ -798,7 +793,7 @@ class HomeViewModel(QObject):
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
         self._headline = self._headline_text(active)
-        card = builder_card(
+        self._builder_card = builder_card(
             self.translate,
             self._utcnow(),
             live_steps.current("builder"),
@@ -809,7 +804,6 @@ class HomeViewModel(QObject):
             wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
             error=self._next_task_error,
         )
-        self._builder_card = with_queue(self.translate, card, self._task("queue_count", 0))
         self._reviewer_card = reviewer_card(
             self.translate,
             self._utcnow(),

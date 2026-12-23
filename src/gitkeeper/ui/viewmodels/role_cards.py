@@ -91,13 +91,6 @@ def _running(translate, now, build) -> dict:
     return _card(**values)
 
 
-def with_queue(translate, card, count: int) -> dict:
-    """Add the way to the Queue page, which every state but the empty one has."""
-    label = _text(translate, "builder.queue", n=count) if count else translate("queuePage.title")
-    queue = {} if card["state"] == "empty" else dict(secondary=label)
-    return dict(thenLine="") | card | queue | dict(queueCount=count)
-
-
 def _buttons(translate, next_task, wait_key) -> dict:
     """What the owner can do with the next task; a build starts only when nothing is in the way."""
     if next_task is None or next_task.blocked_by:
@@ -139,7 +132,18 @@ def _task(translate, next_task, first, wait_key) -> dict:
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(
+def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
+    """The Builder card, with what is known about the queue in every state."""
+    card = _builder_state(translate, now, live, next_task=next_task, **known)
+    count = next_task.queue_count if next_task else 0
+    if card["state"] != "empty":  # the way to the Queue page
+        card["secondary"] = (
+            _text(translate, "builder.queue", n=count) if count else translate("queuePage.title")
+        )
+    return dict(thenLine="") | card | dict(queueCount=count)
+
+
+def _builder_state(
     translate,
     now,
     live,
