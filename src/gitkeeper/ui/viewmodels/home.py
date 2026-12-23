@@ -561,15 +561,16 @@ class HomeViewModel(QObject):
     def _apply_next_task(self, task, error: str) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
+        again, self._next_task_again = self._next_task_again, False
         if self._building():
+            self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
         if error:
             self._next_task_error = error
         else:
             self._next_task_value, self._next_task_error = task, ""
         self.changed.emit()
-        if self._next_task_again:
-            self._next_task_again = False
+        if again:
             self.reloadNextTask()
 
     @Slot()

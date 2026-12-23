@@ -9,9 +9,9 @@ ColumnLayout {
     property var builderCard: ({})
     property string held: ""  // the key of the task that Space picked up
     property int heldFrom: 0
+    property string lostHeader: ""  // the repository whose header had the focus when the rows went
     // While dragging: the task, whether its whole repository moves, and the row it would land on.
     property var drag: null
-    onRowsChanged: drag = null
     readonly property bool usesEsc: rowMenu.visible || arrangeMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
@@ -46,7 +46,11 @@ ColumnLayout {
                       [Qt.Key_Home]: 0, [Qt.Key_End]: groups.length - 1 })[key]
         if (!groups[to]) return
         change(() => queueViewModel.moveGroup(repository, to))
-        const first = rows.findIndex(row => row.repository === repository)
+        focusHeader(repository)
+    }
+    function focusHeader(repository) {
+        const first = grouped ? rows.findIndex(row => row.repository === repository) : -1
+        if (first < 0) return
         list.positionViewAtIndex(first, ListView.Contain)
         list.itemAtIndex(first).header.forceActiveFocus()
     }
@@ -61,6 +65,7 @@ ColumnLayout {
     }
     function dragTo(task, whole, scenePoint) {
         const at = list.mapFromItem(null, scenePoint)
+        held = ""
         drag = { task: task, whole: whole, to: -1 }
         if (!list.contains(at)) return
         const under = list.indexAt(1, at.y + list.contentY)
@@ -191,7 +196,10 @@ ColumnLayout {
         }
         BarButton {
             objectName: "queueArrange"; text: t["queuePage.arrange"]
-            onClicked: arrangeMenu.popup(this, width - arrangeMenu.width, height)
+            onClicked: {
+                root.held = ""
+                arrangeMenu.popup(this, width - arrangeMenu.width, height)
+            }
         }
     }
 
@@ -293,6 +301,11 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; boundsBehavior: Flickable.StopAtBounds
         model: root.rows
+        onModelChanged: {
+            root.drag = null
+            if (activeFocus && root.lostHeader) root.focusHeader(root.lostHeader)
+            root.lostHeader = ""
+        }
         Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
         delegate: FocusScope {
@@ -313,6 +326,7 @@ ColumnLayout {
                 activeFocusOnTab: visible
                 Accessible.role: Accessible.Heading; Accessible.name: entry.modelData.name
                 Accessible.focusable: true
+                Component.onDestruction: if (activeFocus) root.lostHeader = entry.modelData.repository
                 Keys.onPressed: event => {
                     if (!(event.modifiers & Qt.AltModifier)) return
                     root.moveGroup(entry.modelData.repository, event.key)
