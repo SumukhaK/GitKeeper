@@ -17,6 +17,7 @@ from gitkeeper.relay.config import (
     parse_repository_input,
     validate_models,
 )
+from gitkeeper.relay.explain import CODES, explain
 from gitkeeper.relay.state import _BLOCKING_CHECKS, Phase
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui import i18n
@@ -468,3 +469,38 @@ def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
     assert "Ask 1" in text
     assert "no dijo" in text
     engine.deleteLater()
+
+
+# Part 3 (#674) writes these texts and empties the list.
+WITHOUT_TEXTS = {
+    "crash.thread",
+    "ci.infra",
+    "github.auth",
+    "github.unavailable",
+    "github.stale_head",
+    "github.merge_refused",
+    "workspace.error",
+    "storage.error",
+    "builder.failed",
+    "unknown",
+}
+
+
+@pytest.mark.parametrize("language", [code for code, _name in LANGUAGES])
+def test_every_failure_has_a_title_and_a_next_step(language):
+    translator = Translator()
+    english = dict(translator.strings)
+    translator.set_language(language)
+    texts = {key: text for key, text in translator.strings.items() if key.startswith("problem.")}
+
+    explanations = [explain(code) for code in CODES if code not in WITHOUT_TEXTS]
+    assert set(texts) == {key for e in explanations for key in (e.title_key, e.step_key)}
+    for key, text in texts.items():
+        assert text.strip(), key
+        assert language == "en" or text != english[key], key
+        assert not re.search(r"\w_\w|[a-z]\.[a-z]|Error\b", text), f"{key} holds a code: {text}"
+    assert english["problem.review.asks_missing.title"] == "A review reply skipped an earlier ask"
+    assert english["problem.review.asks_missing.step"] == (
+        "Press Start to resume. If it keeps happening with this model, move it down the review "
+        "ladder."
+    )

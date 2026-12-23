@@ -15,6 +15,8 @@ Rectangle {
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
     readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
     readonly property var queueModel: typeof appQueueViewModel !== "undefined" ? appQueueViewModel : null
+    readonly property var repositories: (settingsViewModel?.repositories ?? []).map(
+        function(entry) { return entry.name })
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
     signal closeRequested()
@@ -40,6 +42,13 @@ Rectangle {
         sequence: "Esc"
         enabled: queuePage.active && !queuePage.usesEsc
         onActivated: queuePage.backRequested()
+    }
+
+    // Home has a clock of its own; under the other tabs this one follows a run.
+    Timer {
+        interval: 1000; repeat: true
+        running: root.panelVisible && pageStack.currentIndex !== 0
+        onTriggered: root.homeModel?.followRun()
     }
 
     ColumnLayout {
@@ -221,10 +230,13 @@ Rectangle {
                 active: root.panelVisible && pageStack.currentIndex === 0
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
+                repositories: root.repositories
             }
 
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
+                onItsWay: root.homeModel?.onItsWay ?? ({})
+                repositories: root.repositories
             }
 
             SettingsPage {
@@ -260,15 +272,14 @@ Rectangle {
 
             Text {
                 objectName: "panelAutopilotStatus"
-                text: root.reviewsModel ? root.reviewsModel.autopilotStatus : ""
-                color: theme.dim
-                font.family: theme.mono
-                font.pixelSize: 10
-                font.letterSpacing: 0.4
+                Layout.fillWidth: true
+                text: root.homeModel ? root.homeModel.footer : ""
+                color: theme.muted
+                font.pixelSize: 12
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 Accessible.name: text
             }
-
-            Item { Layout.fillWidth: true }
 
             Text {
                 objectName: "panelQueueCount"
