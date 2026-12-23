@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
-from gitkeeper.relay.opencode import RunResult, run_opencode
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.worker import run_worker
@@ -33,6 +33,13 @@ def fix_once(*args, **kwargs) -> str:
         return _fix_once(*args, **kwargs)
     finally:
         live_steps.end("reviewer")
+
+
+def _no_result(store, repository: str, number: int, failure: str, at: datetime) -> str:
+    if failure == INTERRUPTED:
+        return "fix stopped"
+    store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
+    return f"fix failed: {failure}"
 
 
 def _fix_once(
@@ -90,8 +97,7 @@ def _fix_once(
 
     if model is None:
         if failure:
-            store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
-            return f"fix failed: {failure}"
+            return _no_result(store, repository, number, failure, at)
         detail = f"{pr.head_sha} {record.phase.value}"
         blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)

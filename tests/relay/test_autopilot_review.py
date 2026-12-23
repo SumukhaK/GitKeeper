@@ -563,3 +563,23 @@ def test_a_push_during_the_review_refuses_the_verdict(env):
         Phase.awaiting_verdict,
         None,
     )
+
+
+def event_kinds(store):
+    db = sqlite3.connect(store.path)
+    try:
+        return [kind for (kind,) in db.execute("SELECT kind FROM events")]
+    finally:
+        db.close()
+
+
+def test_stop_during_a_review_costs_nothing_and_the_same_review_runs_again(env):
+    before = env.store.get(REPO, 18)
+
+    for _ in range(3):
+        assert run(env, FakeRunner(RunResult("", "interrupted", ""))) == "review stopped"
+
+    assert env.store.get(REPO, 18) == before
+    assert event_kinds(env.store) == [] and env.github.comments == []
+
+    assert run(env, FakeRunner(ok(APPROVE))).startswith("approved")
