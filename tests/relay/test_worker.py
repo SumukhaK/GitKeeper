@@ -1,5 +1,8 @@
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import RunResult
@@ -43,7 +46,8 @@ def test_the_worker_runs_with_the_worker_environment(tmp_path):
     env = {"GH_TOKEN": "github_pat_worker"}
     (model, _, _), runner = work(tmp_path, lambda: env, notes)
     assert model == MODEL
-    assert runner.kwargs[0]["env"] is env
+    assert runner.kwargs[0]["env"]["GH_TOKEN"] == "github_pat_worker"
+    assert env == {"GH_TOKEN": "github_pat_worker"}
     assert not any("own GitHub login" in note for note in notes)
 
 
@@ -51,8 +55,35 @@ def test_without_a_worker_token_the_log_says_workers_use_the_owner_login(tmp_pat
     notes = []
     (model, _, _), runner = work(tmp_path, lambda: None, notes)
     assert model == MODEL
-    assert "env" not in runner.kwargs[0]
     assert any("own GitHub login" in note for note in notes)
+
+
+@pytest.mark.parametrize("env", [None, {"GH_TOKEN": "github_pat_worker", "PATH": "x"}])
+def test_pip_refuses_to_install_into_the_owners_python(tmp_path, monkeypatch, env):
+    monkeypatch.setenv("PATH", "x")
+    monkeypatch.delenv("PIP_REQUIRE_VIRTUALENV", raising=False)
+    _, runner = work(tmp_path, lambda: env, [])
+    assert runner.kwargs[0]["env"]["PIP_REQUIRE_VIRTUALENV"] == "1"
+    assert runner.kwargs[0]["env"]["PATH"] == "x"
+    assert "PIP_REQUIRE_VIRTUALENV" not in os.environ
+
+
+def test_the_workers_python_imports_the_code_in_its_own_folder(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    source = tmp_path / "src"
+    source.mkdir()
+    _, runner = work(tmp_path, lambda: None, [])
+    assert runner.kwargs[0]["env"]["PYTHONPATH"] == str(source)
+
+    monkeypatch.setenv("PYTHONPATH", "owner")
+    _, runner = work(tmp_path, lambda: None, [])
+    assert runner.kwargs[0]["env"]["PYTHONPATH"] == os.pathsep.join((str(source), "owner"))
+
+
+def test_a_folder_without_src_keeps_the_python_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    _, runner = work(tmp_path, lambda: None, [])
+    assert "PYTHONPATH" not in runner.kwargs[0]["env"]
 
 
 def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
