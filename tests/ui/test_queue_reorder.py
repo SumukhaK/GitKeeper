@@ -117,10 +117,13 @@ def test_each_arrange_entry(opened, how, order):
     model, window = opened
     for key in (f"{B}#2", f"{A}#3", f"{B}#4"):
         model.moveToTop(key)
+    press(window, KEY.Key_Space)
     find_control(window, "queueArrange").click()
     press(window, *[KEY.Key_Down] * how, KEY.Key_Return)
     assert numbers(model) == order
     assert toast(window) == "Order changed"
+    press(window, KEY.Key_Escape)  # nothing is picked up any more, so Esc leaves the page
+    assert (numbers(model), page(window)) == (order, PAGES["home"])
 
 
 def test_alt_and_a_key_on_a_header_move_the_repository(opened):
@@ -148,6 +151,28 @@ def test_tab_reaches_the_headers(opened):
         press(window, KEY.Key_Tab)
         seen.add(focused(window))
     assert {f"queueGroup{A}", f"queueGroup{B}"} <= seen
+
+
+@pytest.mark.parametrize("why", ["new task", "undo"])
+def test_a_header_keeps_the_focus_when_the_rows_are_new(opened, queue, why):  # noqa: F811
+    model, window = opened
+    model.setMode("grouped")
+    QTest.qWait(20)
+    find_control(window, f"queueGroup{B}").forceActiveFocus()
+    if why == "undo":
+        press(window, KEY.Key_Up, modifiers=ALT)
+        press(window, KEY.Key_Z, modifiers=CTRL)
+    else:
+        queue.github.tasks[A].append(task(A, 7, 23))
+        model.refresh()
+        QTest.qWait(20)
+    assert numbers(model) == ([1, 3, 2, 4] if why == "undo" else [1, 3, 7, 2, 4])
+    assert focused(window) == f"queueGroup{B}"
+
+    queue.github.tasks[B] = []
+    model.refresh()
+    QTest.qWait(20)
+    assert focused(window) == A1
 
 
 def test_a_long_queue_stays_where_the_moved_task_is(queue, open_window):  # noqa: F811
