@@ -4,6 +4,9 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    objectName: "settingsPage"
+    property string section: "models"
+    onSectionChanged: settingsScroll.contentY = 0
     property var settingsViewModel: null
     property bool active: false
     readonly property var t: i18n.strings
@@ -27,10 +30,46 @@ Item {
         return theme.muted
     }
 
+    ListView {
+        id: menu
+        objectName: "settingsMenu"
+        width: 160; height: parent.height
+        spacing: theme.space4
+        boundsBehavior: Flickable.StopAtBounds; activeFocusOnTab: true
+        model: [["models", t["settings.models"]], ["repositories", t["settings.repositories"]],
+            ["notifications", t["settings.notifications"]], ["general", t["settings.general"]]]
+        Accessible.role: Accessible.PageTabList; Accessible.name: t["nav.settings"]
+        Keys.onReturnPressed: root.section = model[currentIndex][0]
+        Keys.onEnterPressed: root.section = model[currentIndex][0]
+        delegate: Rectangle {
+            id: entry
+            required property var modelData
+            required property int index
+            readonly property bool current: root.section === modelData[0]
+            objectName: "settingsMenu_" + modelData[0]
+            width: ListView.view.width; height: 34; radius: theme.radiusControl
+            color: current ? theme.s2 : "transparent"
+            border.width: menu.activeFocus && ListView.isCurrentItem ? 2 : 0
+            border.color: theme.accent
+            Accessible.role: Accessible.PageTab; Accessible.name: modelData[1]
+            Accessible.selected: current
+            Accessible.onPressAction: choose()
+            function choose() { menu.currentIndex = index; root.section = modelData[0] }
+            TapHandler { onTapped: entry.choose() }
+            Label {
+                anchors.fill: parent; leftPadding: theme.space12; rightPadding: theme.space8
+                verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                text: entry.modelData[1]
+                color: entry.current ? theme.ink : theme.ink2
+                font.family: theme.sans; font.pixelSize: theme.fontBody
+            }
+        }
+    }
+
     Flickable {
         id: settingsScroll
         objectName: "settingsScroll"
-        anchors.fill: parent
+        anchors.fill: parent; anchors.leftMargin: menu.width + theme.space24
         clip: true
         contentWidth: width
         contentHeight: settingsColumn.implicitHeight + 24
@@ -50,11 +89,12 @@ Item {
             Label {
                 objectName: "settingsVersion"
                 text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
-                visible: root.settingsViewModel && root.settingsViewModel.version !== ""
+                visible: root.section === "general" && !!root.settingsViewModel?.version
                 color: theme.dim; font.family: theme.mono; font.pixelSize: 10
                 Accessible.name: text
             }
             Label {
+                visible: root.section === "general"
                 text: t["settings.language"]
                 color: theme.muted
                 font.pixelSize: 12
@@ -62,6 +102,7 @@ Item {
             }
             GkComboBox {
                 objectName: "settingsLanguage"
+                visible: root.section === "general"
                 Layout.fillWidth: true
                 model: i18n.languageLabels
                 currentIndex: i18n.languageIndex
@@ -72,6 +113,7 @@ Item {
             ColumnLayout {
                 id: repositories
                 objectName: "settingsRepositories"
+                visible: root.section === "repositories"
                 Layout.fillWidth: true
                 spacing: 6
 
@@ -160,6 +202,7 @@ Item {
             ColumnLayout {
                 id: connections
                 objectName: "settingsConnections"
+                visible: root.section === "models"
                 Layout.fillWidth: true; spacing: 6
 
                 Label {
@@ -252,6 +295,15 @@ Item {
             }
 
             Label {
+                objectName: "settingsNoNotifications"
+                visible: root.section === "notifications"
+                text: t["settings.noNotifications"]
+                color: theme.muted; font.pixelSize: 12
+                Accessible.name: text
+            }
+
+            Label {
+                visible: root.section === "general"
                 text: t["settings.motion"]
                 color: theme.muted
                 font.pixelSize: 12
@@ -260,6 +312,7 @@ Item {
             GkComboBox {
                 id: motionPreference
                 objectName: "settingsMotionPreference"
+                visible: root.section === "general"
                 Layout.fillWidth: true
                 model: [t["settings.motionSystem"], t["settings.motionReduced"],
                     t["settings.motionDisabled"]]
@@ -271,6 +324,7 @@ Item {
             ColumnLayout {
                 id: updates
                 objectName: "settingsUpdates"
+                visible: root.section === "general"
                 Layout.fillWidth: true
                 spacing: 6
 
@@ -360,7 +414,7 @@ Item {
             ColumnLayout {
                 id: autopilotModels
                 objectName: "settingsAutopilotModels"
-                visible: root.settingsViewModel !== null
+                visible: root.section === "models" && root.settingsViewModel !== null
                 Layout.fillWidth: true
                 spacing: 10
 
