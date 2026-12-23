@@ -148,8 +148,7 @@ def test_only_an_activity_line_with_a_problem_has_a_details_link(window):
     home.showProblem(1)
     home.append("INFO", "a normal line")
     rows = find_control(window, "homeActivity")
-    # The list makes its rows when the window is drawn next.
-    assert QTest.qWaitFor(lambda: rows.itemAtIndex(rows.property("count") - 1), 5000)
+    QMetaObject.invokeMethod(rows, "forceLayout")  # Else it makes its rows at the next drawing.
     links = [
         find_visual_child(rows.itemAtIndex(index), "homeActivityDetails")
         for index in range(rows.property("count"))
