@@ -9,6 +9,7 @@ import pytest
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.builder import build_once, claim, end_cut_off_build
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
@@ -513,6 +514,16 @@ def test_a_failed_build_is_one_problem_until_a_build_opens_a_pr(store, result, h
     db.close()
     assert run(store).startswith("opened ")
     assert problems(store) == []
+
+
+def test_a_build_that_opened_its_pr_closes_every_problem_of_its_issue_only(store):
+    for code in CODES:
+        for number in (308, 999):
+            store.record_problem(
+                "build", "stopped", code, "", "", repository=REPO, number=number, at=NOW
+            )
+    assert run(store).startswith("opened ")
+    assert {p.number for p in store.problems()} == {999}
 
 
 def test_a_git_failure_and_a_cut_off_build_are_problems(store):
