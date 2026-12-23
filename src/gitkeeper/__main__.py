@@ -22,12 +22,13 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.diagnostics import logs_dir, setup_logging
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
-from gitkeeper.relay.tasks import find_next_task
+from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next
 from gitkeeper.relay.token import connection_status, gh_token_provider
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
@@ -211,11 +212,11 @@ class Composition:
 
 def _next_task_finder(config: Config, github: Any, templates: Any) -> Callable[[], Any]:
     def next_task():
-        for repository in config.repositories:
-            task = find_next_task(repository, github, templates)
-            if task is not None:
-                return task
-        return None
+        candidates, errors = all_candidates(config.repositories, github)
+        task = pick_next(candidates, github, templates)
+        if task is None and errors:
+            raise TasksUnavailable(errors)
+        return task
 
     return next_task
 
@@ -355,9 +356,9 @@ def compose(
         connection_check=connection_status,
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
-        ladders=lambda: (
-            ladder.review_models(config, store),
-            ladder.worker_models(config, store),
+        ladders=lambda ladder_store: (
+            ladder.review_models(config, ladder_store),
+            ladder.worker_models(config, ladder_store),
         ),
         next_task=_next_task_finder(config, github, templates),
         start_builder=_builder_starter(config, github, store, runtime, wake),
@@ -366,6 +367,8 @@ def compose(
         translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
+    reviews.refreshed.connect(home.refreshStore)
+    settings.ladders_changed.connect(home.refreshStore)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
@@ -409,8 +412,16 @@ def compose(
     return composition
 
 
+def _start_log() -> None:
+    try:
+        setup_logging(logs_dir(), secrets=(GoKey().read(),))
+    except OSError as error:  # GitKeeper is still useful without a log.
+        print(f"GitKeeper could not open its log file: {error}", file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
+        _start_log()
         path = config_path()
         if not path.exists():
             try:
