@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -61,7 +62,9 @@ GkDialog {
 
     FileDialog {
         id: files
+        objectName: "exportFile"
         fileMode: FileDialog.SaveFile
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
         defaultSuffix: "zip"; nameFilters: ["Zip (*.zip)"]
         function suggested() {
             const day = Qt.formatDate(new Date(), "yyyy-MM-dd")

@@ -4,7 +4,7 @@ import time
 import zipfile
 
 import pytest
-from PySide6.QtCore import QObject, QUrl
+from PySide6.QtCore import QObject, QStandardPaths, QUrl
 from PySide6.QtGui import QAccessible
 from test_diagnostics_page import go
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
@@ -128,3 +128,9 @@ def test_a_problems_model_action_opens_the_models_section(section):
     section.app.processEvents()
     click(section, "problemAction")
     assert find_control(section, "settingsPage").property("section") == "models"
+
+
+def test_the_save_dialog_starts_in_downloads_and_not_in_the_apps_folder(section):
+    files = section.findChild(QObject, "exportFile")
+    downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+    assert files.property("currentFolder") == QUrl.fromLocalFile(downloads)
