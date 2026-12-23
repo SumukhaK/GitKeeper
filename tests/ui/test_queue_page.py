@@ -1,9 +1,11 @@
 """QueuePage.qml in the real window, on the view model of test_queue_viewmodel."""
 
 import pytest
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, QPointF, Qt, QUrl, Slot
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtTest import QTest
 
+from gitkeeper.relay import live_steps
 from tests.ui.test_qml_accessibility import find_control, load_main_window
 from tests.ui.test_queue_viewmodel import A, B, queue, task  # noqa: F401 - the fixture
 
@@ -178,3 +180,109 @@ def test_the_first_load_shows_three_quiet_rows(queue, open_window, monkeypatch):
     names = [item.objectName() for item in states.childItems() if item.isVisible()]
     assert names.count("queueSkeleton") == 3
     assert note(window) == ""
+
+
+class Browser(QObject):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    @Slot(QUrl)
+    def open(self, url):
+        self.urls.append(url.toString())
+
+
+@pytest.fixture
+def browser():
+    opened = Browser()
+    QDesktopServices.setUrlHandler("https", opened, "open")
+    yield opened.urls
+    QDesktopServices.unsetUrlHandler("https")
+
+
+def focused(window):
+    return window.activeFocusItem().objectName()
+
+
+def test_the_list_works_from_the_keyboard(queue, open_window, browser):  # noqa: F811
+    window = open_window(queue.make())
+    seen = [focused(window)]
+    for key in (Qt.Key.Key_Down, Qt.Key.Key_End, Qt.Key.Key_Up, Qt.Key.Key_Home, Qt.Key.Key_Down):
+        QTest.keyClick(window, key)
+        seen.append(focused(window))
+    assert seen == [f"queueRow{key}" for key in (f"{A}#1", f"{B}#2", f"{B}#4", f"{A}#3")] + [
+        f"queueRow{A}#1",
+        f"queueRow{B}#2",
+    ]
+    QTest.keyClick(window, Qt.Key.Key_Return)
+    assert browser == [f"https://github.com/{B}/issues/2"]
+
+    QTest.keyClick(window, Qt.Key.Key_F, Qt.ControlModifier)
+    assert focused(window) == "queueFilter"
+
+
+def test_focus_stays_in_view_in_a_long_queue(queue, open_window):  # noqa: F811
+    queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 31)], B: []}
+    window = open_window(queue.make())
+    rows = find_control(window, "queueList")
+    rows.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_End)
+    QTest.qWait(20)
+    row = window.activeFocusItem()
+    top = row.mapToItem(rows, QPointF(0, 0)).y()
+    assert row.objectName() == f"queueRow{A}#30"
+    assert top >= 0 and top + row.height() <= rows.height()
+
+
+@pytest.mark.parametrize("way", ["More", "Shift+F10"])
+def test_the_menu_opens_the_issue_and_copies_the_prompt(queue, open_window, browser, way):  # noqa: F811
+    model = queue.make(prompt=lambda found: f"Do {found.title}")
+    window = open_window(model)
+
+    def choose(entry):
+        if way == "More":
+            find_control(window, f"queueMore{A}#3").click()
+        else:
+            find_control(window, "queueList").forceActiveFocus()
+            QTest.keyClick(window, Qt.Key.Key_F10, Qt.ShiftModifier)
+        menu = window.findChild(QObject, "queueMenu")
+        assert menu.property("visible")
+        window.findChild(QObject, entry).triggered.emit()
+        menu.close()
+
+    number = 3 if way == "More" else 1
+    choose("queueMenuOpen")
+    assert browser == [f"https://github.com/{A}/issues/{number}"]
+    choose("queueMenuCopy")
+    assert QGuiApplication.clipboard().text() == f"Do Task {number}"
+    assert find_control(window, "queueNotice").property("text") == "Worker prompt copied"
+
+
+def test_esc_closes_an_open_menu_and_not_the_page(queue, open_window):  # noqa: F811
+    window = open_window(queue.make())
+    find_control(window, f"queueMore{A}#3").click()
+    menu = window.findChild(QObject, "queueMenu")
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+    QTest.qWait(20)
+    assert not menu.property("visible")
+    assert page(window) == PAGES["queue"]
+    assert focused(window) == f"queueRow{A}#3"
+
+
+def test_the_now_row_shows_only_while_a_build_runs(queue, open_window):  # noqa: F811
+    window = open_window(queue.make())
+    assert not visible(window, "queueNow")
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", B, 58, "Show a pairing QR code")
+    try:
+        window._home_view_model.tick()
+        QTest.qWait(20)
+        assert visible(window, "queueNow")
+        card = find_control(window, "queueNow").property("card")
+        assert (card["headline"], card["model"]) == (
+            "Building #58 · Show a pairing QR code",
+            "hy4",
+        )
+    finally:
+        live_steps.end("builder")
+    window._home_view_model.tick()
+    assert not visible(window, "queueNow")
