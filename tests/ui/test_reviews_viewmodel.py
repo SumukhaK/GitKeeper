@@ -200,7 +200,6 @@ def make(
     relay.get_commit_diff.return_value = "+ fox spirit"
     relay.get_pr_comments.return_value = ()
     relay.get_check_state.return_value = relay.checks
-    relay.next_task_issue.return_value = IssueDetails(60, "R15 Config", "Task body", True)
     relay.integration_branch.return_value = "develop"
     relay.get_check_annotations.side_effect = lambda repo, run_id: ("AssertionError: expected fox",)
     relay.get_job_log.return_value = "FoxTest > feeds FAILED\n"

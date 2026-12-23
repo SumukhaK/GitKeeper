@@ -256,14 +256,14 @@ def test_task_candidates_rejects_unexpected_shapes(extra):
         client.task_candidates(REPOSITORY)
 
 
-def test_next_task_issue_is_the_first_candidate_and_never_a_parked_one():
+def test_task_candidates_leave_out_a_parked_task():
     client = _client(
         _Response([_task(60, labels=("task", "queued")), _task(61, open_blockers=1), _task(62)]),
         _Response([]),
         _Response([]),
     )
 
-    assert client.next_task_issue(REPOSITORY) == IssueDetails(61, "Task 61", "Body 61", True)
+    assert [task.number for task in client.task_candidates(REPOSITORY)] == [61, 62]
 
 
 def test_parked_issues_lists_the_open_queued_issues_without_pull_requests():
