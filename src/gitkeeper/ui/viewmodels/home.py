@@ -18,11 +18,7 @@ from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, u
 from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
-from gitkeeper.ui.viewmodels.home_snapshot import (
-    HomeSnapshot,
-    read_snapshot,
-    read_snapshot_from,
-)
+from gitkeeper.ui.viewmodels import home_snapshot
 from gitkeeper.ui.viewmodels.role_cards import builder_card
 
 _MAX_ENTRIES = 200
@@ -237,7 +233,11 @@ class HomeViewModel(QObject):
         self._quota_error = self._quota_updated = self._quota_source = ""
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
-        self._data, self._refresh_running, self._refresh_queue = HomeSnapshot(), False, []
+        self._data, self._refresh_running, self._refresh_queue = (
+            home_snapshot.HomeSnapshot(),
+            False,
+            [],
+        )
         self._next_task = next_task
         self._next_task_async = next_task_async
         self._next_task_interval = next_task_interval
@@ -274,7 +274,7 @@ class HomeViewModel(QObject):
                 self._state, self._status = "paused", "Autopilot off"
         # The one read on this thread: the window isn't open yet and must not start empty.
         self._usage_loaded_at = self._now()
-        self._apply_snapshot(read_snapshot(self._store, *self._reading()))
+        self._apply_snapshot(home_snapshot.read_snapshot(self._store, *self._reading()))
 
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
@@ -416,7 +416,7 @@ class HomeViewModel(QObject):
             return
         self._usage_loaded_at, reading = self._now(), self._reading()
         if not self._quota_async:
-            self._apply_snapshot(read_snapshot(self._store, *reading))
+            self._apply_snapshot(home_snapshot.read_snapshot(self._store, *reading))
             if load_quota is not None:
                 self._apply_quota(load_quota())
             return
@@ -426,7 +426,7 @@ class HomeViewModel(QObject):
         def work() -> None:
             try:
                 if path is not None:
-                    self._store_read.emit(read_snapshot_from(path, *reading))
+                    self._store_read.emit(home_snapshot.read_snapshot_from(path, *reading))
                 if load_quota is not None:
                     self._quota_loaded.emit(load_quota())
             finally:
@@ -441,7 +441,7 @@ class HomeViewModel(QObject):
             self._refresh_queue = []
             self._refresh(next(filter(None, queue), None))
 
-    def _apply_snapshot(self, data: HomeSnapshot | None) -> None:
+    def _apply_snapshot(self, data: home_snapshot.HomeSnapshot | None) -> None:
         """Show what a read found; a failed read keeps the last answer."""
         if data is not None:
             self._data = data

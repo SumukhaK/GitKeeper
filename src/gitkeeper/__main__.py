@@ -366,7 +366,8 @@ def compose(
         translate=translator.text,
     )
     reviews.autopilot_status_posted.connect(home.autopilotStatus)
-    reviews.actionCompleted.connect(home.refreshStore)
+    for store_changed in (reviews.refreshed, reviews.actionCompleted, settings.ladders_changed):
+        store_changed.connect(home.refreshStore)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)

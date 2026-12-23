@@ -1367,9 +1367,9 @@ def real_store(tmp_path):
 def test_the_store_is_read_again_off_the_ui_thread_after_thirty_seconds(real_store, monkeypatch):
     times, threads = [NOW], []
     home = make(store=real_store, times=times, quota_async=True)
-    read = home_module.read_snapshot_from
+    read = home_module.home_snapshot.read_snapshot_from
     monkeypatch.setattr(
-        home_module,
+        home_module.home_snapshot,
         "read_snapshot_from",
         lambda *args: threads.append(threading.current_thread()) or read(*args),
     )
