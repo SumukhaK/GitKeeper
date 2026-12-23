@@ -164,7 +164,10 @@ ColumnLayout {
         }
         BarButton {
             objectName: "queueArrange"; text: t["queuePage.arrange"]
-            onClicked: arrangeMenu.popup(this, width - arrangeMenu.width, height)
+            onClicked: {
+                root.held = ""
+                arrangeMenu.popup(this, width - arrangeMenu.width, height)
+            }
         }
     }
 
