@@ -306,7 +306,8 @@ Item {
                 motionEnabled: root.motionEnabled
                 onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
                     : root.homeViewModel.openReviewsFor(card.repository, card.number)
-                onSecondaryClicked: root.homeViewModel.openReviewsFor(card.repository, card.number)
+                onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
+                    : root.diagnosticsWanted()
             }
         }
 

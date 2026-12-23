@@ -25,6 +25,8 @@ class HomeSnapshot:
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
     failure_problem: Problem | None = None
+    # The newest open problem of each blocked pull request that has one.
+    blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
 
 
@@ -64,6 +66,12 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
             resting=store.resting_models(now),
             failure=failure,
             failure_problem=_build_problem(store, failure),
+            blocked_problems={
+                (repository, number): problem.id
+                for (repository, number), pr in by_pr.items()
+                if pr.phase is Phase.blocked
+                for problem in store.problems(repository=repository, number=number)[:1]
+            },
             usage={row.model: row for row in store.usage_since(since)},
         )
     except (sqlite3.Error, QueueError, ValueError):

@@ -4,6 +4,8 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    // Why a pull request is stuck: its problem's id, or 0 when none is stored.
+    signal whyWanted(int id)
     property var reviewsViewModel
     property var onItsWay: ({})
     property var repositories: []
@@ -137,17 +139,8 @@ Item {
         if (item.phase === "ci_pending") return t["reviews.chip.ciRunning"]
         return t["reviews.chip.upNext"]
     }
-    function blockedReason(item) {
-        // "checks_missing: lint, test" and "size_cap: 624/400" are a code and its details.
-        var reason = item.blocked_reason.split(": ")
-        var size = (reason[1] || "").split("/")
-        return (t["blocked." + reason[0]] || item.blocked_reason)
-            .replace("{checks}", reason.slice(1).join(": "))
-            .replace("{asks}", reason.slice(1).join(": "))
-            .replace("{size}", size[0]).replace("{limit}", size[1] || "")
-    }
     function accessibleName(item) {
-        var line = item.phase === "blocked" ? blockedReason(item) : item.ownerLine
+        var line = item.ownerLine
         if (item.owner === "running") {
             var live = reviewsViewModel.liveReviewer
             var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(live.startedAt)) / 60000))
@@ -327,12 +320,24 @@ Item {
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.text; font.pixelSize: 11
                 }
-                Text {
-                    objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
-                    visible: item.phase === "blocked" && text !== ""
-                    text: root.blockedReason(item)
-                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
-                    color: theme.text; font.pixelSize: 11
+                RowLayout {
+                    visible: item.phase === "blocked" || item.problem > 0
+                    spacing: 8
+                    Text {
+                        objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
+                        text: item.reason
+                        textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+                        color: theme.text; font.pixelSize: 11
+                    }
+                    GkButton {
+                        objectName: "reviewsWhy" + item.pr_number + "Button"
+                        text: t["reviews.why"]; compact: true
+                        property string accessibleLabel: item.phase === "blocked"
+                            ? t["reviews.whyBlocked"].replace("{n}", item.pr_number)
+                            : t["details.about"].replace("{what}", item.reason)
+                        Accessible.name: accessibleLabel
+                        onClicked: root.whyWanted(item.problem)
+                    }
                 }
                 Text {
                     objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true

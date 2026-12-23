@@ -1,7 +1,9 @@
 import os
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
@@ -19,7 +21,7 @@ from PySide6.QtCore import (
     Qt,
     QUrl,
 )
-from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication, QWheelEvent
+from PySide6.QtGui import QAccessible, QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -27,11 +29,13 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
 from tests.ui.test_home_viewmodel import UsageStore
@@ -120,7 +124,10 @@ def load_main_window(
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(
-            review_phase, worker_prompt=review_worker_prompt, autopilot=autopilot
+            review_phase,
+            worker_prompt=review_worker_prompt,
+            autopilot=autopilot,
+            translator=translator,
         )
         reviews_view_model.refresh()
         context.setContextProperty("appReviewsViewModel", reviews_view_model)
@@ -451,6 +458,59 @@ def test_the_reviewer_card_opens_its_pull_request_in_reviews():
     press(window, "reviewerCard", "Primary")
     assert opened == [("repo", 56)]
     engine.deleteLater()
+
+
+@pytest.fixture(params=["Reviews", "Home"])
+def why(request, tmp_path):
+    """The Why? button of a blocked pull request, on Reviews or on the Reviewer card."""
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(PrRecord(REPO, 309, "a" * 40, Phase.blocked, 3, 0, None, "a_new_code"))
+    problems = ProblemsViewModel(store, Translator(), logs=tmp_path / "logs")
+    application, engine, window, _, reviews = load_main_window(home_store=store, problems=problems)
+    window.findChild(QObject, "foxPetButton").click()
+
+    def button():
+        window._home_view_model.refreshStore()
+        application.processEvents()
+        if request.param == "Home":
+            return card_part(window, "reviewerCard", "Secondary")
+        reviews._store.list_active.return_value = store.list_active()
+        reviews._store.problems.side_effect = store.problems
+        reviews.refresh()
+        window.findChild(QObject, "reviewsTabButton").click()
+        application.processEvents()
+        return find_control(window, "reviewsWhy309Button")
+
+    yield SimpleNamespace(button=button, store=store, problems=problems, window=window)
+    engine.deleteLater()
+    application.processEvents()
+    store.close()
+
+
+def test_why_opens_the_newest_problem_of_that_pull_request(why):
+    now = datetime.now(timezone.utc)
+    for number, detail in ((309, "older"), (309, "newer"), (310, "another pull request")):
+        code = "ci.infra" if detail == "older" else "review.failing"
+        values = dict(repository=REPO, number=number, at=now)
+        why.store.record_problem("review", "stopped", code, "", detail, **values)
+    button = why.button()
+    assert button.property("text") == "Why?"
+    name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
+    assert name == "Why is PR 309 blocked"
+
+    QMetaObject.invokeMethod(button, "clicked")
+    QApplication.processEvents()
+
+    assert why.problems.current["detail"] == "newer"
+    assert why.window.findChild(QObject, "problemSheet").property("opened")
+
+
+def test_why_without_a_problem_opens_diagnostics(why):
+    QMetaObject.invokeMethod(why.button(), "clicked")
+    QApplication.processEvents()
+
+    assert find_control(why.window, "diagnosticsPage").property("active")
+    assert why.problems.current == {}
 
 
 def test_the_reviewer_card_starts_gitkeeper():

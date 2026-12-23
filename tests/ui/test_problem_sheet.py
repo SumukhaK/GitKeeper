@@ -13,7 +13,6 @@ from test_qml_accessibility import (
     press,
 )
 
-from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
@@ -34,14 +33,14 @@ def window(tmp_path, request):
         )
     problems = ProblemsViewModel(store, translator, logs=tmp_path / "logs")
     problems.refresh()
-    application, engine, window, _, reviews = load_main_window(
+    application, engine, window, *_ = load_main_window(
         problems=problems, translator=translator, home_store=store
     )
     window.resize(1000, 700)
     window.setProperty("panelVisible", True)
     window.requestActivate()
     application.processEvents()
-    window.problems, window.app, window.reviews = problems, application, reviews
+    window.problems, window.app = problems, application
     yield window
     engine.deleteLater()
     application.processEvents()
@@ -167,46 +166,3 @@ def test_only_an_activity_line_with_a_problem_has_a_details_link(window):
     window.app.processEvents()
 
     assert window.problems.current["id"] == 1
-
-
-@pytest.fixture(params=["Reviews", "Home"])
-def why(window, request):
-    """The Why? button of a blocked pull request, on Reviews or on the Reviewer card."""
-
-    def button(number):
-        store = window.problems._store
-        store.put(PrRecord("o/setu", number, "a" * 40, Phase.blocked, 3, 0, None, "a_new_code"))
-        if request.param == "Home":
-            window._home_view_model.refreshStore()
-            window.app.processEvents()
-            return card_part(window, "reviewerCard", "Secondary")
-        relay = window.reviews._store
-        relay.list_active.return_value = store.list_active()
-        relay.problems.side_effect = store.problems
-        window.reviews.refresh()
-        window.findChild(QObject, "reviewsTabButton").click()
-        window.app.processEvents()
-        return find_control(window, f"reviewsWhy{number}Button")
-
-    return button
-
-
-def test_why_opens_the_newest_problem_of_that_pull_request(window, why):
-    button = why(7)
-    assert button.property("text") == "Why?"
-    name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
-    assert name == "Why is PR 7 blocked"
-
-    QMetaObject.invokeMethod(button, "clicked")
-    window.app.processEvents()
-
-    assert window.problems.current["number"] == 7
-    assert window.findChild(QObject, "problemSheet").property("opened")
-
-
-def test_why_without_a_problem_opens_diagnostics(window, why):
-    QMetaObject.invokeMethod(why(309), "clicked")
-    window.app.processEvents()
-
-    assert find_control(window, "diagnosticsPage").property("active")
-    assert window.problems.current == {}
