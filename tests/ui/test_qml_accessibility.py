@@ -276,6 +276,12 @@ def test_next_task_card_shows_builder_progress():
     assert status.property("visible") is True
     assert status.property("text") == "building with worker-x"
     assert find_control(window, "nextTaskStart").property("enabled") is False
+
+    home._apply_builder("stopped", "")
+    application.processEvents()
+    assert status.property("visible") is True
+    assert status.property("text") == "Stopped by you"
+    assert find_control(window, "nextTaskStart").property("enabled") is True
     engine.deleteLater()
 
 

@@ -30,6 +30,7 @@ _STATUS_KEYS = {
     "autopilot stopped": "autopilot.stopped",
     "autopilot starting": "autopilot.starting",
     "idle: nothing to do": "autopilot.idle",
+    "Stopped. Nothing is running.": "home.nothingRuns",
 }
 
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)

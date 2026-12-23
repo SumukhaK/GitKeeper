@@ -9,7 +9,7 @@ from functools import partial
 
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
-from gitkeeper.relay.opencode import RunResult, run_opencode
+from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
 from gitkeeper.relay.prompts import builder_addendum
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.worker import run_worker
@@ -133,8 +133,11 @@ def build_once(
         )
         at = tick()
         if model is None:
-            if failure == "paused":
-                return "paused"
+            if failure in ("paused", INTERRUPTED):
+                # `output` is why the model before the stop failed, if one did.
+                detail = f"Stopped by you · {output}" if output else "Stopped by you"
+                store.record_event(repository, number, "builder_stopped", detail[-800:], at=at)
+                return f"stopped: {output}" if output else "stopped"
             reason = failure or "no worker ran"
             store.record_event(repository, number, "builder_failed", reason[-800:], at=at)
             return f"failed: {reason}"

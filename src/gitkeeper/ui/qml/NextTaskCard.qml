@@ -101,7 +101,7 @@ Item {
         Label {
             objectName: "nextTaskBuilderStatus"
             Layout.fillWidth: true
-            visible: root.busy || root.builderState === "failed" || root.builderState === "done"
+            visible: root.busy || ["failed", "done", "stopped"].includes(root.builderState)
             text: root.builderState === "starting" ? t["nextTask.starting"] : root.builderMessage
             color: root.builderState === "failed" ? theme.fail : theme.muted
             font.pixelSize: 11; wrapMode: Text.Wrap; elide: Text.ElideRight
