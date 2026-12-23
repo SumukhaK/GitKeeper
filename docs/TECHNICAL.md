@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-20 (v0.1.6). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-23 (v0.1.7). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -305,13 +305,13 @@ which takes the hash algorithm from the server, so they need no change.
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
   reduced or disabled motion; state is always text, never colour alone.
-- **Home** (first tab): Kitsune, the headline, Start/Stop, the next task, the activity log and the usage card
+- **Home** (first tab): Kitsune, the headline, Start/Stop, the Builder and Reviewer cards, the activity log and the usage card
   (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
   fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
   (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
 - **Reviews page:** per PR — Copy review packet · paste box + Record verdict · Re-review · Copy worker
   prompt · Merge (confirm dialog showing the head SHA) · Reset (when blocked) · Copy next task prompt.
-- **Planned from v0.1.7:** [`design/final/`](design/final/README.md).
+- **Planned:** the rest of [`design/final/`](design/final/README.md), in the order of #762.
 
 ## 13. Testing and CI
 
@@ -481,8 +481,9 @@ guess until more are recorded.
 ### UI
 
 The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
-"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. A
-Pause switch stops every model call and merge; it is stored, so it survives a restart.
+"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. The
+**Autopilot** switch in the header panel, like Start and Stop on Home, turns every model call on
+or off; it is stored, so it survives a restart.
 
 ### Model settings (A11, A12)
 

@@ -1,11 +1,19 @@
 import json
 import re
+import time
+import zipfile
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from gitkeeper.relay.opencode import RunResult, build_argv
-from gitkeeper.relay.run_archive import RunArchive, archive_for
+from gitkeeper.relay.run_archive import (
+    RunArchive,
+    archive_for,
+    clear_diagnostics,
+    export_diagnostics,
+)
 from gitkeeper.relay.store import RelayStore
 
 REPO = "SumukhaK/GitKeeper"
@@ -144,3 +152,87 @@ def test_the_owners_settings_decide_what_is_kept(tmp_path) -> None:
     store.set_setting("diagnostics.keep_days", "soon")
     assert archive_for(store).keep_days == 14
     store.close()
+
+
+@pytest.fixture
+def evidence(tmp_path):
+    """A store with one solved and one open problem, two log files and three runs."""
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        for number in (1, 2):
+            store.record_problem(
+                "build", "stopped", "builder.failed", "", "why", number=number, at=START
+            )
+        store.resolve_problem(1, START)
+        logs = tmp_path / "logs"
+        logs.mkdir()
+        (logs / "gitkeeper.log").write_text(f"now {TOKEN}\n", encoding="utf-8")
+        (logs / "gitkeeper.log.1").write_text("before\n", encoding="utf-8")
+        (logs / "other.txt").write_text("not GitKeeper's", encoding="utf-8")
+        for days in (0, 2, 4):
+            save(RunArchive(tmp_path), at=START - timedelta(days=days))
+        yield store, logs
+
+
+@pytest.mark.parametrize("replies", [False, True])
+def test_the_export_holds_what_the_owner_chose_and_no_token(tmp_path, evidence, replies) -> None:
+    store, logs = evidence
+    recent = [name for name in saved(tmp_path) if not name.startswith("20261214")]
+    kinds = ["meta.json", "opencode.log"] + ["events.jsonl", "reply.md"] * replies
+
+    target = export_diagnostics(store, logs, tmp_path, START, include_replies=replies)
+
+    assert target == tmp_path / "gitkeeper-diagnostics-2026-12-18.zip"
+    with zipfile.ZipFile(target) as bundle:
+        texts = {name: bundle.read(name).decode("utf-8") for name in bundle.namelist()}
+    assert sorted(texts) == sorted(
+        ["logs/gitkeeper.log", "logs/gitkeeper.log.1", "problems.json"]
+        + [f"runs/{run}/{kind}" for run in recent for kind in kinds]
+    )
+    assert texts["logs/gitkeeper.log"] == "now [redacted]\n"
+    problems = json.loads(texts["problems.json"])
+    assert [(row["number"], row["resolved_at"] is None) for row in problems] == [
+        (2, True),
+        (1, False),
+    ]
+    assert not any("A reply" in text for text in texts.values()) or replies
+
+
+def test_a_failed_export_leaves_the_old_file_and_no_half_one(tmp_path, evidence, monkeypatch):
+    store, logs = evidence
+    target = tmp_path / "chosen.zip"
+    target.write_text("older", encoding="utf-8")
+
+    def full(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(zipfile.ZipFile, "writestr", full)
+    with pytest.raises(OSError, match="disk full"):
+        export_diagnostics(store, logs, target, START)
+    assert target.read_text(encoding="utf-8") == "older"
+    assert not list(tmp_path.glob("*.part"))
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="Windows cannot change its zone in a test")
+def test_the_export_is_named_after_the_owners_day(tmp_path, evidence, monkeypatch) -> None:
+    store, logs = evidence
+    monkeypatch.setenv("TZ", "IST-5:30")
+    time.tzset()
+    try:
+        target = export_diagnostics(store, logs, tmp_path, START.replace(hour=20))
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert target.name == "gitkeeper-diagnostics-2026-12-19.zip"
+
+
+def test_clear_empties_the_log_and_solves_every_problem(tmp_path, evidence) -> None:
+    store, logs = evidence
+    with (logs / "gitkeeper.log").open("a", encoding="utf-8") as running:
+        clear_diagnostics(store, logs, START)
+        running.write("goes on\n")
+
+    assert (logs / "gitkeeper.log").read_text(encoding="utf-8") == "goes on\n"
+    assert sorted(file.name for file in logs.iterdir()) == ["gitkeeper.log", "other.txt"]
+    assert not (tmp_path / "runs").exists()
+    assert store.open_problem_count() == 0
+    clear_diagnostics(store, logs, START)  # Nothing left is no error.
