@@ -328,6 +328,13 @@ class RelayStore:
     def last_model(self, repo: str, number: int) -> str:
         return self.get_setting(f"last_model/{repo}#{number}", "")
 
+    def set_last_reviewed(self, repo: str, number: int, head_sha: str) -> None:
+        self.set_setting(f"last_reviewed/{repo}#{number}", head_sha)
+
+    def last_reviewed(self, repo: str, number: int) -> str:
+        """The commit this PR's newest recorded verdict is about, or "" when it has none."""
+        return self.get_setting(f"last_reviewed/{repo}#{number}", "")
+
     def set_focus_pr(self, repo: str, number: int) -> None:
         self.set_setting("focus_pr", f"{repo}#{number}")
 

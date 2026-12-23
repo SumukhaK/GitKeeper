@@ -4,6 +4,7 @@ import re
 
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
+from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS
 
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
 _WORDS = re.compile(r"[-_]|(?<=[a-z0-9])(?=[A-Z])")
@@ -28,25 +29,36 @@ def _text(translate, key, **values) -> str:
     return translate(key).format(**values)
 
 
-def _running(translate, now, build) -> dict:
-    elapsed = max(0, int((now - build.started_at).total_seconds()))
-    ago = max(0, int((now - build.at).total_seconds()))
+def _live_values(translate, now, live) -> dict:
+    """The parts that every running model's card has."""
+    elapsed = max(0, int((now - live.started_at).total_seconds()))
+    ago = max(0, int((now - live.at).total_seconds()))
     key = "builder.secondsAgo" if ago < 60 else "builder.minutesAgo"
     ago_text = _text(translate, key, n=ago if ago < 60 else ago // 60)
-    stuck, repo, num = build.stale(now), build.repository, build.number
+    return dict(
+        model=short_name(live.model),
+        repository=live.repository,
+        number=live.number,
+        timer=f"{elapsed // 60}:{elapsed % 60:02d}",
+        edge="working",
+        line=f"{live.text} · {ago_text}",
+    )
+
+
+def _running(translate, now, build) -> dict:
+    num = build.number
     note = ""
     if build.took_over_from:
         note = _text(translate, "builder.tookOver", model=short_name(build.took_over_from))
-    values = dict(model=short_name(build.model), modelNote=note, seal=seal(repo))
-    values |= dict(repository=repo, number=num, timer=f"{elapsed // 60}:{elapsed % 60:02d}")
-    if stuck:
+    values = _live_values(translate, now, build) | dict(modelNote=note)
+    if build.stale(now):
         values |= dict(
             state="stuck", edge="problem", headline=_text(translate, "builder.stuck", n=num)
         )
         values |= dict(line=_text(translate, "builder.stuckLine", timeout=_TIMEOUT))
     else:
-        values |= dict(state="building", edge="working", line=f"{build.text} · {ago_text}")
-        values |= dict(headline=_text(translate, "builder.building", n=num, title=build.title))
+        headline = _text(translate, "builder.building", n=num, title=build.title)
+        values |= dict(state="building", headline=headline)
     return _card(**values)
 
 
@@ -91,3 +103,33 @@ def builder_card(translate, now, live, build_models=(), resting=None, next_task=
     return _card(
         model=first, headline=translate("builder.empty"), line=translate("builder.emptyLine")
     )
+
+
+def reviewer_card(translate, now, live, review_models=(), record=None, points=1):
+    """The Reviewer card's state while a model works; `record` is the pull request it is on."""
+    if live is None:
+        return _card(
+            state="idle",
+            model=short_name(review_models[0]) if review_models else "",
+            headline=translate("reviewer.idle"),
+            line=translate("reviewer.idleLine"),
+        )
+    state, count, limit = "fixing", "reviewer.round", MAX_REVIEW_ROUNDS
+    done = record.review_rounds if record else 1
+    args = dict(n=live.number, title=live.title)
+    if live.kind == "review":
+        state, done = "reviewing", record.review_rounds + 1 if record else 1
+    elif live.kind == "fix_ci":
+        state, count, limit = "fixingCi", "reviewer.attempt", MAX_CI_ATTEMPTS
+        done = record.ci_attempts if record else 1
+    else:
+        key = "reviewer.point" if points == 1 else "reviewer.points"
+        args["points"] = _text(translate, key, n=points)
+    values = _live_values(translate, now, live) | dict(state=state)
+    values["headline"] = _text(translate, f"reviewer.{state}", **args)
+    values["line"] += " · " + _text(translate, count, n=done, max=limit)
+    if state != "reviewing":
+        values["modelNote"] = translate("reviewer.buildModel")
+    if live.stale(now):
+        values |= dict(edge="problem", line=translate("reviewer.stuckLine"))
+    return _card(**values)

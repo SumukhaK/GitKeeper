@@ -23,6 +23,7 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
 from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.diagnostics import logs_dir, setup_logging
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
@@ -428,8 +429,16 @@ def compose(
     return composition
 
 
+def _start_log() -> None:
+    try:
+        setup_logging(logs_dir(), secrets=(GoKey().read(),))
+    except OSError as error:  # GitKeeper is still useful without a log.
+        print(f"GitKeeper could not open its log file: {error}", file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
+        _start_log()
         path = config_path()
         if not path.exists():
             try:

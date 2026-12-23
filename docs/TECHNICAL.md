@@ -124,6 +124,13 @@ judges it. GitKeeper never summarises or edits the diff. Each earlier review tha
 worker prompt is one numbered **Ask**, even when its prompt holds a list. The diff's fence is
 longer than any backtick run inside it, so the diff can't close it.
 
+**Re-reviews are narrower.** Recording a verdict saves the reviewed commit in the store. When the
+head has new commits on top of it, the packet starts with a **Re-review scope** section and gets a
+**Changes since the last review** diff before the full one. Only an open ask, a problem in the fix,
+or something serious anywhere may block; the rest goes in `FOLLOW-UPS:` (§6) and costs no round.
+The packet stays a full review for a first review, the same commit, a rewritten branch, or a diff
+that GitHub can't give or that doesn't fit whole. PR comments never narrow it: anyone can write one.
+
 ## 6. Verdict format
 
 The reviewer ends its reply with exactly one block (defined in `prompts/review.md`):
@@ -205,7 +212,7 @@ place and keeps its data; any other version is refused.
 - `events(repository, number, at, kind, detail)`, append-only, for the PRD metrics (review
   rounds, CI attempts, and later revert detection).
 - `model_rest(model, until)` and `settings(key, value)` (pause switch, saved ladders, the last
-  good model catalog, focus PR). Secrets are not kept here: the optional Go key lives in
+  good model catalog, focus PR, last reviewed commit per PR). Secrets are not kept here: the optional Go key lives in
   Windows Credential Manager (below).
 - `run_usage(at, repository, number, kind, model, input, output, reasoning, cache_read,
   cache_write, cost, outcome)`: one row per review, fix or build call, kept for 90 days (older

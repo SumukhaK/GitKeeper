@@ -19,7 +19,7 @@ from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.role_cards import builder_card
+from gitkeeper.ui.viewmodels.role_cards import builder_card, reviewer_card
 
 _MAX_ENTRIES = 200
 AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
@@ -330,6 +330,7 @@ class HomeViewModel(QObject):
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
+    reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -699,7 +700,7 @@ class HomeViewModel(QObject):
         run = live_steps.current("reviewer") or live_steps.current("builder")
         if self._state != "paused" or run is None:
             return ""
-        text = self.translate(f"home.stopping.{run.kind}")
+        text = self.translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
         return text.format(model=ladder.short_name(run.model), n=run.number)
 
     def _report_stopped(self) -> None:
@@ -729,6 +730,18 @@ class HomeViewModel(QObject):
             return "Your turn · pick models in Settings"
         return self._waiting_headline(active)
 
+    def _make_reviewer_card(self, active) -> dict:
+        live = live_steps.current("reviewer")
+        key = (live.repository, live.number) if live else None
+        return reviewer_card(
+            self.translate,
+            self._utcnow(),
+            live,
+            review_models=self._data.review,
+            record=next((r for r in active if (r.repository, r.number) == key), None),
+            points=self._data.points.get(key, 1),
+        )
+
     @Slot()
     def tick(self) -> None:
         if self._now() - self._usage_loaded_at >= _USAGE_REFRESH:
@@ -755,6 +768,7 @@ class HomeViewModel(QObject):
             next_task=self._next_task_value,
             failure=self._data.failure,
         )
+        self._reviewer_card = self._make_reviewer_card(active)
         self.changed.emit()
         self._report_stopped()
 

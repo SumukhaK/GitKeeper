@@ -104,6 +104,18 @@ class GitHubReads:
         except UnicodeDecodeError:
             raise GitHubResponseError() from None
 
+    def adds_to(self, repository: str, base_sha: str, head_sha: str) -> bool:
+        """Whether head_sha is base_sha plus new commits, with nothing of base_sha dropped."""
+        if any(_SHA_PATTERN.fullmatch(sha) is None for sha in (base_sha, head_sha)):
+            raise GitHubResponseError()
+        payload, _ = self._get(
+            f"{self._repository_url(repository)}/compare/{base_sha}...{head_sha}?per_page=1",
+            not_found_is_missing=True,
+        )
+        if not isinstance(payload, Mapping):
+            raise GitHubResponseError()
+        return payload.get("status") == "ahead"
+
     def get_check_annotations(self, repository: str, check_run_id: int) -> tuple[str, ...]:
         check_run_id = _number(check_run_id)
         payload, _ = self._get(

@@ -91,6 +91,9 @@ class FakeStore:
     def list_active(self):
         return self.active
 
+    def get_prompt(self, repository, number):
+        return self.settings.get(f"prompt {repository}#{number}")
+
     def usage_since(self, since):
         return []
 
@@ -1001,6 +1004,7 @@ def stopping_home():
     ("role", "kind", "model", "headline"),
     [
         ("reviewer", "fix", "hy4", "Stopping… ending the hy4 fix of #628"),
+        ("reviewer", "fix_ci", "hy4", "Stopping… ending the hy4 fix of #628"),
         ("reviewer", "review", "step-5", "Stopping… ending the step-5 review of #628"),
         ("builder", "build", "hy4", "Stopping… ending the hy4 build of #628"),
     ],
