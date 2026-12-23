@@ -1,11 +1,14 @@
 """QueuePage.qml in the real window, on the view model of test_queue_viewmodel."""
 
+from dataclasses import replace
+
 import pytest
 from PySide6.QtCore import QObject, QPointF, Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay import live_steps
+from tests.ui.test_home_viewmodel import next_task
 from tests.ui.test_qml_accessibility import find_control, load_main_window
 from tests.ui.test_queue_viewmodel import A, B, queue, task  # noqa: F401 - the fixture
 
@@ -68,13 +71,15 @@ def test_the_shortcut_opens_the_queue_and_the_rows_follow_both_layouts(queue, op
     ]
 
 
-@pytest.mark.parametrize("leave", ["Back", "Esc"])
+@pytest.mark.parametrize("leave", ["Back", "Esc", "Home tab"])
 def test_back_and_esc_return_to_home_and_look_up_the_next_task(queue, open_window, leave):  # noqa: F811
     lookups = []
     window = open_window(queue.make(), home_next_task=lambda: lookups.append(1))
     before = len(lookups)
     if leave == "Back":
         find_control(window, "queueBack").click()
+    elif leave == "Home tab":
+        find_control(window, "homeTabButton").click()
     else:
         QTest.keyClick(window, Qt.Key.Key_Escape)
     assert page(window) == PAGES["home"]
@@ -300,3 +305,19 @@ def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa:
     QTest.qWait(20)
     assert rows.property("contentY") == 600
     assert find_control(window, f"queueRow{A}#12").isVisible()
+
+
+@pytest.mark.parametrize("part", ["roleCardSecondary", "roleCardLine"])
+def test_the_builder_card_opens_the_queue(queue, open_window, part):  # noqa: F811
+    window = open_window(queue.make(), press=False)
+    home = window._home_view_model
+    home._state = "working"
+    home._next_task_value = replace(next_task(), following=((B, 4),), queue_count=4)
+    home.tick()
+    QTest.qWait(20)
+    card = find_control(window, "builderCard")
+    control = card.findChild(QObject, part)
+    assert control.property("text") == ("Queue · 4" if "Sec" in part else "Then beta #4")
+    at = control.mapToScene(QPointF(8, 8)).toPoint()
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, at)
+    assert page(window) == PAGES["queue"]

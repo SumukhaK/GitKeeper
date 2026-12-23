@@ -93,16 +93,16 @@ SETUP = {
 }
 ROWS = """\
 stuck|stuck|hy4||SD|setu-desktop|58|#58 may be stuck|\
-No sign of life for 5 min · stops at 30 min|11:02|problem||
+No sign of life for 5 min · stops at 30 min|11:02|problem||Queue
 building|building|hy4||SD|setu-desktop|58|Building #58 · Show a pairing QR code|\
-Editing DevicesPage.tsx · 8 s ago|6:12|working||
+Editing DevicesPage.tsx · 8 s ago|6:12|working||Queue
 stopped|stopped|||SD|setu-desktop|58|The build of #58 stopped|\
-Every build model ran out of time||problem||
-resting|resting|||||0|Models back at 22:40|Every build model reached its limit||none||
+Every build model ran out of time||problem||Queue
+resting|resting|||||0|Models back at 22:40|Every build model reached its limit||none||Queue
 waiting|waiting|||SM|setu-mobile|63|Waiting on #61 · every task is blocked|\
-Reorder or unblock a task in the queue||none||
+Reorder or unblock a task in the queue||none||Queue
 ready|ready|hy4||SM|setu-mobile|306|Next up #306 · Connected desktops|\
-On branch feature/306-connected-desktops||none|Start builder|Copy worker prompt
+On branch feature/306-connected-desktops||none|Start builder|Queue
 empty|empty|hy4||||0|Nothing to build|Label an issue “task” and it joins the queue||none||\
 """
 EXPECTED = dict(row.split("|", 1) for row in ROWS.splitlines())
@@ -138,6 +138,7 @@ def test_a_ready_card_says_what_follows_or_was_skipped(card, following, skipped,
     assert (off["line"], off["thenLine"]) == ("Autopilot is off. Turn it on to build.", "")
     building = card(next_task=ready, live=STEP).builderCard
     assert (building["state"], building["queueCount"]) == ("building", 7)
+    assert building["secondary"] == result["secondary"] == "Queue · 7"
 
 
 @pytest.mark.parametrize(
@@ -160,17 +161,16 @@ def test_the_builder_card_says_why_no_build_can_start(
     home._state, home._builder_state = state, builder
     home.tick()
     result = home.builderCard
-    copy = "Copy worker prompt" if prompt else ""
-    assert (result["primary"], result["secondary"]) == ("", copy)
+    assert (result["primary"], result["secondary"]) == ("", "Queue")
     assert result["line"] == (LINE if failure else reason)
 
 
 def test_a_failed_build_can_be_followed_by_the_next_one(card):
     result = card(next_task=task(), failure=FAILURE).builderCard
     assert (result["state"], result["number"], result["line"]) == ("stopped", 58, LINE)
-    assert (result["primary"], result["secondary"]) == ("Start builder", "Copy worker prompt")
+    assert (result["primary"], result["secondary"]) == ("Start builder", "Queue")
     waiting = card(next_task=task(63, (61,)), failure=FAILURE).builderCard
-    assert (waiting["primary"], waiting["secondary"]) == ("", "")
+    assert (waiting["primary"], waiting["secondary"]) == ("", "Queue")
 
 
 def test_a_failed_lookup_is_not_nothing_to_build(card):
@@ -205,7 +205,7 @@ def test_running_card_branches_and_language(card):
     assert ready["headline"] == german.message("builder.ready", {"n": 306, "title": task().title})
     assert ready["line"] == german.message("builder.readyLine", {"branch": task().branch})
     assert ready["primary"] == german.text("nextTask.start")
-    assert ready["secondary"] == german.text("reviews.action.workerPrompt")
+    assert ready["secondary"] == german.text("queuePage.title")
     live = replace(STEP, at=NOW - timedelta(minutes=5), took_over_from="opencode-go/hy4")
     stuck = card(live=live, translator=german).builderCard
     assert stuck["line"] == german.message("builder.stuckLine", {"timeout": 30})

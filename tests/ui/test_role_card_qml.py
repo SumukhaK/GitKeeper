@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject, QPoint, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QAccessible, QColor
 from PySide6.QtQml import QQmlProperty
 from PySide6.QtQuick import QQuickView
@@ -44,7 +44,7 @@ NEXT_UP = EMPTY | dict(
     headline="Next up #306 · Connected desktops",
     line="On branch feature/306-connected-desktops",
     primary="Start builder",
-    secondary="Copy worker prompt",
+    secondary="Queue · 7",
 )
 MERGE = EMPTY | dict(
     model="step-5",
@@ -181,6 +181,21 @@ def test_tab_goes_from_the_card_to_its_buttons_and_a_click_is_a_signal(show):
         assert part(root, button).property("activeFocus") is True
         QTest.keyClick(view, Qt.Key.Key_Space)
     assert clicks == ["primary", "secondary"]
+
+
+def test_the_then_line_opens_with_a_click_or_enter_and_other_lines_do_not(show):
+    for then, count in (("Then gitkeeper #521", 2), ("", 0)):
+        view, root = show(card=NEXT_UP | {"thenLine": then})
+        clicks = []
+        root.thenClicked.connect(lambda seen=clicks: seen.append(1))
+        line = part(root, "Line")
+        QTest.mouseClick(view, Qt.LeftButton, pos=line.mapToScene(QPointF(5, 5)).toPoint())
+        root.forceActiveFocus()
+        QTest.keyClick(view, Qt.Key.Key_Tab)
+        assert line.property("activeFocus") is bool(then)
+        if then:
+            QTest.keyClick(view, Qt.Key.Key_Return)
+        assert len(clicks) == count
 
 
 def test_the_narrowest_card_keeps_its_buttons_inside(show):
