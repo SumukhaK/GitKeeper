@@ -1,3 +1,4 @@
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ from gitkeeper.relay.poller import (
     poll_error_line,
 )
 from gitkeeper.relay.state import Phase, PrRecord, owner_reset
+from gitkeeper.relay.store import RelayStore
 
 REPO = "SumukhaK/Setu-mobile"
 OTHER_REPO = "SumukhaK/Setu-web"
@@ -284,6 +286,26 @@ def test_a_done_pr_on_the_open_list_stays_done_when_merged_or_closed(closed):
     assert store.get(REPO, 42) is current
     assert result.changed == ()
     assert result.merged == ()
+
+
+@pytest.mark.parametrize(
+    ("on_github", "left"),
+    [({"is_open": False, "is_merged": True}, 0), ({"is_open": False}, 0), ({}, 1)],
+    ids=["merged", "closed", "still open"],
+)
+def test_a_pr_finished_on_github_has_no_open_problems(tmp_path, on_github, left):
+    github = FakeGitHub()
+    github.pulls[REPO] = []
+    github.details[(REPO, 42)] = details(**on_github)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.put(record(phase=Phase.blocked, blocked_reason="review_failing"))
+        store.record_problem(
+            "review", "stopped", "review.failing", "", "", repository=REPO, number=42, at=NOW
+        )
+
+        poller(github, store)[0].poll_once()
+
+        assert store.open_problem_count() == left
 
 
 def test_a_merge_during_a_poll_keeps_the_pr_done_and_is_not_logged_twice():
