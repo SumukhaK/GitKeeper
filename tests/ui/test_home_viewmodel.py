@@ -1423,7 +1423,14 @@ def test_a_finished_build_leaves_the_card_before_the_next_read():
     assert home.builderCard["state"] == "empty"
 
 
-def run_steps(build, kind):
+@pytest.fixture
+def run_steps():
+    yield _run_steps
+    live_steps.end("builder")
+    live_steps.end("reviewer")
+
+
+def _run_steps(build, kind):
     if build:
         live_steps.begin_run("builder", "build", "opencode-go/hy4", "repo", 58, "Title")
     if kind:
@@ -1443,7 +1450,7 @@ FOOTERS = {
 
 
 @pytest.mark.parametrize("case", FOOTERS)
-def test_the_footer_says_what_runs(case):
+def test_the_footer_says_what_runs(run_steps, case):
     build, kind, expected = FOOTERS[case]
     run_steps(build, kind)
     home = headline_home()
@@ -1451,14 +1458,14 @@ def test_the_footer_says_what_runs(case):
     assert home.footer == expected
 
 
-def test_the_footer_and_home_agree_while_a_stop_ends_the_run():
+def test_the_footer_and_home_agree_while_a_stop_ends_the_run(run_steps):
     run_steps(False, "review")
     home = headline_home(autopilot_on=False)
     home.tick()
     assert home.footer == home.headline == "Stopping… ending the step-5 review of #606"
 
 
-def test_the_footer_speaks_the_chosen_language():
+def test_the_footer_speaks_the_chosen_language(run_steps):
     run_steps(True, "fix_ci")
     german = Translator()
     german.set_language("de")
@@ -1467,7 +1474,7 @@ def test_the_footer_speaks_the_chosen_language():
     )
 
 
-def test_the_footer_changes_only_while_something_runs():
+def test_the_footer_changes_only_while_something_runs(run_steps):
     run_steps(True, "")
     home = headline_home()
     changes = []

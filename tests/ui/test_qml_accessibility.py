@@ -2009,7 +2009,7 @@ def test_owner_strings_are_in_every_language():
 def test_the_footer_follows_a_run_under_every_tab():
     application, engine, window, *_ = load_main_window(Phase.review_needed)
     window.findChild(QObject, "foxPetButton").click()
-    click(window, "handscrollReviewsTab")
+    click(window, "reviewsTabButton")
     footer = find_control(window, "panelAutopilotStatus")
     assert footer.property("text") == window._home_view_model.headline
     live_steps.begin_run("builder", "build", "opencode-go/hy4", "repo", 58, "Title")
