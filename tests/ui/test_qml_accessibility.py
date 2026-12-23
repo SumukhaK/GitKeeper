@@ -1274,10 +1274,10 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
         background = combo.property("background")
 
         fill = QColor(combo.property("controlFill"))
-        assert fill == QColor("#17171A"), object_name
+        assert fill == QColor("#1E1E1C"), object_name
         assert QColor(background.property("color")) == fill, object_name
         assert background.property("radius") == 6, object_name
-        assert QColor(combo.property("chevronInk")) == QColor("#9C9CA3"), object_name
+        assert QColor(combo.property("chevronInk")) == QColor("#A9A398"), object_name
         assert combo.property("indicator").property("source") is None, object_name
         assert combo.property("implicitHeight") == 40, object_name
 
@@ -1733,7 +1733,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"pass": "#3fb950", "accent": "#ff6b2c", "fail": "#f85149", "hairline": "#1f1f23"}
+OWNER_EDGE = {"pass": "#9dbb86", "accent": "#ff6b2c", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
