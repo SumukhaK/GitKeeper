@@ -516,7 +516,8 @@ body. A reply without proof says so in the PR.
 
 It never merges, never pushes the default branch, and never edits docs/status or guardrails.
 Paused/off refuses; a worker error or no commit opens no PR and reports the
-reason. The claim exists only while a build runs; evidence (branch, model, PR, reason) lives in
+reason. The claim exists only while a build runs, so one found at startup is recorded as a build
+that GitKeeper's exit cut off (`builder_failed`); evidence (branch, model, PR, reason) lives in
 the event log.
 
 A build that was cut off, for example by the time limit, keeps its folder. The next Start on the
