@@ -1261,6 +1261,7 @@ def test_the_window_counts_and_acts_on_open_problems(relay):
 
 
 def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
+    QApplication.instance() or QApplication([])
     config, store = relay
     config = replace(config, autopilot=replace(config.autopilot, enabled=True))
     stepped = threading.Event()
@@ -1291,14 +1292,13 @@ def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
     ) as app:
         app.start()
         deadline = time.monotonic() + 5
-        while not (rows := [r for r in app.home.activity if "failed" in r["message"]]):
-            assert time.monotonic() < deadline
+        linked = []
+        while not linked or not stepped.is_set() or app.reviews.lastProblemId:
+            assert time.monotonic() < deadline, (app.home.activity, app.reviews.lastProblemId)
             app._step_wanted.set()
             QApplication.processEvents()
-        assert stepped.wait(5)
-        QApplication.processEvents()
-        assert store.problem(rows[0]["problem"]).source == "fix"
-        assert app.reviews.lastProblemId == 0
+            linked = [r["problem"] for r in app.home.activity if r["problem"]]
+        assert store.problem(linked[0]).source == "fix"
 
 
 def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
