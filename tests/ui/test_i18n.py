@@ -486,8 +486,8 @@ def test_every_failure_has_a_title_and_a_next_step(language):
         assert not re.search(r"\w_\w|[a-z]\.[a-z]|Error\b", text), f"{key} holds a code: {text}"
     assert english["problem.review.asks_missing.title"] == "A review reply skipped an earlier ask"
     assert english["problem.review.asks_missing.step"] == (
-        "Press Start to resume. If it keeps happening with this model, move it down the review "
-        "ladder."
+        "Press Reset to review again. If it keeps happening with this model, move it down the "
+        "review ladder."
     )
     assert "Press Start to resume" in english["problem.crash.thread.step"]
     assert "restart" not in english["problem.crash.thread.step"].lower()
