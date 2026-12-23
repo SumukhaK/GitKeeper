@@ -149,15 +149,16 @@ def test_only_an_activity_line_with_a_problem_has_a_details_link(window):
     home.append("INFO", "a normal line")
     rows = find_control(window, "homeActivity")
     QMetaObject.invokeMethod(rows, "forceLayout")  # Else it makes its rows at the next drawing.
-    links = [
-        find_visual_child(rows.itemAtIndex(index), "homeActivityDetails")
-        for index in range(rows.property("count"))
+    found = [
+        find_visual_child(row, "homeActivityDetails")
+        for row in sorted(rows.property("contentItem").childItems(), key=lambda row: row.y())
     ]
-    assert [link.property("visible") for link in links[-2:]] == [True, False]
-    name = QAccessible.queryAccessibleInterface(links[-2]).text(QAccessible.Text.Name)
+    links = [link for link in found if link is not None]
+    assert [link.property("visible") for link in links] == [True, False]
+    name = QAccessible.queryAccessibleInterface(links[0]).text(QAccessible.Text.Name)
     assert name == "Details: Autopilot stopped: Something went wrong."
 
-    QMetaObject.invokeMethod(links[-2], "clicked")
+    QMetaObject.invokeMethod(links[0], "clicked")
     window.app.processEvents()
 
     assert window.problems.current["id"] == 1
