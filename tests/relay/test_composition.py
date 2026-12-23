@@ -24,6 +24,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import TaskCandidate
+from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
@@ -986,7 +987,55 @@ def test_compose_offers_the_oldest_ready_task_of_the_configured_repositories(rel
     assert "Scope" in task.prompt
 
 
-def test_the_next_task_names_an_unreadable_repository_only_when_nothing_else_is_found():
+def test_the_next_task_follows_the_saved_order_after_a_restart(relay):
+    _, store = relay
+    other = "SumukhaK/GitKeeper"
+    found = {
+        REPO: [
+            TaskCandidate(REPO, number, "Task", "", f"2026-12-0{number}T09:00:00Z", 0)
+            for number in (1, 2, 3)
+        ],
+        other: GitHubUnavailable(),
+    }
+
+    def candidates(repository):
+        if isinstance(found[repository], Exception):
+            raise found[repository]
+        return found[repository]
+
+    github = github_client()
+    github.task_candidates.side_effect = candidates
+    next_task = _next_task_finder(Config(OWNER, (REPO, other), {}), github, {}, store.path)
+    store.save_queue(QueueState(((other, 9), (REPO, 3), (REPO, 5), (REPO, 1))))
+
+    assert next_task().number == 3
+
+    with closing(RelayStore(store.path)) as reopened:
+        saved = reopened.load_queue()
+    # 5 was closed, 2 is new, and 9 stays because its repository could not be read.
+    assert saved.sequence == ((other, 9), (REPO, 3), (REPO, 1), (REPO, 2))
+    assert saved.group_order == (REPO, other)
+
+
+def test_the_queue_is_saved_only_when_it_changed(relay, monkeypatch):
+    _, store = relay
+    github = github_client()
+    github.task_candidates.return_value = [TaskCandidate(REPO, 1, "Task", "", "2026-12-01", 0)]
+    next_task = _next_task_finder(Config(OWNER, (REPO,), {}), github, {}, store.path)
+    saves = []
+    save = RelayStore.save_queue
+    monkeypatch.setattr(
+        RelayStore, "save_queue", lambda self, state: (saves.append(state), save(self, state))
+    )
+
+    next_task()
+    next_task()
+
+    assert [state.sequence for state in saves] == [((REPO, 1),)]
+
+
+def test_the_next_task_names_an_unreadable_repository_only_when_nothing_else_is_found(relay):
+    _, store = relay
     other = "SumukhaK/GitKeeper"
     task = TaskCandidate(other, 60, "Task", "Body", "2026-12-14T09:00:00Z", 0)
     found = {REPO: GitHubUnavailable(), other: [task]}
@@ -998,7 +1047,7 @@ def test_the_next_task_names_an_unreadable_repository_only_when_nothing_else_is_
         return found[repository]
 
     github.task_candidates.side_effect = candidates
-    next_task = _next_task_finder(Config(OWNER, (REPO, other), {}), github, {})
+    next_task = _next_task_finder(Config(OWNER, (REPO, other), {}), github, {}, store.path)
 
     assert next_task().number == 60
 
