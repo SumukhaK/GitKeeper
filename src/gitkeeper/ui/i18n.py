@@ -142,6 +142,9 @@ _ENGLISH = {
     "settings.notInPlan": "not in your model list",
     "settings.moveUp": "Move up",
     "settings.moveDown": "Move down",
+    "settings.moveUpNamed": "Move {name} up",
+    "settings.moveDownNamed": "Move {name} down",
+    "settings.removeNamed": "Remove {name}",
     "settings.addModel": "Add model",
     "settings.fixModels": "Fix models",
     "settings.refresh": "Refresh",
@@ -289,6 +292,14 @@ _ENGLISH = {
     "config.prNumber": "The pull request number is missing or invalid.",
     "config.checksPerRepository": (
         "required_checks must contain non-empty names for every repository."
+    ),
+    "config.checksUnwatched": (
+        "required_checks names {repository}, which is not watched. In config.toml, add it "
+        "to repositories or delete its line under [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks has no line for {repository}, so its checks are missing. In "
+        "config.toml, add one under [required_checks]; [] means no checks."
     ),
     "config.ownerLogin": "owner must be a valid GitHub login.",
     "config.models": "{field} must be non-empty unique provider/model strings.",
@@ -461,6 +472,9 @@ _SPANISH = {
     "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUp": "Subir",
     "settings.moveDown": "Bajar",
+    "settings.moveUpNamed": "Subir {name}",
+    "settings.moveDownNamed": "Bajar {name}",
+    "settings.removeNamed": "Quitar {name}",
     "settings.addModel": "Añadir modelo",
     "settings.fixModels": "Modelos de arreglo",
     "settings.refresh": "Actualizar",
@@ -622,6 +636,14 @@ _SPANISH = {
     "config.prNumber": "Falta el número de pull request o no es válido.",
     "config.checksPerRepository": (
         "required_checks debe contener nombres no vacíos para cada repositorio."
+    ),
+    "config.checksUnwatched": (
+        "required_checks nombra {repository}, que no se vigila. En config.toml, añádelo "
+        "a repositories o borra su línea en [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks no tiene ninguna línea para {repository}: faltan sus comprobaciones. "
+        "En config.toml, añade una en [required_checks]; [] significa sin comprobaciones."
     ),
     "config.ownerLogin": "owner debe ser un inicio de sesión de GitHub válido.",
     "config.models": "{field} debe contener cadenas proveedor/modelo únicas y no vacías.",
@@ -792,6 +814,9 @@ _FRENCH = {
     "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUp": "Monter",
     "settings.moveDown": "Descendre",
+    "settings.moveUpNamed": "Monter {name}",
+    "settings.moveDownNamed": "Descendre {name}",
+    "settings.removeNamed": "Retirer {name}",
     "settings.addModel": "Ajouter un modèle",
     "settings.fixModels": "Modèles de correction",
     "settings.refresh": "Actualiser",
@@ -953,6 +978,14 @@ _FRENCH = {
     "config.prNumber": "Le numéro de pull request manque ou n'est pas valide.",
     "config.checksPerRepository": (
         "required_checks doit contenir des noms non vides pour chaque dépôt."
+    ),
+    "config.checksUnwatched": (
+        "required_checks cite {repository}, qui n’est pas surveillé. Dans config.toml, "
+        "ajoutez-le à repositories ou supprimez sa ligne sous [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks n’a pas de ligne pour {repository} : ses vérifications manquent. "
+        "Dans config.toml, ajoutez-en une sous [required_checks] ; [] signifie aucune."
     ),
     "config.ownerLogin": "owner doit être un identifiant GitHub valide.",
     "config.models": "{field} doit contenir des chaînes fournisseur/modèle uniques.",
@@ -1118,6 +1151,9 @@ _GERMAN = {
     "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUp": "Nach oben",
     "settings.moveDown": "Nach unten",
+    "settings.moveUpNamed": "{name} nach oben",
+    "settings.moveDownNamed": "{name} nach unten",
+    "settings.removeNamed": "{name} entfernen",
     "settings.addModel": "Modell hinzufügen",
     "settings.fixModels": "Fix-Modelle",
     "settings.refresh": "Aktualisieren",
@@ -1282,6 +1318,14 @@ _GERMAN = {
     "config.urlKinds": "Nur Repository-, tree- oder Pull-Request-URLs werden akzeptiert.",
     "config.prNumber": "Die Pull-Request-Nummer fehlt oder ist ungültig.",
     "config.checksPerRepository": "required_checks braucht nicht-leere Namen für jedes Repository.",
+    "config.checksUnwatched": (
+        "required_checks nennt {repository}, das nicht überwacht wird. Trage es in config.toml "
+        "unter repositories ein oder lösche seine Zeile unter [required_checks]."
+    ),
+    "config.checksMissing": (
+        "required_checks hat keine Zeile für {repository}, seine Prüfungen fehlen. Ergänze in "
+        "config.toml eine unter [required_checks]; [] heißt keine Prüfungen."
+    ),
     "config.ownerLogin": "owner muss ein gültiger GitHub-Login sein.",
     "config.models": "{field} braucht nicht-leere, eindeutige Anbieter/Modell-Strings.",
     "tray.show": "GitKeeper anzeigen",
@@ -1435,6 +1479,9 @@ _CHINESE = {
     "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUp": "上移",
     "settings.moveDown": "下移",
+    "settings.moveUpNamed": "上移 {name}",
+    "settings.moveDownNamed": "下移 {name}",
+    "settings.removeNamed": "移除 {name}",
     "settings.addModel": "添加模型",
     "settings.fixModels": "修复模型",
     "settings.refresh": "刷新",
@@ -1563,6 +1610,14 @@ _CHINESE = {
     "config.urlKinds": "只接受仓库、tree 或 pull request URL。",
     "config.prNumber": "缺少 pull request 编号或编号无效。",
     "config.checksPerRepository": "required_checks 必须为每个仓库提供非空名称。",
+    "config.checksUnwatched": (
+        "required_checks 中的 {repository} 未被监视。请在 config.toml 中将其加入 repositories，"
+        "或删除 [required_checks] 下对应的行。"
+    ),
+    "config.checksMissing": (
+        "required_checks 中没有 {repository} 的行，缺少其检查。请在 config.toml 的 "
+        "[required_checks] 下添加一行；[] 表示没有检查。"
+    ),
     "config.ownerLogin": "owner 必须是有效的 GitHub 登录名。",
     "config.models": "{field} 必须是非空且唯一的 提供方/模型 字符串。",
     "tray.show": "显示 GitKeeper",

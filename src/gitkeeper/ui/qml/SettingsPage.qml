@@ -110,7 +110,7 @@ Item {
                             GkButton {
                                 objectName: "settingsRepositoryRemove" + index
                                 text: t["settings.remove"]; tone: "secondary"; compact: true
-                                property string accessibleLabel: "Remove " + modelData.name
+                                property string accessibleLabel: t["settings.removeNamed"].replace("{name}", modelData.name)
                                 Accessible.name: accessibleLabel
                                 onClicked: root.settingsViewModel.removeRepository(modelData.name)
                             }
@@ -119,13 +119,13 @@ Item {
                 }
                 GkField {
                     id: repositoryInput; objectName: "settingsRepositoryInput"
-                    property string accessibleLabel: "Repository or pull request URL"
+                    property string accessibleLabel: t["setup.repository"]
                     Accessible.name: accessibleLabel
                     placeholderText: t["settings.repositoryPlaceholder"]
                 }
                 GkField {
                     id: repositoryChecks; objectName: "settingsRepositoryChecksInput"
-                    property string accessibleLabel: "Required check names"
+                    property string accessibleLabel: t["setup.checks"]
                     Accessible.name: accessibleLabel
                     placeholderText: t["settings.checksPlaceholder"]
                     enabled: !repositoryNoChecks.checked
@@ -141,8 +141,6 @@ Item {
                 GkButton {
                     objectName: "settingsRepositoryAdd"
                     text: t["settings.addRepository"]
-                    property string accessibleLabel: "Add the repository"
-                    Accessible.name: accessibleLabel
                     tone: "primary"; compact: true
                     onClicked: root.settingsViewModel.addRepository(
                         repositoryInput.text, repositoryChecks.text)
@@ -190,20 +188,18 @@ Item {
                     spacing: 6
                     GkButton {
                         objectName: "settingsRefreshConnections"; text: t["settings.checkAgain"]
-                        property string accessibleLabel: "Check the GitHub and OpenCode connections"
+                        property string accessibleLabel: t["settings.connections"] + ": " + text
                         Accessible.name: accessibleLabel; tone: "secondary"; compact: true
                         onClicked: root.settingsViewModel.refreshConnections()
                     }
                     GkButton {
                         objectName: "settingsSignIn"; text: t["settings.signIn"]
-                        property string accessibleLabel: "Open a terminal to sign in"
-                        Accessible.name: accessibleLabel; tone: "primary"; compact: true
+                        tone: "primary"; compact: true
                         onClicked: root.settingsViewModel.signIn()
                     }
                     GkButton {
                         objectName: "settingsSignOut"; text: t["settings.signOut"]
-                        property string accessibleLabel: "Sign out of the GitHub CLI"
-                        Accessible.name: accessibleLabel; tone: "danger"; compact: true
+                        tone: "danger"; compact: true
                         implicitHeight: 32; onClicked: signOutDialog.open()
                     }
                 }
@@ -312,8 +308,6 @@ Item {
                     GkButton {
                         objectName: "settingsCheckUpdates"
                         text: t["settings.checkForUpdates"]
-                        property string accessibleLabel: "Check for updates"
-                        Accessible.name: accessibleLabel
                         tone: "secondary"
                         compact: true
                         enabled: root.settingsViewModel && !root.settingsViewModel.updateBusy
@@ -323,8 +317,6 @@ Item {
                     GkButton {
                         objectName: "settingsUpdateNow"
                         text: t["settings.updateNow"]
-                        property string accessibleLabel: "Update GitKeeper now"
-                        Accessible.name: accessibleLabel
                         tone: "primary"
                         compact: true
                         visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
@@ -336,8 +328,6 @@ Item {
                     GkButton {
                         objectName: "settingsOpenRelease"
                         text: t["settings.openRelease"]
-                        property string accessibleLabel: "Open the GitKeeper release page"
-                        Accessible.name: accessibleLabel
                         tone: "primary"
                         compact: true
                         visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
@@ -438,7 +428,6 @@ Item {
                     model: root.settingsViewModel ? root.settingsViewModel.reviewModels : []
                     delegate: RowLayout {
                         objectName: "settingsReviewModel" + index
-                        property string accessibleLabel: "Review models model " + modelData.id
                         spacing: 4
                         Layout.fillWidth: true
 
@@ -464,7 +453,7 @@ Item {
                             compact: true
                             objectName: "settingsReviewMoveUp" + index
                             text: t["settings.moveUp"]
-                            property string accessibleLabel: "Review models move up " + modelData.id
+                            property string accessibleLabel: t["settings.moveUpNamed"].replace("{name}", modelData.id)
                             enabled: index > 0
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.moveModel("review", index, -1)
@@ -474,7 +463,7 @@ Item {
                             compact: true
                             objectName: "settingsReviewMoveDown" + index
                             text: t["settings.moveDown"]
-                            property string accessibleLabel: "Review models move down " + modelData.id
+                            property string accessibleLabel: t["settings.moveDownNamed"].replace("{name}", modelData.id)
                             enabled: index
                                 < (root.settingsViewModel ? root.settingsViewModel.reviewModels.length - 1 : 0)
                             Accessible.name: accessibleLabel
@@ -485,7 +474,7 @@ Item {
                             compact: true
                             objectName: "settingsReviewRemove" + index
                             text: t["settings.remove"]
-                            property string accessibleLabel: "Review models remove " + modelData.id
+                            property string accessibleLabel: t["settings.removeNamed"].replace("{name}", modelData.id)
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.removeModel("review", index)
                         }
@@ -502,7 +491,7 @@ Item {
                 GkComboBox {
                     objectName: "settingsReviewAdd"
                     implicitContentWidthPolicy: ComboBox.WidestText
-                    property string accessibleLabel: "Add a review model"
+                    property string accessibleLabel: t["settings.reviewModels"] + ": " + t["settings.addModel"]
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
                     Accessible.name: accessibleLabel
@@ -521,7 +510,6 @@ Item {
                     model: root.settingsViewModel ? root.settingsViewModel.workerModels : []
                     delegate: RowLayout {
                         objectName: "settingsWorkerModel" + index
-                        property string accessibleLabel: "Fix models model " + modelData.id
                         spacing: 4
                         Layout.fillWidth: true
 
@@ -547,7 +535,7 @@ Item {
                             compact: true
                             objectName: "settingsWorkerMoveUp" + index
                             text: t["settings.moveUp"]
-                            property string accessibleLabel: "Fix models move up " + modelData.id
+                            property string accessibleLabel: t["settings.moveUpNamed"].replace("{name}", modelData.id)
                             enabled: index > 0
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.moveModel("worker", index, -1)
@@ -557,7 +545,7 @@ Item {
                             compact: true
                             objectName: "settingsWorkerMoveDown" + index
                             text: t["settings.moveDown"]
-                            property string accessibleLabel: "Fix models move down " + modelData.id
+                            property string accessibleLabel: t["settings.moveDownNamed"].replace("{name}", modelData.id)
                             enabled: index
                                 < (root.settingsViewModel ? root.settingsViewModel.workerModels.length - 1 : 0)
                             Accessible.name: accessibleLabel
@@ -568,7 +556,7 @@ Item {
                             compact: true
                             objectName: "settingsWorkerRemove" + index
                             text: t["settings.remove"]
-                            property string accessibleLabel: "Fix models remove " + modelData.id
+                            property string accessibleLabel: t["settings.removeNamed"].replace("{name}", modelData.id)
                             Accessible.name: accessibleLabel
                             onClicked: root.settingsViewModel.removeModel("worker", index)
                         }
@@ -585,7 +573,7 @@ Item {
                 GkComboBox {
                     objectName: "settingsWorkerAdd"
                     implicitContentWidthPolicy: ComboBox.WidestText
-                    property string accessibleLabel: "Add a worker model"
+                    property string accessibleLabel: t["settings.fixModels"] + ": " + t["settings.addModel"]
                     visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
                     model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
                     Accessible.name: accessibleLabel
@@ -598,8 +586,6 @@ Item {
                     GkButton {
                         objectName: "settingsRefreshCatalog"
                         text: t["settings.refresh"]
-                        property string accessibleLabel: "Refresh the model list"
-                        Accessible.name: accessibleLabel
                         tone: "secondary"
                         compact: true
                         onClicked: root.settingsViewModel.refreshCatalog()
@@ -607,8 +593,6 @@ Item {
                     GkButton {
                         objectName: "settingsSaveLadders"
                         text: t["settings.save"]
-                        property string accessibleLabel: "Save the model ladders"
-                        Accessible.name: accessibleLabel
                         tone: "primary"
                         compact: true
                         onClicked: root.settingsViewModel.save()
@@ -616,8 +600,6 @@ Item {
                     GkButton {
                         objectName: "settingsResetLadders"
                         text: t["settings.reset"]
-                        property string accessibleLabel: "Reset the model ladders to the config file"
-                        Accessible.name: accessibleLabel
                         tone: "ghost"
                         compact: true
                         onClicked: root.settingsViewModel.resetToConfig()
@@ -640,8 +622,8 @@ Item {
         }
         footer: RowLayout {
             spacing: 8; Item { Layout.fillWidth: true }
-            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; Accessible.name: "Cancel sign out"; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
-            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; Accessible.name: "Confirm GitHub CLI sign out"; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
+            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
+            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
         }
     }
 }

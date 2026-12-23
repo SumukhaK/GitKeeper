@@ -168,6 +168,63 @@ def test_setup_page_follows_the_chosen_language(tmp_path):
     engine.deleteLater()
 
 
+QML = Path(i18n.__file__).parent / "qml"
+# #639 translates these and empties the list.
+ENGLISH_LABELS_LEFT = {
+    "FoxPet.qml",
+    "HandscrollPanel.qml",
+    "HomePage.qml",
+    "Main.qml",
+    "NextTaskCard.qml",
+    "ReviewsPage.qml",
+}
+
+
+def _english_labels(source: str) -> list[str]:
+    """Screen reader labels with words of their own instead of a catalogue text."""
+    label = (
+        r"(?:accessibleLabel|Accessible\.name)\s*:\s*(\{.*?\n\s*\}|[^;\n]*(?:\n\s*[+?:][^;\n]*)*)"
+    )
+    found = []
+    for value in re.findall(label, source, re.DOTALL):
+        own = re.sub(r't\["[^"]*"\]|[!=]==? "[^"]*"|"\{\w+\}"', "", value)
+        found += [text for text in re.findall(r'"[^"]*"', own) if re.search(r"[^\W\d_]", text)]
+    return found
+
+
+def test_the_label_scan_finds_words_but_not_catalogue_keys():
+    assert _english_labels('Accessible.name: "Close it"; text: "x"') == ['"Close it"']
+    assert _english_labels('accessibleLabel: a ? "On" : t["b.c"] + ", " + d') == ['"On"']
+    assert _english_labels('accessibleLabel: text\n    + " for PR #" + n') == ['" for PR #"']
+    assert _english_labels('accessibleLabel: t["a.b"].replace("{n}", s === "x" ? 1 : 2)') == []
+
+
+def test_no_screen_reader_label_is_english_only():
+    english = {
+        path.name: labels
+        for path in sorted(QML.glob("**/*.qml"))
+        if (labels := _english_labels(path.read_text(encoding="utf-8")))
+    }
+    assert {name: english[name] for name in english if name not in ENGLISH_LABELS_LEFT} == {}
+    assert set(english) == ENGLISH_LABELS_LEFT
+
+
+def test_settings_buttons_name_their_model_in_the_chosen_language():
+    translator = Translator()
+    application, engine, window, *_ = load_main_window(translator=translator)
+    translator.set_language("de")
+    application.processEvents()
+
+    def label(name):
+        return find_control(window, name).property("accessibleLabel")
+
+    model = make_config(enabled=True).autopilot.review_models[0]
+    assert label("settingsReviewMoveUp0") == f"{model} nach oben"
+    assert label("settingsReviewRemove0") == f"{model} entfernen"
+    assert label("settingsReviewAdd") == "Review-Modelle: Modell hinzufügen"
+    engine.deleteLater()
+
+
 def _configuration_errors(path):
     checks = {"o/r": ("build",)}
     return {
@@ -180,6 +237,8 @@ def _configuration_errors(path):
         "invalid repository": lambda: parse_repository_input("bad owner/r"),
         "invalid owner": lambda: create_config(path, "not a login", ["o/r"], checks),
         "missing checks": lambda: create_config(path, "owner", ["o/r"], {}),
+        "unwatched checks": lambda: create_config(path, "owner", ["o/r"], {**checks, "o/x": ()}),
+        "empty check name": lambda: create_config(path, "owner", ["o/r"], {"o/r": ("",)}),
         "empty models": lambda: validate_models("autopilot.review_models", []),
     }
 

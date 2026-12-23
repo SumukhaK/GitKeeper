@@ -260,3 +260,54 @@ def test_count_changes_requested_counts_autopilot_and_manual_verdicts() -> None:
         "Just a normal comment.",
     )
     assert count_changes_requested(comments) == 2
+
+
+FOLLOW_UPS = "FOLLOW-UPS:\n- Rename `x`\n  to say what it holds.\n2. Add a two-model case."
+POINTS = ("Rename `x` to say what it holds.", "Add a two-model case.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Fine.\n\n{FOLLOW_UPS}\n\nASKS:\n1. done\n\nVERDICT: APPROVE",
+        f"ASKS:\n1. done\n{FOLLOW_UPS}\nVERDICT: APPROVE",
+        f"```\n{FOLLOW_UPS}\n```\nASKS:\n1. done\nVERDICT: APPROVE",
+        f"ASKS:\n1. done\n\nVERDICT: APPROVE\n\n{FOLLOW_UPS}",
+    ],
+    ids=["before-asks", "straight-after-asks", "fenced", "after-the-verdict"],
+)
+def test_follow_ups_are_read_and_leave_the_approval_and_the_asks_alone(text: str) -> None:
+    assert parse_verdict(text) == Verdict(True, None, ((1, "done"),), POINTS)
+
+
+@pytest.mark.parametrize(
+    "text", ["", "FOLLOW-UPS:\n", "FOLLOW-UPS: none\n", "FOLLOW-UPS:\n- None.\n"]
+)
+def test_no_follow_ups_is_an_empty_list(text: str) -> None:
+    assert parse_verdict(f"{text}\nVERDICT: APPROVE") == Verdict(True, None)
+
+
+def test_follow_ups_do_not_let_an_open_ask_through() -> None:
+    with pytest.raises(VerdictError, match="still open"):
+        parse_verdict(f"{FOLLOW_UPS}\n\nASKS:\n1. open\n\nVERDICT: APPROVE")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{FOLLOW_UPS}\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Fix it.\n\n2. Run pytest.",
+        f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Fix it.\n\n{FOLLOW_UPS}\n\n2. Run pytest.",
+    ],
+    ids=["before-the-verdict", "inside-the-worker-prompt"],
+)
+def test_follow_ups_never_reach_the_worker_prompt(text: str) -> None:
+    verdict = parse_verdict(text)
+    assert verdict.follow_ups == POINTS
+    assert verdict.worker_prompt.split() == ["1.", "Fix", "it.", "2.", "Run", "pytest."]
+
+
+def test_only_a_gitkeeper_review_carries_follow_ups_forward() -> None:
+    reply = f"{FOLLOW_UPS}\n\nVERDICT: APPROVE"
+    ours = parse_earlier_review(f"GitKeeper autopilot review · m · {'a' * 40}\n\n{reply}")
+    assert ours.follow_ups == POINTS
+    assert parse_earlier_review(reply).follow_ups == ()
