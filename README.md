@@ -33,17 +33,17 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@8d7299e8ec3da8e922d5acd7ebb7542c1e0d553b/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 106-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@a6b2002f55afbf00f33987408d61ff1882317f06/docs/demo-video/demo.mp4)** (v0.1.3, December 2026), narrated
-and captioned. The real black-UI app, showing the Home update:
-- first-run setup and the Connections sign-in status;
-- Start/Stop without a restart and the live activity log;
-- the two-failure auth fallback with a third retry;
-- the focus PR in Reviews and the kitsune's merge state.
+**▶ [Watch the 106-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@8d7299e8ec3da8e922d5acd7ebb7542c1e0d553b/docs/demo-video/demo.mp4)** (v0.1.7, December 2026), narrated
+and captioned. The real app with sample data, showing the two-card Home:
+- first-run setup, and the fox that opens Home;
+- the Builder and Reviewer cards at work, with the model, its latest step and the time;
+- Stop ending the running models, and Start picking the work up again;
+- Reviews with a build on its way, and a second review after a fix;
+- the approved PR waiting for your click on Merge.
 
-The same relay still runs the loop: read-only review, a fix on the same branch, a re-review, and a merge pinned to the reviewed commit. Scenes and how it was made:
-[docs/demo-video](docs/demo-video/README.md).
+Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
 ## What's new in v0.1.7
 
@@ -160,7 +160,7 @@ Version numbers are the ones CI and the walkthrough recording ran with on 3 Dece
 | Lint and format | Ruff (E, W, F, I, B, UP, SIM, C90, ERA, TID, BLE; line length 100) | ruff 0.17.6 |
 | Guardrails | `tools/pr_guard.py` (size, scope, branch), `tools/codemap.py`, jscpd for copy-paste | jscpd 4 (Node 20) |
 | CI | GitHub Actions: `actions/checkout@v4`, `setup-python@v5`, `setup-node@v4` on ubuntu-latest | — |
-| Walkthrough video | Pillow for cards, `edge-tts` (en-GB-RyanNeural) for narration, ffmpeg for H.264/AAC | Pillow 12.3.0, edge-tts 7.4.2, ffmpeg 6.1 |
+| Walkthrough video | Pillow for cards, `edge-tts` (en-GB-RyanNeural) for narration, ffmpeg for H.264/AAC | Pillow 13.0.0, edge-tts 7.4.2, ffmpeg 6.1 |
 
 The runtime dependencies are PySide6, `certifi` and, on Python 3.10, `tomli`. Apart from those, the relay and the
 GitHub client use only the standard library.
