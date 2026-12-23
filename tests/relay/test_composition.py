@@ -36,6 +36,12 @@ SHA = "a" * 40
 API = "https://api.github.com"
 
 
+@pytest.fixture(autouse=True)
+def _no_real_log(monkeypatch):
+    """main() never writes to the developer's own log."""
+    monkeypatch.setattr("gitkeeper.__main__._start_log", lambda: None)
+
+
 @pytest.fixture
 def relay(tmp_path):
     config_path = tmp_path / "config.toml"
