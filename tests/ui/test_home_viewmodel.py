@@ -1420,3 +1420,29 @@ def test_a_finished_build_leaves_the_card_before_the_next_read():
     live_steps.end("builder")
     home.tick()
     assert home.builderCard["state"] == "empty"
+
+
+def logged(caplog) -> list[tuple[str, str]]:
+    return [(r.levelname, r.message) for r in caplog.records if r.name.endswith(".home")]
+
+
+def test_every_activity_entry_is_logged_at_its_level(caplog):
+    caplog.set_level("INFO", "gitkeeper")
+    home = HomeViewModel()
+    for level in ("INFO", "OK", "WARN", "ERROR"):
+        home.append(level, "100% of it")
+    assert logged(caplog) == [
+        (level, "100% of it") for level in ("INFO", "INFO", "WARNING", "ERROR")
+    ]
+
+
+def test_every_status_line_is_logged_once_even_when_home_does_not_list_it(caplog):
+    caplog.set_level("INFO", "gitkeeper")
+    home = HomeViewModel()
+    crash = "Autopilot stopped: RuntimeError: boom. Restart GitKeeper."
+    lines = ["#18: merged", "idle: nothing to do", "Stopped. Nothing is running.", crash]
+    for line in (*lines, lines[0], lines[0], ""):
+        home.autopilotStatus(line)
+    assert [text for _, text in logged(caplog)] == [*lines, lines[0], lines[0]]
+    assert [text for level, text in logged(caplog) if level == "ERROR"] == [crash]
+    assert len(home.activity) < len(logged(caplog))
