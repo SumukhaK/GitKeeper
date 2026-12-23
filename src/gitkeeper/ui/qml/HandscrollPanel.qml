@@ -20,6 +20,14 @@ Rectangle {
 
     Theme { id: theme }
 
+    Connections {
+        target: root.homeModel
+        function onOpenReviews(repository, number) {
+            if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
+            pageStack.currentIndex = 1
+        }
+    }
+
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
 
     // Home has a clock of its own; under the other tabs this one follows a run.

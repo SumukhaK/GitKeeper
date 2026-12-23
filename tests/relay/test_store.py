@@ -1,11 +1,13 @@
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from gitkeeper.queue.errors import ErrorCategory, SchemaMismatch
 from gitkeeper.relay.opencode import RunUsage
+from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import ModelTotals, RelayStore
 
@@ -48,7 +50,7 @@ def record(
     )
 
 
-def test_creates_one_wal_database_with_version_four_and_the_required_schema(
+def test_creates_one_wal_database_with_version_five_and_the_required_schema(
     tmp_path,
 ) -> None:
     path = tmp_path / "state" / "relay.sqlite3"
@@ -56,7 +58,7 @@ def test_creates_one_wal_database_with_version_four_and_the_required_schema(
     try:
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 5
             columns = {row[1] for row in db.execute("PRAGMA table_info(pull_requests)").fetchall()}
             assert columns == {
                 "repository",
@@ -229,7 +231,7 @@ def test_migrates_a_version_one_database_and_keeps_its_data(tmp_path) -> None:
         assert store.get(REPO, 56) == record()
         assert store.get_prompt(REPO, 56) == "stored prompt"
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 5
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
         now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
         store.rest_model("a/model", now + timedelta(minutes=30))
@@ -354,7 +356,7 @@ def test_focus_pr_round_trips_clears_and_rejects_garbage(tmp_path) -> None:
         store.close()
 
 
-@pytest.mark.parametrize("version", [0, 5])
+@pytest.mark.parametrize("version", [0, 6])
 def test_a_different_schema_version_raises_without_deleting_or_changing_the_file(
     tmp_path, version: int
 ) -> None:
@@ -459,6 +461,86 @@ def test_upgrades_a_version_three_database_and_keeps_its_data(tmp_path) -> None:
         )
         assert len(usage_rows(path)) == 1
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 5
     finally:
         upgraded.close()
+
+
+QUEUE = QueueState(((REPO, 7), ("o/r", 1), (REPO, 3)), GROUPED, ("o/r", REPO))
+
+
+def queue_rows(path):
+    with closing(sqlite3.connect(path)) as db:
+        return db.execute(
+            "SELECT repository, number, rank, first_seen, seen FROM task_queue ORDER BY rank"
+        ).fetchall()
+
+
+def test_the_queue_survives_a_restart(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    with closing(RelayStore(path)) as store:
+        assert store.load_queue() == QueueState((), MIXED, ())
+        store.save_queue(QUEUE)
+    with closing(RelayStore(path)) as store:
+        assert store.load_queue() == QUEUE
+
+
+def test_saving_the_queue_rewrites_ranks_deletes_closed_tasks_and_keeps_first_seen(
+    tmp_path,
+) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+        first_seen = {row[:2]: row[3] for row in queue_rows(store.path)}
+        with closing(sqlite3.connect(store.path)) as db:
+            db.execute("UPDATE task_queue SET seen = 1")
+            db.commit()
+
+        store.save_queue(QueueState(((REPO, 9), (REPO, 3), (REPO, 7)), MIXED, (REPO,)))
+
+        rows = queue_rows(store.path)
+        assert [row[:3] for row in rows] == [(REPO, 9, 0), (REPO, 3, 1), (REPO, 7, 2)]
+        assert [row[4] for row in rows] == [0, 1, 1]
+        assert [row[3] for row in rows[1:]] == [first_seen[(REPO, 3)], first_seen[(REPO, 7)]]
+
+
+def test_a_failed_save_leaves_the_queue_as_it_was(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+        with pytest.raises(sqlite3.Error):
+            store.save_queue(QueueState(((REPO, 3), (REPO, None)), MIXED, ()))
+        assert store.load_queue() == QUEUE
+
+
+def test_no_one_else_can_write_the_queue_while_it_is_being_changed(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.save_queue(QUEUE)
+
+        def change(saved):
+            with (
+                closing(sqlite3.connect(store.path, timeout=0)) as other,
+                pytest.raises(sqlite3.OperationalError, match="locked"),
+            ):
+                other.execute("UPDATE task_queue SET rank = 0")
+            return replace(saved, mode=MIXED)
+
+        assert store.update_queue(change) == replace(QUEUE, mode=MIXED)
+        assert store.load_queue() == replace(QUEUE, mode=MIXED)
+
+
+def test_a_version_four_database_gains_the_queue_and_keeps_its_data(tmp_path) -> None:
+    path = tmp_path / "relay.sqlite3"
+    with closing(RelayStore(path)) as store:
+        store.put(record(title="Kept"))
+        store.set_setting("autopilot_paused", "true")
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("DROP TABLE task_queue")
+        db.execute("PRAGMA user_version = 4")
+        db.commit()
+
+    with closing(RelayStore(path)) as store:
+        store.save_queue(QUEUE)
+        assert store.load_queue() == QUEUE
+        assert store.get(REPO, 56) == record(title="Kept")
+        assert store.get_setting("autopilot_paused", "false") == "true"
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
