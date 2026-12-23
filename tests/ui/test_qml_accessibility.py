@@ -565,6 +565,12 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     engine.deleteLater()
 
 
+def visual_children(root):
+    yield root
+    for child in root.childItems():
+        yield from visual_children(child)
+
+
 def find_control(window, object_name):
     visual = find_visual_child(window.contentItem(), object_name)
     return visual if visual is not None else window.findChild(QObject, object_name)
@@ -613,48 +619,27 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     engine.deleteLater()
 
 
-def test_home_re_review_chip_names_the_round_and_hides_without_an_active_pr():
-    store = HomeFakeStore(active=[home_record(56, Phase.review_needed, 0, 0)])
+def test_home_shows_no_round_chip():
+    store = HomeFakeStore(active=[home_record(56, Phase.changes_requested, 2, 0)])
     application, engine, window, *_ = load_main_window(home_store=store)
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
-
-    chip = find_control(window, "homeReviewChip")
-    text = find_control(window, "homeReviewChipText")
-    assert chip.property("visible") is True
-    assert chip.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
-    assert text.property("text") == "Review 1 / 3"
-    assert text.property("accessibleLabel") == "Review round 1 of 3 for PR 56"
-
-    store.active = [home_record(56, Phase.changes_requested, 1, 2)]
-    window._home_view_model.refreshStore()
-    application.processEvents()
-    assert text.property("text") == "Re-review 2 / 3"
-    assert text.property("accessibleLabel") == "Re-review round 2 of 3 for PR 56"
-
-    store.active = [home_record(56, Phase.blocked, 3, 2)]
-    window._home_view_model.refreshStore()
-    application.processEvents()
-    assert text.property("text") == "Re-review 3 / 3"
-    assert text.property("accessibleLabel") == "Re-review round 3 of 3 for PR 56"
-
-    store.active = []
-    window._home_view_model.refreshStore()
-    application.processEvents()
-    assert chip.property("visible") is False
+    texts = [item.property("text") for item in visual_children(find_control(window, "homePage"))]
+    assert not [text for text in texts if isinstance(text, str) and "/ 3" in text]
+    assert find_control(window, "homeReviewChip") is None
     engine.deleteLater()
 
 
-def test_home_re_review_chip_stays_visible_with_reduced_motion():
-    store = HomeFakeStore(active=[home_record(56, Phase.awaiting_verdict, 1, 0)])
-    application, engine, window, *_ = load_main_window(home_store=store)
-    window.setProperty("motionPreference", "reduced")
+def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top():
+    application, engine, window, _, reviews = load_main_window(review_phase=Phase.ready_to_merge)
     window.findChild(QObject, "foxPetButton").click()
+    pages = window.findChild(QObject, "handscrollPages")
+    assert pages.property("currentIndex") == 0
+    window._home_view_model.openReviewsFor(REPO, 56)
     application.processEvents()
-
-    chip = find_control(window, "homeReviewChip")
-    assert chip.property("visible") is True
-    assert find_control(window, "homeReviewChipText").property("text") == "Re-review 2 / 3"
+    assert pages.property("currentIndex") == 1
+    assert reviews.focusPr == f"{REPO}#56"
+    assert find_control(window, "reviewsFocusChip56").property("visible") is True
     engine.deleteLater()
 
 

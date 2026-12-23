@@ -535,6 +535,23 @@ def test_paused_is_cached_so_a_storage_error_never_reaches_qml():
     assert view_model.autopilotPaused is True
 
 
+def test_a_pr_opened_from_home_goes_on_top_until_it_closes():
+    relay, view_model = make(M)
+    other = replace(relay.record, number=57)
+    relay.list_active.return_value = [relay.record, other]
+    relay.focus_pr.return_value = (REPO, 56)
+    view_model.refresh()
+    view_model.focusOn(REPO, 57)
+    assert [item["pr_number"] for item in view_model.items] == [57, 56]
+    assert view_model.focusPr == f"{REPO}#57"
+    view_model.refresh()
+    assert (view_model.items[0]["pr_number"], view_model.focusPr) == (57, f"{REPO}#57")
+    assert not relay.set_focus_pr.called
+    relay.list_active.return_value = [relay.record]
+    view_model.refresh()
+    assert view_model.focusPr == f"{REPO}#56"
+
+
 def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
     relay, view_model = make(A)
     assert view_model.refresh() is True
