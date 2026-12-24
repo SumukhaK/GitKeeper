@@ -691,8 +691,8 @@ def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top(qtbot):
     assert pages.property("currentIndex") == 1
     assert reviews.focusPr == f"{REPO}#56"
     # The list draws its cards at the next frame.
-    qtbot.waitUntil(lambda: find_control(window, "reviewsFocusChip56") is not None)
-    assert find_control(window, "reviewsFocusChip56").property("visible") is True
+    qtbot.waitUntil(lambda: find_control(window, "reviewsFocus56") is not None)
+    assert find_control(window, "reviewsFocus56").property("visible") is True
     engine.deleteLater()
 
 
@@ -911,7 +911,6 @@ def test_reviews_page_exposes_named_pr_controls():
     assert window.findChild(QObject, "reviewsTabButton").property("text") == "Reviews"
     for object_name in (
         "reviewsItem56",
-        "reviewsRepository56",
         "reviewsTitle56",
         "reviewsStatusLine56",
         "reviewPacket56Button",
@@ -921,7 +920,6 @@ def test_reviews_page_exposes_named_pr_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
-    assert find_control(window, "reviewsRepository56").property("text").startswith(REPO)
     assert find_control(window, "reviewsTitle56").property("text") == "#56 · Add fox pet"
     assert find_control(window, "reviewsItem56").property("width") > 0
 
@@ -931,7 +929,7 @@ def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
     reviews._store.focus_pr.return_value = (REPO, 56)
     assert reviews.refresh() is True
     application.processEvents()
-    assert find_control(window, "reviewsFocusChip56").property("visible") is True
+    assert find_control(window, "reviewsFocus56").property("visible") is True
 
     reviews._store.focus_pr.return_value = (REPO, 99)
     assert reviews.refresh() is True
@@ -1155,7 +1153,7 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
     assert calls == [56]
     merge = find_control(window, "reviewMerge56Button")
     assert merge.property("enabled") is True
-    assert merge.property("text") == "Merge"
+    assert merge.property("text") == "Review and merge"
     assert find_control(window, "reviewsItem56").property("opacity") == 1
     assert chip(window) == "ready to merge"
     assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
@@ -1837,7 +1835,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"pass": "#9dbb86", "accent": "#ff6b2c", "fail": "#ec7b70", "hairline": "#2a2927"}
+OWNER_EDGE = {"working": "#4c5c40", "shu": "#e4633f", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
@@ -1855,7 +1853,7 @@ def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
     line = find_control(window, "reviewsStatusLine56")
     assert line.property("visible") is True
     assert line.property("text") == "GitKeeper reviews this next · round 2 of 3"
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["hairline"])
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
     by_hand = find_control(window, "reviewByHand56Button")
     assert by_hand.property("visible") is True
@@ -1872,7 +1870,7 @@ def test_ci_pending_card_has_no_buttons_or_escape_hatch():
     assert find_control(window, "reviewsStatusLine56").property("text") == (
         "Waiting for CI · 1 of 2 checks done"
     )
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["hairline"])
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
     assert find_control(window, "reviewByHand56Button").property("visible") is False
 
@@ -1930,7 +1928,7 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     assert line.startswith("hy4 is fixing 1 point from round 1 · ")
     timer = find_control(window, "reviewsTimer56").property("text")
     assert timer.startswith(f"{4 - shift}:")
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["pass"])
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["working"])
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
         f"PR 56, fixing, hy4 is fixing this now, {duration}"
     )
@@ -1964,17 +1962,17 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
 @pytest.mark.parametrize(
     ("phase", "words", "button", "edge"),
     [
-        (Phase.review_needed, "review needed", "reviewPacket56Button", "accent"),
-        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "accent"),
+        (Phase.review_needed, "review needed", "reviewPacket56Button", "hairline"),
+        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "shu"),
         (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
     ],
 )
-def test_you_cards_keep_todays_chip_buttons_and_edge(phase, words, button, edge):
+def test_you_cards_name_their_state_and_keep_their_button_and_edge(phase, words, button, edge):
     _, _, window, _ = open_reviews(phase)
 
     assert chip(window) == words
     assert find_control(window, button).property("visible") is True
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE[edge])
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE[edge])
     assert find_control(window, "reviewByHand56Button").property("visible") is False
 
 

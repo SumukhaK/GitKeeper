@@ -98,3 +98,25 @@ def test_opening_a_pull_request_scrolls_to_it(page):
     QTest.qWait(50)
     top = find_control(window, "reviewsItem41").mapToItem(rows, QPointF(0, 0)).y()
     assert 0 <= top < rows.height()
+
+
+def test_a_row_shows_only_the_buttons_and_marks_that_its_state_needs(page):
+    window, _ = page([(40, Phase.ci_pending), (41, Phase.blocked), (42, Phase.ready_to_merge)])
+    names = ["reviewsSteps{}", "reviewMerge{}Button", "reviewsWhy{}Button", "reviewReset{}Button"]
+
+    def shown(number):
+        return [n for n in names if find_control(window, n.format(number)).property("visible")]
+
+    assert (shown(40), shown(41), shown(42)) == (names[:1], names[2:], names[:2])
+    assert find_control(window, "reviewsSeal42").property("letters") == "SM"
+
+
+def test_a_stopped_row_starts_gitkeeper():
+    _, engine, window, _ = open_reviews(autopilot=False)
+    home = window._home_view_model
+    assert home.state == "idle"
+    start = find_control(window, "reviewStart56Button")
+    assert (start.property("visible"), start.property("text")) == (True, "Start")
+    start.clicked.emit()
+    assert home.state != "idle"
+    engine.deleteLater()
