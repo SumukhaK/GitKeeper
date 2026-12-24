@@ -30,6 +30,7 @@ Item {
 
     BuilderDialog {
         id: builderDialog
+        motionEnabled: root.motionEnabled
         homeViewModel: root.homeViewModel
         onStartRequested: function(repository, number) {
             root.homeViewModel.startBuilder(repository, number)

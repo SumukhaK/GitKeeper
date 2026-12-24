@@ -403,22 +403,39 @@ def test_next_task_start_requires_confirmation():
     engine.deleteLater()
 
 
-def test_next_task_dialog_reads_as_an_indigo_handscroll():
+def test_the_builder_dialog_is_a_plain_sheet():
     application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
-    application.processEvents()
     press(window, "builderCard", "Primary")
+    names = ("Seal", "Title", "Cancel", "Start")
+    texts = [find_control(window, f"nextTaskDialog{name}").property("text") for name in names]
+    assert texts == ["建", "Start the builder?", "Cancel", "Start builder"]
+    sheet = find_control(window, "nextTaskDialogSheet")
+    assert (sheet.property("color").name(), sheet.property("radius")) == ("#1e1e1c", 14)
+    engine.deleteLater()
 
+
+def test_the_builder_dialog_starts_on_cancel_and_esc_returns_to_the_opener():
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    window.findChild(QObject, "foxPetButton").click()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    started = []
     dialog = find_control(window, "nextTaskDialog")
-    assert dialog.property("visible") is True
-    assert find_control(window, "nextTaskBuilderTitleText").property("text") == dialog.property(
-        "title"
-    )
-    assert find_control(window, "nextTaskBuilderHankoText").property("text") == "建"
-    start = find_control(window, "nextTaskDialogStart")
-    assert start.property("fill").name() == "#4f7cc9"
-    assert start.property("foreground").name() == "#f4f7fd"
+    dialog.startRequested.connect(lambda *task: started.append(task))
+    opener = card_part(window, "builderCard", "Primary")
+    opener.forceActiveFocus()
+
+    for key in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        QTest.qWait(200)
+        assert window.activeFocusItem().objectName() == "nextTaskDialogCancel"
+        QTest.keyClick(window, key)
+        QTest.qWait(50)
+        assert dialog.property("visible") is False
+        assert window.activeFocusItem() == opener
+        assert started == []
     engine.deleteLater()
 
 
