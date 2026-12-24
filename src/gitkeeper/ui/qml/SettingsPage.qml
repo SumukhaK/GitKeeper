@@ -17,13 +17,6 @@ Item {
 
     Theme { id: theme }
 
-    function updateColor(state) {
-        if (state === "current" || state === "updated") return theme.pass
-        if (state === "behind") return theme.accent
-        if (state === "dirty" || state === "error") return theme.fail
-        return theme.muted
-    }
-
     Column {
         id: menu
         objectName: "settingsMenu"
@@ -88,28 +81,11 @@ Item {
             width: settingsScroll.width - 12
             spacing: 14
 
-            Label {
-                objectName: "settingsVersion"
-                text: "GitKeeper v" + (root.settingsViewModel ? root.settingsViewModel.version : "")
-                visible: root.section === "general" && !!root.settingsViewModel?.version
-                color: theme.dim; font.family: theme.mono; font.pixelSize: 10
-                Accessible.name: text
-            }
-            Label {
-                visible: root.section === "general"
-                text: t["settings.language"]
-                color: theme.muted
-                font.pixelSize: 12
-                Accessible.name: text
-            }
-            GkComboBox {
-                objectName: "settingsLanguage"
+            GeneralSection {
+                objectName: "settingsGeneral"
                 visible: root.section === "general"
                 Layout.fillWidth: true
-                model: i18n.languageLabels
-                currentIndex: i18n.languageIndex
-                Accessible.name: t["settings.language"]
-                onActivated: i18n.select_language(currentIndex)
+                settingsViewModel: root.settingsViewModel
             }
 
             RepositoriesSection {
@@ -160,16 +136,9 @@ Item {
                         tone: "primary"; compact: true
                         onClicked: root.settingsViewModel.signIn()
                     }
-                    GkButton {
-                        objectName: "settingsSignOut"; text: t["settings.signOut"]
-                        tone: "danger"; compact: true
-                        implicitHeight: 32; onClicked: signOutDialog.open()
-                    }
                 }
-                Label { objectName: "settingsSignOutFeedback"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
-                    visible: text !== ""
-                    text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
-                    color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
+                Label { objectName: "settingsSignInNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
+                    visible: text !== ""; text: root.settingsViewModel?.signInNotice ?? ""; color: theme.pass }
                 Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
                     Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
@@ -188,95 +157,6 @@ Item {
                 visible: root.section === "notifications"
                 Layout.fillWidth: true
                 settingsViewModel: root.settingsViewModel
-            }
-
-            Label {
-                visible: root.section === "general"
-                text: t["settings.motion"]
-                color: theme.muted
-                font.pixelSize: 12
-                Accessible.name: text
-            }
-            GkComboBox {
-                id: motionPreference
-                objectName: "settingsMotionPreference"
-                visible: root.section === "general"
-                Layout.fillWidth: true
-                model: [t["settings.motionSystem"], t["settings.motionReduced"],
-                    t["settings.motionDisabled"]]
-                Accessible.name: t["settings.motion"]
-                onActivated: root.settingsViewModel.set_motion_preference(
-                    ["system", "reduced", "disabled"][currentIndex])
-            }
-
-            ColumnLayout {
-                id: updates
-                objectName: "settingsUpdates"
-                visible: root.section === "general"
-                Layout.fillWidth: true
-                spacing: 6
-
-                Label {
-                    text: t["settings.updates"]
-                    color: theme.text
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    Accessible.name: text
-                }
-                Label {
-                    objectName: "settingsUpdateDetail"
-                    text: root.settingsViewModel ? root.settingsViewModel.updateDetail : ""
-                    visible: text !== ""
-                    textFormat: Text.PlainText
-                    color: theme.dim
-                    font.family: theme.mono
-                    font.pixelSize: 10
-                    Accessible.name: text
-                }
-                Label {
-                    objectName: "settingsUpdateStatus"
-                    text: root.settingsViewModel ? root.settingsViewModel.updateMessage : ""
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                    color: root.settingsViewModel
-                        ? root.updateColor(root.settingsViewModel.updateState)
-                        : theme.muted
-                    font.pixelSize: 11
-                    Accessible.name: text
-                }
-                RowLayout {
-                    spacing: 6
-                    GkButton {
-                        objectName: "settingsCheckUpdates"
-                        text: t["settings.checkForUpdates"]
-                        tone: "secondary"
-                        compact: true
-                        enabled: root.settingsViewModel && !root.settingsViewModel.updateBusy
-                            && root.settingsViewModel.updateState !== "unavailable"
-                        onClicked: root.settingsViewModel.checkForUpdates()
-                    }
-                    GkButton {
-                        objectName: "settingsUpdateNow"
-                        text: t["settings.updateNow"]
-                        tone: "primary"
-                        compact: true
-                        visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
-                            && root.settingsViewModel.updateState !== "updating"
-                            && root.settingsViewModel.updateMode === "source"
-                        enabled: root.settingsViewModel && !root.settingsViewModel.updateBusy
-                        onClicked: root.settingsViewModel.applyUpdate()
-                    }
-                    GkButton {
-                        objectName: "settingsOpenRelease"
-                        text: t["settings.openRelease"]
-                        tone: "primary"
-                        compact: true
-                        visible: root.settingsViewModel && root.settingsViewModel.updateAvailable
-                            && root.settingsViewModel.updateMode === "packaged"
-                        onClicked: Qt.openUrlExternally(root.settingsViewModel.updateUrl)
-                    }
-                }
             }
 
             ColumnLayout {
@@ -362,7 +242,6 @@ Item {
                     Layout.fillWidth: true
                     settingsViewModel: root.settingsViewModel
                 }
-
             }
         }
     }
@@ -372,23 +251,5 @@ Item {
         anchors { left: settingsScroll.left; right: parent.right; bottom: parent.bottom; rightMargin: 12 }
         visible: root.section === "models" && count > 0
         settingsViewModel: root.settingsViewModel
-    }
-
-    Dialog {
-        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: t["settings.signOutTitle"]; width: 420
-        parent: Overlay.overlay; anchors.centerIn: parent
-        palette.window: theme.surface; palette.windowText: theme.text
-        palette.text: theme.text; palette.button: theme.raised
-        palette.buttonText: theme.text; palette.mid: theme.buttonLine
-        palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
-        contentItem: Text {
-            objectName: "settingsSignOutWarning"; Accessible.name: text; textFormat: Text.PlainText; wrapMode: Text.Wrap
-            text: t["settings.signOutWarning"]; color: theme.text; font.pixelSize: 12
-        }
-        footer: RowLayout {
-            spacing: 8; Item { Layout.fillWidth: true }
-            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
-            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
-        }
     }
 }
