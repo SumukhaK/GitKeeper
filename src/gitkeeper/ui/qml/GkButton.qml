@@ -14,24 +14,23 @@ Button {
     readonly property bool filled: tone === "primary" || tone === "merge"
 
     property color fill: filled
-        ? (tone === "merge" ? theme.pass : theme.accent)
-        : tone === "secondary" ? theme.raised : "transparent"
+        ? (tone === "merge" ? theme.pass : theme.ink) : "transparent"
     property color foreground: filled
-        ? (tone === "merge" ? theme.passInk : theme.accentInk)
+        ? (tone === "merge" ? theme.passInk : theme.canvas)
         : tone === "danger" ? theme.fail
         : tone === "tab" ? theme.muted
         : tone === "ghost" ? theme.ghostText
         : theme.buttonText
-    property color stroke: tone === "secondary" ? theme.buttonLine : "transparent"
+    property color stroke: tone === "secondary" ? theme.controlLine : "transparent"
 
-    implicitHeight: compact ? 26 : 30
+    implicitHeight: compact || tone === "tab" ? 32 : 36
     leftPadding: compact ? 10 : 13
     rightPadding: compact ? 10 : 13
     topPadding: 0
     bottomPadding: 0
-    font.family: "Segoe UI"
-    font.pixelSize: 11
-    font.weight: Font.DemiBold
+    font.family: theme.sans
+    font.pixelSize: 13
+    font.weight: Font.Medium
     opacity: enabled ? 1 : 0.45
 
     contentItem: RowLayout {
@@ -56,7 +55,7 @@ Button {
     }
 
     background: Rectangle {
-        radius: control.tone === "tab" ? 0 : theme.radiusSmall
+        radius: control.tone === "tab" ? 0 : theme.radiusControl
         color: control.down
             ? (control.fill.a === 0 ? theme.hover : Qt.darker(control.fill, 1.15))
             : control.hovered
@@ -64,5 +63,13 @@ Button {
             : control.fill
         border.color: control.stroke
         border.width: control.stroke.a === 0 ? 0 : 1
+
+        Rectangle {
+            objectName: "focusRing"
+            anchors.fill: parent; anchors.margins: -4
+            visible: control.visualFocus
+            color: "transparent"; radius: parent.radius + 4
+            border.width: 2; border.color: theme.ink
+        }
     }
 }
