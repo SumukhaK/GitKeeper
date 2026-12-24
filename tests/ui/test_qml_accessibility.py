@@ -1216,8 +1216,10 @@ def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
 
 MERGE_FACTS = {
     "Seal": "合",
-    "Title": "Merge #56?",
+    "Title": "Merge #56 into develop?",
     "Change": "Add fox pet",
+    "Review": "Approved in round 2",
+    "Ci": "2 of 2 checks passed",
     "Commit": "aaaaaaa, the one that was reviewed",
 }
 
@@ -1226,13 +1228,25 @@ def merge_dialog_texts(window):
     return {n: find_control(window, f"reviewMergeDialog{n}").property("text") for n in MERGE_FACTS}
 
 
-def test_the_merge_dialog_is_a_plain_sheet_that_names_the_commit():
-    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+def test_the_merge_dialog_is_a_plain_sheet_with_four_facts():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
     click(window, "reviewMerge56Button")
     assert merge_dialog_texts(window) == MERGE_FACTS
     assert find_control(window, "reviewMergeConfirm56Button").property("text") == "Merge"
     assert find_control(window, "reviewMergeDialogSheet").property("radius") == 14
     click(window, "reviewMergeCancel56Button")
+
+    for checks, line in ((0, "No required checks, your choice"), (1, "1 check passed")):
+        known = {"base": "", "approvedBy": "step-5", "round": 1, "checks": checks}
+        reviews._items = [reviews.items[0] | {"merge": known}]
+        reviews.changed.emit()
+        click(window, "reviewMerge56Button")
+        assert merge_dialog_texts(window) == MERGE_FACTS | {
+            "Title": "Merge #56?",
+            "Review": "Approved by step-5 in round 1",
+            "Ci": line,
+        }
+        click(window, "reviewMergeCancel56Button")
 
 
 def test_esc_closes_the_merge_dialog_without_merging():

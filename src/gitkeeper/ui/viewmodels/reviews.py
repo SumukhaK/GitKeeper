@@ -132,7 +132,7 @@ def _owner_context(items, store, now, ladders, required_checks, templates):
             "points": asked_points(item["worker_prompt"], templates.get(repository, {}))
             if phase is state.Phase.changes_requested
             else [],
-            "has_checks": bool(required_checks.get(repository)),
+            "required": len(required_checks.get(repository, ())),
             "approver": item["last_model"]
             if item["last_model"] in map(ladder.short_name, review)
             else "",

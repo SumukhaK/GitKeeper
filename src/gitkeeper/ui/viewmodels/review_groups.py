@@ -80,7 +80,7 @@ def _running(item, live, context, text, now) -> str:
 
 
 def _ready(item, context, text) -> str:
-    parts = [text("reviews.status.ciPassed")] if context.get("has_checks") else []
+    parts = [text("reviews.status.ciPassed")] if context.get("required") else []
     n = item["review_rounds"] + 1
     if model := context.get("approver"):
         parts.append(text("reviews.status.approvedBy").format(model=model, n=n))
@@ -90,6 +90,17 @@ def _ready(item, context, text) -> str:
         files = _plural(text, "reviews.status.file", pr.changed_files)
         parts.append(f"{files}, +{pr.additions} −{pr.deletions}")
     return " · ".join(parts)
+
+
+def _merge_facts(item, context) -> dict:
+    """What the merge dialog says about a pull request that is ready."""
+    details = context.get("details")
+    return {
+        "base": details.base_ref if details else "",  # Empty until GitHub can say it.
+        "approvedBy": context.get("approver", ""),
+        "round": item["review_rounds"] + 1,
+        "checks": context.get("required", 0),
+    }
 
 
 def _status_line(item, live, context, text, now) -> str:
@@ -126,6 +137,8 @@ def show(item, live, context, text, now) -> None:
     heading = text(key).format(n=item["review_rounds"], model=context.get("asker"))
     item["asksHeading"] = heading if item["asks"] else ""
     item["statusLine"] = _status_line(item, live, context, text, now)
+    if item["phase"] == Phase.ready_to_merge.value:
+        item["merge"] = _merge_facts(item, context)
 
 
 def _closed_at(pr) -> datetime:

@@ -455,10 +455,18 @@ Item {
         motionEnabled: root.motionEnabled
         seal: "合"
         onAboutToShow: {
-            var item = root.mergeItem
-            title = t["merge.titleOnly"].replace("{n}", item.pr_number)
+            var item = root.mergeItem, known = item.merge
+            title = (known.base ? t["merge.title"].replace("{base}", known.base) : t["merge.titleOnly"])
+                .replace("{n}", item.pr_number)
             facts = [
                 { name: "Change", label: t["merge.change"], value: item.title },
+                { name: "Review", label: t["merge.review"],
+                  value: (known.approvedBy ? t["merge.approvedBy"].replace("{model}", known.approvedBy)
+                      : t["merge.approved"]).replace("{n}", known.round) },
+                { name: "Ci", label: t["merge.ci"],
+                  value: known.checks === 0 ? t["settings.checksNone"]
+                      : known.checks === 1 ? t["merge.checksOne"]
+                      : t["merge.checks"].replace(/{n}/g, known.checks) },
                 { name: "Commit", label: t["merge.commit"],
                   value: t["merge.reviewedCommit"].replace("{sha}", item.reviewed_sha.slice(0, 7)) }
             ]
