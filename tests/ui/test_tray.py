@@ -5,6 +5,9 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 from unittest.mock import ANY, Mock
 
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from gitkeeper.ui import app as ui_app
@@ -16,10 +19,9 @@ def application():
     return QApplication.instance() or QApplication([])
 
 
-def window(visible=False):
-    view = Mock()
-    view.isVisible.return_value = visible
-    return view
+def window():
+    application()
+    return QWindow()
 
 
 def labels(tray):
@@ -43,26 +45,44 @@ def test_the_tray_menu_follows_the_chosen_language():
 
 
 def test_clicking_the_icon_toggles_the_window():
-    application()
     view = window()
-    view.isVisible.side_effect = [True, False]
+    view.setVisible(True)
     tray = TrayIcon(view)
 
     tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
-    view.hide.assert_called_once_with()
+    assert not view.isVisible()
 
     tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
-    view.show.assert_called_once_with()
+    assert view.isVisible()
 
 
-def test_the_show_action_reveals_a_hidden_window():
-    application()
+MAXIMIZED = Qt.WindowState.WindowMaximized
+MINIMIZED = Qt.WindowState.WindowMinimized
+NORMAL = Qt.WindowState.WindowNoState
+
+
+@pytest.mark.parametrize("visible", [True, False])
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (NORMAL, NORMAL),
+        (MINIMIZED, NORMAL),
+        (MAXIMIZED, MAXIMIZED),
+        (MAXIMIZED | MINIMIZED, MAXIMIZED),
+    ],
+)
+def test_the_show_action_brings_the_window_back_in_its_size(before, after, visible):
     view = window()
+    view.setWindowStates(before)
+    view.setVisible(visible)
+    view.requestActivate = Mock()
     tray = TrayIcon(view)
 
     tray.contextMenu().actions()[0].trigger()
 
-    view.show.assert_called_once_with()
+    assert view.isVisible()
+    assert view.windowStates() == after
+    view.requestActivate.assert_called_once_with()
 
 
 def test_the_window_gets_a_tray_icon(monkeypatch):
@@ -80,8 +100,11 @@ def test_the_window_gets_a_tray_icon(monkeypatch):
     monkeypatch.setattr(ui_app, "TrayIcon", factory)
     monkeypatch.setattr(ui_app, "taskbar", Mock())
 
-    assert ui_app.main(argv=[], store=None) == 0
+    instance = Mock()
+
+    assert ui_app.main(argv=[], store=None, instance=instance) == 0
 
     factory.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
     ui_app.taskbar.apply.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
     tray.show.assert_called_once_with()
+    instance.listen.assert_called_once_with(tray.reveal)
