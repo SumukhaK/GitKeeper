@@ -163,6 +163,7 @@ def test_a_look_from_before_the_end_of_a_build_does_not_bring_the_task_back(queu
     model.setBuilding("")
     model._loaded.emit(before, model._edits)
     assert numbers(model) == [2, 3, 4]
+    model._detailed.emit(model._load_details(before))
     assert len(started) == 2
     started[1]()
     assert (numbers(model), model.loading) == ([2, 3, 4], False)
