@@ -355,21 +355,25 @@ Item {
                     Text {
                         objectName: "reviewsRepository" + item.pr_number
                         Layout.fillWidth: true
-                        text: item.repository + " · PR #" + item.pr_number
+                        text: item.repository
                         textFormat: Text.PlainText; color: theme.dim
                         font.family: theme.mono; font.pixelSize: 10
                         elide: Text.ElideRight
                     }
+                    Text {
+                        objectName: "reviewsTimer" + item.pr_number
+                        text: item.timer; color: theme.text
+                        font.family: theme.mono; font.pixelSize: 13
+                    }
                 }
                 Text {
                     objectName: "reviewsTitle" + item.pr_number; Layout.fillWidth: true
-                    text: item.title; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    text: "#" + item.pr_number + " · " + item.title; textFormat: Text.PlainText; wrapMode: Text.Wrap
                     font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textStrong
                 }
                 Text {
-                    objectName: "reviewsOwnerLine" + item.pr_number; Layout.fillWidth: true
-                    visible: item.ownerLine !== "" && item.phase !== "blocked"
-                    text: item.ownerLine
+                    objectName: "reviewsStatusLine" + item.pr_number; Layout.fillWidth: true
+                    text: item.statusLine
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                     color: theme.text; font.pixelSize: 11
                 }
@@ -377,7 +381,8 @@ Item {
                     visible: item.phase === "blocked" || item.problem > 0
                     spacing: 8
                     Text {
-                        objectName: "reviewsBlockedReason" + item.pr_number; Layout.fillWidth: true
+                        objectName: "reviewsProblem" + item.pr_number; Layout.fillWidth: true
+                        visible: item.phase !== "blocked"
                         text: item.reason
                         textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
                         color: theme.text; font.pixelSize: 11
@@ -391,13 +396,6 @@ Item {
                         Accessible.name: accessibleLabel
                         onClicked: root.whyWanted(item.problem)
                     }
-                }
-                Text {
-                    objectName: "reviewsLastModel" + item.pr_number; Layout.fillWidth: true
-                    visible: item.last_model !== "" && item.owner !== "running"
-                    text: t["reviews.lastModel"].replace("{model}", item.last_model)
-                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
-                    color: theme.dim; font.family: theme.mono; font.pixelSize: 10
                 }
                 Text {
                     objectName: "reviewsHead" + item.pr_number; Layout.fillWidth: true

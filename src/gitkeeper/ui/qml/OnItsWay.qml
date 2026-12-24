@@ -29,7 +29,7 @@ ColumnLayout {
         RowLayout {
             id: row
             anchors.fill: parent
-            anchors.leftMargin: 16; anchors.rightMargin: 16
+            anchors.leftMargin: 18; anchors.rightMargin: 18
             spacing: 12
             StateMark { name: "onItsWay"; working: true; motionEnabled: root.motionEnabled }
             Seal {

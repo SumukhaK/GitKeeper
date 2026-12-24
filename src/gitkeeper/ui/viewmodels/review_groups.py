@@ -8,7 +8,7 @@ from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.state import MAX_REVIEW_ROUNDS, Phase
 from gitkeeper.relay.verdict import parse_earlier_review, reviewer_name
-from gitkeeper.ui.viewmodels.review_points import ago_text
+from gitkeeper.ui.viewmodels.review_points import ago_text, timer_text
 
 _POINT = re.compile(r"^\d+[.)]\s+", re.MULTILINE)
 _STEPS = {
@@ -122,6 +122,8 @@ def show(item, live, context, text, now) -> None:
     """Put the group and the texts on one open pull request, once its owner is known."""
     item["group"] = "needsYou" if item["owner"] == "you" else "inProgress"
     item["step"] = _step(item, live)
+    started = datetime.fromisoformat(live["startedAt"]) if item["owner"] == "running" else None
+    item["timer"] = timer_text(now, started) if started else ""
     item["asks"] = context.get("asks", [])
     key = "reviews.status.askedBy" if context.get("asker") else "reviews.status.asked"
     heading = text(key).format(n=item["review_rounds"], model=context.get("asker"))
