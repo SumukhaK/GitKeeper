@@ -167,7 +167,44 @@ def fixing_home(times=None):
     return home
 
 
-@pytest.mark.parametrize(
+def signing_in_home():
+    home = make()
+    home._state = "authenticating"
+    return home
+
+
+def signed_out_home():
+    home = make("gh: not logged in")
+    home.start()
+    return home
+
+
+def failed_home():
+    home = make(store=FakeStore(fail=True))
+    home.start()
+    return home
+
+
+def unnamed_model_home(phase, status):
+    home = headline_home([record(604, phase)])
+    home.autopilotStatus(status)
+    return home
+
+
+def starting_build_home():
+    home = headline_home()
+    home._next_task_value, home._builder_state = next_task(591), "starting"
+    return home
+
+
+def stopped_home():
+    home = make()
+    home.start()
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
+    return home
+
+
+every_situation = pytest.mark.parametrize(
     ("setup", "expected"),
     [
         (headline_home, "Idle · nothing to do"),
@@ -189,10 +226,38 @@ def fixing_home(times=None):
         (lambda: hh([record(604, M)], **OFF), "Autopilot off · #604 is ready to merge"),
         (lambda: hh([record(604, B)], **OFF), "Autopilot off · #604 is blocked"),
         (lambda: headline_home(autopilot_on=False), "Autopilot off"),
+        (signing_in_home, "Authenticating · Checking"),
+        (signed_out_home, "Auth needed · Sign in"),
+        (failed_home, "Error · read only"),
+        (
+            lambda: unnamed_model_home(R, "#604: review in progress"),
+            "Working · reviewing #604 · 0:00",
+        ),
+        (lambda: unnamed_model_home(F, "#604: fix in progress"), "Working · fixing #604 · 0:00"),
+        (starting_build_home, "Working · building #591"),
+        (stopped_home, "Autopilot stopped · Something went wrong."),
     ],
 )
+
+
+@every_situation
 def test_headline_matches_every_situation(setup, expected):
     assert setup().headline == expected
+
+
+@pytest.mark.parametrize("code", ["es", "fr", "de", "zh"])
+@every_situation
+def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, expected, code):
+    home = setup()
+    pose, changes = home.mascotPose, []
+    home.changed.connect(lambda: changes.append(home.headline))
+
+    home._translator.set_language(code)
+
+    kept = {"0:00", "read only", "Something went wrong."}  # A timer, or an error's own words.
+    assert not set(home.headline.split(" · ")) & set(expected.split(" · ")) - kept
+    assert changes == [home.headline] == [home.footer]
+    assert home.mascotPose == pose
 
 
 @pytest.mark.parametrize(

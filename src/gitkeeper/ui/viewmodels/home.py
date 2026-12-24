@@ -40,7 +40,12 @@ _ERROR_KEYS = {
 }
 _USAGE_PERIODS = ("today", "week")
 _USAGE_REFRESH = timedelta(seconds=30)
-_LEGACY_STATES = ("authenticating", "auth_needed", "error", "stopped")
+_STATE_HEADLINES = {
+    "authenticating": "headline.checking",
+    "auth_needed": "headline.signIn",
+    "error": "headline.error",
+    "stopped": "headline.stopped",
+}
 _NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
 _BUILD_WAITS = {
     "authenticating": "nextTask.signingIn",
@@ -48,51 +53,50 @@ _BUILD_WAITS = {
     "paused": "nextTask.paused",
     "idle": "nextTask.paused",
 }
-_IDLE = "Idle · nothing to do"
 _ROLES = ("builder", "reviewer")
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
 _CI_LINE = re.compile(r"(?:#\d+: |idle: )?(?:waiting for )?CI\b")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
+_OWNER_TURNS = (
+    ((state.Phase.ready_to_merge,), "reviewer.ready"),
+    ((state.Phase.blocked,), "reviewer.blocked"),
+)
+_OFF_WAITS = ((_REVIEW_PHASES, "reviewer.waitsReview"), (_FIX_PHASES, "reviewer.waitsFix"))
 _RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
 _BUILDING = re.compile(r"#(\d+): building(?: with (\S+))?")
 
 
-def _lowest(records, phases) -> str:
-    numbers = [record.number for record in records if record.phase in phases]
-    return f"#{min(numbers)}" if numbers else ""
+def _lowest(records, phases) -> int:
+    return min((record.number for record in records if record.phase in phases), default=0)
 
 
-def _running_action(label: str, active) -> str:
+def _in_sentence(text: str) -> str:
+    return text[0].lower() + text[1:]
+
+
+def _action(translate, kind: str, number, model) -> str:
+    """What runs now, such as "reviewing #604 with step-5"; a run may not name its model."""
+    if model:
+        return _in_sentence(translate(f"footer.{kind}").format(n=number, model=model))
+    return translate(f"headline.{kind}").format(n=number)
+
+
+def _running_action(translate, label: str, active) -> str:
     match = _RUNNING.search(label)
     if match is None or int(match.group(1)) not in {record.number for record in active}:
         return ""
     number, kind, model = match.groups()
-    action = f"{kind}ing #{number}"
-    return f"{action} with {model}" if model else action
+    return _action(translate, kind, number, model)
 
 
-def _owner_headline(active, prefix: str) -> str:
-    for phases, text in (
-        ((state.Phase.ready_to_merge,), "is ready to merge"),
-        ((state.Phase.blocked,), "is blocked"),
-    ):
-        number = _lowest(active, phases)
-        if number:
-            return f"{prefix} · {number} {text}"
+def _waiting_pr(translate, active, *situations) -> str:
+    """The lowest PR of the first situation that has one, such as "#604 is blocked"."""
+    for phases, key in situations:
+        if number := _lowest(active, phases):
+            return " · " + translate(key).format(n=number)
     return ""
-
-
-def _off_headline(active) -> str:
-    owner = _owner_headline(active, "Autopilot off")
-    if owner:
-        return owner
-    for phases, text in (_REVIEW_PHASES, "waits for review"), (_FIX_PHASES, "waits for a fix"):
-        number = _lowest(active, phases)
-        if number:
-            return f"Autopilot off · {number} {text}"
-    return "Autopilot off"
 
 
 def compact(count: int) -> str:
@@ -279,10 +283,9 @@ class HomeViewModel(QObject):
         self._builder_state = "idle"
         self._builder_message = ""
         self._builder_started = None
-        self._headline = ""
+        self._english = Translator().text
         self._run_followed = False
-        if translator is not None:
-            translator.changed.connect(self.changed.emit)
+        self._translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
         self._store_read.connect(self._apply_snapshot)
         self._worker_done.connect(self._finish_refresh)
@@ -305,7 +308,7 @@ class HomeViewModel(QObject):
     state = Property(str, lambda self: self._state, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
-    headline = Property(str, lambda self: self._headline, notify=changed)
+    headline = Property(str, lambda self: self._headline_text(), notify=changed)
     onItsWay = Property(
         "QVariantMap",
         lambda self: on_its_way(self.translate, self._utcnow(), live_steps.current("builder")),
@@ -325,8 +328,11 @@ class HomeViewModel(QObject):
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
     authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
+    # The pose looks for English words, so that it is the same in every language.
     mascotPose = Property(
-        str, lambda self: mascot_pose(self._state, self._headline, self._queue), notify=changed
+        str,
+        lambda self: mascot_pose(self._state, self._headline_text(self._english), self._queue),
+        notify=changed,
     )
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
@@ -659,7 +665,6 @@ class HomeViewModel(QObject):
         self._builder_state = "running"
         self._builder_message = message
         self.append("INFO", message, "builder")
-        self._headline = self._headline_text(self._data.active)
         self.changed.emit()
 
     def _apply_builder(self, status: str, error: str) -> None:
@@ -740,16 +745,11 @@ class HomeViewModel(QObject):
         seconds = max(0, int((self._now() - started).total_seconds()))
         return f" · {seconds // 60}:{seconds % 60:02d}"
 
-    def _builder_headline(self) -> str:
+    def _builder_action(self, translate) -> str:
         match = _BUILDING.search(self._builder_message)
-        if match:
-            number, model = match.groups()
-            text = f"building #{number}" + (f" with {model}" if model else "")
-        else:
-            text = f"building #{self._next_task_value.number}"
-        if self._builder_started is not None:
-            text += self._timer(self._builder_started)
-        return f"Working · {text}"
+        number, model = match.groups() if match else (self._next_task_value.number, None)
+        text = _action(translate, "build", number, model)
+        return text + (self._timer(self._builder_started) if self._builder_started else "")
 
     def _resting_until(self, active):
         needed = []
@@ -763,49 +763,61 @@ class HomeViewModel(QObject):
                 return min(resting[model] for model in models)
         return None
 
-    def _waiting_headline(self, active) -> str:
-        number = _lowest(active, (state.Phase.ci_pending,))
-        if number:
-            return f"Waiting · CI on {number}"
+    def _waiting_headline(self, translate, active) -> str:
+        waiting = translate("headline.waiting")
+        if ci := _waiting_pr(translate, active, ((state.Phase.ci_pending,), "headline.ci")):
+            return waiting + ci
         until = self._resting_until(active)
         if until is not None:
-            return f"Waiting · models back at {until.astimezone():%H:%M}"
-        return _IDLE
+            back = translate("builder.resting").format(time=f"{until.astimezone():%H:%M}")
+            return f"{waiting} · {_in_sentence(back)}"
+        return translate("headline.idle")
 
-    def _stopping_headline(self) -> str:
+    def _stopping_headline(self, translate) -> str:
         """What Stop is still ending; empty while Home is on or once the run has gone."""
         run = live_steps.current("reviewer") or live_steps.current("builder")
         if self._state != "paused" or run is None:
             return ""
-        text = self.translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
+        text = translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
         return text.format(model=ladder.short_name(run.model), n=run.number)
 
     def _report_stopped(self) -> None:
         """Once per Stop, when the last run has gone: say that nothing runs any more."""
-        if not self._say_when_stopped or self._building() or self._stopping_headline():
+        if (
+            not self._say_when_stopped
+            or self._building()
+            or self._stopping_headline(self.translate)
+        ):
             return
         self._say_when_stopped = False
         if self._state == "paused":
             self.nothing_runs.emit(_NOTHING_RUNS)
 
-    def _headline_text(self, active) -> str:
-        if self._state in _LEGACY_STATES:
-            return f"{self._status} · {self._stage}" if self._stage else self._status
-        if stopping := self._stopping_headline():
+    def _headline_text(self, translate=None) -> str:
+        translate, active = translate or self.translate, self._data.active
+        if self._state in _STATE_HEADLINES:
+            text = translate(_STATE_HEADLINES[self._state])
+            why = self._stage if self._state in ("error", "stopped") else ""
+            return f"{text} · {why}" if why else text
+        if stopping := self._stopping_headline(translate):
             return stopping
-        action = _running_action(self._progress_label, active) if self._progress_started else ""
-        if action:
-            return f"Working · {action}{self._timer(self._progress_started)}"
+        working = translate("headline.working")
+        if self._progress_started and (
+            action := _running_action(translate, self._progress_label, active)
+        ):
+            return f"{working} · {action}{self._timer(self._progress_started)}"
         if self._building():
-            return self._builder_headline()
+            return f"{working} · {self._builder_action(translate)}"
+        owner = _waiting_pr(translate, active, *_OWNER_TURNS)
         if self._state == "paused":
-            return _off_headline(active)
-        owner = _owner_headline(active, "Your turn")
+            return translate("headline.off") + (
+                owner or _waiting_pr(translate, active, *_OFF_WAITS)
+            )
         if owner:
-            return owner
+            return translate("headline.turn") + owner
         if self._data.no_models:
-            return "Your turn · pick models in Settings"
-        return self._waiting_headline(active)
+            return f"{translate('headline.turn')} · {translate('headline.pickModels')}"
+        return self._waiting_headline(translate, active)
 
     @Slot(str, int)
     def openReviewsFor(self, repository: str, number: int) -> None:
@@ -824,14 +836,14 @@ class HomeViewModel(QObject):
         """What runs now, for the row under every tab; Home's headline when nothing does."""
         runs = [run for role in _ROLES if (run := live_steps.current(role))]
         if not runs or self._state == "paused":
-            return self._headline
+            return self._headline_text()
         first, *rest = (
             self.translate(f"footer.{run.kind}").format(
                 n=run.number, model=ladder.short_name(run.model)
             )
             for run in runs
         )
-        return " · ".join([first, *(text[0].lower() + text[1:] for text in rest)])
+        return " · ".join([first, *map(_in_sentence, rest)])
 
     @Slot()
     def followRun(self) -> None:
@@ -857,7 +869,6 @@ class HomeViewModel(QObject):
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
-        self._headline = self._headline_text(active)
         self._builder_card = builder_card(
             self.translate,
             self._utcnow(),
@@ -1120,6 +1131,8 @@ class HomeViewModel(QObject):
             and not lowered.startswith(("idle", "autopilot"))
         ):
             self._state, self._status = "working", "Working"
-        if lowered != "idle: nothing to do" or self._headline_text(self._data.active) == _IDLE:
+        if lowered != "idle: nothing to do" or self._headline_text() == self.translate(
+            "headline.idle"
+        ):
             self._status_entry = self._add_entry(level, status)
         self.tick()

@@ -114,7 +114,7 @@ class QueueViewModel(QObject):
     updated = Property(str, lambda self: self._updated, notify=changed)
     announcement = Property(str, lambda self: self._announcement, notify=changed)
     lastMove = Property(str, lambda self: self._last_move, notify=changed)
-    notice = Property(str, lambda self: self._notice, notify=changed)
+    notice = Property(str, lambda self: self._translator.text(self._notice), notify=changed)
     offline = Property(bool, lambda self: self._offline, notify=changed)
     errors = Property(
         "QVariantList",
@@ -229,8 +229,7 @@ class QueueViewModel(QObject):
     def _copy_prompt(self, prompt: str, error: str) -> None:
         if prompt:
             QGuiApplication.clipboard().setText(prompt)
-        key = "queuePage.copied" if prompt else "queuePage.noPrompt"
-        self._notice = error or self._translator.text(key)
+        self._notice = error or ("queuePage.copied" if prompt else "queuePage.noPrompt")
         self.changed.emit()
 
     def _start(self, work: Callable[[], None], name: str) -> None:
@@ -370,7 +369,7 @@ class QueueViewModel(QObject):
                 self._save_failed.emit(str(StorageUnavailable()))
 
     def _show_saved(self) -> None:
-        self._notice = self._translator.text("queuePage.saved")
+        self._notice = "queuePage.saved"
         self.changed.emit()
 
     def _show_save_failure(self, message: str) -> None:

@@ -116,7 +116,7 @@ language. It is a display setting — nothing in your repos, PRs or prompts is t
 The strings live in one catalogue per language in `src/gitkeeper/ui/i18n.py`, keyed from the
 English one: the panel, Home, Reviews and Settings pages read their labels, buttons and
 headings from it, and so does the first-run setup screen. A key a translation leaves out falls back to
-English. Not translated yet: the Home headline, the live step on the cards, the activity log, and some error and notice lines, which
+English. Not translated yet: the live step on the cards, the activity log, and some error and notice lines, which
 come from the Python view models.
 
 ## How a review round works
