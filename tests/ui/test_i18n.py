@@ -218,7 +218,7 @@ def test_settings_buttons_name_their_model_in_the_chosen_language():
     model = make_config(enabled=True).autopilot.review_models[0]
     assert label("settingsReviewMoveUp0") == f"{model} nach oben"
     assert label("settingsReviewRemove0") == f"{model} entfernen"
-    assert label("settingsReviewAdd") == "Review-Modelle: Modell hinzufügen"
+    assert label("settingsReviewAdd") == "Review: Modell hinzufügen"
     engine.deleteLater()
 
 

@@ -210,7 +210,7 @@ def test_save_persists_both_ladders_and_marks_them_set_in_the_app():
     load_catalog(view_model)
 
     assert view_model.catalogModels == [GO_KIMI, GO_GLM, GO_DEEP]
-    assert view_model.reviewModels[0]["available"] is True
+    assert view_model.reviewModels[0]["state"] == "ready"
 
     view_model.addModel("worker", GO_KIMI)
     view_model.save()

@@ -20,6 +20,7 @@ Rectangle {
     signal moveWanted(int index, int delta)
     signal removeWanted(int index)
 
+    objectName: name + "List"
     implicitHeight: column.implicitHeight + 32
     radius: theme.radiusCard; color: theme.s1
     Accessible.role: Accessible.Grouping; Accessible.name: title
@@ -92,6 +93,8 @@ Rectangle {
                         Tag { text: "OpenCode" }
                         Tag {
                             objectName: root.name + "State" + row.index
+                            Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth)
+                            wrapMode: Text.Wrap
                             text: t[root.stateKeys[row.modelData.state]].replace("{time}", row.modelData.back)
                             ink: root.stateInks[row.modelData.state]
                             fill: Qt.alpha(ink, 0.12)

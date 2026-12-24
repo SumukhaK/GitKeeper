@@ -260,12 +260,6 @@ Item {
                     visible: text !== ""
                     text: root.settingsViewModel ? (root.settingsViewModel.signOutError || root.settingsViewModel.signOutNotice || root.settingsViewModel.signInNotice) : ""
                     color: root.settingsViewModel && root.settingsViewModel.signOutError !== "" ? theme.fail : theme.pass }
-                Label { objectName: "settingsProviders"; Accessible.name: text; Layout.topMargin: 4
-                    text: t["settings.providers"].replace("{providers}",
-                        root.settingsViewModel && root.settingsViewModel.providers
-                            ? root.settingsViewModel.providers : t["settings.providersNone"])
-                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
-                    color: theme.text; font.pixelSize: 11 }
                 Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
                     Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
@@ -492,98 +486,9 @@ Item {
                     settingsViewModel: root.settingsViewModel
                 }
 
-                Label {
-                    text: t["settings.fixModels"]
-                    color: theme.text
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    Layout.topMargin: 4
-                    Accessible.name: text
-                }
-                Repeater {
-                    model: root.settingsViewModel ? root.settingsViewModel.workerModels : []
-                    delegate: RowLayout {
-                        objectName: "settingsWorkerModel" + index
-                        spacing: 4
-                        Layout.fillWidth: true
-
-                        Label {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: modelData.id
-                            textFormat: Text.PlainText
-                            color: theme.textStrong
-                            font.pixelSize: 12
-                            Accessible.name: text
-                        }
-                        Label {
-                            objectName: "settingsWorkerNotInPlan" + index
-                            text: t["settings.notInPlan"]
-                            visible: !modelData.available
-                            color: theme.fail
-                            font.pixelSize: 11
-                            Accessible.name: text
-                        }
-                        GkButton {
-                            tone: "secondary"
-                            compact: true
-                            objectName: "settingsWorkerMoveUp" + index
-                            text: t["settings.moveUp"]
-                            property string accessibleLabel: t["settings.moveUpNamed"].replace("{name}", modelData.id)
-                            enabled: index > 0
-                            Accessible.name: accessibleLabel
-                            onClicked: root.settingsViewModel.moveModel("worker", index, -1)
-                        }
-                        GkButton {
-                            tone: "secondary"
-                            compact: true
-                            objectName: "settingsWorkerMoveDown" + index
-                            text: t["settings.moveDown"]
-                            property string accessibleLabel: t["settings.moveDownNamed"].replace("{name}", modelData.id)
-                            enabled: index
-                                < (root.settingsViewModel ? root.settingsViewModel.workerModels.length - 1 : 0)
-                            Accessible.name: accessibleLabel
-                            onClicked: root.settingsViewModel.moveModel("worker", index, 1)
-                        }
-                        GkButton {
-                            tone: "secondary"
-                            compact: true
-                            objectName: "settingsWorkerRemove" + index
-                            text: t["settings.remove"]
-                            property string accessibleLabel: t["settings.removeNamed"].replace("{name}", modelData.id)
-                            Accessible.name: accessibleLabel
-                            onClicked: root.settingsViewModel.removeModel("worker", index)
-                        }
-                    }
-                }
-                Label {
-                    objectName: "settingsWorkerAddLabel"
-                    text: t["settings.addModel"]
-                    visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
-                    color: theme.muted
-                    font.pixelSize: 11
-                    Accessible.name: text
-                }
-                GkComboBox {
-                    objectName: "settingsWorkerAdd"
-                    implicitContentWidthPolicy: ComboBox.WidestText
-                    property string accessibleLabel: t["settings.fixModels"] + ": " + t["settings.addModel"]
-                    visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
-                    model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
-                    Accessible.name: accessibleLabel
-                    onActivated: root.settingsViewModel.addModel("worker", currentText)
-                }
-
                 RowLayout {
                     spacing: 6
                     Layout.topMargin: 6
-                    GkButton {
-                        objectName: "settingsRefreshCatalog"
-                        text: t["settings.refresh"]
-                        tone: "secondary"
-                        compact: true
-                        onClicked: root.settingsViewModel.refreshCatalog()
-                    }
                     GkButton {
                         objectName: "settingsSaveLadders"
                         text: t["settings.save"]
