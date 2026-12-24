@@ -948,6 +948,18 @@ def test_next_task_model_handles_short_ladders():
     assert make(ladders=lambda _store: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
 
 
+@pytest.mark.parametrize(
+    ("ladder", "text"),
+    [
+        ((), ""),
+        (("opencode-go/hy4",), "hy4"),
+        (("opencode-go/hy4", "opencode-go/qwen3.7-plus", "x/y"), "hy4, then qwen3.7-plus"),
+    ],
+)
+def test_the_dialog_names_the_first_two_build_models(ladder, text):
+    assert make(ladders=lambda _store: (("review",), ladder)).nextTaskModels == text
+
+
 def test_start_builder_reports_progress_and_done():
     calls = []
 
