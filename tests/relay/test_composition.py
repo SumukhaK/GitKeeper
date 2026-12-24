@@ -39,6 +39,12 @@ SHA = "a" * 40
 API = "https://api.github.com"
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _application():
+    """Signals from a worker thread arrive only while an application exists."""
+    return QApplication.instance() or QApplication([])
+
+
 @pytest.fixture(autouse=True)
 def _no_real_data(monkeypatch, tmp_path):
     """main() never touches the developer's own log or lock."""
