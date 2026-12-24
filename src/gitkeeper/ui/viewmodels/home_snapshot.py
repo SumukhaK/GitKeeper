@@ -29,6 +29,7 @@ class HomeSnapshot:
     # The newest open problem of each blocked pull request that has one.
     blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
+    notify_windows: bool = False
 
 
 def _build_problem(store, failure) -> Problem | None:
@@ -78,6 +79,7 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
                 for problem in store.problems(repository=repository, number=number)[:1]
             },
             usage={row.model: row for row in store.usage_since(since)},
+            notify_windows=store.get_setting("notify.windows", "true") == "true",
         )
     except (sqlite3.Error, QueueError, ValueError):
         return None
