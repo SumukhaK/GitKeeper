@@ -689,7 +689,7 @@ def test_a_crash_in_a_background_thread_is_shown_in_the_activity_log(relay, monk
         assert not app._stepper.is_alive()
 
         QApplication.processEvents()
-        problem_id = app.reviews.lastProblemId
+        [problem_id] = [row["problem"] for row in app.home.activity if row["problem"]]
 
         assert "Autopilot stopped: Something went wrong." in lines
         problem = store.problem(problem_id)
@@ -1294,8 +1294,8 @@ def test_the_line_after_a_failed_step_names_the_steps_own_problem(relay):
         app.start()
         deadline = time.monotonic() + 5
         linked = []
-        while not linked or not stepped.is_set() or app.reviews.lastProblemId:
-            assert time.monotonic() < deadline, (app.home.activity, app.reviews.lastProblemId)
+        while not linked or not stepped.is_set():
+            assert time.monotonic() < deadline, app.home.activity
             app._step_wanted.set()
             QApplication.processEvents()
             linked = [r["problem"] for r in app.home.activity if r["problem"]]

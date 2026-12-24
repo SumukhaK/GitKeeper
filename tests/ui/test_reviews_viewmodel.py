@@ -538,16 +538,6 @@ def test_autopilot_status_follows_the_posted_step_status():
     assert view_model.autopilotStatus == "#18: approved by kimi-k3.1-pro"
 
 
-def test_the_last_problem_belongs_to_the_newest_status_line():
-    _, view_model = make(autopilot=True)
-    assert view_model.lastProblemId == 0
-    view_model.autopilot_status_posted.emit("Autopilot stopped: Something went wrong.")
-    view_model.problem_posted.emit(7)
-    assert view_model.lastProblemId == 7
-    view_model.autopilot_status_posted.emit("#18: approved by kimi-k3.1-pro")
-    assert view_model.lastProblemId == 0
-
-
 def test_autopilot_switch_state_is_set_from_outside():
     _, view_model = make(autopilot=False)
 
