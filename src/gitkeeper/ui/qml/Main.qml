@@ -125,6 +125,7 @@ ApplicationWindow {
         settingsViewModel: appSettingsViewModel
         panelVisible: window.panelVisible
         onCloseRequested: window.panelVisible = false
+        onOpenRequested: window.panelVisible = true
     }
 
     SetupPage {

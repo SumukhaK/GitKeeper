@@ -174,6 +174,10 @@ class SettingsViewModel(QObject):
         self._update_applied.connect(self._apply_update_result)
         self._logs = logs
         self._keep = (True, 14) if store is None else run_archive.keep_choices(store)
+        self._notify = {
+            key: (start if store is None else store.get_setting(key, start)) == "true"
+            for key, start in (("notify.windows", "true"), ("notify.limits", "false"))
+        }
         self._diagnostics_used = 0
         self._diagnostics_state = self._diagnostics_error = ""
         self.diagnostics_thread: threading.Thread | None = None
@@ -654,6 +658,18 @@ class SettingsViewModel(QObject):
         self._update_values = dict(result.values)
         self._update_detail = result.detail or self._update_detail
         self._update_available = False
+        self.changed.emit()
+
+    # Which Windows notifications the owner wants, by the setting's key.
+    notify = Property("QVariantMap", lambda self: dict(self._notify), notify=changed)
+
+    @Slot(str, bool)
+    def setNotify(self, key: str, wanted: bool) -> None:
+        if self._store is None or key not in self._notify:
+            return
+        with suppress(sqlite3.Error, QueueError):  # Not saved: the switch goes back.
+            self._store.set_setting(key, "true" if wanted else "false")
+            self._notify[key] = wanted
         self.changed.emit()
 
     keepRuns = Property(bool, lambda self: self._keep[0], notify=changed)

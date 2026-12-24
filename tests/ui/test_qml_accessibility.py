@@ -88,6 +88,7 @@ def load_main_window(
     home_next_task=None,
     problems=None,
     queue_view_model=None,
+    notifier=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -121,6 +122,7 @@ def load_main_window(
     context.setContextProperty("appSetupViewModel", setup_view_model)
     context.setContextProperty("appProblemsViewModel", problems)
     context.setContextProperty("appQueueViewModel", queue_view_model)
+    context.setContextProperty("appNotifier", notifier)
     translator = translator or Translator()
     translator.setParent(engine)
     context.setContextProperty("i18n", translator)
@@ -1346,7 +1348,7 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
 SETTINGS_SECTIONS = {
     "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
     "repositories": ("settingsRepositories",),
-    "notifications": ("settingsNoNotifications",),
+    "notifications": ("settingsNotifications",),
     "general": (
         "settingsVersion",
         "settingsLanguage",

@@ -21,16 +21,37 @@ Rectangle {
     readonly property int problemCount: problemsModel ? problemsModel.openCount : 0
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
+    readonly property var notifier: typeof appNotifier !== "undefined" ? appNotifier : null
     signal closeRequested()
+    signal openRequested()
 
     Theme { id: theme }
 
+    function openReviews(repository, number) {
+        if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
+        pageStack.currentIndex = 1
+    }
+
+    Connections {
+        target: root.notifier
+        function onOpened(repository, number) {
+            root.openRequested()
+            if (number) root.openReviews(repository, number)
+            else pageStack.currentIndex = 0
+        }
+    }
+
+    // What the owner is looking at needs no notification.
+    Binding {
+        target: root.notifier; when: root.notifier !== null
+        property: "seenPage"
+        value: root.panelVisible && root.Window.active && root.Window.visibility !== Window.Hidden
+            ? pageStack.currentIndex : -1
+    }
+
     Connections {
         target: root.homeModel
-        function onOpenReviews(repository, number) {
-            if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
-            pageStack.currentIndex = 1
-        }
+        function onOpenReviews(repository, number) { root.openReviews(repository, number) }
     }
 
     ProblemSheet {

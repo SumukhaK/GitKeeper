@@ -162,7 +162,9 @@ _ENGLISH = {
     "settings.models": "Models",
     "settings.notifications": "Notifications",
     "settings.general": "General",
-    "settings.noNotifications": "No notifications yet.",
+    "settings.notifyWindows": "Windows notifications",
+    "settings.notifyWindowsHint": "A PR is ready or blocked, or the builder stopped",
+    "settings.notifyLimits": "Tell me when every model hits its limit",
     "settings.repositoriesNote": "All configured repositories are watched.",
     "settings.ownerHint": (
         "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
@@ -740,7 +742,9 @@ _SPANISH = {
     "settings.models": "Modelos",
     "settings.notifications": "Notificaciones",
     "settings.general": "General",
-    "settings.noNotifications": "Aún no hay notificaciones.",
+    "settings.notifyWindows": "Notificaciones de Windows",
+    "settings.notifyWindowsHint": "Un PR está listo o bloqueado, o el constructor se detuvo",
+    "settings.notifyLimits": "Avisarme cuando todos los modelos lleguen a su límite",
     "settings.repositoriesNote": "Se vigilan todos los repositorios configurados.",
     "settings.ownerHint": (
         "El autor de los PR que GitKeeper vigila. Ajustes sigue la cuenta de GitHub "
@@ -1348,7 +1352,9 @@ _FRENCH = {
     "settings.models": "Modèles",
     "settings.notifications": "Notifications",
     "settings.general": "Général",
-    "settings.noNotifications": "Aucune notification pour l'instant.",
+    "settings.notifyWindows": "Notifications Windows",
+    "settings.notifyWindowsHint": "Une PR est prête ou bloquée, ou le builder s'est arrêté",
+    "settings.notifyLimits": "Me prévenir quand tous les modèles atteignent leur limite",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
     "settings.ownerHint": (
         "L'auteur des PR que GitKeeper surveille. Les réglages suivent le compte GitHub "
@@ -1959,7 +1965,9 @@ _GERMAN = {
     "settings.models": "Modelle",
     "settings.notifications": "Benachrichtigungen",
     "settings.general": "Allgemein",
-    "settings.noNotifications": "Noch keine Benachrichtigungen.",
+    "settings.notifyWindows": "Windows-Benachrichtigungen",
+    "settings.notifyWindowsHint": "Ein PR ist bereit oder blockiert, oder der Builder hat gestoppt",
+    "settings.notifyLimits": "Melden, wenn alle Modelle an ihrem Limit sind",
     "settings.repositoriesNote": "Alle konfigurierten Repositories werden überwacht.",
     "settings.ownerHint": (
         "Der Autor der PRs, die GitKeeper beobachtet. Die Einstellungen folgen dem "
@@ -2562,7 +2570,9 @@ _CHINESE = {
     "settings.models": "模型",
     "settings.notifications": "通知",
     "settings.general": "通用",
-    "settings.noNotifications": "还没有通知。",
+    "settings.notifyWindows": "Windows 通知",
+    "settings.notifyWindowsHint": "PR 已就绪或受阻，或构建器已停止",
+    "settings.notifyLimits": "所有模型达到限额时通知我",
     "settings.repositoriesNote": "所有已配置的仓库都会被监视。",
     "settings.ownerHint": (
         "GitKeeper 监听的 PR 作者。设置会跟随已登录的 GitHub 账户，而不是仓库所有者。"
