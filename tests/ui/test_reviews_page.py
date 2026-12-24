@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
 from tests.ui.test_qml_accessibility import find_control, open_reviews
-from tests.ui.test_reviews_viewmodel import live_step, set_live
+from tests.ui.test_reviews_viewmodel import REPO, live_step, set_live
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ def page():
         store.list_active.return_value = [
             replace(store.record, number=n, phase=phase, title=f"PR {n}") for n, phase in open_prs
         ]
-        store.finished_since.return_value = [replace(store.record, number=n) for n in finished]
+        store.finished_since.return_value = [(REPO, n) for n in finished]
         now = datetime.now(timezone.utc).isoformat()
         store.get_pr_details.return_value = store.pr._replace(is_merged=True, closed_at=now)
         reviews.refresh()
