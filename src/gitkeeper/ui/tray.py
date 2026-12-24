@@ -46,6 +46,9 @@ class TrayIcon(QSystemTrayIcon):
         self._window.raise_()
         self._window.requestActivate()
 
+    def notify(self, text: str) -> None:
+        self.showMessage("GitKeeper", text, self.icon())
+
     def toggle(self) -> None:
         if self._window.isVisible():
             self._window.hide()

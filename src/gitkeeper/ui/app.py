@@ -35,6 +35,7 @@ def main(
     store: Any = None,
     translator: Any = None,
     instance: Any = None,
+    notifier: Any = None,
 ) -> int:
     _set_windows_app_id()
     QQuickStyle.setStyle("Basic")
@@ -60,6 +61,8 @@ def main(
     taskbar.apply(window, icon)
     tray = TrayIcon(window, translator)
     tray.show()
+    if notifier is not None:
+        notifier.wanted.connect(tray.notify)
     if instance is not None:
         instance.listen(tray.reveal)
     return application.exec()

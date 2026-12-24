@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -47,8 +48,10 @@ from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import ENGLISH, LANGUAGE_SETTING, Translator
+from gitkeeper.ui.notifications import Notifier
 from gitkeeper.ui.single_instance import SingleInstance, Start, tell_no_answer
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.home_snapshot import read_snapshot
 from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 from gitkeeper.ui.viewmodels.queue import QueueViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
@@ -148,6 +151,7 @@ class Composition:
     translator: Any = None
     queue: QueueViewModel | None = None
     problems: ProblemsViewModel | None = None
+    notifier: Notifier | None = None
 
     def follow_owner(self, owner: str) -> None:
         """Point the poller at the account that is now signed in."""
@@ -364,6 +368,10 @@ def _autopilot_factory(
     return build
 
 
+def _ladders(config: Config, store: RelayStore) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    return ladder.review_models(config, store), ladder.worker_models(config, store)
+
+
 def compose(
     config: Config,
     *,
@@ -387,6 +395,7 @@ def compose(
     go_key = GoKey()
     go_key.migrate(store)
     autopilot_on = ladder.is_on(config, store)
+    ladders = partial(_ladders, config)
     reviews = ReviewsViewModel(
         github,
         store,
@@ -397,10 +406,7 @@ def compose(
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
-        ladders=lambda ladder_store: (
-            ladder.review_models(config, ladder_store),
-            ladder.worker_models(config, ladder_store),
-        ),
+        ladders=ladders,
     )
     settings = SettingsViewModel(
         store,
@@ -440,10 +446,7 @@ def compose(
         connection_check=connection_status,
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
-        ladders=lambda ladder_store: (
-            ladder.review_models(config, ladder_store),
-            ladder.worker_models(config, ladder_store),
-        ),
+        ladders=ladders,
         next_task=_next_task_finder(config, github, templates, database),
         start_builder=_builder_starter(config, github, store, runtime, wake, translator.text),
         connections_async=True,
@@ -487,6 +490,11 @@ def compose(
             store.close()
         raise
 
+    notifier = Notifier(translator.text)
+    now = datetime.now(timezone.utc)
+    notifier.look(read_snapshot(store, ladders, now, now))  # What is true before the window opens.
+    home.snapshot_read.connect(notifier.look)
+
     factory = autopilot_factory or _autopilot_factory(
         config,
         github,
@@ -518,6 +526,7 @@ def compose(
             prompt=lambda task: worker_prompt(task, github, templates),
         ),
         problems=problems,
+        notifier=notifier,
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
@@ -603,6 +612,7 @@ def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
             store=composition.store,
             translator=composition.translator,
             instance=instance,
+            notifier=composition.notifier,
         )
     finally:
         stop_all()  # Before close(), which waits for the thread that runs the model.

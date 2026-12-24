@@ -180,6 +180,7 @@ class HomeViewModel(QObject):
     autopilot_changed = Signal(bool)
     nothing_runs = Signal(str)
     openReviews = Signal(str, int)
+    snapshot_read = Signal(object)
     _retry_done = Signal(object, object)
 
     def __init__(
@@ -455,6 +456,7 @@ class HomeViewModel(QObject):
 
     def _apply_snapshot(self, data: home_snapshot.HomeSnapshot | None) -> None:
         """Show what a read found; a failed read keeps the last answer."""
+        self.snapshot_read.emit(data)
         if data is not None:
             self._data = data
             self._link_builder_line(data.failure_problem)
