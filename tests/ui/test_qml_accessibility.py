@@ -1942,8 +1942,8 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     click(window, "reviewMore56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
     step = live_step("fix", "opencode-go/hy4")
-    step.started_at += timedelta(minutes=shift)
-    set_live(monkeypatch, step)
+    started = step.started_at + timedelta(minutes=shift)
+    set_live(monkeypatch, replace(step, started_at=started))
     reviews._poll_live_reviewer()
     application.processEvents()
 
