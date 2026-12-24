@@ -55,6 +55,7 @@ def pr_facts(item, github, required) -> dict:
     facts = {}
     try:
         if phase == Phase.ready_to_merge.value:
+            facts["asks"] = []  # Approved: what was asked before is done.
             facts["details"] = github.get_pr_details(*where)
         elif phase == Phase.ci_pending.value and required:
             facts["checks"] = _checks_done(item, github, required)
