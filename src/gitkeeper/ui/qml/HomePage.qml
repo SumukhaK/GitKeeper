@@ -2,9 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Item {
+Flickable {
     id: root
     objectName: "homePage"
+    contentHeight: page.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+    interactive: contentHeight > height
+    ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)
     signal diagnosticsWanted()
     signal queueRequested()
@@ -58,7 +61,8 @@ Item {
     }
 
     ColumnLayout {
-        anchors.fill: parent
+        id: page
+        width: root.width; height: Math.max(root.height, implicitHeight)
         spacing: 14
         RowLayout {
             Layout.fillWidth: true
@@ -284,7 +288,7 @@ Item {
                 homeViewModel: root.homeViewModel
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
-                Layout.minimumHeight: 112
+                Layout.minimumHeight: 180  // In a lower window the page scrolls.
                 onProblemWanted: (id) => root.problemWanted(id)
                 onDiagnosticsWanted: root.diagnosticsWanted()
                 onQueueRequested: root.queueRequested()

@@ -971,6 +971,27 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("code", ["en", "fr", "de"])
+def test_the_last_control_on_home_can_be_reached_in_the_smallest_window(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    page, refresh = (find_control(window, name) for name in ("homePage", "quotaRefresh"))
+
+    def lower_edge():
+        return refresh.mapToItem(page, QPointF(0, refresh.height())).y()
+
+    window.resize(1100, 760)
+    QTest.qWait(50)
+    assert page.property("interactive") is False and lower_edge() <= page.height()
+
+    window.resize(720, 500)
+    QTest.qWait(50)
+    assert page.property("interactive") is True and lower_edge() > page.height()
+    page.setProperty("contentY", page.property("contentHeight") - page.height())
+    assert lower_edge() <= page.height()
+    engine.deleteLater()
+
+
 def test_activity_rows_say_when_who_and_what():
     application, engine, window, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
