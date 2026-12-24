@@ -109,6 +109,9 @@ def test_a_row_shows_only_the_buttons_and_marks_that_its_state_needs(page):
 
     assert (shown(40), shown(41), shown(42)) == (names[:1], names[2:], names[:2])
     assert find_control(window, "reviewsSeal42").property("letters") == "SM"
+    assert find_control(window, "reviewMerge42Button").property("fill").name() == "#e4633f"
+    mark = find_control(window, "reviewsMark40Dot")  # Hollow: nothing for the owner to do.
+    assert mark.property("color").alpha() == 0
 
 
 def test_a_stopped_row_starts_gitkeeper():
