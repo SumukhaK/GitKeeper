@@ -108,3 +108,12 @@ def test_the_window_gets_a_tray_icon(monkeypatch):
     ui_app.taskbar.apply.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
     tray.show.assert_called_once_with()
     instance.listen.assert_called_once_with(tray.reveal)
+
+
+def test_a_notification_shows_under_gitkeepers_name(monkeypatch):
+    tray = TrayIcon(window())
+    monkeypatch.setattr(tray, "showMessage", Mock())
+
+    tray.notify("#606 is ready to merge")
+
+    tray.showMessage.assert_called_once_with("GitKeeper", "#606 is ready to merge", ANY)

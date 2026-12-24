@@ -30,6 +30,7 @@ from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.home_snapshot import HomeSnapshot
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
 REPO = "SumukhaK/Setu-mobile"
@@ -112,6 +113,21 @@ def test_composition_composes_every_configured_repository(tmp_path):
             assert store.list_active() == []
     finally:
         store.close()
+
+
+def test_what_home_reads_reaches_the_notifications_but_not_what_was_true_at_the_start(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 7, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "Old"))
+    with closing(
+        compose(config, github=github_client(), store=store, reviews_async=False)
+    ) as composed:
+        told = []
+        composed.notifier.wanted.connect(told.append)
+        old = PrRecord(REPO, 7, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "Old")
+        new = PrRecord(REPO, 8, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "New")
+        composed.home.snapshot_read.emit(HomeSnapshot(active=(old, new), notify_windows=True))
+
+    assert [text.split()[0] for text in told] == ["#8"]
 
 
 def test_composition_polls_once_and_exposes_live_reviews(relay):
@@ -943,6 +959,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         store=composition.store,
         translator=composition.translator,
         instance=ANY,
+        notifier=composition.notifier,
     )
     assert order.mock_calls == [call.stop_all(), call.close()]
 
