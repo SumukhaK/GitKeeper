@@ -97,7 +97,7 @@ def test_a_running_row_says_what_the_model_does(monkeypatch, kind, phase, line):
 
 def test_a_row_that_gitkeeper_does_not_work_on_says_what_to_do():
     assert shown(R, autopilot=False)[0]["statusLine"] == STOPPED
-    assert shown(C)[0]["statusLine"] == "Waiting for CI"
+    assert shown(C)[0]["statusLine"] == "Waiting for CI · 1 of 2 checks done"
 
 
 def test_a_change_during_a_read_shows_without_another_refresh(monkeypatch, tmp_path):

@@ -779,7 +779,7 @@ def test_a_merge_seen_by_the_poller_is_logged_in_the_activity_log(relay):
     github = github_client()
     github.list_open_pull_requests.return_value = []
     github.get_pr_details.return_value = Mock(
-        title="Merged PR", is_open=False, is_merged=True, is_draft=False
+        title="Merged PR", is_open=False, is_merged=True, is_draft=False, closed_at=""
     )
 
     with closing(
