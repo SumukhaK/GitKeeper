@@ -1461,7 +1461,7 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
         },
         {
             "model": "ollama/qwen",
-            "runs": "1 runs",
+            "runs": "1 run",
             "limited": "",
             "tokens": "320 tokens",
             "cached": "Cached: 0 read, 0 written",
@@ -1469,6 +1469,18 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
             "resting": "",
         },
     ]
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    list(enumerate(["1 run", "1 ejecución", "1 exécution", "1 Lauf", "1 次运行"])),
+)
+def test_a_model_that_ran_once_says_one_run_in_every_language(language, expected):
+    home = quota_home(FakeQuota(), NON_GO, store=UsageStore())
+    home._translator.select_language(language)
+    home.setUsagePeriod("week")
+
+    assert home.usageRows[1]["runs"] == expected
 
 
 def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
