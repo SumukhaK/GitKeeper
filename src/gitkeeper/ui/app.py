@@ -50,6 +50,7 @@ def main(
     context.setContextProperty("appSetupViewModel", setup_view_model)
     context.setContextProperty("appProblemsViewModel", problems_view_model)
     context.setContextProperty("appQueueViewModel", queue_view_model)
+    context.setContextProperty("appNotifier", notifier)
     translator = translator or Translator(store=store)
     context.setContextProperty("i18n", translator)
 
@@ -63,6 +64,7 @@ def main(
     tray.show()
     if notifier is not None:
         notifier.wanted.connect(tray.notify)
+        tray.message_opened.connect(notifier.opened)
     if instance is not None:
         instance.listen(tray.reveal)
     return application.exec()

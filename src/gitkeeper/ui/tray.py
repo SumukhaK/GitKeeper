@@ -1,6 +1,6 @@
 """The system-tray icon: the way back to a window that is hidden or behind others."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
@@ -13,10 +13,13 @@ QUIT_FALLBACK = "Quit GitKeeper"
 class TrayIcon(QSystemTrayIcon):
     """Tray presence for the companion window: reveal it, hide it, or quit."""
 
+    message_opened = Signal(str, int)  # What the clicked notification was about.
+
     def __init__(self, window, translator=None) -> None:
         super().__init__(window_icon())
         self._window = window
         self._translator = translator
+        self._target = ("", 0)
         self.setToolTip("GitKeeper")
         self._menu = QMenu()
         self._show = QAction(self._menu)
@@ -28,6 +31,7 @@ class TrayIcon(QSystemTrayIcon):
         self._show.triggered.connect(self.reveal)
         self._quit.triggered.connect(self.quit)
         self.activated.connect(self._on_activated)
+        self.messageClicked.connect(self._open_message)
         self._retranslate()
         if translator is not None:
             translator.changed.connect(self._retranslate)
@@ -46,8 +50,13 @@ class TrayIcon(QSystemTrayIcon):
         self._window.raise_()
         self._window.requestActivate()
 
-    def notify(self, text: str) -> None:
+    def notify(self, text: str, repository: str, number: int) -> None:
+        self._target = (repository, number)  # A new notification takes the last one's place.
         self.showMessage("GitKeeper", text, self.icon())
+
+    def _open_message(self) -> None:
+        self.reveal()
+        self.message_opened.emit(*self._target)
 
     def toggle(self) -> None:
         if self._window.isVisible():

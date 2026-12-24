@@ -311,12 +311,11 @@ Item {
                 onExportWanted: root.exportWanted()
             }
 
-            Label {
-                objectName: "settingsNoNotifications"
+            NotificationSettings {
+                objectName: "settingsNotifications"
                 visible: root.section === "notifications"
-                text: t["settings.noNotifications"]
-                color: theme.muted; font.pixelSize: 12
-                Accessible.name: text
+                Layout.fillWidth: true
+                settingsViewModel: root.settingsViewModel
             }
 
             Label {
