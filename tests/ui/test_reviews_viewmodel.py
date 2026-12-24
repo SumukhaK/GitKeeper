@@ -20,6 +20,7 @@ from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
 from gitkeeper.relay import ladder
 from gitkeeper.relay.github_reads import IssueDetails
+from gitkeeper.relay.live_steps import LiveStep
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.ui.i18n import Translator
 
@@ -612,15 +613,15 @@ def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
 
 def live_step(kind="fix", model="opencode-go/hy4", number=56):
     started = datetime.now(timezone.utc) - timedelta(minutes=4, seconds=12)
-    return SimpleNamespace(
-        kind=kind, model=model, repository=REPO, number=number, started_at=started, at=started
-    )
+    return LiveStep(kind, model, REPO, number, "Fix the fox", "", started, started, "")
 
 
 def set_live(monkeypatch, value):
     import gitkeeper.ui.viewmodels.reviews as reviews_module
 
-    monkeypatch.setattr(reviews_module.live_steps, "current", lambda role: value)
+    monkeypatch.setattr(
+        reviews_module.live_steps, "current", lambda role: value if role == "reviewer" else None
+    )
 
 
 def test_only_runs_reviews_reads_the_autopilot_switch():

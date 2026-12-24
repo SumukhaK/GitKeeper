@@ -219,6 +219,9 @@ _ENGLISH = {
         "  Run `opencode auth login` for any provider, then Refresh, to load your models."
     ),
     "settings.reviewModels": "Review models",
+    "settings.reviewModelsHint": "Read-only. A review model never changes code.",
+    "settings.modelReady": "Ready",
+    "settings.modelBack": "Back {time}",
     "settings.noReviewModels": "None of your review models are available. Pick models below.",
     "settings.noWorkerModels": "None of your worker models are available. Pick models below.",
     "settings.skippedModels": "Skipped, not signed in: {models}",
@@ -823,6 +826,9 @@ _SPANISH = {
     "settings.ladders": "Escalones: {source}",
     "settings.catalogHint": "  Ejecuta `opencode auth login` para un proveedor y Actualizar.",
     "settings.reviewModels": "Modelos de revisión",
+    "settings.reviewModelsHint": "Solo lectura. Un modelo de revisión nunca cambia el código.",
+    "settings.modelReady": "Listo",
+    "settings.modelBack": "Vuelve {time}",
     "settings.noReviewModels": (
         "Ninguno de tus modelos de revisión está disponible. Elige modelos abajo."
     ),
@@ -1449,6 +1455,9 @@ _FRENCH = {
     "settings.ladders": "Échelles : {source}",
     "settings.catalogHint": "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser.",
     "settings.reviewModels": "Modèles de revue",
+    "settings.reviewModelsHint": "Lecture seule. Un modèle de revue ne change jamais le code.",
+    "settings.modelReady": "Prêt",
+    "settings.modelBack": "Retour {time}",
     "settings.noReviewModels": (
         "Aucun de vos modèles de revue n'est disponible. Choisissez des modèles ci-dessous."
     ),
@@ -2082,6 +2091,9 @@ _GERMAN = {
     "settings.ladders": "Leitern: {source}",
     "settings.catalogHint": "  `opencode auth login` für einen Anbieter, dann Aktualisieren.",
     "settings.reviewModels": "Review-Modelle",
+    "settings.reviewModelsHint": "Nur lesend. Ein Review-Modell ändert nie Code.",
+    "settings.modelReady": "Bereit",
+    "settings.modelBack": "Zurück {time}",
     "settings.noReviewModels": "Keines deiner Review-Modelle ist verfügbar. Wähle unten Modelle.",
     "settings.noWorkerModels": "Keines deiner Worker-Modelle ist verfügbar. Wähle unten Modelle.",
     "settings.skippedModels": "Übersprungen, nicht angemeldet: {models}",
@@ -2694,6 +2706,9 @@ _CHINESE = {
     "settings.ladders": "模型梯队：{source}",
     "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新以加载模型。",
     "settings.reviewModels": "审查模型",
+    "settings.reviewModelsHint": "只读。审查模型从不改动代码。",
+    "settings.modelReady": "就绪",
+    "settings.modelBack": "{time} 恢复",
     "settings.noReviewModels": "你的审查模型都不可用。请在下方选择模型。",
     "settings.noWorkerModels": "你的工作模型都不可用。请在下方选择模型。",
     "settings.skippedModels": "已跳过，未登录：{models}",

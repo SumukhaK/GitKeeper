@@ -1,7 +1,7 @@
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1427,12 +1427,13 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
-    for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
-        add_label = find_control(window, object_name)
-        assert add_label is not None, object_name
-        assert add_label.property("visible") is True, object_name
-        assert add_label.property("text") == "Add model", object_name
-    assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
+    assert find_control(window, "settingsReviewAdd").property("displayText") == "Add model"
+    add_label = find_control(window, "settingsWorkerAddLabel")
+    assert add_label.property("visible") is True
+    assert add_label.property("text") == "Add model"
+    assert find_control(window, "settingsReviewState0").property("text") == "Ready"
+    name = find_control(window, "settingsReviewName1").property("accessibleLabel")
+    assert name == f"2. {GO_DEEP}"
     engine.deleteLater()
 
 
@@ -1508,10 +1509,23 @@ def test_not_in_plan_models_are_marked_in_text():
     config = make_config(review=(GO_KIMI, "opencode-go/rogue"))
     application, engine, window, _ = open_settings(settings_config=config)
 
-    assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
-    rogue = find_control(window, "settingsReviewNotInPlan1")
-    assert rogue.property("visible") is True
-    assert rogue.property("text") == "not in your model list"
+    states = [find_control(window, f"settingsReviewState{n}").property("text") for n in (0, 1)]
+    assert states == ["Ready", "not in your model list"]
+    engine.deleteLater()
+
+
+def test_a_resting_model_shows_when_it_is_back():
+    application, engine, window, settings = open_settings()
+    until = datetime.now(timezone.utc) + timedelta(hours=1)
+    settings.followSnapshot(SimpleNamespace(resting={GO_KIMI: until}))
+    application.processEvents()
+
+    states = [find_control(window, f"settingsReviewState{n}").property("text") for n in (0, 1)]
+    assert states == [f"Back {until.astimezone():%H:%M}", "Ready"]
+    settings.followSnapshot(None)  # A failed read changes nothing.
+    settings.followSnapshot(SimpleNamespace(resting={GO_KIMI: until - timedelta(hours=2)}))
+    application.processEvents()
+    assert find_control(window, "settingsReviewState0").property("text") == "Ready"
     engine.deleteLater()
 
 
@@ -1928,8 +1942,8 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     click(window, "reviewMore56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
     step = live_step("fix", "opencode-go/hy4")
-    step.started_at += timedelta(minutes=shift)
-    set_live(monkeypatch, step)
+    started = step.started_at + timedelta(minutes=shift)
+    set_live(monkeypatch, replace(step, started_at=started))
     reviews._poll_live_reviewer()
     application.processEvents()
 

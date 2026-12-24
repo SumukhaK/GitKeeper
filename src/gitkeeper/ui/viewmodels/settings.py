@@ -161,6 +161,7 @@ class SettingsViewModel(QObject):
             self._ladder_source = (
                 "set in the app" if ladder.has_saved_ladders(store) else "config.toml"
             )
+        self._resting: dict[str, datetime] = {}
         self._catalog: list[str] = []
         self._catalog_error = ""
         self._catalog_read = False
@@ -428,7 +429,23 @@ class SettingsViewModel(QObject):
         ]
 
     def _rows(self, models):
-        return [{"id": model, "available": model in self._catalog} for model in models]
+        """Each model with its state, and the time when a resting one is back."""
+        now = datetime.now(timezone.utc)
+        rows = []
+        for model in models:
+            until = self._resting.get(model, now)
+            available = model in self._catalog
+            state = "missing" if not available else "resting" if until > now else "ready"
+            back = f"{until.astimezone():%H:%M}" if state == "resting" else ""
+            rows.append({"id": model, "available": available, "state": state, "back": back})
+        return rows
+
+    @Slot(object)
+    def followSnapshot(self, data) -> None:
+        """Take the resting models from what Home has read; None is a failed read."""
+        if data is not None and data.resting != self._resting:
+            self._resting = data.resting
+            self.changed.emit()
 
     def _ladder(self, name):
         if name == "review":

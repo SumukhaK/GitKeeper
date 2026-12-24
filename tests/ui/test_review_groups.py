@@ -85,9 +85,8 @@ def test_a_blocked_row_says_why():
 )
 def test_a_running_row_says_what_the_model_does(monkeypatch, kind, phase, line):
     _, view_model, _ = shown(phase)
-    step = live_step(kind, HY4)
-    step.at = datetime.now(timezone.utc) - timedelta(seconds=6.2)
-    set_live(monkeypatch, step)
+    at = datetime.now(timezone.utc) - timedelta(seconds=6.2)
+    set_live(monkeypatch, replace(live_step(kind, HY4), at=at))
     view_model._poll_live_reviewer()
     view_model._live_timer.stop()
     item = view_model.items[0]
