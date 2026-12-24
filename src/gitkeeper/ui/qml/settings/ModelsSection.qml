@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ".."
 
-// Which models build and which review, side by side.
+// Which models build and which review, side by side, and the key for the OpenCode Go plan.
 ColumnLayout {
     id: root
     property var settingsViewModel: null
@@ -53,5 +53,9 @@ ColumnLayout {
             title: t["settings.reviewModels"]; hint: t["settings.reviewModelsHint"]
             rows: root.settingsViewModel?.reviewModels ?? []
         }
+    }
+    GoKeyCard {
+        Layout.fillWidth: true
+        settingsViewModel: root.settingsViewModel
     }
 }

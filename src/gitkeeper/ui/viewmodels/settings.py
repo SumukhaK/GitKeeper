@@ -3,9 +3,11 @@
 import re
 import sqlite3
 import threading
+from collections import Counter
 from contextlib import closing, suppress
 from dataclasses import replace
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -56,6 +58,15 @@ def translated_error(error: BaseException, translator) -> str:
     if translator is None or not key:
         return str(error)
     return translator.message(key, getattr(error, "values", {}))
+
+
+def _changes(saved: list[str], models: list[str]) -> int:
+    """How many models were added, removed or moved."""
+    kept: Counter = Counter()
+    for block in SequenceMatcher(None, saved, models).get_matching_blocks():
+        kept.update(saved[block.a : block.a + block.size])
+    # A moved model is gone from one place and new in another, and counts once.
+    return sum(((Counter(saved) - kept) | (Counter(models) - kept)).values())
 
 
 class SettingsViewModel(QObject):
@@ -161,6 +172,7 @@ class SettingsViewModel(QObject):
             self._ladder_source = (
                 "set in the app" if ladder.has_saved_ladders(store) else "config.toml"
             )
+        self._keep_ladders()
         self._resting: dict[str, datetime] = {}
         self._catalog: list[str] = []
         self._catalog_error = ""
@@ -193,6 +205,13 @@ class SettingsViewModel(QObject):
     catalogModels = Property("QVariantList", lambda self: list(self._catalog), notify=changed)
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
     modelNotices = Property("QVariantList", lambda self: self._model_notices(), notify=changed)
+    unsavedChanges = Property(
+        int,
+        lambda self: (
+            _changes(self._saved_review, self._review) + _changes(self._saved_worker, self._worker)
+        ),
+        notify=changed,
+    )
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
     updateState = Property(str, lambda self: self._update_state, notify=changed)
@@ -770,6 +789,16 @@ class SettingsViewModel(QObject):
         self._diagnostics_used = used
         self.changed.emit()
 
+    def _keep_ladders(self) -> None:
+        """Take both lists as they are now for the saved ones."""
+        self._saved_review, self._saved_worker = list(self._review), list(self._worker)
+
+    @Slot()
+    def undoLadders(self) -> None:
+        self._review, self._worker = list(self._saved_review), list(self._saved_worker)
+        self._validation_error = ""
+        self.changed.emit()
+
     @Slot()
     def save(self) -> None:
         if self._config is None:
@@ -781,6 +810,7 @@ class SettingsViewModel(QObject):
         except ConfigError as error:
             self._validation_error = translated_error(error, self._translator)
         else:
+            self._keep_ladders()
             self._ladder_source = "set in the app"
             self.ladders_changed.emit()
         self.changed.emit()
@@ -792,6 +822,7 @@ class SettingsViewModel(QObject):
         ladder.reset_ladders(self._store)
         self._review = list(self._config.autopilot.review_models)
         self._worker = list(self._config.autopilot.worker_models)
+        self._keep_ladders()
         self._ladder_source = "config.toml"
         self._validation_error = ""
         self.ladders_changed.emit()
