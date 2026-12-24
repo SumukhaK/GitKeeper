@@ -44,8 +44,8 @@ Rectangle {
             placeholderText: t["settings.repositoryPlaceholder"]
             onTextChanged: root.setupViewModel.setField("repository", text)
         }
-        Label { objectName: "setupChecksLabel"; text: t["setup.checks"]; color: theme.muted
-            font.pixelSize: 11 }
+        Label { objectName: "setupChecksLabel"; text: t["setup.checks"]; wrapMode: Text.Wrap
+            Layout.fillWidth: true; color: theme.muted; font.pixelSize: 11 }
         Field {
             objectName: "setupChecksInput"; placeholderText: t["settings.checksPlaceholder"]
             enabled: !setupNoChecks.checked

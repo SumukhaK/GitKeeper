@@ -61,9 +61,28 @@ def translated_error(error: BaseException, translator) -> str:
     return translator.message(key, getattr(error, "values", {}))
 
 
+# A name in quotes, where "" stands for a quote, or one that ends at a comma outside brackets.
+_CHECK_NAME = re.compile(
+    r'[,\s]*(?:"((?:[^"]|"")*)"\s*(?=[,\n]|$)|((?:\((?:[^()]|\([^()]*\))*\)|[^,\n])+))'
+)
+
+
 def _check_names(text: str) -> tuple[str, ...]:
-    """The checks named in a form. A comma in brackets is part of a name: Tests (ubuntu, 3.10)."""
-    return tuple(part.strip() for part in re.split(r"[,\n](?![^()]*\))", text) if part.strip())
+    """The checks named in a form, such as: "Lint, test", Tests (ubuntu, 3.10), build."""
+    found = _CHECK_NAME.findall(text)
+    names = (quoted.replace('""', '"') or plain for quoted, plain in found)
+    return tuple(name.strip() for name in names if name.strip())
+
+
+def _checks_text(names: tuple[str, ...]) -> str:
+    """The names as a form shows them, with quotes only where one would be read differently."""
+
+    def shown(name: str) -> str:
+        if name[0] != '"' and _check_names(f"{name}, x)") == (name, "x)"):
+            return name
+        return '"' + name.replace('"', '""') + '"'
+
+    return ", ".join(map(shown, names))
 
 
 def _changes(saved: list[str], models: list[str]) -> int:
@@ -247,7 +266,7 @@ class SettingsViewModel(QObject):
             {
                 "name": repo,
                 "seal": seal(repo),
-                "checks": ", ".join(self._checks[repo]),
+                "checks": _checks_text(self._checks[repo]),
                 "required": len(self._checks[repo]),
                 "postsReview": repo in self._config.review_status,
             }
