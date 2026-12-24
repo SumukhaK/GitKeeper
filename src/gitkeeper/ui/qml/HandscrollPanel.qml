@@ -292,6 +292,7 @@ Rectangle {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
                 onItsWay: root.homeModel?.onItsWay ?? ({})
                 motionEnabled: homePage.motionEnabled
+                onStartWanted: root.homeModel.start()
                 onWhyWanted: (id) => id ? root.problemsModel.open(id) : root.showDiagnostics()
                 repositories: root.repositories
             }
