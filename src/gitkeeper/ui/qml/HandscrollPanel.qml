@@ -141,6 +141,8 @@ Rectangle {
                 font.pixelSize: theme.fontBody
                 font.weight: Font.DemiBold
                 Layout.rightMargin: root.roomy ? theme.space12 : 0
+                Layout.fillWidth: !root.roomy; Layout.maximumWidth: implicitWidth
+                elide: Text.ElideRight
             }
 
             PageTab {
@@ -174,8 +176,8 @@ Rectangle {
             Label {
                 id: panelAccount
                 objectName: "panelAccount"
-                Layout.maximumWidth: 120
-                text: root.homeModel?.mainAction === "checkAuth" ? "" : root.homeModel?.githubAccount ?? ""
+                Layout.fillWidth: true; Layout.maximumWidth: Math.min(implicitWidth, 120)
+                text: root.homeModel?.authStatus === "signed_out" ? "" : root.homeModel?.githubAccount ?? ""
                 visible: root.roomy && text !== ""; elide: Text.ElideRight
                 color: theme.ink2; font.family: theme.sans; font.pixelSize: 13
             }
