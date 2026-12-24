@@ -712,7 +712,6 @@ def test_current_review_metrics_follow_the_active_store_record():
     store = FakeStore(active=[record(56, Phase.changes_requested, 1, 2)])
     home = make(store=store)
 
-    assert home.hasCurrentReview is True
     assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
 
     store.active = [record(56, Phase.review_needed, 2, 3)]
@@ -723,7 +722,6 @@ def test_current_review_metrics_follow_the_active_store_record():
 def test_current_review_metrics_are_empty_without_an_active_pr():
     home = make(store=FakeStore())
 
-    assert home.hasCurrentReview is False
     assert home.currentPrNumber == 0
     assert home.currentPhase == ""
 

@@ -302,7 +302,6 @@ class HomeViewModel(QObject):
     currentPr = Property(str, lambda self: self._current_pr, notify=changed)
     currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
     currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
-    hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
     queue = Property(int, lambda self: self._queue, notify=changed)
     elapsed = Property(str, lambda self: self._elapsed, notify=changed)
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
