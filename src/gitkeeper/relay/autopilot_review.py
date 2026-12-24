@@ -67,6 +67,7 @@ def review_once(
         return ladder.waiting("review", store, models, now)
 
     packet, head_sha = actions.pinned_review_packet(repository, number)
+    store.record_event(repository, number, "review_start", head_sha, at=now)
 
     def give_back(reason: str, error: str = "") -> bool:
         """Requeue the PR, or block it once this head has failed too often; True if blocked."""

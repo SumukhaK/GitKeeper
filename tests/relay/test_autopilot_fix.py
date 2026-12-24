@@ -129,7 +129,7 @@ CONFIG = Config(
 )
 
 
-def run(env, runner, config=CONFIG, on_push=None):
+def run(env, runner, config=CONFIG, on_push=None, now=NOW):
     return fix_once(
         env.actions,
         env.store,
@@ -139,7 +139,7 @@ def run(env, runner, config=CONFIG, on_push=None):
         18,
         config=config,
         runner=runner or run_opencode,
-        now=NOW,
+        now=now,
         **({} if on_push is None else {"on_push": on_push}),
     )
 
@@ -166,9 +166,12 @@ def pilot(env, runner):
 
 
 def events(env):
+    """What the fixes left behind, without the marks of where each one began."""
     db = sqlite3.connect(env.store.path)
     try:
-        rows = db.execute("SELECT at, kind, detail FROM events ORDER BY rowid").fetchall()
+        rows = db.execute(
+            "SELECT at, kind, detail FROM events WHERE kind != 'fix_start'"
+        ).fetchall()
     finally:
         db.close()
     return rows
@@ -536,7 +539,8 @@ def test_every_fix_call_records_its_usage(env):
 def event_kinds(store):
     db = sqlite3.connect(store.path)
     try:
-        return [kind for (kind,) in db.execute("SELECT kind FROM events")]
+        rows = db.execute("SELECT kind FROM events WHERE kind != 'fix_start'")
+        return [kind for (kind,) in rows]
     finally:
         db.close()
 
@@ -617,6 +621,14 @@ def problems(env):
 def test_a_fix_that_every_model_failed_is_one_problem(env, result, code):
     run(env, FakeRunner(result, result))
     assert problems(env) == [(code, "warning", 18, True)]
+
+
+def test_a_problem_names_only_the_models_of_its_own_fix(env):
+    failed = RunResult("", "other", "exit code 1")
+    run(env, FakeRunner(LIMIT, failed))
+    run(env, FakeRunner(failed), now=NOW + timedelta(minutes=5))
+
+    assert env.store.models_of(env.store.problems()[0]) == [PRO]
 
 
 def test_a_fix_that_the_next_model_finishes_is_no_problem(env):

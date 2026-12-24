@@ -86,6 +86,28 @@ def test_opening_a_problem_says_what_happened_in_the_owners_words(store):
     assert problems.current == {}
 
 
+@pytest.mark.parametrize(
+    ("kind", "start"),
+    [("build", "builder_start"), ("fix", "fix_start"), ("review", "review_start")],
+)
+def test_details_name_only_the_models_of_the_try_that_failed(store, kind, start):
+    def attempt(minutes, *models_and_runs):
+        store.record_event(REPO, 58, start, at=NOW + timedelta(minutes=minutes))
+        for offset, (model, run_id) in enumerate(models_and_runs, start=1):
+            at = NOW + timedelta(minutes=minutes + offset)
+            store.record_run_usage(at, REPO, 58, kind, model, None, "other", run_id)
+
+    attempt(-60, ("go/old", "run-1"))
+    attempt(-30, ("go/hy4", "a"), ("go/qwen3.7-plus", "run-2"))
+    problem_id = fail(store)
+    attempt(-10, ("go/later", "run-3"))  # A later try is not part of it either.
+    problems = make(store)
+
+    problems.open(problem_id)
+
+    assert problems.current["models"] == "hy4, qwen3.7-plus"
+
+
 def block_codes(module):
     """Every code a module blocks a pull request with, read from its calls of block()."""
     codes = set()
