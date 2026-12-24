@@ -2114,13 +2114,16 @@ def test_owner_strings_are_in_every_language():
         ("zh", "没有打开的 PR", "1 个打开的 PR"),
     ),
 )
-def test_the_footer_counts_open_prs(code, none, one):
-    for phase, text in ((Phase.done, none), (Phase.review_needed, one)):
+def test_the_footer_and_the_status_line_count_open_prs(code, none, one):
+    for count, (phase, text) in enumerate(((Phase.done, none), (Phase.review_needed, one))):
         translator = Translator()
         translator.set_language(code)
         _, engine, window, *_ = load_main_window(phase, translator=translator)
         window.findChild(QObject, "foxPetButton").click()
         assert find_control(window, "panelQueueCount").property("text") == text
+        window._home_view_model._queue = count
+        window._home_view_model.changed.emit()
+        assert f" · {text} · " in find_control(window, "homeStatusLine").property("text")
         engine.deleteLater()
 
 

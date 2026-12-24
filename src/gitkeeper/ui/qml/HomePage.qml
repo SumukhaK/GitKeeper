@@ -213,13 +213,16 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Label {
+                objectName: "homeStatusLine"
                 Layout.fillWidth: true; elide: Text.ElideRight
                 text: root.homeViewModel ? [
                     root.homeViewModel.authStatus === "signed_in" ? t["home.signedIn"]
                         : root.homeViewModel.authStatus === "signed_out" ? t["home.signedOut"]
                         : t["home.authUnchecked"],
                     root.homeViewModel.currentPr,
-                    t["home.queue"].replace("{n}", root.homeViewModel.queue),
+                    root.homeViewModel.queue === 0 ? t["queue.empty"]
+                        : root.homeViewModel.queue === 1 ? t["queue.one"]
+                        : t["queue.many"].replace("{n}", root.homeViewModel.queue),
                     root.homeViewModel.elapsed
                 ].filter(function(part) { return part !== "" }).join(" · ") : ""
                 color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
