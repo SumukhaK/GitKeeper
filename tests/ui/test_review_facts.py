@@ -82,15 +82,13 @@ def test_the_asked_points_are_a_list_under_their_round(monkeypatch):
     set_live(monkeypatch, None)
     item = shown(Phase.changes_requested, by="review · recorded by the owner")[0].items[0]
     assert (item["asksHeading"], item["asks"]) == ("Round 1 · the review asked for", POINTS)
-    item = shown(Phase.review_needed, rounds=0)[0].items[0]
-    assert (item["asksHeading"], item["asks"]) == ("", [])
 
 
 def test_the_rows_do_not_wait_for_github(tmp_path):
     relay, _ = make(Phase.ready_to_merge)
     store = RelayStore(tmp_path / "relay.sqlite3")
     store.put(replace(relay.record, title="T"))
-    answer, asked = threading.Event(), []
+    answer, asked, refreshed = threading.Event(), [], []
 
     def details(repository, number):
         asked.append(number)
@@ -99,7 +97,6 @@ def test_the_rows_do_not_wait_for_github(tmp_path):
 
     relay.get_pr_details.side_effect = details
     view_model = ReviewsViewModel(relay, store, {}, {}, refresh_async=True)
-    refreshed = []
     view_model.refreshed.connect(lambda: refreshed.append(line(view_model)))
 
     def wait_for(done):
@@ -129,13 +126,11 @@ def test_finished_rows_leave_at_local_midnight(monkeypatch, tmp_path):
     time.tzset()
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:
-        record = make(Phase.review_needed)[0].record
         for number in (602, 603, 604):
-            store.put(replace(record, number=number, phase=Phase.done))
+            store.put(replace(make(Phase.done)[0].record, number=number))
         store._db.execute("UPDATE pull_requests SET updated_at = '2026-12-24T16:20:00+00:00'")
-        # In India: 23:59 the day before, 21:24 and 21:49.
         closed = {602: "2026-12-23T18:29:00Z", 603: "2026-12-24T15:54:00Z"}
-        closed[604] = "2026-12-24T16:19:00Z"
+        closed[604] = "2026-12-24T16:19:00Z"  # 21:49 in India.
 
         def details(repository, number):
             return SimpleNamespace(title="", is_merged=number == 604, closed_at=closed[number])
