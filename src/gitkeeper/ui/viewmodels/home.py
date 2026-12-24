@@ -499,9 +499,10 @@ class HomeViewModel(QObject):
             resting = t("usage.resting").replace("{time}", time_text)
         return {
             "model": model,
-            "runs": t("usage.runs")
-            .replace("{runs}", str(totals.runs))
-            .replace("{limited}", str(totals.limited)),
+            "runs": t("usage.runs").replace("{runs}", str(totals.runs)),
+            "limited": t("usage.limited").replace("{limited}", str(totals.limited))
+            if totals.limited
+            else "",
             "tokens": t("usage.tokens").replace("{tokens}", compact(totals.input + totals.output)),
             "cached": t("usage.cached")
             .replace("{read}", compact(totals.cache_read))
