@@ -61,6 +61,14 @@ def translated_error(error: BaseException, translator) -> str:
     return translator.message(key, getattr(error, "values", {}))
 
 
+def _check_names(text: str, saved=()) -> tuple[str, ...]:
+    """The checks named in a form. A comma in brackets is part of a name: Tests (ubuntu, 3.10)."""
+    if text == ", ".join(saved):
+        return tuple(saved)
+    names = re.split(r"[,\n](?![^()]*\))", text)
+    return tuple(name.strip() for name in names if name.strip())
+
+
 def _changes(saved: list[str], models: list[str]) -> int:
     """How many models were added, removed or moved."""
     kept: Counter = Counter()
@@ -341,6 +349,10 @@ class SettingsViewModel(QObject):
         self._repository_error, self._repository_notice = error, notice
         self.changed.emit()
 
+    @Slot()
+    def forgetRepositoryError(self) -> None:
+        self._repository_message(notice=self._repository_notice)
+
     def _write_repositories(self, repositories, checks) -> bool:
         try:
             save_repositories(self._config_path, repositories, checks)
@@ -376,7 +388,7 @@ class SettingsViewModel(QObject):
         except ConfigError as error:
             self._repository_message(error=translated_error(error, self._translator))
             return
-        names = tuple(part.strip() for part in re.split(r"[,\n]", checks) if part.strip())
+        names = _check_names(checks, self._checks.get(parsed.repository, ()))
         if parsed.pr_number is None:
             self._apply_repository(parsed, names, "")
             return
@@ -876,7 +888,7 @@ class SetupViewModel(QObject):
     def save(self) -> None:
         try:
             parsed = parse_repository_input(self._repository)
-            names = tuple(part.strip() for part in re.split(r"[,\n]", self._checks) if part.strip())
+            names = _check_names(self._checks)
             if self._no_checks:
                 names = ()
             elif not names:

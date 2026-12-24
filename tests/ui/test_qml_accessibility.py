@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
-from gitkeeper.relay.config import EXAMPLE, load_config
+from gitkeeper.relay.config import EXAMPLE, load_config, save_repositories
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
@@ -1539,6 +1539,10 @@ def test_a_repository_is_added_edited_and_removed(tmp_path):
         True,
         "Enter at least one required check, or tick “No required checks”.",
     )
+    click(window, "settingsRepositoryCancel")
+    assert message.property("text") == ""
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
     checks.setProperty("text", "lint")
     click(window, "settingsRepositorySave")
     assert form.property("visible") is False
@@ -1557,6 +1561,31 @@ def test_a_repository_is_added_edited_and_removed(tmp_path):
     click(window, "settingsRepositoryRemove")
     assert form.property("visible") is False
     assert "me/new" not in load_config(path).repositories
+    engine.deleteLater()
+
+
+def test_saving_a_repository_keeps_check_names_with_a_comma(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    config = load_config(path)
+    names = ("Tests (ubuntu-latest, 3.10)", "lint, fast", "docs")
+    save_repositories(path, config.repositories, {config.repositories[0]: names})
+    application, engine, window, settings = open_settings(settings_config=load_config(path))
+    settings._config_path = path
+    show_section(window, "repositories")
+    click(window, "settingsRepositoryEdit0")
+    click(window, "settingsRepositorySave")
+    assert load_config(path).required_checks[config.repositories[0]] == names
+
+    click(window, "settingsRepositoryEdit0")
+    typed = "Tests (ubuntu-latest, 3.10), Tests (macos, 3.12), lint"
+    find_control(window, "settingsRepositoryChecksInput").setProperty("text", typed)
+    click(window, "settingsRepositorySave")
+    assert load_config(path).required_checks[config.repositories[0]] == (
+        "Tests (ubuntu-latest, 3.10)",
+        "Tests (macos, 3.12)",
+        "lint",
+    )
     engine.deleteLater()
 
 
