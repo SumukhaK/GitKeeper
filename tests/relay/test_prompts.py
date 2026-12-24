@@ -4,6 +4,7 @@ import pytest
 
 from gitkeeper.relay.prompts import (
     CiFailure,
+    asked_points,
     autopilot_push_addendum,
     builder_addendum,
     changes_prompt,
@@ -342,3 +343,29 @@ def test_builder_addendum_tells_a_resumed_worker_to_carry_on() -> None:
     added = resumed.removeprefix(fresh)
     assert "An earlier run was cut off" in added and "unfinished work is in this folder" in added
     assert "`git status`" in added and "`git diff`" in added and "carry on" in added
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        (PROMPTS / "changes.md").read_text(encoding="utf-8"),
+        "1. Pull <BRANCH>.\n<WORKER PROMPT from the reviewer's verdict block>\n1. Push <BRANCH>.\n",
+    ],
+    ids=["ours", "a repository's own"],
+)
+def test_asked_points_are_the_reviews_and_not_the_templates_steps(template) -> None:
+    def asked(worker_prompt, *open_asks):
+        prompt = changes_prompt(
+            template, pr_number=7, branch="b", worker_prompt=worker_prompt, open_asks=open_asks
+        )
+        return asked_points(prompt, {"changes": template})
+
+    assert asked("Fix the\nparser.") == ["Fix the parser."]
+    review = "Please fix:\n1. The parser,\n   in full.\n2) A test.\n3. The docs."
+    points = ["The parser, in full.", "A test.", "The docs."]
+    assert asked(review) == points
+    earlier = (
+        "Ask 1 (reviewed head abc):\n1. A name.\n2. A type.",
+        "Ask 2 (reviewed head d):\nOld",
+    )
+    assert asked(review, *earlier) == [*points, "A name.", "A type.", "Old"]

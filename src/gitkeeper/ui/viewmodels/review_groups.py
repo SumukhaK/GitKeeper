@@ -1,16 +1,15 @@
 """What Reviews says about each pull request: its group, step, status line and asked points."""
 
-import re
 from datetime import datetime, time
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.ladder import short_name
+from gitkeeper.relay.prompts import points
 from gitkeeper.relay.state import MAX_REVIEW_ROUNDS, Phase
 from gitkeeper.relay.verdict import parse_earlier_review, reviewer_name
 from gitkeeper.ui.viewmodels.review_points import ago_text, timer_text
 
-_POINT = re.compile(r"^\d+[.)]\s+", re.MULTILINE)
 _STEPS = {
     Phase.ci_pending: "ci",
     Phase.ci_failed: "fix",
@@ -32,9 +31,7 @@ def _asked(comments) -> tuple[list[str], str]:
     for comment in reversed(comments):
         review = parse_earlier_review(comment)
         if review is not None and review.head_sha and review.worker_prompt:
-            first, *numbered = _POINT.split(review.worker_prompt)
-            points = [" ".join(point.split()) for point in numbered or [first]]
-            return points, short_name(reviewer_name(comment))
+            return points(review.worker_prompt), short_name(reviewer_name(comment))
     return [], ""
 
 
@@ -73,11 +70,11 @@ def _plural(text, key, count) -> str:
 def _running(item, live, context, text, now) -> str:
     kind = "fixingCi" if live["fixesCi"] else "fixing" if live["kind"] == "fix" else "reviewing"
     rounds = item["review_rounds"] + (kind == "reviewing")
-    points = len(item["asks"]) or context.get("points", 1)
+    count = len(item["asks"]) or 1
     return text(f"reviews.status.{kind}").format(
         model=live["model"],
         n=rounds,
-        points=_plural(text, "reviews.status.point", points),
+        points=_plural(text, "reviews.status.point", count),
         ago=ago_text(text, now, datetime.fromisoformat(live["at"])),
     )
 
@@ -124,7 +121,7 @@ def show(item, live, context, text, now) -> None:
     item["step"] = _step(item, live)
     started = datetime.fromisoformat(live["startedAt"]) if item["owner"] == "running" else None
     item["timer"] = timer_text(now, started) if started else ""
-    item["asks"] = context.get("asks", [])
+    item["asks"] = context.get("points") or context.get("asks", [])
     key = "reviews.status.askedBy" if context.get("asker") else "reviews.status.asked"
     heading = text(key).format(n=item["review_rounds"], model=context.get("asker"))
     item["asksHeading"] = heading if item["asks"] else ""
