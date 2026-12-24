@@ -39,7 +39,13 @@ _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
 _YOU_PHASES = (*_REVIEW_PHASES, *_FIX_PHASES)
 
 
-def _blocked_line(context, text) -> str:
+def blocked_context(reason: str) -> dict[str, str]:
+    """A saved block reason, such as "size_cap: 612/400", as its text key and its details."""
+    code, _, details = reason.partition(":")
+    return {"blockedKey": f"blocked.{code}" if code else "", "blockedAsks": details.strip()}
+
+
+def blocked_line(context, text) -> str:
     """Why a PR is blocked, in words; empty when no reason was saved."""
     key, details = context.get("blockedKey", ""), context.get("blockedAsks", "")
     if not key:
@@ -63,7 +69,7 @@ def owner(item, live, context, runs, text, now):
     if phase is state.Phase.ready_to_merge:
         return "you", ""
     if phase is state.Phase.blocked:
-        return "you", _blocked_line(context, text)
+        return "you", blocked_line(context, text)
     if not runs and phase in _YOU_PHASES:
         return "you", text("reviews.owner.stopped")
     if context.get("restingKey"):
@@ -113,7 +119,6 @@ def _owner_context(items, store, now, ladders):
         if times and unavailable.get(kind):
             resting_key = f"reviews.owner.resting{'Fix' if kind == 'fix' else 'Review'}"
             resting_time = f"{min(times).astimezone():%H:%M}"
-        code, _, asks = item["blocked_reason"].partition(":")
         repository, number = item["repository"], item["pr_number"]
         problem = next(iter(store.problems(repository=repository, number=number, limit=1)), None)
         item["problem"] = problem.id if problem else 0
@@ -122,8 +127,7 @@ def _owner_context(items, store, now, ladders):
             "problemCount": problem.count if problem else 0,
             "restingKey": resting_key,
             "restingTime": resting_time,
-            "blockedKey": f"blocked.{code}" if code else "",
-            "blockedAsks": asks.strip(),
+            **blocked_context(item["blocked_reason"]),
             "points": review_points(item["worker_prompt"]),
         }
     return context
