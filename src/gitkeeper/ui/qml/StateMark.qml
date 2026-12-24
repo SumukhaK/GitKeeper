@@ -14,7 +14,7 @@ Item {
         objectName: root.name + "Dot"
         anchors.fill: parent
         visible: !root.working
-        radius: 9
+        radius: width / 2
         color: root.dotColor
     }
     Canvas {
@@ -22,13 +22,13 @@ Item {
         anchors.fill: parent
         visible: root.working
         onPaint: {
-            var ctx = getContext("2d")
+            var ctx = getContext("2d"), half = width / 2
             ctx.reset()
             ctx.lineWidth = 2
             ctx.strokeStyle = theme.buttonLine
-            ctx.beginPath(); ctx.arc(9, 9, 8, 0, 2 * Math.PI); ctx.stroke()
+            ctx.beginPath(); ctx.arc(half, half, half - 1, 0, 2 * Math.PI); ctx.stroke()
             ctx.strokeStyle = theme.pass
-            ctx.beginPath(); ctx.arc(9, 9, 8, -Math.PI / 2, 0); ctx.stroke()
+            ctx.beginPath(); ctx.arc(half, half, half - 1, -Math.PI / 2, 0); ctx.stroke()
         }
         RotationAnimation on rotation {
             objectName: root.name + "Spin"
