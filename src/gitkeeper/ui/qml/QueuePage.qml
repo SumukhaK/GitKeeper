@@ -208,7 +208,7 @@ ColumnLayout {
                     contentItem: Row {
                         spacing: theme.space8
                         Seal {
-                            letters: chip.group.seal; place: chip.group.hue; size: 24
+                            letters: chip.group.seal; place: chip.group.hue
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Caption {
@@ -380,7 +380,7 @@ ColumnLayout {
                     onDropped: root.drop()
                     onCanceled: root.drag = null
                 }
-                Seal { letters: entry.modelData.seal; place: entry.modelData.hue; size: 24 }
+                Seal { letters: entry.modelData.seal; place: entry.modelData.hue }
                 Caption {
                     text: entry.modelData.name; color: theme.ink; font.weight: Font.DemiBold
                     font.underline: header.activeFocus

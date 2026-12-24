@@ -25,7 +25,7 @@ Rectangle {
         anchors.leftMargin: theme.space12; anchors.rightMargin: theme.space12
         spacing: theme.space12
         Words { id: now; text: i18n.strings["queuePage.now"]; color: theme.ink2 }
-        Seal { letters: root.card.seal || ""; place: root.hue; size: 24 }
+        Seal { letters: root.card.seal || ""; place: root.hue }
         Words {
             Layout.fillWidth: true
             text: root.card.headline || ""

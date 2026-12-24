@@ -82,7 +82,7 @@ Rectangle {
                 spacing: theme.space12
                 Accessible.role: Accessible.ListItem
                 Accessible.name: modelData.name + ", " + checks.text
-                Seal { letters: row.modelData.seal; place: row.index; size: 24 }
+                Seal { letters: row.modelData.seal; place: row.index }
                 ColumnLayout {
                     spacing: 2
                     Label {

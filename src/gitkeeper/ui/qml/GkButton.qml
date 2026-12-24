@@ -50,7 +50,7 @@ Button {
             text: control.badge
             color: theme.dim
             font.family: theme.mono
-            font.pixelSize: 10
+            font.pixelSize: 12
         }
     }
 

@@ -190,10 +190,9 @@ Rectangle {
 
                 Text {
                     text: t["settings.autopilot"]
-                    color: theme.muted
-                    font.family: theme.mono
-                    font.pixelSize: 10
-                    font.letterSpacing: 0.4
+                    color: theme.ink2
+                    font.family: theme.sans
+                    font.pixelSize: 13
                     Accessible.name: text
                 }
 
@@ -325,10 +324,9 @@ Rectangle {
                 text: root.queueCount === 0 ? t["queue.empty"]
                     : root.queueCount === 1 ? t["queue.one"]
                     : t["queue.many"].replace("{n}", root.queueCount)
-                color: theme.dim
-                font.family: theme.mono
-                font.pixelSize: 10
-                font.letterSpacing: 0.4
+                color: theme.ink2
+                font.family: theme.sans
+                font.pixelSize: 12
                 Accessible.name: text
             }
         }

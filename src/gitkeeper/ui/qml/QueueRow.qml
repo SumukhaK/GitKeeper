@@ -46,7 +46,7 @@ Rectangle {
             Layout.preferredWidth: 26; horizontalAlignment: Text.AlignRight
             text: root.task.position; font.family: theme.mono
         }
-        Seal { letters: root.task.seal; place: root.task.hue; size: 24 }
+        Seal { letters: root.task.seal; place: root.task.hue }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2
