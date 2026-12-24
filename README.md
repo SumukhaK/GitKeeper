@@ -81,6 +81,19 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 > **Updating from v0.1.6:** the first start upgrades the local database, and v0.1.6 can't open it afterwards.
 > Close GitKeeper and copy `%LOCALAPPDATA%\GitKeeper` first if you may want to go back.
 
+## Release plan
+
+| Version | Planned features |
+| --- | --- |
+| **v0.1.8** | A Queue page that shows the next tasks across your repositories and lets you reorder them. A Details view that says what went wrong and what to do. A Diagnostics page with past problems and model runs, which you can export or clear. |
+| **v0.1.9** | Windows notifications when GitKeeper needs you. Reviews in four groups and Settings in sections. A calmer look for Home and the popups, and a kitsune taskbar icon. |
+| **v0.2.0** | Other AI tools beside OpenCode, starting with Sarvam Code, with a choice of tool for each model. GitKeeper can then run without OpenCode. |
+| **v0.2.1** | A new kitsune that walks around Home, climbs the text and has a few surprises. |
+| **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |
+
+The plan can change. The issues behind each version are in the
+[roadmap](https://github.com/SumukhaK/GitKeeper/issues/762).
+
 ## Home, first run and connections
 
 The first launch opens a setup screen for your GitHub owner, first repository and required
