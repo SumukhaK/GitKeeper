@@ -2,6 +2,14 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2026-12-24
+
+- v0.1.8 prepared from `develop` and tested on Windows with real models, on copies of the data folder.
+- Found and fixed before the release: a missing model was reported as a usage limit with a long log line (#821),
+  and the Queue page listed the task being built twice (#824).
+- Can wait: the Queue page takes 6 to 7 seconds to load; dragging doesn't scroll the list; the run list says
+  "limit reached" for a missing model; a stopped run leaves empty files.
+
 ## 2026-12-23
 
 - v0.1.7 prepared from `develop` (59d6024) and tested on Windows with real models, on a copy of the data folder

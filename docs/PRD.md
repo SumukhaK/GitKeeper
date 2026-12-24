@@ -135,10 +135,22 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - **Kept on my computer:** a log file and every model run with its reply, for 14 days or up to 200 MB, without
   tokens or keys. The pages that show them come next.
 
+## Shipped in v0.1.8 (2026-12-24)
+
+- **I set the order of the work:** the Queue page lists the open tasks of all my repositories. I can drag them,
+  move them with the keyboard, sort them in four ways and undo. Design: #527.
+- **Details behind every problem:** Home, Reviews and the footer lead to what happened, what I can do (with one
+  button for it), the full error, the model's reply and the log from around that time. Design:
+  [ADR 0005](adr/0005-local-diagnostics.md), #556 and [`design/problem-details/`](design/problem-details/index.html).
+- **History:** the Diagnostics page lists open and solved problems and the newest model runs. A blocked PR says
+  why in words, with a Why? button.
+- **Kept on my computer only:** Settings shows the folder and the space used, how long things are kept, Export
+  (.zip) and Clear. Tokens and keys are removed before anything is written.
+- **Easy bug reports:** Copy report gives a ready-to-paste GitHub issue.
+
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: the task queue and problem details in v0.1.8,
-Windows notifications and the calmer look in v0.1.9, other AI tools in v0.2.0, Kitsune as a real fox who walks
+#762 lists every open issue in the order it is built. In short: Windows notifications and the calmer look in v0.1.9, other AI tools in v0.2.0, Kitsune as a real fox who walks
 around Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
 [`design/final/`](design/final/README.md).
 
@@ -158,25 +170,6 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
 - **Safe by default:** only my own chat, paired once from Settings, is answered. Chat text
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
-
-## Upcoming: Problem details (planned 2026-12-18, saving shipped in v0.1.7)
-
-When something fails, GitKeeper shows one line, such as "Autopilot stopped: …". That line
-stays, but I need a place to find out why without reading the code. Design:
-[ADR 0005](adr/0005-local-diagnostics.md), #556 and
-[`design/problem-details/`](design/problem-details/index.html). Tasks: ED1–ED9 in
-[`TRACKER.md`](TRACKER.md).
-
-- **Details behind every error line:** Home, Reviews and the footer link each failure to a
-  sheet that says what happened, what I can do (with one button for it), and shows the full
-  error, the model's reply and the log from around that time.
-- **History:** a Diagnostics page lists problems (open and resolved), every model run with
-  its saved reply, and the log. A stuck PR card says why in words, with a Why? link.
-- **Kept on my computer only:** a log file, a list of problems and a 14-day archive of model
-  replies. Tokens and keys are removed before anything is written. Settings shows the folder,
-  how long things are kept, Export (.zip) and Clear.
-- **Easy bug reports:** Copy report gives a ready-to-paste GitHub issue without the model's
-  reply unless I add it.
 
 ## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B upcoming)
 
