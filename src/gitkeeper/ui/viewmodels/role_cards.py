@@ -241,7 +241,7 @@ def _stopped(translate, waiting, home_state) -> dict:
     return card
 
 
-def _back_at(models, resting) -> str:
+def back_at(models, resting) -> str:
     """When the first model returns; empty while one of them can run."""
     if not models or any(model not in resting for model in models):
         return ""
@@ -252,7 +252,7 @@ def _up_next(translate, data, now, waiting) -> dict:
     fix = waiting.phase in _FIX_PHASES
     models = data.worker if fix else data.review
     context = dict(points=data.points.get((waiting.repository, waiting.number), 1))
-    if time := _back_at(models, data.resting):
+    if time := back_at(models, data.resting):
         context |= dict(restingKey="reviews.owner.restingFix", restingTime=time)
     line = _owner_line(translate, now, waiting, context)
     key = "reviewer.nextFix" if fix else "reviewer.nextReview"
@@ -267,7 +267,7 @@ def _waiting(translate, now, data, home_state) -> dict:
     waiting = _pick(data, *_REVIEW_PHASES, *_FIX_PHASES)
     if waiting and home_state in _STOPPED_STATES:
         return _stopped(translate, waiting, home_state)
-    if time := _back_at(data.review, data.resting):
+    if time := back_at(data.review, data.resting):
         headline = _text(translate, "builder.resting", time=time)
         return _card(state="resting", headline=headline, line=translate("reviewer.restingLine"))
     if waiting:

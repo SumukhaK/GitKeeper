@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -11,16 +11,16 @@ from gitkeeper.ui.viewmodels.home_snapshot import read_snapshot
 
 NOW = datetime(2026, 12, 18, 17, 8, tzinfo=timezone.utc)
 REPO = "SumukhaK/GitKeeper"
-REVIEW, BUILD = ("opencode-go/step-5",), ("opencode-go/hy4",)
+REVIEW, BUILD = ("opencode-go/step-5", "opencode-go/glm-5.3-flash"), ("opencode-go/hy4",)
 
 
 @pytest.fixture
 def desk(tmp_path):
     """A GitKeeper on one store file: it can be started again, and it keeps what it sent."""
-    with_store = SimpleNamespace(sent=[], store=RelayStore(tmp_path / "relay.sqlite3"))
+    with_store = SimpleNamespace(sent=[], store=RelayStore(tmp_path / "relay.sqlite3"), now=NOW)
 
     def look():
-        reading = (lambda _: (REVIEW, BUILD), NOW, NOW)
+        reading = (lambda _: (REVIEW, BUILD), with_store.now, with_store.now)
         with_store.notifier.look(read_snapshot(with_store.store, *reading))
         return with_store.sent
 
@@ -127,3 +127,67 @@ def test_the_text_is_in_the_chosen_language(desk):
     desk.pull(606, Phase.ready_to_merge)
 
     assert desk.look()[0].startswith("#606 ist bereit zum Mergen\nDie CI ist grün")
+
+
+HOUR = timedelta(hours=1)
+
+
+def rest(desk, *models, until):
+    for minutes, model in enumerate(models):
+        desk.store.rest_model(model, until + timedelta(minutes=minutes))
+
+
+def limit_text(models, back):
+    return (
+        f"Every {models} model is at its limit\nGitKeeper carries on at {back.astimezone():%H:%M}."
+    )
+
+
+@pytest.mark.parametrize(("role", "models"), [("review", REVIEW), ("build", BUILD)])
+def test_a_resting_list_is_told_once_per_rest(desk, role, models):
+    desk.store.set_setting("notify.limits", "true")
+    desk.start()
+    rest(desk, *models, until=NOW + HOUR)
+    for _ in range(11):
+        assert desk.look() == [limit_text(role, NOW + HOUR)]
+
+    desk.now = NOW + 2 * HOUR  # They are back.
+    assert len(desk.look()) == 1
+    rest(desk, *models, until=NOW + 3 * HOUR)
+    assert desk.look()[1:] == [limit_text(role, NOW + 3 * HOUR)]
+
+
+def test_a_list_with_a_model_left_is_not_at_its_limit(desk):
+    desk.store.set_setting("notify.limits", "true")
+    desk.start()
+    rest(desk, REVIEW[0], until=NOW + HOUR)
+
+    assert desk.look() == []
+
+
+def test_a_rest_that_had_already_begun_is_not_told_at_a_start(desk):
+    desk.store.set_setting("notify.limits", "true")
+    rest(desk, *REVIEW, until=NOW + HOUR)
+    desk.start()
+
+    assert desk.look() == []
+
+
+@pytest.mark.parametrize("saved", [None, "false"])
+def test_a_limit_is_not_told_unless_the_owner_asked_for_it(desk, saved):
+    if saved is not None:
+        desk.store.set_setting("notify.limits", saved)
+    desk.start()
+    rest(desk, *REVIEW, *BUILD, until=NOW + HOUR)
+
+    assert desk.look() == []
+
+
+def test_limits_are_told_with_the_other_notifications_off(desk):
+    desk.store.set_setting("notify.windows", "false")
+    desk.store.set_setting("notify.limits", "true")
+    desk.start()
+    desk.pull(606, Phase.ready_to_merge)
+    rest(desk, *BUILD, until=NOW + HOUR)
+
+    assert desk.look() == [limit_text("build", NOW + HOUR)]
