@@ -165,7 +165,7 @@ def evidence(tmp_path):
         store.resolve_problem(1, START)
         logs = tmp_path / "logs"
         logs.mkdir()
-        (logs / "gitkeeper.log").write_text(f"now {TOKEN}\n", encoding="utf-8")
+        (logs / "gitkeeper.log").write_text(f"now {TOKEN}\n", encoding="utf-8", newline="\n")
         (logs / "gitkeeper.log.1").write_text("before\n", encoding="utf-8")
         (logs / "other.txt").write_text("not GitKeeper's", encoding="utf-8")
         for days in (0, 2, 4):

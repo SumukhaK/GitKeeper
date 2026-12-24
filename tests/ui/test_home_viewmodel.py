@@ -890,7 +890,7 @@ def test_next_task_refresh_publishes_the_contract():
         "Home next task",
     )
     assert (home.nextTaskState, list(home.nextTaskBlockedBy)) == ("ready", [])
-    assert (home.nextTaskBranch, home.nextTaskPrompt) == ("feature/home-next-task", "# 306")
+    assert home.nextTaskBranch == "feature/home-next-task"
     home.tick()
     assert (home.builderCard["state"], home.builderCard["queue"]) == (
         "ready",
@@ -915,7 +915,9 @@ def test_next_task_refresh_publishes_the_contract():
     )
 
 
-@pytest.mark.parametrize("name", ("nextTaskUrl", "nextTaskPromptAvailable", "hasNextTask"))
+@pytest.mark.parametrize(
+    "name", ("nextTaskUrl", "nextTaskPrompt", "nextTaskPromptAvailable", "hasNextTask")
+)
 def test_an_unread_next_task_property_is_not_published(name):
     home = make()
     meta = home.metaObject()

@@ -336,7 +336,6 @@ class HomeViewModel(QObject):
         "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
-    nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
     nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
     nextTaskLoading = Property(
         bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
