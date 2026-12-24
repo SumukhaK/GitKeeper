@@ -702,6 +702,7 @@ def test_the_title_bar_is_one_calm_line():
     assert (font.pixelSize(), font.weight(), font.letterSpacing()) == (14, 600, 0)
     assert font.capitalization() == QFont.Capitalization.MixedCase
     assert (account.property("text"), account.isVisible()) == ("Octo-Dev", True)
+    home._next_task_value = next_task_card_task()
     home._builder_state, home._state, home._auth = "running", "working", "signed_out"
     home.changed.emit()
     assert account.isVisible() is False, "nobody is signed in, also while a run ends"
