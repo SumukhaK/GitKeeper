@@ -57,7 +57,6 @@ QtObject {
     readonly property int space20: 20
     readonly property int space24: 24
     readonly property int space32: 32
-    readonly property int space48: 48
 
     readonly property int radius: 9
     readonly property int radiusSmall: 6
@@ -66,7 +65,6 @@ QtObject {
     readonly property int radiusCard: 12
     readonly property int radiusDialog: 14
 
-    readonly property int fontDisplay: 28
     readonly property int fontTitle: 20
     readonly property int fontHeading: 16
     readonly property int fontBody: 14
