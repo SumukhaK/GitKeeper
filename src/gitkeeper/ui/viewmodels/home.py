@@ -20,7 +20,7 @@ from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.role_cards import builder_card, on_its_way, reviewer_card
+from gitkeeper.ui.viewmodels.role_cards import PICK_MODELS, builder_card, on_its_way, reviewer_card
 
 _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
@@ -784,6 +784,14 @@ class HomeViewModel(QObject):
         """Ask the window to show one pull request in Reviews."""
         self.openReviews.emit(repository, number)
 
+    def _build_wait(self) -> str:
+        """Why no build can start now; signing in comes first, as it can bring models back."""
+        if self._building():
+            return "nextTask.busy"
+        if self._data.no_build_models and self._state not in ("authenticating", "auth_needed"):
+            return PICK_MODELS
+        return _BUILD_WAITS.get(self._state, "")
+
     def _footer_text(self) -> str:
         """What runs now, for the row under every tab; Home's headline when nothing does."""
         runs = [run for role in _ROLES if (run := live_steps.current(role))]
@@ -831,7 +839,7 @@ class HomeViewModel(QObject):
             next_task=self._next_task_value,
             failure=self._data.failure,
             problem=self._data.failure_problem.id if self._data.failure_problem else 0,
-            wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
+            wait_key=self._build_wait(),
             error=self._next_task_error,
         )
         self._reviewer_card = reviewer_card(

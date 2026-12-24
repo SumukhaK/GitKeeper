@@ -168,7 +168,7 @@ def test_the_builder_card_says_why_no_build_can_start(
     assert result["line"] == (LINE if failure else reason)
 
 
-PICK = "None of your build models are available. Pick build models in Settings."
+PICK = "No build model available. Pick one in Settings."
 
 
 @pytest.fixture
@@ -218,7 +218,12 @@ def test_a_picked_model_brings_the_button_back(tmp_path):
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:
         worker = ["ollama/gone"]
-        home = make(store=store, utcnow=lambda: NOW, ladders=lambda _store: ((), tuple(worker)))
+        home = make(
+            store=store,
+            utcnow=lambda: NOW,
+            ladders=lambda _store: ((), tuple(worker)),
+            autopilot_on=True,
+        )
         home._next_task_value = task()
         home.refreshStore()
         assert home.builderCard["primary"] == "Start builder"  # No list was saved yet.
