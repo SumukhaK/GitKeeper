@@ -34,6 +34,7 @@ def main(
     queue_view_model: Any = None,
     store: Any = None,
     translator: Any = None,
+    instance: Any = None,
 ) -> int:
     _set_windows_app_id()
     QQuickStyle.setStyle("Basic")
@@ -59,4 +60,6 @@ def main(
     taskbar.apply(window, icon)
     tray = TrayIcon(window, translator)
     tray.show()
+    if instance is not None:
+        instance.listen(tray.reveal)
     return application.exec()

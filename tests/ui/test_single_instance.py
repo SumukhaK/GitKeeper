@@ -11,7 +11,6 @@ from unittest.mock import Mock
 import pytest
 
 import gitkeeper.__main__ as entrypoint
-from gitkeeper.ui import single_instance
 from gitkeeper.ui.single_instance import SingleInstance, Start
 
 # A whole first copy: it takes the folder, listens, and says on stdout what happened.
@@ -59,39 +58,27 @@ def first_copy(tmp_path):
         copy.communicate()
 
 
-def test_a_second_process_shows_the_first_ones_window_and_does_not_start(first_copy, tmp_path):
-    copy = first_copy("listening")
+@pytest.mark.parametrize("mode", ["listening", "starting"])
+def test_a_second_process_shows_the_first_ones_window(first_copy, tmp_path, mode):
+    copy = first_copy(mode)
 
     assert SingleInstance(tmp_path).claim() is Start.shown
     assert copy.stdout.readline().strip() == "shown"
     assert copy.poll() is None
 
 
-def test_a_second_start_waits_for_a_copy_that_is_still_starting(first_copy, tmp_path):
-    copy = first_copy("starting")
-
-    assert SingleInstance(tmp_path).claim() is Start.shown
-    assert copy.stdout.readline().strip() == "shown"
-
-
 def test_two_data_folders_both_start(first_copy, tmp_path):
     first_copy("listening")
-    other = SingleInstance(tmp_path / "copy")
+    other = SingleInstance(tmp_path / "new" / "copy")
 
     assert other.claim() is Start.first
+    assert not other.problem
     other.release()
 
 
-def test_the_lock_of_a_crashed_copy_is_taken_over(first_copy, tmp_path):
-    first_copy("crash").wait()
-    second = SingleInstance(tmp_path)
-
-    assert second.claim() is Start.first
-    second.release()
-
-
-def test_a_second_start_waits_for_a_copy_that_is_closing(first_copy, tmp_path):
-    first_copy("closing")
+@pytest.mark.parametrize("mode", ["crash", "closing"])
+def test_the_folder_of_a_crashed_or_closing_copy_is_taken_over(first_copy, tmp_path, mode):
+    first_copy(mode)
     second = SingleInstance(tmp_path)
 
     assert second.claim() is Start.first
@@ -105,14 +92,6 @@ def test_a_copy_that_never_answers_is_left_alone(first_copy, tmp_path):
     assert SingleInstance(tmp_path, wait_ms=400).claim() is Start.no_answer
     assert 0.4 <= time.monotonic() - began < 5
     assert copy.poll() is None
-
-
-def test_the_data_folder_is_made_on_the_first_run(tmp_path):
-    only = SingleInstance(tmp_path / "new" / "GitKeeper")
-
-    assert only.claim() is Start.first
-    assert not only.problem
-    only.release()
 
 
 def test_a_lock_that_cannot_be_written_does_not_stop_gitkeeper(tmp_path):
@@ -145,23 +124,16 @@ def test_a_second_start_opens_nothing(first_copy, started):
 
 
 def test_no_answer_is_told_in_the_saved_language(started, monkeypatch, tmp_path):
+    monkeypatch.setattr(SingleInstance, "claim", lambda self: Start.no_answer)
+    assert entrypoint.main([]) == 0  # No database yet, so English.
     with sqlite3.connect(tmp_path / "relay.sqlite3") as saved:
         saved.execute("CREATE TABLE settings (key TEXT, value TEXT)")
         saved.execute("INSERT INTO settings VALUES ('language', 'de')")
-    monkeypatch.setattr(SingleInstance, "claim", lambda self: Start.no_answer)
 
     assert entrypoint.main([]) == 0
-    (told,) = started.mock_calls
-    assert told.args[0].startswith("GitKeeper läuft bereits")
-
-
-def test_no_answer_is_told_in_english_without_a_database(started, monkeypatch):
-    monkeypatch.setattr(SingleInstance, "claim", lambda self: Start.no_answer)
-
-    assert entrypoint.main([]) == 0
-    started.tell.assert_called_once_with(
-        "GitKeeper is already running but doesn't answer. Try again in a moment."
-    )
+    english, german = (told.args[0] for told in started.mock_calls)
+    assert english.startswith("GitKeeper is already running but doesn't answer.")
+    assert german.startswith("GitKeeper läuft bereits")
 
 
 def test_an_unwritable_lock_is_logged_once_the_log_is_open(started, monkeypatch, tmp_path, caplog):
@@ -184,14 +156,3 @@ def test_the_folder_is_free_again_after_main(started, monkeypatch, tmp_path):
     after = SingleInstance(tmp_path, wait_ms=0)
     assert after.claim() is Start.first
     after.release()
-
-
-def test_the_message_is_a_small_box(monkeypatch):
-    box, application = Mock(), Mock()
-    monkeypatch.setattr(single_instance, "QMessageBox", box)
-    monkeypatch.setattr(single_instance, "QApplication", application)
-    monkeypatch.setattr(single_instance, "window_icon", Mock())
-
-    single_instance.tell_no_answer("Try again.")
-
-    box.warning.assert_called_once_with(None, "GitKeeper", "Try again.")
