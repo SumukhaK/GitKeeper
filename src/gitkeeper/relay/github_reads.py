@@ -29,6 +29,9 @@ class PrDetails:
     base_sha: str = ""
     base_ref: str = ""
     merge_commit_sha: str = ""
+    changed_files: int = 0
+    additions: int = 0
+    deletions: int = 0
 
 
 @dataclass(frozen=True)
@@ -398,6 +401,7 @@ def pr_details(item: object, number: int) -> PrDetails:
         base_sha,
         _text(base.get("ref")),
         merge_sha,
+        *(item.get(key) or 0 for key in ("changed_files", "additions", "deletions")),
     )
 
 
