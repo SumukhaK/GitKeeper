@@ -142,6 +142,21 @@ def test_the_model_runs_are_listed_newest_first(runs):
     assert review.endswith(", 18.0k, $0.02")
 
 
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+def test_a_missing_model_is_named_in_full_in_the_run_list(window, language):  # noqa: F811
+    store, now = window.problems._store, datetime.now(timezone.utc)
+    result = RunResult("", "limit", "Model not found: go/gone.")
+    record_run(store, "build", "o/setu", 58, "go/gone", ["opencode"], result, now, now)
+    window.problems._translator.language = language
+    go(window)
+    said = window.problems._translator.text("runs.result.not_found")
+    assert f", {said}, " in rows(window, "runsTable", "runRow")[0]
+    cells = find_control(window, "runRow0").findChildren(QObject)
+    assert [cell.property("truncated") for cell in cells if cell.property("text") == said] == [
+        False
+    ]
+
+
 def test_a_run_opens_to_its_reply_and_log_with_the_keyboard_and_copies_them(runs):
     find_control(runs, "runsTable").forceActiveFocus()
     QTest.keyClick(runs, Qt.Key.Key_Down)

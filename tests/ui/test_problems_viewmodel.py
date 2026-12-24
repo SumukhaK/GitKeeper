@@ -341,6 +341,41 @@ def test_the_runs_are_listed_newest_first_with_what_is_known(store):
     assert (rows[0]["runId"], rows[0]["tokens"], rows[0]["cost"]) == ("", "n/a", "n/a")
 
 
+def meta_of(store, result):
+    """The saved facts of a run that ended with this result."""
+    run_id = record_run(store, "build", REPO, 7, "m", ["opencode"], result, NOW, NOW)
+    return archive_for(store).root / "runs" / run_id / "meta.json"
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        ("Model not found: go/gone. Did you mean: go/hy4?", "not_found"),
+        ("Free usage limit reached (weekly, resets in 2d 12h)", "limit"),
+    ],
+)
+def test_a_missing_model_is_not_a_reached_limit(store, error, shown):
+    meta_of(store, RunResult("", "limit", error))
+    problems = make(store)
+    problems.listing = True
+    assert [row["result"] for row in problems.runs] == [shown]
+
+
+@pytest.mark.parametrize(
+    "damaged", [b'{"outc', b"[]", b"\xff", b'{"raw_error": 5}', None, "folder"]
+)
+def test_a_limit_without_readable_facts_stays_a_limit(store, damaged):
+    meta = meta_of(store, RunResult("", "limit", "Model not found: go/gone."))
+    meta.unlink()
+    if damaged == "folder":  # Reading it fails, as when another program holds the file.
+        meta.mkdir()
+    elif damaged is not None:
+        meta.write_bytes(damaged)
+    problems = make(store)
+    problems.listing = True
+    assert [row["result"] for row in problems.runs] == ["limit"]
+
+
 @pytest.mark.parametrize("damaged", [b'{"outc', b"[]", b"\xff"])
 def test_a_run_with_a_damaged_file_counts_as_failed(store, damaged):
     QApplication.instance() or QApplication([])

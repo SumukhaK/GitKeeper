@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -113,6 +114,18 @@ def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
         store.close()
     assert (model, output) == (None, "")
     assert failure == f"glm-5.3: {message}"
+
+
+def test_a_missing_model_rests_and_the_next_one_is_tried(tmp_path):
+    results = [RunResult("", "limit", "Model not found: go/gone."), RunResult("done", "none", "")]
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        model, output, _failure = run_worker(
+            store, "o/r", 7, ["go/gone", MODEL], "do it", tmp_path,
+            lambda argv, **kwargs: results.pop(0), AutopilotConfig(), NOW, lambda _: None,
+            environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+        )  # fmt: skip
+        assert (model, output) == (MODEL, "done")
+        assert list(store.resting_models(NOW)) == ["go/gone"]
 
 
 def test_a_limit_never_reads_its_message_or_reset_from_the_models_own_text(tmp_path):
