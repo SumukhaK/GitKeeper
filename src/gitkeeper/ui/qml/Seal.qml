@@ -8,7 +8,8 @@ Rectangle {
     property string repository: ""
     property var repositories: []
     property int place: Math.max(0, repositories.indexOf(repository))
-    implicitWidth: 24; implicitHeight: 24; radius: 6
+    property int size: 24
+    implicitWidth: size; implicitHeight: size; radius: 6
     Accessible.ignored: true
     color: theme.repoHues[place % 4]
     Theme { id: theme }
