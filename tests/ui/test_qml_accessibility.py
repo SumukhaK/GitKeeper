@@ -475,7 +475,7 @@ def why(request, tmp_path):
         reviews._store.problems.side_effect = store.problems
         reviews.refresh()
         window.findChild(QObject, "reviewsTabButton").click()
-        application.processEvents()
+        QTest.qWait(50)
         return find_control(window, "reviewsWhy309Button")
 
     yield SimpleNamespace(button=button, store=store, problems=problems, window=window)
@@ -2163,7 +2163,7 @@ def test_a_build_is_on_its_way_in_reviews_until_its_pull_request_opens():
         texts = {
             "Title": "#58 · Pair by QR",
             "Line": "hy4 is building this one. Its PR appears here when it is done.",
-            "Count": "1",
+            "HeadingCount": "1",
             "Timer": "0:00",
         }
         for name, text in texts.items():

@@ -1,0 +1,100 @@
+"""Reviews reads like a to-do list: needs you, in progress, on its way, finished today."""
+
+from dataclasses import replace
+from datetime import datetime, timezone
+
+import pytest
+from PySide6.QtCore import QPointF, QTimer
+from PySide6.QtGui import QAccessible
+from PySide6.QtTest import QTest
+
+from gitkeeper.relay import live_steps
+from gitkeeper.relay.state import Phase
+from tests.ui.test_qml_accessibility import find_control, open_reviews
+from tests.ui.test_reviews_viewmodel import REPO, live_step, set_live
+
+
+@pytest.fixture
+def page():
+    """Reviews with the given pull requests, all at once."""
+    opened = []
+
+    def show(open_prs, finished=()):
+        _, engine, window, reviews = open_reviews(autopilot=True)
+        store = reviews._store
+        opened.append((engine, reviews))
+        store.list_active.return_value = [
+            replace(store.record, number=n, phase=phase, title=f"PR {n}") for n, phase in open_prs
+        ]
+        store.finished_since.return_value = [(REPO, n) for n in finished]
+        now = datetime.now(timezone.utc).isoformat()
+        store.get_pr_details.return_value = store.pr._replace(is_merged=True, closed_at=now)
+        reviews.refresh()
+        QTest.qWait(50)
+        return window, reviews
+
+    yield show
+    live_steps.end("builder")
+    for engine, reviews in opened:
+        reviews.findChild(QTimer).stop()
+        engine.deleteLater()
+
+
+def headings(window):
+    """The groups on the page from top to bottom, as a screen reader names them."""
+    found, todo = [], [window.contentItem()]
+    while todo:
+        item = todo.pop()
+        todo += [child for child in item.childItems() if child.isVisible()]
+        if item.objectName().endswith("Heading"):
+            face = QAccessible.queryAccessibleInterface(item)
+            assert face.role() == QAccessible.Role.Heading
+            found.append((item.mapToScene(QPointF(0, 0)).y(), face.text(QAccessible.Text.Name)))
+    return [name for _, name in sorted(found)]
+
+
+def test_the_four_groups_come_in_order_with_their_counts(page):
+    window, reviews = page(
+        [(40, Phase.ci_pending), (41, Phase.blocked), (42, Phase.ready_to_merge)], finished=(38, 39)
+    )
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu", 58, "Pair by QR")
+    window._home_view_model.followRun()
+    window.resize(1100, 1400)
+    QTest.qWait(50)
+
+    names = ["Needs you, 2", "In progress, 1", "On its way, 1", "Finished today, 2"]
+    assert headings(window) == names
+    assert [item["pr_number"] for item in reviews.items] == [41, 42, 40]
+
+
+def test_an_empty_group_is_hidden(page):
+    window, _ = page([(40, Phase.ci_pending)])
+    assert headings(window) == ["In progress, 1"]
+
+
+def test_a_finished_row_is_one_quiet_line(page):
+    window, reviews = page([], finished=(38,))
+    row = find_control(window, "reviewsFinished38")
+    merged = reviews.finished[0]["statusLine"]
+    assert merged.startswith("Merged ")
+    assert row.property("accessibleLabel") == f"#38, Add fox pet, {merged}"
+    assert find_control(window, "reviewMerge38Button") is None
+
+
+def test_a_half_typed_verdict_stays_while_a_model_works_on_another_row(page, monkeypatch):
+    window, reviews = page([(40, Phase.changes_requested), (41, Phase.awaiting_verdict)])
+    find_control(window, "reviewVerdict41Input").setProperty("text", "Half a")
+    set_live(monkeypatch, live_step("fix", number=40))
+    reviews._poll_live_reviewer()
+    QTest.qWait(50)
+    assert find_control(window, "reviewVerdict41Input").property("text") == "Half a"
+
+
+def test_opening_a_pull_request_scrolls_to_it(page):
+    prs = [(n, Phase.ready_to_merge) for n in range(20, 30)]
+    window, reviews = page([*prs, (40, Phase.ci_pending), (41, Phase.ci_pending)])
+    rows = find_control(window, "reviewsList")
+    reviews.focusOn(reviews._store.record.repository, 41)
+    QTest.qWait(50)
+    top = find_control(window, "reviewsItem41").mapToItem(rows, QPointF(0, 0)).y()
+    assert 0 <= top < rows.height()

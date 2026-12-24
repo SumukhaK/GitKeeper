@@ -768,7 +768,7 @@ def test_you_count_counts_only_you_cards():
         replace(relay.record, number=57, phase=M),
     ]
     view_model.refresh()
-    assert [item["owner"] for item in view_model.items] == ["gitkeeper", "you"]
+    assert [item["owner"] for item in view_model.items] == ["you", "gitkeeper"]
     assert view_model.youCount == 1
     view_model.setAutopilotOn(False)
     view_model.refresh()

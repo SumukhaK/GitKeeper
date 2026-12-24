@@ -12,14 +12,7 @@ ColumnLayout {
     spacing: 8
     Theme { id: theme }
 
-    RowLayout {
-        spacing: 9
-        Label {
-            text: t["onItsWay.title"]
-            color: theme.textStrong; font.pixelSize: 13; font.weight: Font.DemiBold
-        }
-        Label { objectName: "onItsWayCount"; text: "1"; color: theme.muted; font.pixelSize: 13 }
-    }
+    GroupHeading { objectName: "onItsWayHeading"; title: t["onItsWay.title"]; count: 1 }
     Rectangle {
         objectName: "onItsWayRow"
         readonly property string accessibleLabel: root.build.accessible || ""
