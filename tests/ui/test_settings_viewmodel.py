@@ -51,6 +51,10 @@ def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
     )
 
 
+def states(rows):
+    return [(row["id"], row["state"]) for row in rows]
+
+
 def fake_run(calls=None, threads=None):
     stdout = GO_KIMI + "\n" + GO_GLM + "\n" + GO_DEEP + "\n"
 
@@ -163,11 +167,11 @@ def test_ladders_start_from_the_config_and_autopilot_follows_it():
     assert view_model.ladderSource == "config.toml"
     assert view_model.autopilotEnabled is True
     assert SettingsViewModel(FakeStore(), make_config(enabled=False)).autopilotEnabled is False
-    assert view_model.reviewModels == [
-        {"id": GO_KIMI, "available": False},
-        {"id": GO_DEEP, "available": False},
+    assert states(view_model.reviewModels) == [
+        (GO_KIMI, "missing"),
+        (GO_DEEP, "missing"),
     ]
-    assert view_model.workerModels == [{"id": GO_GLM, "available": False}]
+    assert states(view_model.workerModels) == [(GO_GLM, "missing")]
 
 
 def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
@@ -176,8 +180,8 @@ def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
     view_model = SettingsViewModel(store, make_config())
 
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_GLM, "available": False}]
-    assert view_model.workerModels == [{"id": GO_KIMI, "available": False}]
+    assert states(view_model.reviewModels) == [(GO_GLM, "missing")]
+    assert states(view_model.workerModels) == [(GO_KIMI, "missing")]
 
 
 def test_edits_stay_local_until_save():
@@ -311,7 +315,7 @@ def test_catalog_failure_keeps_the_ladders_editable():
     assert view_model.catalogModels == []
     assert view_model.catalogError == "opencode: not logged in"
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_KIMI, "available": False}]
+    assert states(view_model.reviewModels) == [(GO_KIMI, "missing")]
     assert "model_catalog" not in store.settings
 
 
