@@ -728,6 +728,13 @@ def test_current_review_metrics_are_empty_without_an_active_pr():
     assert home.currentPhase == ""
 
 
+def test_an_unread_current_review_property_is_not_published():
+    home = make()
+    meta = home.metaObject()
+    published = {meta.property(i).name() for i in range(meta.propertyCount())}
+    assert "hasCurrentReview" not in published
+
+
 def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
     store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
     home = make(store=store)
