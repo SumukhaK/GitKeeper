@@ -44,34 +44,10 @@ Item {
         anchors.topMargin: 11; anchors.bottomMargin: 11
         spacing: 13
 
-        Item {
-            implicitWidth: 18; implicitHeight: 18
-            Rectangle {
-                objectName: "roleCardDot"
-                anchors.fill: parent
-                visible: !root.working
-                radius: 9
-                color: root.edge === "none" ? theme.muted : root.edgeColor
-            }
-            Canvas {
-                objectName: "roleCardRing"
-                anchors.fill: parent
-                visible: root.working
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.lineWidth = 2
-                    ctx.strokeStyle = theme.buttonLine
-                    ctx.beginPath(); ctx.arc(9, 9, 8, 0, 2 * Math.PI); ctx.stroke()
-                    ctx.strokeStyle = theme.pass
-                    ctx.beginPath(); ctx.arc(9, 9, 8, -Math.PI / 2, 0); ctx.stroke()
-                }
-                RotationAnimation on rotation {
-                    objectName: "roleCardSpin"
-                    running: root.working && root.motionEnabled && root.visible
-                    from: 0; to: 360; duration: 1100; loops: Animation.Infinite
-                }
-            }
+        StateMark {
+            name: "roleCard"
+            working: root.working; motionEnabled: root.motionEnabled
+            dotColor: root.edge === "none" ? theme.muted : root.edgeColor
         }
 
         ColumnLayout {
