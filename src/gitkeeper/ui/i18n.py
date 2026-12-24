@@ -191,7 +191,9 @@ _ENGLISH = {
     "settings.goHeading": "OpenCode Go plan on Home",
     "settings.providers": "Signed in through OpenCode: {providers}",
     "settings.providersNone": "none yet",
-    "settings.providersHint": "Sign in to more providers with `opencode auth login`, then Refresh.",
+    "settings.providersHint": (
+        "Sign in to more providers with `opencode auth login`, then Refresh models."
+    ),
     "settings.goKey": "OpenCode Go API key",
     "settings.goKeySaved": "Key saved in Windows Credential Manager.",
     "settings.goKeyReplace": "Replace key",
@@ -222,9 +224,7 @@ _ENGLISH = {
     "settings.autopilot": "Autopilot",
     "settings.autopilotModels": "Autopilot models",
     "settings.ladders": "Ladders: {source}",
-    "settings.catalogHint": (
-        "  Run `opencode auth login` for any provider, then Refresh, to load your models."
-    ),
+    "settings.catalogHint": ("  Run `opencode auth login` for any provider, then Refresh models."),
     "settings.reviewModels": "Review",
     "settings.reviewModelsHint": "Read-only. A review model never changes code.",
     "settings.modelReady": "Ready",
@@ -805,7 +805,7 @@ _SPANISH = {
     "settings.providers": "Sesión iniciada mediante OpenCode: {providers}",
     "settings.providersNone": "ninguno aún",
     "settings.providersHint": (
-        "Inicia sesión en más proveedores con `opencode auth login` y Actualizar."
+        "Inicia sesión en más proveedores con `opencode auth login` y Actualizar modelos."
     ),
     "settings.goKey": "Clave de API de OpenCode Go",
     "settings.goKeySaved": "Clave guardada en el Administrador de credenciales de Windows.",
@@ -841,7 +841,9 @@ _SPANISH = {
     "settings.autopilot": "Piloto automático",
     "settings.autopilotModels": "Modelos del piloto automático",
     "settings.ladders": "Escalones: {source}",
-    "settings.catalogHint": "  Ejecuta `opencode auth login` para un proveedor y Actualizar.",
+    "settings.catalogHint": (
+        "  Ejecuta `opencode auth login` para un proveedor y Actualizar modelos."
+    ),
     "settings.reviewModels": "Revisión",
     "settings.reviewModelsHint": "Solo lectura. Un modelo de revisión nunca cambia el código.",
     "settings.modelReady": "Listo",
@@ -1444,7 +1446,7 @@ _FRENCH = {
     "settings.providers": "Connecté via OpenCode : {providers}",
     "settings.providersNone": "aucun pour le moment",
     "settings.providersHint": (
-        "Connectez d'autres fournisseurs avec `opencode auth login`, puis Actualiser."
+        "Connectez d'autres fournisseurs avec `opencode auth login`, puis Actualiser les modèles."
     ),
     "settings.goKey": "Clé API OpenCode Go",
     "settings.goKeySaved": "Clé enregistrée dans le Gestionnaire d'identification Windows.",
@@ -1480,7 +1482,9 @@ _FRENCH = {
     "settings.autopilot": "Pilote automatique",
     "settings.autopilotModels": "Modèles du pilote automatique",
     "settings.ladders": "Échelles : {source}",
-    "settings.catalogHint": "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser.",
+    "settings.catalogHint": (
+        "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser les modèles."
+    ),
     "settings.reviewModels": "Revue",
     "settings.reviewModelsHint": "Lecture seule. Un modèle de revue ne change jamais le code.",
     "settings.modelReady": "Prêt",
@@ -2090,7 +2094,7 @@ _GERMAN = {
     "settings.providers": "Über OpenCode angemeldet: {providers}",
     "settings.providersNone": "noch keine",
     "settings.providersHint": (
-        "Weitere Anbieter mit `opencode auth login` anmelden, dann Aktualisieren."
+        "Weitere Anbieter mit `opencode auth login` anmelden, dann Modelle aktualisieren."
     ),
     "settings.goKey": "OpenCode-Go-API-Schlüssel",
     "settings.goKeySaved": "Schlüssel in der Windows-Anmeldeinformationsverwaltung gespeichert.",
@@ -2126,7 +2130,9 @@ _GERMAN = {
     "settings.autopilot": "Autopilot",
     "settings.autopilotModels": "Autopilot-Modelle",
     "settings.ladders": "Leitern: {source}",
-    "settings.catalogHint": "  `opencode auth login` für einen Anbieter, dann Aktualisieren.",
+    "settings.catalogHint": (
+        "  `opencode auth login` für einen Anbieter, dann Modelle aktualisieren."
+    ),
     "settings.reviewModels": "Review",
     "settings.reviewModelsHint": "Nur lesend. Ein Review-Modell ändert nie Code.",
     "settings.modelReady": "Bereit",
@@ -2722,7 +2728,7 @@ _CHINESE = {
     "settings.goHeading": "首页上的 OpenCode Go 套餐",
     "settings.providers": "已通过 OpenCode 登录：{providers}",
     "settings.providersNone": "暂无",
-    "settings.providersHint": "使用 `opencode auth login` 登录更多提供商，然后刷新。",
+    "settings.providersHint": "使用 `opencode auth login` 登录更多提供商，然后刷新模型。",
     "settings.goKey": "OpenCode Go API 密钥",
     "settings.goKeySaved": "密钥已保存到 Windows 凭据管理器。",
     "settings.goKeyReplace": "替换密钥",
@@ -2751,7 +2757,7 @@ _CHINESE = {
     "settings.autopilot": "自动驾驶",
     "settings.autopilotModels": "自动驾驶模型",
     "settings.ladders": "模型梯队：{source}",
-    "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新以加载模型。",
+    "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新模型。",
     "settings.reviewModels": "审查",
     "settings.reviewModelsHint": "只读。审查模型从不改动代码。",
     "settings.modelReady": "就绪",

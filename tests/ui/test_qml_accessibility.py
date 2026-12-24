@@ -1477,7 +1477,7 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
 
     assert find_control(window, "settingsGoSection").property("visible") is False
     assert find_control(window, "settingsProvidersHint").property("text") == (
-        "Sign in to more providers with `opencode auth login`, then Refresh."
+        "Sign in to more providers with `opencode auth login`, then Refresh models."
     )
     engine.deleteLater()
 
