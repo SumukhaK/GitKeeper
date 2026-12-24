@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -165,6 +166,72 @@ def test_the_builder_card_says_why_no_build_can_start(
     result = home.builderCard
     assert (result["primary"], result["queue"]) == ("", "Queue")
     assert result["line"] == (LINE if failure else reason)
+
+
+PICK = "None of your build models are available. Pick build models in Settings."
+
+
+@pytest.fixture
+def with_catalog(card, monkeypatch):
+    """The card when this list of available models was saved."""
+
+    def build(*available, **known):
+        catalog = {"model_catalog": json.dumps(available)}
+        monkeypatch.setattr(
+            FakeStore, "get_setting", lambda _, key, default="": catalog.get(key, default)
+        )
+        return card(**known)
+
+    return build
+
+
+@pytest.mark.parametrize("known", [{}, {"failure": FAILURE}, {"resting": RESTING}])
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+def test_without_a_build_model_the_card_asks_to_pick_one(with_catalog, known, language):
+    translator = Translator()
+    translator.set_language(language)
+    home = with_catalog("ollama/qwen", next_task=task(), translator=translator, **known)
+    result = home.builderCard
+    said = translator.text("builder.pickModels")
+    assert (result["state"], result["primary"]) == (
+        "stopped" if "failure" in known else "ready",
+        "",
+    )
+    assert (result["line"], said == PICK) == (said, language == "en")
+
+
+def test_the_card_asks_for_a_model_before_autopilot_but_after_sign_in(with_catalog):
+    home = with_catalog("ollama/qwen", next_task=task(), stopped=True)
+    assert home.builderCard["line"] == PICK
+    home._state = "auth_needed"
+    home.tick()
+    assert home.builderCard["line"] == "Sign in to build"
+
+
+def test_missing_review_models_do_not_stop_builds(with_catalog):
+    ladders = (("ollama/gone",), LADDERS[1])
+    result = with_catalog("opencode-go/hy4", next_task=task(), ladders=ladders).builderCard
+    assert result["primary"] == "Start builder"
+
+
+def test_a_picked_model_brings_the_button_back(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        worker = ["ollama/gone"]
+        home = make(store=store, utcnow=lambda: NOW, ladders=lambda _store: ((), tuple(worker)))
+        home._next_task_value = task()
+        home.refreshStore()
+        assert home.builderCard["primary"] == "Start builder"  # No list was saved yet.
+
+        store.set_setting("model_catalog", json.dumps(["ollama/qwen"]))
+        home.refreshStore()
+        assert (home.builderCard["primary"], home.builderCard["line"]) == ("", PICK)
+
+        worker[:] = ["ollama/gone", "ollama/qwen"]
+        home.refreshStore()
+        assert home.builderCard["primary"] == "Start builder"
+    finally:
+        store.close()
 
 
 def test_a_failed_build_can_be_followed_by_the_next_one(card):
