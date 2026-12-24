@@ -193,7 +193,7 @@ nothing of it leaves the computer unless the owner exports it.
 Design: [#527](https://github.com/SumukhaK/GitKeeper/issues/527), with the looks of
 [`design/final/`](design/final/README.md). QU1–QU8 are
 [#528](https://github.com/SumukhaK/GitKeeper/issues/528)–[#535](https://github.com/SumukhaK/GitKeeper/issues/535).
-QU1 to QU6, the Queue page, shipped by v0.1.8. QU7 and QU8, the calmer look, are planned for v0.1.9.
+QU1 to QU6, the Queue page, shipped by v0.1.8, and QU7 and QU8, the calmer look, in v0.1.9.
 
 ## Phase 12: Builder and Reviewer cards, and Kitsune (agreed 20 Dec 2026, from v0.1.7)
 

@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.8" src="https://img.shields.io/badge/release-v0.1.8-orange">
+  <img alt="release: v0.1.9" src="https://img.shields.io/badge/release-v0.1.9-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -45,48 +45,47 @@ and captioned. The real app with sample data, showing the new pages:
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.1.8
+## What's new in v0.1.9
 
-**A queue you can put in order**
-- **The Queue page shows every open task across your repositories**, in the order they will be built. Open it
-  from the Builder card or with Ctrl+Shift+Q.
-- **Change the order your way:** drag a task or a whole repository, use Alt with the arrow keys, or pick a
-  place from **More**. **Arrange** sorts them all: oldest first, take turns, repository by repository, or ready
-  tasks first. Ctrl+Z undoes the last change.
-- **See what is ready:** the next task, the blocked ones, the one being built now, and how many issues are
-  parked. Tasks added since you last opened the queue are marked "New". Filter by repository or by text.
-  **Copy worker prompt** moved here from the Builder card: it is under **More**.
-- **The Builder card counts the tasks that wait** and says which ones come after the next.
+**GitKeeper tells you when it needs you**
+- **Windows notifications:** a pull request is ready to merge or blocked, a build stopped, or every model is at
+  its limit. A click opens the page it is about. Nothing pops up for the page you are looking at.
+- **Settings → Notifications** turns them off, with a separate switch for the limits.
 
-**When something fails, you can see why**
-- **Every problem has a Details view:** what happened, what you can do, and a button for it. Behind it are the
-  error, the model's reply and the log from that time. **Copy report** makes a bug report to paste.
-- **The Diagnostics page lists open and solved problems and the latest model runs**, with each reply and log
-  that was kept. Open it from Home, from "3 problems" at the bottom of the window, or with Ctrl+Shift+L.
-- **A blocked pull request says why in words**, with a **Why?** button in Reviews and on the Reviewer card.
-- A model that no longer exists is named as the reason, instead of a long log line.
-- Problems are marked as solved when a later try works, or when the pull request is merged or closed.
+**Reviews show whose turn it is**
+- **Four groups:** Needs you, On its way, In progress and Finished today, with one row for each pull request.
+- **Every row shows its step**, from Build and CI to Review and Merge, and says in a few words what it waits for.
+- The buttons for working by hand are under **More**.
 
-**You decide what is kept**
-- **Settings → Diagnostics** turns saving replies and logs on or off, sets for how many days, shows the space
-  used, and has **Clear**, which deletes the runs and logs and marks every problem as solved.
-- **Export** saves the logs and problems as a zip. The model replies are left out unless you add them.
+**A calmer look**
+- **The top of Home is one line:** what is happening, and one button. The title, tabs, account and Autopilot
+  switch share one quiet row above it.
+- **Red, amber and green mean something:** a card gets a colour only when it works, waits or needs you.
+- **Before a build or a merge you see what you agree to:** the task, models, branch and result, or the target
+  branch, approval and checks.
+- **The kitsune is the app icon** in the taskbar, the tray and the window.
 
-**Clearer Settings and Home**
-- **Settings has a side menu** and shows one section at a time.
-- Settings accepts a repository address without `https://`.
-- Home and the bottom line say "2 open PRs", so they no longer say "queue empty" while tasks wait.
+**Settings in five sections**
+- Models, Repositories, Notifications, General and Diagnostics. Both model lists stand side by side, and a bar
+  names the changes you haven't saved. Each repository has one row.
+- A check name with a comma in it, such as a matrix job, stays in one piece when you put it in double quotes.
 
-The new pages are in all five languages.
+**Fixes**
+- Starting GitKeeper again shows the open window instead of a second copy.
+- The Queue page shows its tasks sooner, and scrolls when you drag a task near an edge.
+- Details names only the models of the try that failed, and says in words why a pull request is blocked.
+- A build that ends without a change says so on Home.
+- A missing model is no longer called "limit reached", and Home doesn't offer a build when no build model is set.
+- Home's headline follows the language you chose, and switches that are off look off.
+- If cgrep is installed, GitKeeper prepares its index before a worker starts.
 
-> **Updating from v0.1.7:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
+> **Updating from v0.1.8:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
 > folder. The database format didn't change.
 
 ## Release plan
 
 | Version | Planned features |
 | --- | --- |
-| **v0.1.9** | Windows notifications when GitKeeper needs you. Reviews in four groups and Settings in sections. A calmer look for Home and the popups, and a kitsune taskbar icon. |
 | **v0.2.0** | Other AI tools beside OpenCode, starting with Sarvam Code, with a choice of tool for each model. GitKeeper can then run without OpenCode. |
 | **v0.2.1** | A new kitsune that walks around Home, climbs the text and has a few surprises. |
 | **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |

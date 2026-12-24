@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-24 (v0.1.8). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-25 (v0.1.9). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -309,13 +309,18 @@ which takes the hash algorithm from the server, so they need no change.
   (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
   fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
   (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
-- **Reviews page:** per PR — Copy review packet · paste box + Record verdict · Re-review · Copy worker
-  prompt · Merge (confirm dialog showing the head SHA) · Reset (when blocked) · Copy next task prompt.
+- **Reviews page:** four groups, Needs you, On its way, In progress and Finished today. Each PR is one row with its
+  step strip, status line and main action, such as Merge (a dialog with the target branch, approval, checks and
+  head SHA). The hand tools are under **More**: Copy review packet · paste box + Record verdict · Copy worker prompt.
 - **Queue page** (`QueuePage.qml`, `viewmodels/queue.py`, Ctrl+Shift+Q): the open tasks of every repository in the
   saved order, mixed or by repository. The task being built is only in the Now row, not in the rows or counts.
 - **Details panel and Diagnostics page** (`viewmodels/problems.py`, Ctrl+Shift+L): the stored problems and the
   newest 200 model runs, with their saved replies and logs.
-- **Settings:** a side menu shows one section at a time.
+- **Settings:** a side menu shows one section at a time: Models, Repositories, Notifications, General, Diagnostics.
+- **Notifications** (`notifications.py`, `tray.py`): `Notifier` compares each read of the store with the last one and
+  tells about a PR that is ready or blocked, a build that stopped, and a list whose models all rest. It says
+  nothing about the page in front of the owner. A click opens the page it is about.
+- **One instance** (`single_instance.py`): one window for each data folder; a second start shows the first.
 - **Planned:** the rest of [`design/final/`](design/final/README.md), in the order of #762.
 
 ## 13. Testing and CI

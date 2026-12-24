@@ -2,6 +2,15 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2026-12-25
+
+- v0.1.9 prepared from `develop` (b26fa25) and tested on Windows with real models, on copies of the data folder: a
+  build (#894, opened as #895), its review, Stop, notifications, a second start and the packaged app.
+- Nothing had to be fixed first. Can wait: a notification from the packaged app is headed "GitKeeper.exe"; an unclosed
+  quote in a check name is saved as typed; Reviews says "idle: nothing to do" while a build runs; a pull request
+  merged on GitHub while GitKeeper runs gets no line in Activity; on Windows the full test suite needs
+  `QT_QPA_FONTDIR`, or 11 layout tests fail.
+
 ## 2026-12-24
 
 - v0.1.8 prepared from `develop` and tested on Windows with real models, on copies of the data folder.

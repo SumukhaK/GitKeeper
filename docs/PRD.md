@@ -148,9 +148,20 @@ Documentation changes only when a decision changes, and always inside the PR tha
   (.zip) and Clear. Tokens and keys are removed before anything is written.
 - **Easy bug reports:** Copy report gives a ready-to-paste GitHub issue.
 
+## Shipped in v0.1.9 (2026-12-25)
+
+- **GitKeeper calls me:** a Windows notification when a PR is ready or blocked, a build stopped, or every model is
+  at its limit. A click opens the right page, and Settings turns them off.
+- **Reviews in four groups:** Needs you, On its way, In progress and Finished today. One row for each PR shows
+  its step and what it waits for.
+- **A calmer look:** one line and one button at the top of Home, colours only where they mean something, and
+  plain sheets that say what a build or a merge will do.
+- **Settings in five sections**, with both model lists side by side and a bar for unsaved changes.
+- **One window:** a second start shows the open one. The kitsune is the app icon.
+
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: Windows notifications and the calmer look in v0.1.9, other AI tools in v0.2.0, Kitsune as a real fox who walks
+#762 lists every open issue in the order it is built. In short: other AI tools in v0.2.0, Kitsune as a real fox who walks
 around Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
 [`design/final/`](design/final/README.md).
 
