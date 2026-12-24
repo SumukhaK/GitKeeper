@@ -128,7 +128,7 @@ def test_what_home_reads_reaches_the_notifications_but_not_what_was_true_at_the_
         compose(config, github=github_client(), store=store, reviews_async=False)
     ) as composed:
         told = []
-        composed.notifier.wanted.connect(told.append)
+        composed.notifier.wanted.connect(lambda text, *_: told.append(text))
         old = PrRecord(REPO, 7, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "Old")
         new = PrRecord(REPO, 8, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "New")
         composed.home.snapshot_read.emit(HomeSnapshot(active=(old, new), notify_windows=True))
