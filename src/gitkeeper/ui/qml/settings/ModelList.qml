@@ -20,6 +20,7 @@ Rectangle {
     signal moveWanted(int index, int delta)
     signal removeWanted(int index)
 
+    objectName: name + "List"
     implicitHeight: column.implicitHeight + 32
     radius: theme.radiusCard; color: theme.s1
     Accessible.role: Accessible.Grouping; Accessible.name: title

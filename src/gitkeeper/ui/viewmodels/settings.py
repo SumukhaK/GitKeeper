@@ -434,10 +434,11 @@ class SettingsViewModel(QObject):
         rows = []
         for model in models:
             until = self._resting.get(model, now)
-            available = model in self._catalog
-            state = "missing" if not available else "resting" if until > now else "ready"
+            state = "resting" if until > now else "ready"
+            if model not in self._catalog:
+                state = "missing"
             back = f"{until.astimezone():%H:%M}" if state == "resting" else ""
-            rows.append({"id": model, "available": available, "state": state, "back": back})
+            rows.append({"id": model, "state": state, "back": back})
         return rows
 
     @Slot(object)
