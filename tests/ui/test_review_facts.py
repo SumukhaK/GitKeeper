@@ -14,6 +14,7 @@ from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels import review_groups
 from gitkeeper.ui.viewmodels.review_groups import finished_facts, finished_rows, local_midnight
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from tests.ui.test_reviews_viewmodel import (
@@ -168,3 +169,32 @@ def test_finished_rows_are_read_once_and_wait_for_github():
     view_model.refresh()
     assert [row["pr_number"] for row in view_model.finished] == [57]
     relay.get_pr_details.assert_not_called()
+
+
+def test_the_count_and_the_finished_list_move_without_a_new_phase(monkeypatch):
+    view_model, relay = shown(Phase.ci_pending)
+    timer = view_model._facts_timer
+    assert (timer.isActive(), timer.isSingleShot(), timer.interval()) == (True, True, 60_000)
+    done = Check("detekt", "2", HEAD, CheckConclusion.success)
+    relay.get_check_state.return_value = Checks(HEAD, (*relay.checks.results, done))
+    timer.stop()
+    timer.timeout.emit()
+    assert line(view_model) == "Waiting for CI · 2 of 2 checks done"
+    assert timer.isActive()
+
+    timer.stop()
+    relay.list_active.return_value = []
+    relay.finished_since.return_value = [(REPO, 57)]
+    now = datetime.now(timezone.utc)
+    relay.get_pr_details.return_value = relay.pr._replace(is_merged=True, closed_at=now.isoformat())
+    view_model.refresh()
+    assert (len(view_model.finished), timer.isActive()) == (1, True)
+    timer.stop()
+    monkeypatch.setattr(review_groups, "local_midnight", lambda at: now + timedelta(minutes=1))
+    timer.timeout.emit()
+    assert (view_model.finished, timer.isActive()) == ([], False)
+
+
+def test_nothing_is_asked_again_without_a_count_or_a_finished_row():
+    view_model, _ = shown(Phase.ready_to_merge, rounds=0)
+    assert not view_model._facts_timer.isActive()
