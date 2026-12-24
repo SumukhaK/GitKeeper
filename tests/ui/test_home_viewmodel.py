@@ -1473,7 +1473,7 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
 
 @pytest.mark.parametrize(
     ("language", "expected"),
-    enumerate(["1 run", "1 ejecución", "1 exécution", "1 Lauf", "1 次运行"]),
+    list(enumerate(["1 run", "1 ejecución", "1 exécution", "1 Lauf", "1 次运行"])),
 )
 def test_a_model_that_ran_once_says_one_run_in_every_language(language, expected):
     home = quota_home(FakeQuota(), NON_GO, store=UsageStore())
