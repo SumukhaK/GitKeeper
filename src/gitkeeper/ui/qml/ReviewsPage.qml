@@ -449,184 +449,28 @@ Item {
         }
     }
 
-    // A handscroll: ink-washi paper between two rollers, closed with a hanko.
-    Dialog {
-        id: mergeDialog; objectName: "reviewMergeDialog"; modal: true; title: t["reviews.mergeTitle"]
-        parent: Overlay.overlay; anchors.centerIn: parent
-        width: 460; standardButtons: Dialog.NoButton
-        padding: 0
-        palette.window: "#17120D"
-        palette.windowText: "#E8DCC8"
-        palette.text: "#E8DCC8"
-        palette.button: "#2B2118"
-        palette.buttonText: "#E8DCC8"
-        palette.mid: "#3A2B1E"
-        palette.highlight: "#E0432F"
-        palette.highlightedText: "#F8F4EC"
-
-        background: Item {
-            Rectangle {
-                id: mergePaper
-                anchors.fill: parent
-                radius: 4
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#1C1610" }
-                    GradientStop { position: 0.5; color: "#17120D" }
-                    GradientStop { position: 1.0; color: "#120E0A" }
-                }
-                border.width: 1
-                border.color: "#3A2B1E"
-            }
-
-            // Faint fibres in the paper. Static: nothing moves at rest.
-            Canvas {
-                anchors.fill: mergePaper
-                renderStrategy: Canvas.Immediate
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = "rgba(240, 225, 200, 0.045)"
-                    ctx.lineWidth = 1
-                    var seed = 17
-                    function rnd() {
-                        seed = (seed * 1103515245 + 12345) % 2147483648
-                        return seed / 2147483648
-                    }
-                    for (var i = 0; i < 46; i++) {
-                        var y = rnd() * height
-                        var x = rnd() * width * 0.5
-                        var len = width * (0.12 + rnd() * 0.5)
-                        ctx.beginPath()
-                        ctx.moveTo(x, y)
-                        ctx.lineTo(x + len, y + rnd() * 2 - 1)
-                        ctx.stroke()
-                    }
-                }
-            }
-
-            // Rollers down each side, with dark end caps.
-            Rectangle {
-                width: 8; height: parent.height + 24
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left; anchors.leftMargin: -5
-                radius: 3; color: "#2B2118"; border.width: 1; border.color: "#4A3828"
-                Rectangle {
-                    width: parent.width; height: 3; radius: 1.5
-                    anchors.top: parent.top; anchors.topMargin: 4
-                    color: "#4A3828"; opacity: 0.7
-                }
-            }
-            Rectangle {
-                width: 8; height: parent.height + 24
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.right: parent.right; anchors.rightMargin: -5
-                radius: 3; color: "#2B2118"; border.width: 1; border.color: "#4A3828"
-                Rectangle {
-                    width: parent.width; height: 3; radius: 1.5
-                    anchors.top: parent.top; anchors.topMargin: 4
-                    color: "#4A3828"; opacity: 0.7
-                }
-            }
-            Rectangle {
-                width: 14; height: 8; radius: 3
-                anchors.left: parent.left; anchors.leftMargin: -7; anchors.top: parent.top; anchors.topMargin: -5
-                color: "#3A2B1E"
-            }
-            Rectangle {
-                width: 14; height: 8; radius: 3
-                anchors.right: parent.right; anchors.rightMargin: -7; anchors.top: parent.top; anchors.topMargin: -5
-                color: "#3A2B1E"
-            }
-            Rectangle {
-                width: 14; height: 8; radius: 3
-                anchors.left: parent.left; anchors.leftMargin: -7; anchors.bottom: parent.bottom; anchors.bottomMargin: -5
-                color: "#3A2B1E"
-            }
-            Rectangle {
-                width: 14; height: 8; radius: 3
-                anchors.right: parent.right; anchors.rightMargin: -7; anchors.bottom: parent.bottom; anchors.bottomMargin: -5
-                color: "#3A2B1E"
-            }
+    ConfirmDialog {
+        id: mergeDialog; objectName: "reviewMergeDialog"
+        readonly property string number: root.mergeItem ? root.mergeItem.pr_number : ""
+        motionEnabled: root.motionEnabled
+        seal: "合"
+        onAboutToShow: {
+            var item = root.mergeItem
+            title = t["merge.titleOnly"].replace("{n}", item.pr_number)
+            facts = [
+                { name: "Change", label: t["merge.change"], value: item.title },
+                { name: "Commit", label: t["merge.commit"],
+                  value: t["merge.reviewedCommit"].replace("{sha}", item.reviewed_sha.slice(0, 7)) }
+            ]
         }
-
-        header: Item {
-            implicitHeight: 78
-            Row {
-                anchors.left: parent.left; anchors.leftMargin: 30
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 14
-                Rectangle {
-                    width: 40; height: 40; radius: 5
-                    color: "#E0432F"; border.width: 1; border.color: "#F8F4EC"
-                    Text {
-                        objectName: "reviewMergeHankoText"
-                        anchors.centerIn: parent
-                        text: "忍"; color: "#F8F4EC"
-                        font.family: "MS Gothic"; font.pixelSize: 23
-                        Accessible.ignored: true
-                    }
-                }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    Text {
-                        objectName: "reviewMergeTitleText"
-                        text: mergeDialog.title
-                        color: "#F1E7D6"
-                        font.family: "Georgia"; font.pixelSize: 19; font.weight: Font.DemiBold
-                    }
-                    Rectangle {
-                        width: 72; height: 2; radius: 1
-                        color: "#E0432F"; opacity: 0.9
-                    }
-                }
-            }
-        }
-
-        contentItem: Item {
-            implicitHeight: mergeBody.implicitHeight + 16
-            Text {
-                id: mergeBody
-                objectName: "reviewMergeHeadShaText"
-                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                anchors.leftMargin: 30; anchors.rightMargin: 30; anchors.topMargin: 2
-                text: root.mergeItem
-                    ? t["reviews.mergeBody"].replace("{pr}", root.mergeItem.pr_number)
-                        .replace("{sha}", root.mergeItem.reviewed_sha)
-                    : t["reviews.mergeNone"]
-                textFormat: Text.PlainText; wrapMode: Text.Wrap
-                color: "#D9CDB6"
-                font.family: "Georgia"; font.pixelSize: 13; lineHeight: 1.35
-            }
-        }
-
-        footer: Item {
-            implicitHeight: 64
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 30; anchors.rightMargin: 26
-                anchors.topMargin: 6; anchors.bottomMargin: 16
-                spacing: 10
-                Item { Layout.fillWidth: true }
-                GkButton {
-                    objectName: "reviewMergeCancel" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                    text: t["reviews.cancel"]; tone: "ghost"; compact: true
-                    foreground: "#B7A88F"
-                    onClicked: mergeDialog.close()
-                }
-                GkButton {
-                    objectName: "reviewMergeConfirm" + (root.mergeItem ? root.mergeItem.pr_number : "") + "Button"
-                    text: t["reviews.mergeConfirm"]; tone: "merge"; compact: true
-                    fill: "#E0432F"; foreground: "#F8F4EC"
-                    enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
-                    onClicked: {
-                        var item = root.mergeItem
-                        mergeDialog.close()
-                        root.mergeItem = null
-                        if (item) reviewsViewModel.merge(item.repository, item.pr_number)
-                    }
-                }
-            }
+        confirmText: t["reviews.action.merge"]
+        cancelButton.objectName: "reviewMergeCancel" + number + "Button"
+        confirmButton.objectName: "reviewMergeConfirm" + number + "Button"
+        confirmButton.enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
+        onConfirmed: {
+            var item = root.mergeItem
+            root.mergeItem = null
+            if (item) reviewsViewModel.merge(item.repository, item.pr_number)
         }
     }
 }

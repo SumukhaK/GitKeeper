@@ -1130,9 +1130,6 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
     click(window, "reviewMerge56Button")
     dialog = find_control(window, "reviewMergeDialog")
     assert dialog.property("visible") is True
-    merge_sha_text = find_control(window, "reviewMergeHeadShaText").property("text")
-    assert f"reviewed head SHA: {HEAD}" in merge_sha_text
-    assert "unavailable" not in merge_sha_text
     assert not reviews_view_model._github.merge_pull_request.called
     click(window, "reviewMergeCancel56Button")
     assert dialog.property("visible") is False
@@ -1217,16 +1214,43 @@ def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
     assert reviews.busyActions == {}
 
 
-def test_merge_dialog_reads_as_a_ninja_scroll():
+MERGE_FACTS = {
+    "Seal": "合",
+    "Title": "Merge #56?",
+    "Change": "Add fox pet",
+    "Commit": "aaaaaaa, the one that was reviewed",
+}
+
+
+def merge_dialog_texts(window):
+    return {n: find_control(window, f"reviewMergeDialog{n}").property("text") for n in MERGE_FACTS}
+
+
+def test_the_merge_dialog_is_a_plain_sheet_that_names_the_commit():
     _, _, window, _ = open_reviews(Phase.ready_to_merge)
     click(window, "reviewMerge56Button")
+    assert merge_dialog_texts(window) == MERGE_FACTS
+    assert find_control(window, "reviewMergeConfirm56Button").property("text") == "Merge"
+    assert find_control(window, "reviewMergeDialogSheet").property("radius") == 14
+    click(window, "reviewMergeCancel56Button")
 
-    assert find_control(window, "reviewMergeDialog").property("title") == "Confirm merge"
-    assert find_control(window, "reviewMergeTitleText").property("text") == "Confirm merge"
-    assert find_control(window, "reviewMergeHankoText").property("text") == "忍"
-    confirm = find_control(window, "reviewMergeConfirm56Button")
-    assert confirm.property("fill").name() == "#e0432f"
-    assert confirm.property("foreground").name() == "#f8f4ec"
+
+def test_esc_closes_the_merge_dialog_without_merging():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    find_control(window, "reviewMerge56Button").forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    QTest.qWait(200)
+    assert window.activeFocusItem().objectName() == "reviewMergeCancel56Button"
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+    QTest.qWait(50)
+    assert find_control(window, "reviewMergeDialog").property("visible") is False
+    assert not reviews._github.merge_pull_request.called
+
+
+def test_no_scroll_drawing_is_left_in_the_app():
+    qml = Path(__file__).parents[2] / "src/gitkeeper/ui/qml"
+    text = "".join(path.read_text(encoding="utf-8") for path in qml.rglob("*.qml"))
+    assert "Georgia" not in text and "fibres" not in text and "Rollers" not in text
 
 
 def test_blocked_review_can_be_reset_from_the_page():
