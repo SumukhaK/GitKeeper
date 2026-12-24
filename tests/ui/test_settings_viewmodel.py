@@ -233,7 +233,7 @@ def test_save_shows_the_not_in_plan_error_and_saves_nothing():
 
     assert view_model.validationError == (
         "review_models has opencode-go/rogue, which is not in your model list. Sign in to its "
-        "provider with `opencode auth login`, then Refresh."
+        "provider with `opencode auth login`, then Refresh models."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -246,7 +246,7 @@ def test_save_fails_closed_until_the_catalog_loads():
 
     assert view_model.validationError == (
         "review_models has opencode-go/kimi-k3.1-pro, which is not in your model list. Sign in "
-        "to its provider with `opencode auth login`, then Refresh."
+        "to its provider with `opencode auth login`, then Refresh models."
     )
     assert "autopilot_ladders" not in store.settings
 

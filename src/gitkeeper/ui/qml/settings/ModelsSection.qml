@@ -23,6 +23,66 @@ ColumnLayout {
         onRemoveWanted: (index) => root.settingsViewModel.removeModel(ladder, index)
     }
 
+    SignIns {
+        Layout.fillWidth: true
+        settingsViewModel: root.settingsViewModel
+    }
+    ColumnLayout {
+        objectName: "settingsAutopilotModels"
+        spacing: 10
+        Label {
+            text: t["settings.autopilotModels"]
+            color: theme.text
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            Accessible.name: text
+        }
+        RowLayout {
+            Label {
+                objectName: "settingsLadderSource"
+                Layout.fillWidth: true; elide: Text.ElideRight
+                text: t["settings.ladders"].replace("{source}",
+                    root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
+                textFormat: Text.PlainText
+                color: theme.dim
+                font.family: theme.mono
+                font.pixelSize: 10
+                Accessible.name: text
+            }
+            GkButton {
+                objectName: "settingsResetLadders"
+                text: t["settings.reset"]
+                tone: "ghost"
+                compact: true
+                onClicked: root.settingsViewModel.resetToConfig()
+            }
+        }
+        Repeater {
+            model: root.settingsViewModel ? root.settingsViewModel.modelNotices : []
+            delegate: Label {
+                required property var modelData
+                required property int index
+                objectName: "settingsModelNotice" + index
+                text: t[modelData.key].replace("{models}", modelData.models)
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                color: modelData.key === "settings.skippedModels" ? theme.dim : theme.fail
+                font.pixelSize: 11
+                Accessible.name: text
+            }
+        }
+        Label {
+            objectName: "settingsCatalogError"
+            visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
+            text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
+                + t["settings.catalogHint"]
+            textFormat: Text.PlainText
+            color: theme.fail
+            font.pixelSize: 11
+            Accessible.name: text
+        }
+    }
     RowLayout {
         spacing: theme.space12
         Label {

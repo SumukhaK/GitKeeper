@@ -95,53 +95,10 @@ Item {
                 settingsViewModel: root.settingsViewModel
             }
 
-            ColumnLayout {
-                id: connections
-                objectName: "settingsConnections"
+            ModelsSection {
                 visible: root.section === "models"
-                Layout.fillWidth: true; spacing: 6
-
-                Label {
-                    text: t["settings.connections"]; Accessible.name: text
-                    color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
-                }
-                Label {
-                    objectName: "settingsGithubStatus"; Accessible.name: text; color: theme.muted; font.family: theme.mono; font.pixelSize: 10
-                    text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
-                }
-                Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
-                    text: t["settings.configOwner"].replace("{owner}", root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
-                Label { objectName: "settingsOwnerHint"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10
-                    visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
-                    text: t["settings.ownerHint"] }
-                Label { objectName: "settingsOwnerNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.pass; font.pixelSize: 10
-                    visible: text !== ""
-                    text: root.settingsViewModel ? root.settingsViewModel.ownerNotice : "" }
-                Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
-                    visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== "" || root.settingsViewModel.connections.github_error)
-                    text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.github_error || "") : "" }
-                Label { objectName: "settingsOpencodeError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
-                    visible: root.settingsViewModel && root.settingsViewModel.connections.opencode_error
-                    text: root.settingsViewModel ? (root.settingsViewModel.connections.opencode_error || "") : "" }
-                RowLayout {
-                    spacing: 6
-                    GkButton {
-                        objectName: "settingsRefreshConnections"; text: t["settings.checkAgain"]
-                        property string accessibleLabel: t["settings.connections"] + ": " + text
-                        Accessible.name: accessibleLabel; tone: "secondary"; compact: true
-                        onClicked: root.settingsViewModel.refreshConnections()
-                    }
-                    GkButton {
-                        objectName: "settingsSignIn"; text: t["settings.signIn"]
-                        tone: "primary"; compact: true
-                        onClicked: root.settingsViewModel.signIn()
-                    }
-                }
-                Label { objectName: "settingsSignInNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
-                    visible: text !== ""; text: root.settingsViewModel?.signInNotice ?? ""; color: theme.pass }
-                Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
-                    textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
-                    Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
+                Layout.fillWidth: true
+                settingsViewModel: root.settingsViewModel
             }
 
             DiagnosticsSettings {
@@ -176,71 +133,6 @@ Item {
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                     Accessible.name: text
-                }
-            }
-
-            ColumnLayout {
-                id: autopilotModels
-                objectName: "settingsAutopilotModels"
-                visible: root.section === "models" && root.settingsViewModel !== null
-                Layout.fillWidth: true
-                spacing: 10
-
-                Label {
-                    text: t["settings.autopilotModels"]
-                    color: theme.text
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    Accessible.name: text
-                }
-                RowLayout {
-                    Label {
-                        objectName: "settingsLadderSource"
-                        Layout.fillWidth: true; elide: Text.ElideRight
-                        text: t["settings.ladders"].replace("{source}",
-                            root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
-                        textFormat: Text.PlainText
-                        color: theme.dim
-                        font.family: theme.mono
-                        font.pixelSize: 10
-                        Accessible.name: text
-                    }
-                    GkButton {
-                        objectName: "settingsResetLadders"
-                        text: t["settings.reset"]
-                        tone: "ghost"
-                        compact: true
-                        onClicked: root.settingsViewModel.resetToConfig()
-                    }
-                }
-                Repeater {
-                    model: root.settingsViewModel ? root.settingsViewModel.modelNotices : []
-                    delegate: Label {
-                        required property var modelData
-                        required property int index
-                        objectName: "settingsModelNotice" + index
-                        text: t[modelData.key].replace("{models}", modelData.models)
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                        color: modelData.key === "settings.skippedModels" ? theme.dim : theme.fail
-                        font.pixelSize: 11
-                        Accessible.name: text
-                    }
-                }
-                Label {
-                    objectName: "settingsCatalogError"
-                    visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
-                    text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
-                        + t["settings.catalogHint"]
-                    textFormat: Text.PlainText
-                    color: theme.fail
-                    font.pixelSize: 11
-                    Accessible.name: text
-                }
-                ModelsSection {
-                    Layout.fillWidth: true
-                    settingsViewModel: root.settingsViewModel
                 }
             }
         }
