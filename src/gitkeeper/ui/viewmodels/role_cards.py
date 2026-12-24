@@ -136,6 +136,8 @@ def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
     """The Builder card, with what is known about the queue in every state."""
     card = _builder_state(translate, now, live, next_task=next_task, **known)
     count = next_task.queue_count if next_task else 0
+    if count and card["state"] in ("building", "stuck"):
+        count -= 1  # the task being built isn't waiting
     label = _text(translate, "builder.queue", n=count) if count else translate("queuePage.title")
     card["queue"] = "" if card["state"] == "empty" else label  # the way to the Queue page
     return dict(thenLine="") | card | dict(queueCount=count)

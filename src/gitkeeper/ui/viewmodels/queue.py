@@ -81,7 +81,9 @@ class QueueViewModel(QObject):
         self._seen: set[TaskKey] = set()  # since the start; a running load may not know it
         self._errors: dict[str, str] = {}
         self._hidden: set[str] = set()
-        self._filter, self._loading = "", False
+        self._filter, self._loading, self._load_again = "", False, False
+        self._building: TaskKey | None = None  # in the Now row, so not in the list
+        self._build_ended = False
         self._undo: deque[QueueState] = deque(maxlen=_UNDO_STEPS)
         self._announcement = self._last_move = ""
         self._updated, self._offline, self._notice = "", False, ""
@@ -120,6 +122,18 @@ class QueueViewModel(QObject):
         self._start(lambda: self._loaded.emit(self._load(), edits), "gitkeeper-queue-load")
 
     @Slot(str)
+    def setBuilding(self, key: str) -> None:
+        """Leave the task being built out; after the build, until GitHub was read again."""
+        self._build_ended = not key
+        if key:
+            self._building = _key(key)
+            self.changed.emit()
+        elif self._loading:  # that look may be from before the pull request
+            self._load_again = True
+        else:
+            self.refresh()
+
+    @Slot(str)
     def setMode(self, mode: str) -> None:
         if mode in (MIXED, GROUPED) and mode != self._state.mode:
             # Undo takes back an order, not this choice.
@@ -149,7 +163,11 @@ class QueueViewModel(QObject):
 
     @Slot(str, int)
     def moveGroup(self, repository: str, index: int) -> None:
-        if self._reorder(queue_order.move_group(self._state, repository, index)):
+        groups = list(dict.fromkeys(name for name, _ in self._order()))
+        there = groups[max(0, min(index, len(groups) - 1))]
+        with_tasks = {name for name, _ in self._state.sequence}
+        to_index = [name for name in self._state.group_order if name in with_tasks].index(there)
+        if self._reorder(queue_order.move_group(self._state, repository, to_index)):
             groups = list(dict.fromkeys(name for name, _ in self._order()))
             self._say_moved(_name(repository), groups.index(repository) + 1, len(groups))
 
@@ -177,7 +195,7 @@ class QueueViewModel(QObject):
     @Slot()
     def markSeen(self) -> None:
         """The owner has seen the queue: tasks shown until now are no longer new."""
-        tasks, self._new, self._notice = self._order(), set(), ""
+        tasks, self._new, self._notice = list(self._tasks), set(), ""
         self._seen.update(tasks)
         self._save(lambda store: store.mark_seen(tasks))
         self.changed.emit()
@@ -252,8 +270,13 @@ class QueueViewModel(QObject):
             self._state, _ = merge(self._state, loaded.tasks, self._repositories, self._stale)
         # In a queue that nobody has opened yet, "new" would mark every task.
         unseen = loaded.unseen - self._seen
-        self._new = unseen if set(self._order()) - unseen else set()
+        self._new = unseen if set(self._tasks) - unseen else set()
         self._loading = False
+        if self._load_again:
+            self._load_again = False
+            return self.refresh()
+        if self._build_ended:
+            self._building = None
         self.changed.emit()
 
     def _place(self, key: str) -> int:
@@ -324,7 +347,8 @@ class QueueViewModel(QObject):
         self.changed.emit()
 
     def _order(self) -> list[TaskKey]:
-        return [key for key in queue_order.effective_order(self._state) if key in self._tasks]
+        order = queue_order.effective_order(self._state)
+        return [key for key in order if key in self._tasks and key != self._building]
 
     def _task_state(self, key: TaskKey) -> str:
         if key[0] in self._stale:

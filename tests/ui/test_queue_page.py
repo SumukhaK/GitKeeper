@@ -295,6 +295,28 @@ def test_the_now_row_shows_only_while_a_build_runs(queue, open_window):  # noqa:
     assert not visible(window, "queueNow")
 
 
+@pytest.mark.parametrize("alone", [False, True])
+def test_the_task_being_built_is_only_in_the_now_row(queue, open_window, alone):  # noqa: F811
+    if alone:
+        queue.github.tasks = {A: [], B: [task(B, 4, 23)]}
+    window = open_window(queue.make())
+    home = window._home_view_model
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", B, 4, "Task 4")
+    try:
+        home.tick()
+        QTest.qWait(20)
+        assert f"queueRow{B}#4" not in shown_rows(window)
+        subtitle = find_control(window, "queueSubtitle").property("text")
+        assert subtitle == ("0 waiting" if alone else "3 waiting in 2 repositories")
+        assert find_control(window, "queueNow").property("hue") == 1
+        assert not visible(window, "queueNote")
+    finally:
+        live_steps.end("builder")
+    home.tick()
+    QTest.qWait(20)
+    assert f"queueRow{B}#4" in shown_rows(window)
+
+
 def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa: F811
     queue.github.tasks = {A: [task(A, number, 1) for number in range(1, 41)], B: []}
     model = queue.make()

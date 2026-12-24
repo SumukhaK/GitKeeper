@@ -139,8 +139,8 @@ def test_a_ready_card_says_what_follows_or_was_skipped(card, following, skipped,
     off = card(next_task=ready, stopped=True).builderCard
     assert (off["line"], off["thenLine"]) == ("Autopilot is off. Turn it on to build.", "")
     building = card(next_task=ready, live=STEP).builderCard
-    assert (building["state"], building["queueCount"]) == ("building", 7)
-    assert building["queue"] == result["queue"] == "Queue · 7"
+    assert (building["state"], building["queueCount"]) == ("building", 6)
+    assert (building["queue"], result["queue"]) == ("Queue · 6", "Queue · 7")
 
 
 @pytest.mark.parametrize(
