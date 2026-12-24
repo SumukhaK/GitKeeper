@@ -39,9 +39,10 @@ API = "https://api.github.com"
 
 
 @pytest.fixture(autouse=True)
-def _no_real_log(monkeypatch):
-    """main() never writes to the developer's own log."""
+def _no_real_data(monkeypatch, tmp_path):
+    """main() never touches the developer's own log or lock."""
     monkeypatch.setattr("gitkeeper.__main__._start_log", lambda: None)
+    monkeypatch.setattr("gitkeeper.__main__.data_dir", lambda: tmp_path)
 
 
 @pytest.fixture
@@ -941,6 +942,7 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         queue_view_model=composition.queue,
         store=composition.store,
         translator=composition.translator,
+        instance=ANY,
     )
     assert order.mock_calls == [call.stop_all(), call.close()]
 
@@ -962,6 +964,7 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
         "setup_view_model": setup,
         "store": ANY,
         "translator": ANY,
+        "instance": ANY,
     }
 
     path.write_text("not = [valid", encoding="utf-8")
@@ -1013,6 +1016,7 @@ def test_first_run_survives_a_store_that_cannot_open(monkeypatch, tmp_path, fail
         "setup_view_model": setup,
         "store": None,
         "translator": ANY,
+        "instance": ANY,
     }
 
 

@@ -23,7 +23,14 @@ from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
-from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.config import (
+    Config,
+    ConfigError,
+    config_path,
+    data_dir,
+    load_config,
+    store_path,
+)
 from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
 from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.go_key import GoKey
@@ -39,7 +46,8 @@ from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
-from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.i18n import ENGLISH, LANGUAGE_SETTING, Translator
+from gitkeeper.ui.single_instance import SingleInstance, Start, tell_no_answer
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 from gitkeeper.ui.viewmodels.queue import QueueViewModel
@@ -523,9 +531,42 @@ def _start_log() -> None:
         print(f"GitKeeper could not open its log file: {error}", file=sys.stderr)
 
 
+def _saved_language() -> str:
+    """Read only: a second start must not change the running copy's database."""
+    try:
+        with closing(sqlite3.connect(f"{store_path().as_uri()}?mode=ro", uri=True)) as database:
+            row = database.execute(
+                "SELECT value FROM settings WHERE key = ?", (LANGUAGE_SETTING,)
+            ).fetchone()
+    except sqlite3.Error:
+        return ENGLISH
+    return row[0] if row else ENGLISH
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
+        instance = SingleInstance(data_dir())
+    except ConfigError as error:
+        print(f"GitKeeper could not start: {error}", file=sys.stderr)
+        return 2
+    start = instance.claim()
+    if start is Start.no_answer:
+        translator = Translator()
+        translator.set_language(_saved_language())
+        tell_no_answer(translator.text("start.noAnswer"))
+    if start is not Start.first:
+        return 0
+    try:
+        return _run(argv, instance)
+    finally:
+        instance.release()
+
+
+def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
+    try:
         _start_log()
+        if instance.problem:
+            _log.warning("Can't make sure that only one GitKeeper runs: %s", instance.problem)
         path = config_path()
         if not path.exists():
             try:
@@ -536,7 +577,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             setup = SetupViewModel(path, translator=translator)
             try:
                 return ui_app.main(
-                    argv=argv, setup_view_model=setup, store=store, translator=translator
+                    argv=argv,
+                    setup_view_model=setup,
+                    store=store,
+                    translator=translator,
+                    instance=instance,
                 )
             finally:
                 if store is not None:
@@ -557,6 +602,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             queue_view_model=composition.queue,
             store=composition.store,
             translator=composition.translator,
+            instance=instance,
         )
     finally:
         stop_all()  # Before close(), which waits for the thread that runs the model.

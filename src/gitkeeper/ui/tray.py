@@ -1,5 +1,6 @@
 """The system-tray icon: the way back to a window that is hidden or behind others."""
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
@@ -39,8 +40,11 @@ class TrayIcon(QSystemTrayIcon):
         self._quit.setText(self._label("tray.quit", QUIT_FALLBACK))
 
     def reveal(self) -> None:
-        self._window.show()
+        # Not show(): it would also make a maximized window small again.
+        self._window.setWindowStates(self._window.windowStates() & ~Qt.WindowState.WindowMinimized)
+        self._window.setVisible(True)
         self._window.raise_()
+        self._window.requestActivate()
 
     def toggle(self) -> None:
         if self._window.isVisible():
