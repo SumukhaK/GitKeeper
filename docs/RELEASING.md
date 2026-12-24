@@ -39,7 +39,7 @@ checksum and, when signing is available, sign the executable before the zip step
 ## First run and updates
 
 The first launch opens the setup screen and writes `%LOCALAPPDATA%\GitKeeper\config.toml`.
-Restart after saving; Settings -> Connections shows GitHub CLI / OpenCode status and the
-terminal sign-in action. The packaged build has no `.git`, so Settings -> Updates checks
+Restart after saving; Settings -> Models shows GitHub CLI / OpenCode status and the
+terminal sign-in action. The packaged build has no `.git`, so Settings -> General checks
 GitHub Releases and opens the release page; source checkouts keep the fast-forward flow.
 Neither update path restarts the app automatically.
