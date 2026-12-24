@@ -23,6 +23,7 @@ from gitkeeper.relay.run_archive import RunArchive, archive_for
 from gitkeeper.relay.store import ModelRun, Problem, RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.ui.viewmodels.home import compact, dollars
+from gitkeeper.ui.viewmodels.reviews import blocked_context, blocked_line
 
 _log = logging.getLogger(__name__)
 _MAX_ROWS = 200
@@ -43,6 +44,14 @@ def _result(run: ModelRun, archive: RunArchive) -> str:
         gone = "model not found" in str(saved.get("raw_error")).lower()
         return "not_found" if gone else "limit"
     return saved.get("outcome", "failed")
+
+
+def _cause(detail: str, text: Callable[[str], str]) -> str:
+    """What happened: a block reason in words, or the last line of any other detail."""
+    context = blocked_context(detail.strip())
+    if text(context["blockedKey"]) != context["blockedKey"]:
+        return blocked_line(context, text)
+    return detail.strip().rpartition("\n")[2]
 
 
 class ProblemsViewModel(QObject):
@@ -123,6 +132,7 @@ class ProblemsViewModel(QObject):
             "models": ", ".join(short_name(model) for model in self._models),
             "count": problem.count,
             "detail": problem.detail,
+            "cause": _cause(problem.detail, text),
             "runId": problem.run_id,
         }
 
