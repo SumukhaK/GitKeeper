@@ -1540,6 +1540,10 @@ def test_a_repository_is_added_edited_and_removed(tmp_path):
         True,
         "Enter at least one required check, or tick “No required checks”.",
     )
+    click(window, "settingsRepositoryCancel")
+    assert message.property("text") == ""
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
     checks.setProperty("text", "lint")
     click(window, "settingsRepositorySave")
     assert form.property("visible") is False

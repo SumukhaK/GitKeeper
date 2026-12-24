@@ -346,6 +346,10 @@ class SettingsViewModel(QObject):
         self._repository_error, self._repository_notice = error, notice
         self.changed.emit()
 
+    @Slot()
+    def forgetRepositoryError(self) -> None:
+        self._repository_message(notice=self._repository_notice)
+
     def _write_repositories(self, repositories, checks) -> bool:
         try:
             save_repositories(self._config_path, repositories, checks)
