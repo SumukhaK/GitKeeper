@@ -15,7 +15,7 @@ from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import review_groups
-from gitkeeper.ui.viewmodels.review_points import points_text, review_points
+from gitkeeper.ui.viewmodels.review_points import points_text, review_points, timer_text
 
 _ACTIONS = {
     state.Phase.ci_failed: ["ci_fix_prompt"],
@@ -64,8 +64,7 @@ def owner(item, live, context, runs, text, now):
     phase = state.Phase(item["phase"])
     if live and live["repository"] == item["repository"] and live["number"] == item["pr_number"]:
         key = "reviews.owner.runningFix" if live["kind"] == "fix" else "reviews.owner.runningReview"
-        seconds = max(0, int((now - datetime.fromisoformat(live["startedAt"])).total_seconds()))
-        timer = f"{seconds // 60}:{seconds % 60:02d}"
+        timer = timer_text(now, datetime.fromisoformat(live["startedAt"]))
         return "running", text(key).replace("{model}", live["model"]).replace("{time}", timer)
     if phase is state.Phase.ready_to_merge:
         return "you", ""

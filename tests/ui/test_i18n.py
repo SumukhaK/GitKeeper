@@ -27,6 +27,7 @@ from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.relay.test_update_check import Git as FakeGit
 from tests.relay.test_update_check import checker as make_checker
 from tests.ui.test_qml_accessibility import (
+    chip,
     connection_status,
     find_control,
     load_main_window,
@@ -350,13 +351,12 @@ def test_autopilot_status_follows_the_language():
 def test_phase_chips_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)
-    chip = find_control(window, "reviewsPhase56")
-    assert chip.property("text") == "review needed"
+    assert chip(window) == "review needed"
 
     translator.select_language(1)
     application.processEvents()
 
-    assert chip.property("text") == "revisión necesaria"
+    assert chip(window) == "revisión necesaria"
     engine.deleteLater()
 
 
@@ -435,7 +435,7 @@ def test_a_blocked_card_says_why_and_what_to_do():
     ]
     reviews.refresh()
     application.processEvents()
-    reason = find_control(window, "reviewsBlockedReason56")
+    reason = find_control(window, "reviewsStatusLine56")
     assert reason.property("visible")
     assert reason.property("text").startswith(
         "Blocked: These required checks never ran: lint, test."
@@ -444,8 +444,8 @@ def test_a_blocked_card_says_why_and_what_to_do():
     translator.select_language(1)
     application.processEvents()
 
-    assert "lint, test" in find_control(window, "reviewsBlockedReason56").property("text")
-    assert "no se ejecutaron" in find_control(window, "reviewsBlockedReason56").property("text")
+    assert "lint, test" in find_control(window, "reviewsStatusLine56").property("text")
+    assert "no se ejecutaron" in find_control(window, "reviewsStatusLine56").property("text")
     engine.deleteLater()
 
 
@@ -458,7 +458,7 @@ def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
     ]
     reviews.refresh()
     application.processEvents()
-    reason = find_control(window, "reviewsBlockedReason56")
+    reason = find_control(window, "reviewsStatusLine56")
     assert reason.property("visible")
     assert reason.property("text") == (
         "Blocked: " + Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
@@ -467,7 +467,7 @@ def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
     translator.select_language(1)
     application.processEvents()
 
-    text = find_control(window, "reviewsBlockedReason56").property("text")
+    text = find_control(window, "reviewsStatusLine56").property("text")
     assert "Ask 1" in text
     assert "no dijo" in text
     engine.deleteLater()

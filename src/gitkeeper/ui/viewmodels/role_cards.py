@@ -1,27 +1,18 @@
 """Pure builders for the Home role cards."""
 
-import re
-
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS, Phase
-from gitkeeper.ui.viewmodels.review_points import ago_text, points_text
+from gitkeeper.ui.viewmodels.review_points import ago_text, points_text, seal, timer_text
 from gitkeeper.ui.viewmodels.reviews import blocked_context, owner
 
 PICK_MODELS = "builder.pickModels"
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
-_WORDS = re.compile(r"[-_]|(?<=[a-z0-9])(?=[A-Z])")
 _NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
 _FIELDS = _NAMES.split()
 _REVIEW_PHASES = (Phase.review_needed, Phase.awaiting_verdict)
 _FIX_PHASES = (Phase.changes_requested, Phase.ci_failed)
 _STOPPED_STATES = ("paused", "stopped", "auth_needed", "error")
-
-
-def seal(repository: str) -> str:
-    name = repository.rsplit("/", 1)[-1]
-    words = [word for word in _WORDS.split(name) if word]
-    return ("".join(word[0] for word in words[:2]) if len(words) > 1 else name[:2]).upper()
 
 
 def _card(**values) -> dict:
@@ -41,12 +32,11 @@ def _first(models) -> str:
 
 def _live_values(translate, now, live) -> dict:
     """The parts that every running model's card has."""
-    elapsed = max(0, int((now - live.started_at).total_seconds()))
     return dict(
         model=short_name(live.model),
         repository=live.repository,
         number=live.number,
-        timer=f"{elapsed // 60}:{elapsed % 60:02d}",
+        timer=timer_text(now, live.started_at),
         edge="working",
         line=f"{live.text} · {ago_text(translate, now, live.at)}",
     )
