@@ -74,6 +74,15 @@ def test_english_is_the_default_and_unknown_codes_fall_back():
 
 
 @pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
+def test_the_update_line_leaves_the_version_to_the_words_before_it(code):
+    translator = Translator()
+    translator.set_language(code)
+    strings = translator.strings
+
+    assert "{version}" not in strings["update.noRelease"] + strings["update.packagedCurrent"]
+
+
+@pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
 def test_every_language_defines_and_translates_every_english_string(code):
     translator = Translator()
     translator.set_language(code)
