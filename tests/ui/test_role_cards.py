@@ -295,10 +295,11 @@ def test_translate_defaults_to_english_and_accepts_a_callback(translate, expecte
     assert make(translate=translate, utcnow=lambda: NOW).builderCard["headline"] == expected
 
 
-def test_a_real_store_records_and_clears_the_stopped_card(tmp_path):
+@pytest.mark.parametrize("ending", ["builder_failed", "builder_no_commit"])
+def test_a_real_store_records_and_clears_the_stopped_card(tmp_path, ending):
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:
-        store.record_event("setu-desktop", 58, "builder_failed", LINE, at=NOW)
+        store.record_event("setu-desktop", 58, ending, LINE, at=NOW)
         assert store.last_build_failure() == ("setu-desktop", 58, LINE)
         home = make(store=store, utcnow=lambda: NOW, ladders=lambda _store: LADDERS)
         assert (home.builderCard["state"], home.builderCard["line"]) == ("stopped", LINE)

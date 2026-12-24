@@ -162,8 +162,9 @@ def test_no_commit_says_why_opens_no_pr_and_the_next_start_runs(store):
     status = run(store, FakeWorkspace(head="base"), github, reply)
 
     assert status == "no commit: The SDK field is missing."
-    detail = f"{FLASH}: I looked around.\n\nThe SDK field is missing."
+    detail = f"{status}\n{FLASH}: I looked around.\n\nThe SDK field is missing."
     assert store.count_events(REPO, 308, "builder_no_commit", detail) == 1
+    assert store.last_build_failure() == (REPO, 308, detail)
     assert github.pulls == []
     assert run(store, github=github).startswith("opened ")
 

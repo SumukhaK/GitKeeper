@@ -96,6 +96,22 @@ def test_a_failed_build_is_told_once_and_again_after_the_next_start(desk):
     assert len(desk.look()) == 2
 
 
+def test_a_build_without_a_commit_is_told_once_and_a_build_the_owner_stopped_never(desk):
+    desk.start()
+    ending = (
+        "no commit: The SDK field is missing.\nhy4: I looked around.\n\nThe SDK field is missing."
+    )
+    desk.store.record_event(REPO, 58, "builder_no_commit", ending, at=NOW)
+    desk.look()
+    told = ["The build of #58 stopped\nno commit: The SDK field is missing."]
+    assert desk.look() == told
+
+    desk.store.record_event(REPO, 58, "builder_start", "feature/58", at=NOW)
+    desk.look()
+    desk.store.record_event(REPO, 58, "builder_stopped", "Stopped by you", at=NOW)
+    assert desk.look() == told
+
+
 def test_nothing_that_was_already_true_is_told_at_a_start(desk):
     desk.start()
     desk.pull(606, Phase.ready_to_merge)
