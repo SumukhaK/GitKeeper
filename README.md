@@ -36,8 +36,8 @@ that defines the rules, prompts and verdict format this relay depends on.
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@3f388e9ca9b643050833a35e8389a35de8605e22/docs/demo-video/demo.mp4)
 
 **▶ [Watch the 118-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@3f388e9ca9b643050833a35e8389a35de8605e22/docs/demo-video/demo.mp4)** (v0.1.8, December 2026), narrated
-and captioned. The real app with sample data, showing what is new:
-- first-run setup, and the fox that opens Home;
+and captioned. The real app with sample data, showing the new pages:
+- first-run setup and the fox that opens Home, for a quick start;
 - the Queue page: drag a task up, group and arrange the list, and undo;
 - the moved task being built while another model reviews;
 - **Details** on a stopped build and **Why?** on a blocked pull request;
