@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import islice
 
 from gitkeeper.queue.errors import ErrorCategory, QueueError
 from gitkeeper.relay.github_reads import TaskCandidate
@@ -27,6 +28,8 @@ class NextTask:
     prompt: str
     prompt_available: bool
     skipped_blocked: tuple[tuple[str, int], ...] = ()
+    following: tuple[tuple[str, int], ...] = ()  # at most two ready tasks after this one
+    queue_count: int = 0  # every task in the queue, this one and the blocked ones included
 
 
 def _branch(number: int, title: str) -> str:
@@ -53,25 +56,33 @@ def render_task_prompt(template: str, issue, base_branch: str) -> str:
     )
 
 
+def worker_prompt(task, github, templates: Mapping) -> str:
+    """The prompt a worker gets for a task; empty when its repository has no template."""
+    template = _template(templates, task.repository)
+    if not template.strip():
+        return ""
+    return render_task_prompt(template, task, github.integration_branch(task.repository))
+
+
 class TasksUnavailable(QueueError):
     """No task was found and at least one repository could not be read."""
 
-    def __init__(self, errors: Mapping[str, str]) -> None:
+    def __init__(self, errors: Mapping[str, QueueError]) -> None:
         super().__init__(ErrorCategory.github_unavailable)
         self.args = ("; ".join(f"{name}: {text}" for name, text in errors.items()),)
 
 
 def all_candidates(
     repositories: Iterable[str], github
-) -> tuple[list[TaskCandidate], dict[str, str]]:
+) -> tuple[list[TaskCandidate], dict[str, QueueError]]:
     """Every repository's tasks, oldest first, and why a repository could not be read."""
     candidates: list[TaskCandidate] = []
-    errors: dict[str, str] = {}
+    errors: dict[str, QueueError] = {}
     for repository in repositories:
         try:
             candidates.extend(github.task_candidates(repository))
         except QueueError as error:
-            errors[repository] = str(error)
+            errors[repository] = error
     return sorted(candidates, key=lambda task: task.created_at), errors
 
 
@@ -84,14 +95,25 @@ def blockers(task: TaskCandidate, github) -> tuple[int, ...]:
 
 def pick_next(candidates: Iterable[TaskCandidate], github, templates: Mapping) -> NextTask | None:
     """The first task that can start, or the first of all when every one is blocked."""
+    candidates = tuple(candidates)
     blocked: list[tuple[TaskCandidate, tuple[int, ...]]] = []
-    for task in candidates:
+    for index, task in enumerate(candidates):
         blocked_by = blockers(task, github)
         if not blocked_by:
             skipped = tuple((item.repository, item.number) for item, _ in blocked)
-            return _next_task(task, (), skipped, github, templates)
+            found = _next_task(task, (), skipped, github, templates)
+            following = _ready(candidates[index + 1 :])
+            return replace(found, following=following, queue_count=len(candidates))
         blocked.append((task, blocked_by))
-    return _next_task(*blocked[0], (), github, templates) if blocked else None
+    if not blocked:
+        return None
+    return replace(_next_task(*blocked[0], (), github, templates), queue_count=len(candidates))
+
+
+def _ready(candidates: Iterable[TaskCandidate]) -> tuple[tuple[str, int], ...]:
+    """The first two tasks known to be ready, without asking GitHub again."""
+    ready = (task for task in candidates if task.blockers_known and not task.open_blockers)
+    return tuple((task.repository, task.number) for task in islice(ready, 2))
 
 
 def _next_task(
@@ -101,12 +123,7 @@ def _next_task(
     github,
     templates: Mapping,
 ) -> NextTask:
-    template = _template(templates, task.repository)
-    prompt = (
-        render_task_prompt(template, task, github.integration_branch(task.repository))
-        if template.strip()
-        else ""
-    )
+    prompt = worker_prompt(task, github, templates)
     return NextTask(
         repository=task.repository,
         number=task.number,

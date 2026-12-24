@@ -208,6 +208,7 @@ def make(
     relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
     relay.set_setting.side_effect = lambda key, value: relay.settings.__setitem__(key, value)
     relay.focus_pr.return_value = None
+    relay.problems.return_value = []
     relay.resting_models.return_value = {} if resting is None else resting
     relay.last_model.return_value = ""
     templates = TEMPLATES if templates is None else templates
@@ -266,18 +267,62 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
         "",
         "",
         *OWNERS[phase],
+        0,
+        f"Blocked: {OWNERS[B][1]}" if phase is B else "",
     )
     assert view_model.review_waiting is (phase in (R, A))
 
 
-def test_a_size_cap_block_names_both_numbers():
+BLOCKED_LINES = {
+    "ci_attempts_exhausted": "CI still fails after 3 fix attempts. "
+    "Push a fix yourself, or press Reset for 3 more.",
+    "review_rounds_exhausted": "The review still asks for changes after 3 rounds. "
+    "Push a fix yourself, or press Reset for 3 more.",
+    "ci_infrastructure": "CI stopped before it could test the code. "
+    "Re-run the failed jobs on GitHub.",
+    "sha256_checkout": "CI cannot check out this SHA-256 repository. "
+    "Use actions/checkout v6.0.3 or later.",
+    "checks_missing: lint, test": "These required checks never ran: lint, test. "
+    "Compare their names in Settings with the workflow on GitHub.",
+    "worker_no_progress": "The worker tried twice and pushed no fix. "
+    "Push one yourself, or press Reset to try again.",
+    "size_cap: 624/400": "The fix needs about 624 lines; the limit is 400. "
+    "Split the work into a second issue, or push a smaller fix yourself.",
+    "review_failing": "The automatic review failed 3 times. "
+    "Check the review models in Settings, then press Reset.",
+    "review_unreadable": "The automatic review gave no clear verdict. Press Reset to review again.",
+    "asks_missing: Ask 1": "The reviewer didn't say whether these earlier asks are done: Ask 1. "
+    "Press Reset to review again.",
+    "asks_invalid: Ask 2": "The follow-up's ASKS list was invalid: Ask 2. "
+    "Press Reset to review again.",
+    "a_new_code": "Something went wrong",  # Never the raw code.
+}
+
+
+@pytest.mark.parametrize("reason", BLOCKED_LINES)
+def test_a_blocked_row_says_why_in_words(reason):
     relay, view_model = make(Phase.blocked)
-    relay.list_active.return_value = [replace(relay.record, blocked_reason="size_cap: 624/400")]
+    relay.list_active.return_value = [replace(relay.record, blocked_reason=reason)]
     assert view_model.refresh() is True
-    assert view_model.items[0]["ownerLine"] == (
-        "The fix needs about 624 lines; the limit is 400. Split the work into a second issue, "
-        "or push a smaller fix yourself."
-    )
+    item = view_model.items[0]
+    assert (item["problem"], item["reason"]) == (0, f"Blocked: {BLOCKED_LINES[reason]}")
+
+
+def test_a_row_names_the_newest_open_problem_and_how_often_it_was_seen():
+    relay, view_model = make(Phase.blocked)
+    relay.problems.return_value = [SimpleNamespace(id=4, code="ci.infra", count=3)]
+    view_model.refresh()
+    line = f"Blocked: {BLOCKED_LINES['ci_infrastructure']} · seen 3 times"
+    assert (view_model.items[0]["problem"], view_model.items[0]["reason"]) == (4, line)
+    relay.problems.assert_called_with(repository=REPO, number=56, limit=1)
+
+
+def test_an_open_problem_shows_on_a_row_that_is_not_blocked():
+    relay, view_model = make()
+    relay.problems.return_value = [SimpleNamespace(id=4, code="model.timeout", count=1)]
+    view_model.refresh()
+    line = "A model took too long and was stopped"
+    assert (view_model.items[0]["problem"], view_model.items[0]["reason"]) == (4, line)
 
 
 def test_refresh_includes_the_stored_worker_prompt():

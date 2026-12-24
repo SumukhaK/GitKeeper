@@ -62,6 +62,22 @@ CREATE TABLE IF NOT EXISTS task_queue (
 
 
 @dataclass(frozen=True)
+class ModelRun:
+    """One model call; its run id is empty when nothing was saved."""
+
+    id: int
+    at: str
+    repository: str
+    number: int
+    kind: str
+    model: str
+    tokens: int
+    cost: float | None
+    outcome: str
+    run_id: str
+
+
+@dataclass(frozen=True)
 class ModelTotals:
     """One model's runs and usage over a period; cost is None when never reported."""
 
@@ -202,6 +218,12 @@ class RelayStore:
                 "title = excluded.title",
                 values,
             )
+            if record.phase is Phase.done:  # Nothing is left to do about its problems.
+                self._db.execute(
+                    "UPDATE problems SET resolved_at = ? WHERE repository = ? AND number = ? "
+                    "AND resolved_at IS NULL",
+                    (_utc(datetime.now(timezone.utc)), record.repository, record.number),
+                )
 
     def record_event(
         self,
@@ -289,6 +311,39 @@ class RelayStore:
                 (_utc(at), repository, number, kind, model) + astuple(counts) + (outcome, run_id),
             )
 
+    def last_run_id(self, repository: str, number: int, since: datetime) -> str:
+        """The saved run of the newest model call for this PR or issue, if there was one."""
+        row = self._db.execute(
+            "SELECT run_id FROM run_usage WHERE repository = ? AND number = ? AND at >= ? "
+            "ORDER BY rowid DESC LIMIT 1",
+            (repository, number, _utc(since)),
+        ).fetchone()
+        return "" if row is None else row["run_id"]
+
+    def models_of(self, problem: Problem) -> list[str]:
+        """The models that were tried up to the problem's run, in the order they were tried.
+
+        One pass through a ladder ends within 3 hours; an older call belongs to an earlier try.
+        """
+        since = datetime.fromisoformat(problem.last_at) - timedelta(hours=3)
+        rows = self._db.execute(
+            "SELECT tried.model FROM run_usage AS run JOIN run_usage AS tried "
+            "ON tried.repository = run.repository AND tried.number = run.number "
+            "AND tried.kind = run.kind AND tried.rowid <= run.rowid "
+            "WHERE run.run_id = ? AND run.run_id != '' AND tried.at >= ? ORDER BY tried.rowid",
+            (problem.run_id, _utc(since)),
+        ).fetchall()
+        return list(dict.fromkeys(row["model"] for row in rows))
+
+    def model_runs(self, limit: int = 200) -> list[ModelRun]:
+        """The newest model calls first."""
+        rows = self._db.execute(
+            "SELECT rowid, at, repository, number, kind, model, input + output, cost, outcome, "
+            "run_id FROM run_usage ORDER BY rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [ModelRun(*row) for row in rows]
+
     def usage_since(self, since: datetime) -> list[ModelTotals]:
         rows = self._db.execute(
             "SELECT model, COUNT(*), SUM(outcome = 'limit'), SUM(input), SUM(output), "
@@ -319,9 +374,9 @@ class RelayStore:
         where = "code = ? AND repository = ? AND number = ? AND resolved_at IS NULL"
         with self._db:
             updated = self._db.execute(
-                "UPDATE problems SET count = count + 1, last_at = ?, summary = ?, detail = ?, "
-                f"run_id = ? WHERE {where}",
-                (when, summary, detail, run_id, *same),
+                "UPDATE problems SET count = count + 1, last_at = ?, severity = ?, summary = ?, "
+                f"detail = ?, run_id = ? WHERE {where}",
+                (when, severity, summary, detail, run_id, *same),
             )
             if updated.rowcount:
                 query = f"SELECT id FROM problems WHERE {where}"

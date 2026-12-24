@@ -9,7 +9,7 @@ from datetime import datetime
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder
 from gitkeeper.relay.state import Phase
-from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.store import Problem, RelayStore
 from gitkeeper.ui.viewmodels.review_points import review_points
 
 
@@ -24,7 +24,18 @@ class HomeSnapshot:
     no_models: bool = False
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
+    failure_problem: Problem | None = None
+    # The newest open problem of each blocked pull request that has one.
+    blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
+
+
+def _build_problem(store, failure) -> Problem | None:
+    """The open problem that a failed build left."""
+    if failure is None:
+        return None
+    problems = store.problems(repository=failure[0], number=failure[1])
+    return next((problem for problem in problems if problem.source == "build"), None)
 
 
 def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapshot | None:
@@ -34,6 +45,7 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
         if store is None:
             return HomeSnapshot(review=review, worker=worker)
         active = tuple(store.list_active())
+        failure = store.last_build_failure()
         by_pr = {(pr.repository, pr.number): pr for pr in active}
         return HomeSnapshot(
             active=active,
@@ -52,7 +64,14 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
             worker=worker,
             no_models=any(m and ladder.all_unavailable(m, store) for m in (review, worker)),
             resting=store.resting_models(now),
-            failure=store.last_build_failure(),
+            failure=failure,
+            failure_problem=_build_problem(store, failure),
+            blocked_problems={
+                (repository, number): problem.id
+                for (repository, number), pr in by_pr.items()
+                if pr.phase is Phase.blocked
+                for problem in store.problems(repository=repository, number=number)[:1]
+            },
             usage={row.model: row for row in store.usage_since(since)},
         )
     except (sqlite3.Error, QueueError, ValueError):

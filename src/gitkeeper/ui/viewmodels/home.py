@@ -94,7 +94,7 @@ def _off_headline(active) -> str:
     return "Autopilot off"
 
 
-def _compact(count: int) -> str:
+def compact(count: int) -> str:
     if count < 1000:
         return str(count)
     if count < 1_000_000:
@@ -102,7 +102,7 @@ def _compact(count: int) -> str:
     return f"{count / 1_000_000:.1f}M"
 
 
-def _dollars(cost: float) -> str:
+def dollars(cost: float) -> str:
     return f"${cost:.2f}" if cost == 0 or cost >= 0.01 else f"${cost:.4f}"
 
 
@@ -232,7 +232,11 @@ class HomeViewModel(QObject):
         self._started_at, self._elapsed = None, "00:00"
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
-        self._entries: list[dict[str, str]] = []
+        self._entries: list[dict] = []
+        # The lines that a problem's id may still be added to.
+        self._status_entry: dict | None = None
+        self._builder_entry: dict | None = None
+        self._builder_asked_at: datetime | None = None
         self._auto_follow = True
         self._quota_provider, self._ladders = quota_provider, ladders
         self._quota_key = quota_key
@@ -253,7 +257,7 @@ class HomeViewModel(QObject):
         self._next_task_fetched_at = None
         self._next_task_thread = None
         self._next_task_value = None
-        self._next_task_loading = False
+        self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
         self._start_builder = start_builder
@@ -323,7 +327,6 @@ class HomeViewModel(QObject):
     nextTaskRepository = Property(str, lambda self: self._task("repository", ""), notify=changed)
     nextTaskNumber = Property(int, lambda self: self._task("number", 0), notify=changed)
     nextTaskTitle = Property(str, lambda self: self._task("title", ""), notify=changed)
-    nextTaskUrl = Property(str, lambda self: self._task("url", ""), notify=changed)
     nextTaskState = Property(
         str,
         lambda self: "error" if self._next_task_error else self._task("state", "none"),
@@ -333,16 +336,11 @@ class HomeViewModel(QObject):
         "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
-    nextTaskPrompt = Property(str, lambda self: self._task("prompt", ""), notify=changed)
     nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
-    nextTaskPromptAvailable = Property(
-        bool, lambda self: self._task("prompt_available", False), notify=changed
-    )
     nextTaskLoading = Property(
         bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
     )
     nextTaskError = Property(str, lambda self: self._next_task_error, notify=changed)
-    hasNextTask = Property(bool, lambda self: self._next_task_value is not None, notify=changed)
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
@@ -459,12 +457,21 @@ class HomeViewModel(QObject):
         """Show what a read found; a failed read keeps the last answer."""
         if data is not None:
             self._data = data
+            self._link_builder_line(data.failure_problem)
             self._usage_rows = [
                 self._usage_row(model, data.usage[model], data.resting.get(model))
                 for model in dict.fromkeys((*data.review, *data.worker, *data.usage))
                 if model in data.usage
             ]
         self.tick()
+
+    def _link_builder_line(self, problem) -> None:
+        """Link a failed build's line to its problem; an older build's problem is not its own."""
+        if self._builder_entry is None or problem is None:
+            return
+        if datetime.fromisoformat(problem.last_at) >= self._builder_asked_at:
+            self._builder_entry["problem"] = problem.id
+            self._builder_entry = None
 
     def _usage_row(self, model: str, totals, resting_until) -> dict:
         t = self._translator.text
@@ -477,11 +484,11 @@ class HomeViewModel(QObject):
             "runs": t("usage.runs")
             .replace("{runs}", str(totals.runs))
             .replace("{limited}", str(totals.limited)),
-            "tokens": t("usage.tokens").replace("{tokens}", _compact(totals.input + totals.output)),
+            "tokens": t("usage.tokens").replace("{tokens}", compact(totals.input + totals.output)),
             "cached": t("usage.cached")
-            .replace("{read}", _compact(totals.cache_read))
-            .replace("{write}", _compact(totals.cache_write)),
-            "cost": t("usage.costUnknown") if totals.cost is None else _dollars(totals.cost),
+            .replace("{read}", compact(totals.cache_read))
+            .replace("{write}", compact(totals.cache_write)),
+            "cost": t("usage.costUnknown") if totals.cost is None else dollars(totals.cost),
             "resting": resting,
         }
 
@@ -528,7 +535,10 @@ class HomeViewModel(QObject):
             return None, "The next task could not be loaded."
 
     def _fetch_next_task(self, *, force: bool = False) -> None:
-        if self._next_task is None or self._next_task_loading:
+        if self._next_task is None:
+            return
+        if self._next_task_loading:
+            self._next_task_again |= force  # the running lookup may have read the old order
             return
         now = self._next_task_clock()
         if (
@@ -558,13 +568,17 @@ class HomeViewModel(QObject):
     def _apply_next_task(self, task, error: str) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
+        again, self._next_task_again = self._next_task_again, False
         if self._building():
+            self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
         if error:
             self._next_task_error = error
         else:
             self._next_task_value, self._next_task_error = task, ""
         self.changed.emit()
+        if again:
+            self.reloadNextTask()
 
     @Slot()
     def refreshNextTask(self) -> None:
@@ -592,6 +606,7 @@ class HomeViewModel(QObject):
             self.changed.emit()
             return
         self._builder_state, self._builder_message = "starting", ""
+        self._builder_entry, self._builder_asked_at = None, self._utcnow()
         self.changed.emit()
         if not self._builder_async:
             self._apply_builder(*self._run_builder(task))
@@ -625,6 +640,7 @@ class HomeViewModel(QObject):
         if error:
             self._builder_state, self._builder_message = "failed", error
             self.append("ERROR", f"Builder failed: {error}")
+            self._builder_entry = self._entries[-1]
         elif status.startswith("stopped"):
             reason = status.removeprefix("stopped").removeprefix(": ")
             message = self.translate("nextTask.stopped") + (f" · {reason}" if reason else "")
@@ -636,7 +652,13 @@ class HomeViewModel(QObject):
             done = status.startswith("opened")
             self._builder_state = "done" if done else "failed"
             self._builder_message = status
-            self.append("OK" if done else "WARN", f"Builder: {status}")
+            level = "OK" if done else "WARN"
+            # After "no commit" come the reply's last words: for this list, not for the log.
+            logged = "no commit" if status.startswith("no commit") else status
+            _log.log(_LOG_LEVELS.get(level, logging.INFO), "Builder: %s", logged)
+            entry = self._add_entry(level, f"Builder: {status}")
+            if status.startswith(("failed", "no commit")):
+                self._builder_entry = entry
             if done:
                 self.reloadNextTask()
         self._refresh()
@@ -647,10 +669,19 @@ class HomeViewModel(QObject):
         _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", message)
         self._add_entry(level, message)
 
-    def _add_entry(self, level: str, message: str) -> None:
+    def _add_entry(self, level: str, message: str) -> dict:
         entry = {"time": self._now().strftime("%H:%M:%S"), "level": level, "message": message}
+        entry["problem"] = 0
         self._entries = (self._entries + [entry])[-_MAX_ENTRIES:]
         self.changed.emit()
+        return entry
+
+    @Slot(int)
+    def showProblem(self, problem_id: int) -> None:
+        """Link the newest status line to the problem that it is about."""
+        if problem_id and self._status_entry is not None:
+            self._status_entry["problem"] = problem_id
+            self.changed.emit()
 
     @Slot(bool)
     def setAutoFollow(self, follow: bool) -> None:
@@ -799,6 +830,7 @@ class HomeViewModel(QObject):
             resting=self._data.resting,
             next_task=self._next_task_value,
             failure=self._data.failure,
+            problem=self._data.failure_problem.id if self._data.failure_problem else 0,
             wait_key="nextTask.busy" if self._building() else _BUILD_WAITS.get(self._state, ""),
             error=self._next_task_error,
         )
@@ -1012,10 +1044,12 @@ class HomeViewModel(QObject):
     def autopilotStatus(self, status: str) -> None:
         if not status:
             return
+        self._status_entry = None
         lowered = status.lower()
+        stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         level = (
             "ERROR"
-            if "error" in lowered
+            if stopped or "error" in lowered
             else "OK"
             if any(word in lowered for word in ("merged", "approved", "cleared", "done"))
             else "INFO"
@@ -1038,7 +1072,6 @@ class HomeViewModel(QObject):
         else:
             self._progress_label = ""
             self._progress_started = None
-        stopped = lowered.startswith(("autopilot stopped:", "watching github stopped:"))
         self._stage = status.split(": ", 1)[-1] if stopped else status
         found = re.search(r"#(\d+)", status)
         self._current_pr = f"#{found.group(1)}" if found else self._current_pr
@@ -1052,5 +1085,5 @@ class HomeViewModel(QObject):
         ):
             self._state, self._status = "working", "Working"
         if lowered != "idle: nothing to do" or self._headline_text(self._data.active) == _IDLE:
-            self._add_entry(level, status)
+            self._status_entry = self._add_entry(level, status)
         self.tick()

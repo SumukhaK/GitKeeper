@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -13,6 +14,7 @@ from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
@@ -594,3 +596,52 @@ def test_the_live_step_says_what_the_fix_is_for(env, phase, kind):
     run(env, FakeRunner(note))
     assert seen == [kind]
     assert live_steps.current("reviewer") is None
+
+
+def problems(env):
+    with closing(sqlite3.connect(env.store.path)) as db:
+        runs = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")]
+    found = [p for p in env.store.problems() if p.resolved_at is None]
+    return [(p.code, p.severity, p.number, p.run_id == runs[-1]) for p in found]
+
+
+@pytest.mark.parametrize(
+    ("result", "code"),
+    [
+        (RunResult("", "other", "exit code 1"), "worker.failed"),
+        (RunResult("", "other", "timeout"), "model.timeout"),
+        (LIMIT, "model.limit"),
+        (RunResult("", "limit", "Model not found: go/gone."), "worker.failed"),
+    ],
+)
+def test_a_fix_that_every_model_failed_is_one_problem(env, result, code):
+    run(env, FakeRunner(result, result))
+    assert problems(env) == [(code, "warning", 18, True)]
+
+
+def test_a_fix_that_the_next_model_finishes_is_no_problem(env):
+    run(env, FakeRunner(RunResult("", "other", "exit code 1"), pushed(env)))
+    assert problems(env) == []
+
+
+def test_a_pushed_fix_closes_every_problem_of_its_pr_only(env):
+    for code in CODES:
+        for number in (18, 999):
+            env.store.record_problem(
+                "fix", "stopped", code, "", "", repository=REPO, number=number, at=NOW
+            )
+    assert run(env, FakeRunner(pushed(env))).startswith("pushed by")
+    assert {p.number for p in env.store.problems()} == {999}
+
+
+def test_a_failed_fix_keeps_the_models_reply_out_of_its_status_line(env):
+    status = run(env, FakeRunner(*[RunResult("A reply", "other", "")] * 2))
+    assert status == "fix failed: no error message"
+
+
+@pytest.mark.parametrize("last", ["Nothing to change.", "BLOCKED: size_cap 412/400"])
+def test_a_pr_blocked_after_a_fix_without_a_push_is_a_problem(env, last):
+    env.store.record_event(REPO, 18, "fix_no_push", f"{HEAD} changes_requested", at=NOW)
+    run(env, FakeRunner(ok(last)))
+    assert env.store.get(REPO, 18).phase is Phase.blocked
+    assert problems(env) == [("worker.no_push", "stopped", 18, True)]

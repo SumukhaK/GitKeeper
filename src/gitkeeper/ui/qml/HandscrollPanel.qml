@@ -14,8 +14,11 @@ Rectangle {
     property var settingsViewModel
     readonly property var reviewsModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
     readonly property var homeModel: typeof appHomeViewModel !== "undefined" ? appHomeViewModel : null
+    readonly property var queueModel: typeof appQueueViewModel !== "undefined" ? appQueueViewModel : null
     readonly property var repositories: (settingsViewModel?.repositories ?? []).map(
         function(entry) { return entry.name })
+    readonly property var problemsModel: typeof appProblemsViewModel !== "undefined" ? appProblemsViewModel : null
+    readonly property int problemCount: problemsModel ? problemsModel.openCount : 0
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
     signal closeRequested()
@@ -30,7 +33,46 @@ Rectangle {
         }
     }
 
+    ProblemSheet {
+        id: problemSheet
+        problems: root.problemsModel
+        onModelsWanted: { settingsPage.section = "models"; pageStack.currentIndex = 2 }
+    }
+
+    ExportDialog { id: exportDialog; settingsViewModel: root.settingsViewModel }
+
+    // Clearing solves every problem, so the counts and lists follow.
+    readonly property bool diagnosticsBusy: settingsViewModel?.diagnosticsBusy ?? false
+    onDiagnosticsBusyChanged: if (!diagnosticsBusy) problemsModel?.refresh()
+
     onPanelVisibleChanged: if (panelVisible) pageStack.currentIndex = 0
+
+    property int pageBefore: 0
+    function showDiagnostics() {
+        if (diagnosticsPage.active) return
+        pageBefore = pageStack.currentIndex
+        pageStack.currentIndex = diagnosticsPage.StackLayout.index
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        enabled: root.panelVisible && !!root.problemsModel
+        onActivated: root.showDiagnostics()
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: diagnosticsPage.active && !problemSheet.opened
+        onActivated: diagnosticsPage.backRequested()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Q"
+        enabled: root.panelVisible && !!root.queueModel
+        onActivated: pageStack.currentIndex = 3
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: queuePage.active && !queuePage.usesEsc && !problemSheet.opened
+        onActivated: queuePage.backRequested()
+    }
 
     // Home has a clock of its own; under the other tabs this one follows a run.
     Timer {
@@ -137,7 +179,7 @@ Rectangle {
                     tone: "tab"
                     font.pixelSize: 12
                     font.weight: Font.Normal
-                    readonly property bool current: pageStack.currentIndex === 0
+                    readonly property bool current: pageStack.currentIndex === 0 || queuePage.active
                     foreground: current ? theme.text : theme.muted
                     onClicked: pageStack.currentIndex = 0
                 }
@@ -214,8 +256,11 @@ Rectangle {
             Layout.bottomMargin: 16
 
             HomePage {
+                onQueueRequested: if (root.queueModel) pageStack.currentIndex = 3
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
+                onProblemWanted: (id) => root.problemsModel.open(id)
+                onDiagnosticsWanted: root.showDiagnostics()
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
                 repositories: root.repositories
@@ -224,12 +269,34 @@ Rectangle {
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
                 onItsWay: root.homeModel?.onItsWay ?? ({})
+                onWhyWanted: (id) => id ? root.problemsModel.open(id) : root.showDiagnostics()
                 repositories: root.repositories
             }
 
             SettingsPage {
+                id: settingsPage
                 settingsViewModel: root.settingsViewModel
+                onFolderWanted: root.problemsModel?.openLogs()
+                onExportWanted: exportDialog.open()
                 active: root.panelVisible && pageStack.currentIndex === 2
+            }
+
+            QueuePage {
+                id: queuePage
+                queueViewModel: root.queueModel
+                builderCard: root.homeModel ? root.homeModel.builderCard : ({})
+                active: root.panelVisible && pageStack.currentIndex === 3
+                onBackRequested: pageStack.currentIndex = 0
+                // However the owner leaves, Home shows the task that is first now.
+                onActiveChanged: if (!active) root.homeModel?.reloadNextTask()
+            }
+
+            DiagnosticsPage {
+                id: diagnosticsPage
+                problems: root.problemsModel
+                active: root.panelVisible && StackLayout.isCurrentItem
+                onBackRequested: pageStack.currentIndex = root.pageBefore
+                onExportWanted: exportDialog.open()
             }
         }
 
@@ -256,6 +323,16 @@ Rectangle {
                 maximumLineCount: 1
                 elide: Text.ElideRight
                 Accessible.name: text
+            }
+
+            GkButton {
+                objectName: "panelProblemCount"
+                visible: root.problemCount > 0
+                text: root.problemCount === 1 ? t["details.one"]
+                    : t["details.many"].replace("{n}", root.problemCount)
+                tone: "ghost"; compact: true
+                foreground: theme.fail
+                onClicked: root.showDiagnostics()
             }
 
             Text {

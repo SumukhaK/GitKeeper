@@ -81,7 +81,7 @@ class FakeStore:
         self.settings, self.active, self.fail = {}, list(active), fail
         self.focus = focus
         self.resting = resting or {}
-        self.failure = failure
+        self.failure, self.open_problems = failure, []
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -111,6 +111,9 @@ class FakeStore:
 
     def last_build_failure(self):
         return self.failure
+
+    def problems(self, *, repository, number):
+        return self.open_problems
 
 
 def make(auth="", store=None, times=None, **kwargs):
@@ -372,10 +375,10 @@ def test_error_sign_in_and_stopped_headlines_stay():
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
     stopped = make()
     stopped.start()
-    stopped.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    stopped.autopilotStatus("Autopilot stopped: Something went wrong.")
     assert (stopped.state, stopped.headline) == (
         "stopped",
-        "Autopilot stopped · RuntimeError: boom. Restart GitKeeper.",
+        "Autopilot stopped · Something went wrong.",
     )
 
 
@@ -480,8 +483,8 @@ def test_a_persisted_off_state_starts_home_off_with_the_waiting_pr():
 @pytest.mark.parametrize(
     "line",
     [
-        "Autopilot stopped: RuntimeError: boom. Restart GitKeeper.",
-        "Watching GitHub stopped: RuntimeError: boom. Restart GitKeeper.",
+        "Autopilot stopped: Something went wrong.",
+        "Watching GitHub stopped: Something went wrong.",
     ],
 )
 def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
@@ -493,7 +496,7 @@ def test_a_crashed_loop_says_stopped_until_start_brings_it_back(line):
 
     assert home.state == "stopped"
     assert home.status == "Autopilot stopped"
-    assert home.stage == "RuntimeError: boom. Restart GitKeeper."
+    assert home.stage == "Something went wrong."
 
     home.start()
     assert home.state == "working"
@@ -504,7 +507,7 @@ def test_a_crashed_loop_stays_stopped_on_an_unrelated_status_line():
     home.start()
     assert home.state == "working"
 
-    home.autopilotStatus("Autopilot stopped: RuntimeError: boom. Restart GitKeeper.")
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
     assert (home.state, home.status) == ("stopped", "Autopilot stopped")
 
     home.autopilotStatus("Watching GitHub: connected")
@@ -886,14 +889,14 @@ def test_next_task_refresh_publishes_the_contract():
         306,
         "Home next task",
     )
-    assert home.nextTaskUrl == "https://github.com/repo/issues/306"
-    assert (home.nextTaskState, list(home.nextTaskBlockedBy), home.nextTaskPromptAvailable) == (
+    assert (home.nextTaskState, list(home.nextTaskBlockedBy)) == ("ready", [])
+    assert home.nextTaskBranch == "feature/home-next-task"
+    home.tick()
+    assert (home.builderCard["state"], home.builderCard["queue"]) == (
         "ready",
-        [],
-        True,
+        "Queue",
     )
-    assert (home.nextTaskBranch, home.nextTaskPrompt) == ("feature/home-next-task", "# 306")
-    assert (home.hasNextTask, home.nextTaskLoading, home.nextTaskError) == (True, False, "")
+    assert (home.nextTaskLoading, home.nextTaskError) == (False, "")
 
     blocked = make(
         next_task=lambda: next_task(state="blocked", blocked_by=(300, 305)),
@@ -904,7 +907,22 @@ def test_next_task_refresh_publishes_the_contract():
 
     empty = make(next_task=lambda: None, next_task_async=False)
     empty.refreshNextTask()
-    assert (empty.nextTaskState, empty.hasNextTask, empty.nextTaskNumber) == ("none", False, 0)
+    empty.tick()
+    assert (empty.nextTaskState, empty.builderCard["state"], empty.nextTaskNumber) == (
+        "none",
+        "empty",
+        0,
+    )
+
+
+@pytest.mark.parametrize(
+    "name", ("nextTaskUrl", "nextTaskPrompt", "nextTaskPromptAvailable", "hasNextTask")
+)
+def test_an_unread_next_task_property_is_not_published(name):
+    home = make()
+    meta = home.metaObject()
+    published = {meta.property(i).name() for i in range(meta.propertyCount())}
+    assert name not in published
 
 
 def test_next_task_error_is_inline_and_keeps_the_last_task():
@@ -921,7 +939,7 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
     home.refreshNextTask()
 
     assert (home.nextTaskError, home.nextTaskState) == ("GitHub is unavailable.", "error")
-    assert (home.hasNextTask, home.nextTaskTitle) == (True, "Home next task")
+    assert home.nextTaskTitle == "Home next task"
 
 
 def test_next_task_model_handles_short_ladders():
@@ -1211,6 +1229,38 @@ def test_a_lookup_that_ends_during_a_build_does_not_replace_its_task():
     assert home.nextTaskNumber == 633
 
 
+def test_a_reload_during_a_lookup_looks_again_afterwards():
+    found = [306, 307]
+    home = make(next_task=lambda: next_task(found.pop(0)), next_task_async=False)
+    lookup = home._next_task
+
+    def reordered_meanwhile():
+        home._next_task = lookup
+        task = lookup()
+        home.reloadNextTask()
+        return task
+
+    home._next_task = reordered_meanwhile
+    home.refreshNextTask()
+    assert (home.nextTaskNumber, found) == (307, [])
+
+
+def test_a_new_order_made_during_a_build_shows_right_after_it():
+    found = [306, 307, 308]
+    home = make(
+        next_task=lambda: next_task(found.pop(0)),
+        next_task_async=False,
+        next_task_clock=lambda: 0.0,
+    )
+    home.refreshNextTask()
+    home._builder_state = "running"
+    home.reloadNextTask()
+    assert home.nextTaskNumber == 306
+    home._builder_state = "stopped"
+    home.refreshNextTask()
+    assert (home.nextTaskNumber, found) == (308, [])
+
+
 def test_only_one_next_task_lookup_runs_at_a_time():
     now, calls, release = [0.0], [], threading.Event()
 
@@ -1444,7 +1494,7 @@ def test_every_activity_entry_is_logged_at_its_level(caplog):
 def test_every_status_line_is_logged_once_even_when_home_does_not_list_it(caplog):
     caplog.set_level("INFO", "gitkeeper")
     home = HomeViewModel()
-    crash = "Autopilot stopped: RuntimeError: boom. Restart GitKeeper."
+    crash = "Autopilot stopped: Something went wrong."
     lines = ["#18: merged", "idle: nothing to do", "Stopped. Nothing is running.", crash]
     for line in (*lines, lines[0], lines[0], ""):
         home.autopilotStatus(line)
@@ -1522,3 +1572,60 @@ def test_open_reviews_for_names_the_pull_request():
     home.openReviews.connect(lambda *pr: asked.append(pr))
     home.openReviewsFor("SumukhaK/GitKeeper", 606)
     assert asked == [("SumukhaK/GitKeeper", 606)]
+
+
+def test_only_the_status_line_about_a_problem_carries_its_id():
+    home = make(store=FakeStore())
+    home.autopilotStatus("Reviewing with step-5")
+    home.showProblem(0)
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
+    home.showProblem(7)
+    home.append("INFO", "later")
+    home.showProblem(8)
+    home.autopilotStatus("idle: nothing to do")
+    home.showProblem(9)  # Its line isn't in the list.
+    assert [(row["message"], row["problem"]) for row in home.activity] == [
+        ("Reviewing with step-5", 0),
+        ("Autopilot stopped: Something went wrong.", 8),
+        ("later", 0),
+    ]
+
+
+def build_problem(problem_id, at, source="build"):
+    return SimpleNamespace(id=problem_id, source=source, last_at=at.isoformat())
+
+
+@pytest.mark.parametrize(
+    ("status", "linked"),
+    [
+        ("failed: exit code 1", True),
+        ("no commit: The SDK field is missing.", True),
+        ("disk full", True),
+        ("paused", False),
+        ("already building", False),
+        ("waiting: all worker models resting", False),
+    ],
+)
+def test_only_the_line_of_a_failed_build_carries_a_problem_and_only_its_own(status, linked):
+    start = datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc)
+    store = FakeStore(failure=("repo", 300, "an older build"))
+    store.open_problems = [build_problem(5, start - timedelta(hours=1))]
+
+    def run(task, progress):
+        if status == "disk full":
+            raise OSError(status)
+        return status
+
+    home = make(store=store, start_builder=run, builder_async=False, utcnow=lambda: start)
+    home._next_task_value = next_task()
+    home.startBuilder("repo", 306)
+    line = home.activity[-1]
+    assert line["problem"] == 0
+
+    store.open_problems = [
+        build_problem(7, start + timedelta(minutes=9), source="review"),
+        build_problem(6, start + timedelta(minutes=9)),
+    ]
+    home.append("INFO", "later")
+    home.refreshStore()
+    assert [row["problem"] for row in home.activity[-2:]] == [6 if linked else 0, 0]

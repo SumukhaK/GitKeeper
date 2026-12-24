@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-23 (v0.1.7). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-24 (v0.1.8). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -225,7 +225,7 @@ place and keeps its data; any other version is refused.
 - `problems(id, first_at, last_at, count, source, severity, code, repository, number, summary,
   detail, run_id, resolved_at)`: one row per open failure. A repeat (same code and PR) counts
   up; `detail` keeps its last 20,000 characters; resolved rows are deleted after 30 days, when
-  the store opens. Nothing records problems yet (#561).
+  the store opens.
 
 It holds metadata only: no diffs, model replies or GitHub tokens.
 
@@ -240,7 +240,7 @@ Beside the database, on this computer only ([ADR 0005](adr/0005-local-diagnostic
   `diagnostics.keep_days` change this. Old runs are deleted at the start and after each save.
 
 GitHub tokens, `sk-` keys, `Bearer` values and the saved Go key become `[redacted]` before
-anything is written to either. Showing problems and runs in the window is planned (#556).
+anything is written to either. The details panel, the Diagnostics page and Settings → Diagnostics show them (§12).
 
 ## 11. Polling
 
@@ -311,6 +311,11 @@ which takes the hash algorithm from the server, so they need no change.
   (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
 - **Reviews page:** per PR — Copy review packet · paste box + Record verdict · Re-review · Copy worker
   prompt · Merge (confirm dialog showing the head SHA) · Reset (when blocked) · Copy next task prompt.
+- **Queue page** (`QueuePage.qml`, `viewmodels/queue.py`, Ctrl+Shift+Q): the open tasks of every repository in the
+  saved order, mixed or by repository. The task being built is only in the Now row, not in the rows or counts.
+- **Details panel and Diagnostics page** (`viewmodels/problems.py`, Ctrl+Shift+L): the stored problems and the
+  newest 200 model runs, with their saved replies and logs.
+- **Settings:** a side menu shows one section at a time.
 - **Planned:** the rest of [`design/final/`](design/final/README.md), in the order of #762.
 
 ## 13. Testing and CI
@@ -482,8 +487,8 @@ guess until more are recorded.
 
 The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
 "reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. The
-**Autopilot** switch in the header panel, like Start and Stop on Home, turns every model call and
-merge on or off; it is stored, so it survives a restart.
+**Autopilot** switch in the header panel, like Start and Stop on Home, turns every model call on
+or off; it is stored, so it survives a restart.
 
 ### Model settings (A11, A12)
 
@@ -596,7 +601,7 @@ and the folder stays as it is.
     Every provider OpenCode is signed in to is accepted, not only `opencode-go/`. GitKeeper
     records its own runs' tokens and cost for any provider; the Go meters and key show only
     for Go users. Other agent CLIs (Phase B) come through an engine seam later.
-14. **Problem details stay local** (proposed 2026-12-18, [ADR 0005](adr/0005-local-diagnostics.md)).
+14. **Problem details stay local** (proposed 2026-12-18, shipped in v0.1.8, [ADR 0005](adr/0005-local-diagnostics.md)).
     Every failure becomes a stored Problem with a plain explanation and a next step, opened
     from a Details link beside the one-line status. Logs and model replies are kept on the
     owner's computer only, redacted and time-limited; SQLite keeps metadata only.

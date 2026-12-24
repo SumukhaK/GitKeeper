@@ -1,6 +1,7 @@
 """Keep a view model alive until the background threads it started have finished."""
 
 import threading
+from collections.abc import Callable
 
 PREFIX = "gitkeeper-"
 
@@ -23,14 +24,19 @@ class WorkerTracker:
         if thread.name.startswith(self._prefix):
             self._workers.append((thread, target))
 
-    def finish(self, timeout: float) -> list[str]:
-        """Join every tracked worker; return the names of those still running."""
+    def finish(self, timeout: float, deliver: Callable[[], None] = lambda: None) -> list[str]:
+        """Join every tracked worker; return the names of those still running.
+
+        `deliver` hands a worker's queued results to the view model. A result can
+        start the next worker, which the loop then reaches too.
+        """
         stuck = []
         for thread, _ in self._workers:
             if thread.ident is not None:
                 thread.join(timeout)
             if thread.is_alive():
                 stuck.append(thread.name)
+            deliver()
         return stuck
 
     def release(self) -> None:

@@ -9,6 +9,7 @@ import pytest
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.builder import build_once, claim, end_cut_off_build
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
@@ -481,3 +482,60 @@ def test_an_older_outcome_does_not_hide_a_cut_off_build(store):
     end_cut_off_build(store, REPO)
 
     assert failures(store) == [(308, "timeout"), (308, f"{CUT_OFF}.")]
+
+
+def problems(store):
+    db = sqlite3.connect(store.path)
+    try:
+        runs = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")] or [""]
+    finally:
+        db.close()
+    found = [p for p in store.problems() if p.resolved_at is None]
+    return [(p.code, p.severity, p.number, p.run_id == runs[-1]) for p in found]
+
+
+@pytest.mark.parametrize(
+    ("result", "head", "code"),
+    [
+        (RunResult("", "other", "exit code 1"), "head", "builder.failed"),
+        (RunResult("", "other", "timeout"), "head", "model.timeout"),
+        (RunResult("", "limit", "429"), "head", "model.limit"),
+        (RunResult("", "limit", "Model not found: go/gone."), "head", "builder.failed"),
+        (RunResult("I looked around.", "none", ""), "base", "builder.failed"),
+        (RunResult("I looked around.", "other", ""), "head", "builder.failed"),
+    ],
+)
+def test_a_failed_build_is_one_problem_until_a_build_opens_a_pr(store, result, head, code):
+    run(store, FakeWorkspace(head=head), runner=FakeRunner(result))
+    assert problems(store) == [(code, "stopped", 308, True)]
+    assert "I looked around" not in store.problems()[0].detail  # Replies stay in the run's files.
+
+    with sqlite3.connect(store.path) as db:
+        db.execute("DELETE FROM model_rest")
+    db.close()
+    assert run(store).startswith("opened ")
+    assert problems(store) == []
+
+
+def test_a_build_that_opened_its_pr_closes_every_problem_of_its_issue_only(store):
+    for code in CODES:
+        for number in (308, 999):
+            store.record_problem(
+                "build", "stopped", code, "", "", repository=REPO, number=number, at=NOW
+            )
+    assert run(store).startswith("opened ")
+    assert {p.number for p in store.problems()} == {999}
+
+
+def test_a_git_failure_and_a_cut_off_build_are_problems(store):
+    class Broken(FakeWorkspace):
+        def prepare_new(self, repository, branch, base, **kwargs):
+            raise WorkspaceError("disk full")
+
+    with pytest.raises(WorkspaceError):
+        run(store, Broken())
+    assert problems(store) == [("workspace.error", "stopped", 308, True)]
+
+    leave_claim(store)
+    end_cut_off_build(store, REPO)
+    assert ("builder.failed", "stopped", 308, True) in problems(store)

@@ -96,33 +96,54 @@ def _buttons(translate, next_task, wait_key) -> dict:
     if next_task is None or next_task.blocked_by:
         return {}
     start = next_task.prompt_available and not wait_key
-    return dict(
-        primary=translate("nextTask.start") if start else "",
-        secondary=translate("reviews.action.workerPrompt") if next_task.prompt_available else "",
-    )
+    return dict(primary=translate("nextTask.start") if start else "")
+
+
+def _task_names(tasks) -> str:
+    return ", ".join(f"{repository.rsplit('/', 1)[-1]} #{number}" for repository, number in tasks)
+
+
+def _then_line(translate, next_task) -> str:
+    """What the picker passed over, else what follows; empty when there is neither."""
+    if skipped := next_task.skipped_blocked:
+        key = "builder.skippedOne" if len(skipped) == 1 else "builder.skipped"
+        return _text(translate, key, n=len(skipped), tasks=_task_names(skipped))
+    if next_task.following:
+        return _text(translate, "builder.then", tasks=_task_names(next_task.following))
+    return ""
 
 
 def _task(translate, next_task, first, wait_key) -> dict:
     repo, num = next_task.repository, next_task.number
     values = dict(repository=repo, number=num, seal=seal(repo))
     if next_task.blocked_by:
-        blocker = min(next_task.blocked_by)
-        values |= dict(
-            state="waiting", headline=_text(translate, "nextTask.waitingOn", n=f"#{blocker}")
-        )
-        key, args = "builder.waitingLine", dict(repo=repo, n=num, blocker=blocker)
+        headline = _text(translate, "builder.waiting", n=min(next_task.blocked_by))
+        values |= dict(state="waiting", headline=headline)
+        key, args = "builder.waitingLine", {}
     else:
         values |= dict(state="ready", model=first, **_buttons(translate, next_task, wait_key))
         args = dict(n=num, title=next_task.title)
         values |= dict(headline=_text(translate, "builder.ready", **args))
-        key = wait_key or "builder.readyLine"
+        key, args = wait_key or "builder.readyLine", dict(branch=next_task.branch)
         if not next_task.prompt_available:
             key = "nextTask.noPrompt"
-        args = dict(branch=next_task.branch)
+        elif not wait_key and (after := _then_line(translate, next_task)):
+            return _card(**values, line=after, thenLine=after)
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(
+def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
+    """The Builder card, with what is known about the queue in every state."""
+    card = _builder_state(translate, now, live, next_task=next_task, **known)
+    count = next_task.queue_count if next_task else 0
+    if count and card["state"] in ("building", "stuck"):
+        count -= 1  # the task being built isn't waiting
+    label = _text(translate, "builder.queue", n=count) if count else translate("queuePage.title")
+    card["queue"] = "" if card["state"] == "empty" else label  # the way to the Queue page
+    return dict(thenLine="") | card | dict(queueCount=count)
+
+
+def _builder_state(
     translate,
     now,
     live,
@@ -132,10 +153,12 @@ def builder_card(
     failure=None,
     wait_key="",
     error="",
+    problem=0,
 ):
     """The Builder card's state, first match wins, in the current language.
 
     `wait_key` names why no build can start now, and `error` why the next task isn't known.
+    `problem` is the id of the failed build's stored problem.
     """
     resting = resting or {}
     build = live if live is not None and live.kind == "build" else None
@@ -147,6 +170,8 @@ def builder_card(
         values = dict(state="stopped", repository=repo, number=num, edge="problem")
         values |= dict(headline=_text(translate, "builder.stopped", n=num))
         values |= _buttons(translate, next_task, wait_key)
+        if problem:
+            values |= dict(secondary=translate("details.show"), problem=problem)
         return _card(**values, line=message.splitlines()[0] if message else "")
     if build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
@@ -191,7 +216,9 @@ def _your_turn(translate, data, now, first) -> dict | None:
         line = _owner_line(translate, now, blocked, context)
         if code == "review_rounds_exhausted":
             line = _text(translate, "reviewer.outOfRounds", n=MAX_REVIEW_ROUNDS)
-        values = dict(model=first, edge="problem", secondary=translate("reviewer.open"))
+        values = dict(model=first, edge="problem", secondary=translate("reviews.why"))
+        if problem := data.blocked_problems.get((blocked.repository, blocked.number)):
+            values["problem"] = problem
         return _pr_card(translate, blocked, "blocked", "reviewer.blocked", line, **values)
     return None
 

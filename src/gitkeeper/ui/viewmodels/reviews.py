@@ -10,6 +10,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, live_steps, state
 from gitkeeper.relay.actions import RelayActions
+from gitkeeper.relay.explain import explain
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.ui.i18n import Translator
@@ -38,6 +39,19 @@ _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
 _YOU_PHASES = (*_REVIEW_PHASES, *_FIX_PHASES)
 
 
+def _blocked_line(context, text) -> str:
+    """Why a PR is blocked, in words; empty when no reason was saved."""
+    key, details = context.get("blockedKey", ""), context.get("blockedAsks", "")
+    if not key:
+        return ""
+    if (line := text(key)) == key:  # A code without words of its own.
+        return text(explain("unknown").title_key)
+    size, _, limit = details.partition("/")
+    for name, value in dict(asks=details, checks=details, size=size, limit=limit).items():
+        line = line.replace("{" + name + "}", value)
+    return line
+
+
 def owner(item, live, context, runs, text, now):
     """Who takes the next step on one PR; the first match wins."""
     phase = state.Phase(item["phase"])
@@ -49,11 +63,7 @@ def owner(item, live, context, runs, text, now):
     if phase is state.Phase.ready_to_merge:
         return "you", ""
     if phase is state.Phase.blocked:
-        key = context.get("blockedKey", "")
-        details = context.get("blockedAsks", "")
-        size, _, limit = details.partition("/")
-        line = text(key).replace("{asks}", details).replace("{checks}", details) if key else ""
-        return "you", line.replace("{size}", size).replace("{limit}", limit)
+        return "you", _blocked_line(context, text)
     if not runs and phase in _YOU_PHASES:
         return "you", text("reviews.owner.stopped")
     if context.get("restingKey"):
@@ -70,6 +80,17 @@ def owner(item, live, context, runs, text, now):
         line = text("reviews.owner.nextCiFix").replace("{n}", str(item["ci_attempts"]))
         return "gitkeeper", line.replace("{max}", str(state.MAX_CI_ATTEMPTS))
     return "gitkeeper", ""
+
+
+def _reason(item, context, text) -> str:
+    """Why one PR is blocked, or what last went wrong with it; empty when nothing did."""
+    line, count = item["ownerLine"], context.get("problemCount", 0)
+    if item["phase"] != state.Phase.blocked.value:
+        line = text(context["problemKey"]) if count else ""
+    elif line:
+        line = text("reviews.blocked").replace("{line}", line)
+    seen = text("details.seen").replace("{n}", str(count)) if count > 1 else ""
+    return " · ".join(filter(None, (line, seen)))
 
 
 def _owner_context(items, store, now, ladders):
@@ -93,7 +114,12 @@ def _owner_context(items, store, now, ladders):
             resting_key = f"reviews.owner.resting{'Fix' if kind == 'fix' else 'Review'}"
             resting_time = f"{min(times).astimezone():%H:%M}"
         code, _, asks = item["blocked_reason"].partition(":")
-        context[f"{item['repository']}#{item['pr_number']}"] = {
+        repository, number = item["repository"], item["pr_number"]
+        problem = next(iter(store.problems(repository=repository, number=number, limit=1)), None)
+        item["problem"] = problem.id if problem else 0
+        context[f"{repository}#{number}"] = {
+            "problemKey": explain(problem.code).title_key if problem else "",
+            "problemCount": problem.count if problem else 0,
             "restingKey": resting_key,
             "restingTime": resting_time,
             "blockedKey": f"blocked.{code}" if code else "",
@@ -130,6 +156,8 @@ class ReviewsViewModel(QObject):
     refreshed = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
+    # Emitted right after the status line that names the problem.
+    problem_posted = Signal(int)
     actionCompleted = Signal(str, str, int, str)
     _items_loaded = Signal(object)
 
@@ -220,9 +248,11 @@ class ReviewsViewModel(QObject):
         runs = self._runs_reviews()
         for item in self._items:
             key = f"{item['repository']}#{item['pr_number']}"
+            context = self._owner_context.get(key, {})
             item["owner"], item["ownerLine"] = owner(
-                item, self._live_reviewer, self._owner_context.get(key, {}), runs, self._text, now
+                item, self._live_reviewer, context, runs, self._text, now
             )
+            item["reason"] = _reason(item, context, self._text)
         self.changed.emit()
 
     def _poll_live_reviewer(self) -> None:
@@ -304,6 +334,8 @@ class ReviewsViewModel(QObject):
                 "last_model": store.last_model(record.repository, record.number).split("/", 1)[-1],
                 "owner": "",
                 "ownerLine": "",
+                "problem": 0,
+                "reason": "",
             }
             for record in store.list_active()
         ]

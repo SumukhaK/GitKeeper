@@ -1,7 +1,9 @@
 import os
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
@@ -20,7 +22,7 @@ from PySide6.QtCore import (
     QUrl,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication, QWheelEvent
+from PySide6.QtGui import QAccessible, QColor, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -28,11 +30,13 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
 from tests.ui.test_home_viewmodel import UsageStore
@@ -82,6 +86,8 @@ def load_main_window(
     quota_ladders=((), ()),
     settings_updates=None,
     home_next_task=None,
+    problems=None,
+    queue_view_model=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -113,13 +119,18 @@ def load_main_window(
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
     context.setContextProperty("appSetupViewModel", setup_view_model)
+    context.setContextProperty("appProblemsViewModel", problems)
+    context.setContextProperty("appQueueViewModel", queue_view_model)
     translator = translator or Translator()
     translator.setParent(engine)
     context.setContextProperty("i18n", translator)
     reviews_view_model = None
     if reviews_available:
         _, reviews_view_model = make_reviews(
-            review_phase, worker_prompt=review_worker_prompt, autopilot=autopilot
+            review_phase,
+            worker_prompt=review_worker_prompt,
+            autopilot=autopilot,
+            translator=translator,
         )
         reviews_view_model.refresh()
         context.setContextProperty("appReviewsViewModel", reviews_view_model)
@@ -292,18 +303,6 @@ def test_the_builder_card_follows_a_build():
     engine.deleteLater()
 
 
-def test_copy_worker_prompt_copies_it_and_says_so():
-    application, engine, window, *_ = load_main_window()
-    window._home_view_model._state = "working"
-    show_next_task(window, next_task_card_task())
-    copy = card_part(window, "builderCard", "Secondary")
-    assert copy.property("text") == "Copy worker prompt"
-    press(window, "builderCard", "Secondary")
-    assert application.clipboard().text() == "# prompt"
-    assert copy.property("text") == "Copied"
-    engine.deleteLater()
-
-
 @pytest.mark.parametrize(
     ("state", "reason"),
     [
@@ -324,7 +323,11 @@ def test_the_builder_card_shows_what_start_waits_for(state, reason):
 @pytest.mark.parametrize(
     ("task", "error", "headline"),
     [
-        (dict(state="blocked", blocked_by=(300, 305)), "", "Waiting on #300"),
+        (
+            dict(state="blocked", blocked_by=(300, 305)),
+            "",
+            "Waiting on #300 · every task is blocked",
+        ),
         (None, "", "Nothing to build"),
         (None, "GitHub is unavailable.", "GitHub is unavailable."),
     ],
@@ -440,19 +443,69 @@ def test_the_two_cards_share_a_row_and_stack_when_narrow():
     engine.deleteLater()
 
 
-@pytest.mark.parametrize(
-    ("phase", "part"), [(Phase.ready_to_merge, "Primary"), (Phase.blocked, "Secondary")]
-)
-def test_the_reviewer_card_opens_its_pull_request_in_reviews(phase, part):
+def test_the_reviewer_card_opens_its_pull_request_in_reviews():
     application, engine, window, *_ = load_main_window(
-        home_store=HomeFakeStore([home_record(56, phase)])
+        home_store=HomeFakeStore([home_record(56, Phase.ready_to_merge)])
     )
     window.findChild(QObject, "foxPetButton").click()
     opened = []
     window._home_view_model.openReviews.connect(lambda *pr: opened.append(pr))
-    press(window, "reviewerCard", part)
+    press(window, "reviewerCard", "Primary")
     assert opened == [("repo", 56)]
     engine.deleteLater()
+
+
+@pytest.fixture(params=["Reviews", "Home"])
+def why(request, tmp_path):
+    """The Why? button of a blocked pull request, on Reviews or on the Reviewer card."""
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(PrRecord(REPO, 309, "a" * 40, Phase.blocked, 3, 0, None, "a_new_code"))
+    problems = ProblemsViewModel(store, Translator(), logs=tmp_path / "logs")
+    application, engine, window, _, reviews = load_main_window(home_store=store, problems=problems)
+    window.findChild(QObject, "foxPetButton").click()
+
+    def button():
+        window._home_view_model.refreshStore()
+        application.processEvents()
+        if request.param == "Home":
+            return card_part(window, "reviewerCard", "Secondary")
+        reviews._store.list_active.return_value = store.list_active()
+        reviews._store.problems.side_effect = store.problems
+        reviews.refresh()
+        window.findChild(QObject, "reviewsTabButton").click()
+        application.processEvents()
+        return find_control(window, "reviewsWhy309Button")
+
+    yield SimpleNamespace(button=button, store=store, problems=problems, window=window)
+    engine.deleteLater()
+    application.processEvents()
+    store.close()
+
+
+def test_why_opens_the_newest_problem_of_that_pull_request(why):
+    now = datetime.now(timezone.utc)
+    for number, detail in ((309, "older"), (309, "newer"), (310, "another pull request")):
+        code = "ci.infra" if detail == "older" else "review.failing"
+        values = dict(repository=REPO, number=number, at=now)
+        why.store.record_problem("review", "stopped", code, "", detail, **values)
+    button = why.button()
+    assert button.property("text") == "Why?"
+    name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
+    assert name == "Why is PR 309 blocked"
+
+    QMetaObject.invokeMethod(button, "clicked")
+    QApplication.processEvents()
+
+    assert why.problems.current["detail"] == "newer"
+    assert why.window.findChild(QObject, "problemSheet").property("opened")
+
+
+def test_why_without_a_problem_opens_diagnostics(why):
+    QMetaObject.invokeMethod(why.button(), "clicked")
+    QApplication.processEvents()
+
+    assert find_control(why.window, "diagnosticsPage").property("active")
+    assert why.problems.current == {}
 
 
 def test_the_reviewer_card_starts_gitkeeper():
@@ -466,8 +519,6 @@ def test_the_reviewer_card_starts_gitkeeper():
 
 
 def test_settings_shows_the_current_version():
-    from types import SimpleNamespace
-
     application, engine, window, *_ = load_main_window(
         settings_updates=SimpleNamespace(mode="source", version="0.1.4")
     )
@@ -553,6 +604,7 @@ def test_motion_preferences_keep_pet_and_controls_available(motion_preference):
     assert window.property("panelVisible") is True
     settings_button = window.findChild(QObject, "settingsTabButton")
     settings_button.click()
+    show_section(window, "general")
     assert window.findChild(QObject, "settingsMotionPreference").property("visible") is True
     engine.deleteLater()
 
@@ -1227,7 +1279,7 @@ def test_settings_page_motion_preference(motion_preference):
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
     window.findChild(QObject, "settingsTabButton").click()
-    application.processEvents()
+    show_section(window, "general")
     combo = window.findChild(QObject, "settingsMotionPreference")
     assert combo is not None
     assert combo.property("visible") is True
@@ -1288,6 +1340,61 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
     motion = window.findChild(QObject, "settingsMotionPreference")
     assert motion.property("implicitWidth") == 140
     application.processEvents()
+    engine.deleteLater()
+
+
+SETTINGS_SECTIONS = {
+    "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
+    "repositories": ("settingsRepositories",),
+    "notifications": ("settingsNoNotifications",),
+    "general": (
+        "settingsVersion",
+        "settingsLanguage",
+        "settingsMotionPreference",
+        "settingsUpdates",
+    ),
+}
+
+
+def show_section(window, section):
+    find_control(window, "settingsPage").setProperty("section", section)
+    QApplication.processEvents()
+
+
+def visible_sections(window):
+    names = [name for controls in SETTINGS_SECTIONS.values() for name in controls]
+    return [name for name in names if find_control(window, name).property("visible")]
+
+
+@pytest.mark.parametrize("section", SETTINGS_SECTIONS)
+def test_each_settings_section_shows_its_own_cards(section):
+    updates = SimpleNamespace(mode="source", version="0.1.7")
+    application, engine, window, _ = open_settings(settings_updates=updates)
+    row = find_control(window, f"settingsMenu_{section}")
+    QTest.mouseClick(
+        window, Qt.LeftButton, pos=row.mapToScene(QPointF(row.width() / 2, 10)).toPoint()
+    )
+    assert visible_sections(window) == list(SETTINGS_SECTIONS[section])
+    assert row.property("current") is True
+    engine.deleteLater()
+
+
+def test_the_settings_menu_follows_the_arrow_keys_and_keeps_its_section():
+    application, engine, window, _ = open_settings()
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["models"])
+    menu = find_control(window, "settingsMenu")
+    assert menu.width() == 160
+    window.requestActivate()
+    menu.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key_Down)
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["models"])  # Enter shows it.
+    QTest.keyClick(window, Qt.Key_Return)
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["repositories"])
+
+    window.findChild(QObject, "homeTabButton").click()
+    window.findChild(QObject, "settingsTabButton").click()
+    application.processEvents()
+    assert visible_sections(window) == list(SETTINGS_SECTIONS["repositories"])
     engine.deleteLater()
 
 
@@ -1380,6 +1487,7 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
 
 def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
+    show_section(window, "repositories")
     assert find_control(window, "settingsRepositories").property("visible") is True
     assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
     note = find_control(window, "settingsRepositoryWatchedNote")
@@ -1586,6 +1694,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
 
 def test_settings_update_section_is_named_and_unavailable_without_a_checker():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
+    show_section(window, "general")
 
     assert find_control(window, "settingsUpdates").property("visible") is True
     check = find_control(window, "settingsCheckUpdates")
@@ -1902,7 +2011,7 @@ def test_blocked_card_line_is_todays_reason():
     reason = find_control(window, "reviewsBlockedReason56")
     assert reason.property("visible") is True
     assert reason.property("text") == (
-        "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
+        "Blocked: CI stopped before it could test the code. Re-run the failed jobs on GitHub."
     )
 
 
@@ -1931,7 +2040,9 @@ def test_blocked_accessible_name_resolves_the_details(stored, resolved):
     reviews.refresh()
     application.processEvents()
 
-    assert find_control(window, "reviewsBlockedReason56").property("text") == resolved
+    assert find_control(window, "reviewsBlockedReason56").property("text") == (
+        f"Blocked: {resolved}"
+    )
     assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
     assert "{" not in find_control(window, "reviewsItem56").property("accessibleLabel")
 
@@ -1991,6 +2102,29 @@ def test_owner_strings_are_in_every_language():
         assert "{n}" in catalogue["reviews.owner.minutes"]
         assert "{pr}" in catalogue["reviews.owner.accessible"]
     assert i18n._CATALOGUES["es"]["reviews.chip.upNext"] != "Up next"
+
+
+@pytest.mark.parametrize(
+    ("code", "none", "one"),
+    (
+        ("en", "no open PRs", "1 open PR"),
+        ("es", "no hay PR abiertos", "1 PR abierto"),
+        ("fr", "aucune PR ouverte", "1 PR ouverte"),
+        ("de", "keine offenen PRs", "1 offener PR"),
+        ("zh", "没有打开的 PR", "1 个打开的 PR"),
+    ),
+)
+def test_the_footer_and_the_status_line_count_open_prs(code, none, one):
+    for count, (phase, text) in enumerate(((Phase.done, none), (Phase.review_needed, one))):
+        translator = Translator()
+        translator.set_language(code)
+        _, engine, window, *_ = load_main_window(phase, translator=translator)
+        window.findChild(QObject, "foxPetButton").click()
+        assert find_control(window, "panelQueueCount").property("text") == text
+        window._home_view_model._queue = count
+        window._home_view_model.changed.emit()
+        assert f" · {text} · " in find_control(window, "homeStatusLine").property("text")
+        engine.deleteLater()
 
 
 def test_the_footer_follows_a_run_under_every_tab():

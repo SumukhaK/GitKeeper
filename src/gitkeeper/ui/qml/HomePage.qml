@@ -5,6 +5,9 @@ import QtQuick.Layouts
 Item {
     id: root
     objectName: "homePage"
+    signal problemWanted(int id)
+    signal diagnosticsWanted()
+    signal queueRequested()
     property var homeViewModel: null
     property bool active: true
     property string motionPreference: ""
@@ -31,14 +34,6 @@ Item {
         onStartRequested: function(repository, number) {
             root.homeViewModel.startBuilder(repository, number)
         }
-    }
-
-    TextEdit { id: copyBuffer; visible: false; textFormat: TextEdit.PlainText }
-    Timer { id: copied; interval: 2000 }
-    function copyWorkerPrompt() {
-        copyBuffer.text = homeViewModel.nextTaskPrompt
-        copyBuffer.selectAll(); copyBuffer.copy()
-        copied.restart()
     }
 
     Timer {
@@ -218,17 +213,25 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Label {
+                objectName: "homeStatusLine"
                 Layout.fillWidth: true; elide: Text.ElideRight
                 text: root.homeViewModel ? [
                     root.homeViewModel.authStatus === "signed_in" ? t["home.signedIn"]
                         : root.homeViewModel.authStatus === "signed_out" ? t["home.signedOut"]
                         : t["home.authUnchecked"],
                     root.homeViewModel.currentPr,
-                    t["home.queue"].replace("{n}", root.homeViewModel.queue),
+                    root.homeViewModel.queue === 0 ? t["queue.empty"]
+                        : root.homeViewModel.queue === 1 ? t["queue.one"]
+                        : t["queue.many"].replace("{n}", root.homeViewModel.queue),
                     root.homeViewModel.elapsed
                 ].filter(function(part) { return part !== "" }).join(" · ") : ""
                 color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
                 font.family: theme.mono; font.pixelSize: 10
+            }
+            GkButton {
+                objectName: "homeDiagnostics"; tone: "ghost"; compact: true
+                text: t["diagnostics.all"]
+                onClicked: root.diagnosticsWanted()
             }
             GkButton {
                 objectName: "homeAutoFollow"; tone: "ghost"; compact: true
@@ -282,12 +285,12 @@ Item {
                 objectName: "builderCard"
                 Layout.fillWidth: true
                 roleName: t["home.builder"]
-                card: Object.assign({}, root.homeViewModel?.builderCard,
-                    copied.running ? { secondary: t["reviews.copied"] } : {})
+                card: root.homeViewModel?.builderCard ?? ({})
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled
                 onPrimaryClicked: builderDialog.open()
-                onSecondaryClicked: root.copyWorkerPrompt()
+                onSecondaryClicked: root.problemWanted(card.problem)
+                onQueueClicked: root.queueRequested()
             }
             RoleCard {
                 objectName: "reviewerCard"
@@ -298,7 +301,8 @@ Item {
                 motionEnabled: root.motionEnabled
                 onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
                     : root.homeViewModel.openReviewsFor(card.repository, card.number)
-                onSecondaryClicked: root.homeViewModel.openReviewsFor(card.repository, card.number)
+                onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
+                    : root.diagnosticsWanted()
             }
         }
 
@@ -320,10 +324,21 @@ Item {
                 clip: true
                 model: root.homeViewModel ? root.homeViewModel.activity : []
                 onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
-                delegate: Text {
-                    width: activity.width; wrapMode: Text.Wrap
-                    text: modelData.time + "  " + modelData.level + "  " + modelData.message
-                    color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
+                delegate: RowLayout {
+                    width: activity.width
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: modelData.time + "  " + modelData.level + "  " + modelData.message
+                        color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
+                    }
+                    GkButton {
+                        objectName: "homeActivityDetails"
+                        visible: modelData.problem > 0
+                        text: t["details.show"]; tone: "ghost"; compact: true
+                        Accessible.name: t["details.about"].replace("{what}", modelData.message)
+                        onClicked: root.problemWanted(modelData.problem)
+                    }
                 }
                 Text {
                     objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim

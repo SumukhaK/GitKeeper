@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.7" src="https://img.shields.io/badge/release-v0.1.7-orange">
+  <img alt="release: v0.1.8" src="https://img.shields.io/badge/release-v0.1.8-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -45,47 +45,60 @@ and captioned. The real app with sample data, showing the two-card Home:
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.1.7
+## What's new in v0.1.8
 
-**Home shows who is doing what**
-- **Two cards, Builder and Reviewer.** Each names the model, the task or PR, its latest step and how long it
-  has been running. When something waits for you, its button is on the card.
-- **Reviews cards say who has each PR right now:** a model, GitKeeper, or you.
-- **Reviews lists a build that is on its way**, and the line at the bottom of every page names what is running.
-- New warm colours on Home, Reviews, Settings and the setup screen.
+**A queue you can put in order**
+- **The Queue page shows every open task across your repositories**, in the order they will be built. Open it
+  from the Builder card or with Ctrl+Shift+Q.
+- **Change the order your way:** drag a task or a whole repository, use Alt with the arrow keys, or pick a
+  place from **More**. **Arrange** sorts them all: oldest first, take turns, repository by repository, or ready
+  tasks first. Ctrl+Z undoes the last change.
+- **See what is ready:** the next task, the blocked ones, the one being built now, and how many issues are
+  parked. Tasks added since you last opened the queue are marked "New". Filter by repository or by text.
+  **Copy worker prompt** moved here from the Builder card: it is under **More**.
+- **The Builder card counts the tasks that wait** and says which ones come after the next.
 
-**Stop means stop**
-- **Stop ends the running model at once.** It doesn't count as a failed try, and Start picks the work up again.
-- **A build that was cut off is not lost.** GitKeeper says so when it starts again, and **Start builder**
-  carries on from the files it left.
+**When something fails, you can see why**
+- **Every problem has a Details view:** what happened, what you can do, and a button for it. Behind it are the
+  error, the model's reply and the log from that time. **Copy report** makes a bug report to paste.
+- **The Diagnostics page lists open and solved problems and the latest model runs**, with each reply and log
+  that was kept. Open it from Home, from "3 problems" at the bottom of the window, or with Ctrl+Shift+L.
+- **A blocked pull request says why in words**, with a **Why?** button in Reviews and on the Reviewer card.
+- A model that no longer exists is named as the reason, instead of a long log line.
+- Problems are marked as solved when a later try works, or when the pull request is merged or closed.
 
-**Second reviews that finish**
-- **A second review checks the earlier points, the fix, and anything serious.** Smaller points become
-  follow-ups and don't cost another round.
-- A fix that can't fit the PR size limit stops at once and says why, instead of using up the rounds.
+**You decide what is kept**
+- **Settings → Diagnostics** turns saving replies and logs on or off, sets for how many days, shows the space
+  used, and has **Clear**, which deletes the runs and logs and marks every problem as solved.
+- **Export** saves the logs and problems as a zip. The model replies are left out unless you add them.
 
-**Building the right thing, safely**
-- **The next task is the oldest one that isn't blocked, in any of your repositories.** One blocked task no
-  longer holds up the rest.
-- **An agent's `pip install` can't replace the GitKeeper on your computer.** It only works inside a virtual
-  environment.
-- When checks fail, the fixing model gets the lines that name the failure, without the runner's own notices.
+**Clearer Settings and Home**
+- **Settings has a side menu** and shows one section at a time.
+- Settings accepts a repository address without `https://`.
+- Home and the bottom line say "2 open PRs", so they no longer say "queue empty" while tasks wait.
 
-**Easier to find out what happened**
-- GitKeeper keeps a log file and each model run, with its reply, on your computer only. Tokens and keys are
-  removed first. Runs are deleted after 14 days or beyond 200 MB.
+The new pages are in all five languages.
 
-**For screen readers**
-- The labels a screen reader speaks are translated in all five languages.
+> **Updating from v0.1.7:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
+> folder. The database format didn't change.
 
-> **Updating from v0.1.6:** the first start upgrades the local database, and v0.1.6 can't open it afterwards.
-> Close GitKeeper and copy `%LOCALAPPDATA%\GitKeeper` first if you may want to go back.
+## Release plan
+
+| Version | Planned features |
+| --- | --- |
+| **v0.1.9** | Windows notifications when GitKeeper needs you. Reviews in four groups and Settings in sections. A calmer look for Home and the popups, and a kitsune taskbar icon. |
+| **v0.2.0** | Other AI tools beside OpenCode, starting with Sarvam Code, with a choice of tool for each model. GitKeeper can then run without OpenCode. |
+| **v0.2.1** | A new kitsune that walks around Home, climbs the text and has a few surprises. |
+| **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |
+
+The plan can change. The issues behind each version are in the
+[roadmap](https://github.com/SumukhaK/GitKeeper/issues/762).
 
 ## Home, first run and connections
 
 The first launch opens a setup screen for your GitHub owner, first repository and required
 checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories**
-adds or removes watched projects, and Settings → **Connections** shows GitHub CLI and OpenCode
+adds or removes watched projects, and Settings → **Models** shows GitHub CLI and OpenCode
 sign-in status with a **Sign in** action for Windows Terminal.
 
 **Home** is the landing tab. The nine-tailed kitsune follows the current stage, the Builder and Reviewer
@@ -96,7 +109,7 @@ model and starts nothing new. The Reviews tab keeps the per-PR detail.
 ## Languages
 
 The interface ships in English, Español, Français, Deutsch and 简体中文. Pick one in
-**Settings → Language**: it applies as soon as you choose it, and the choice is kept in the local
+**Settings → General**: it applies as soon as you choose it, and the choice is kept in the local
 store (`relay.sqlite3` under `%LOCALAPPDATA%\GitKeeper`), so the next start opens in the same
 language. It is a display setting — nothing in your repos, PRs or prompts is translated.
 
@@ -191,7 +204,7 @@ py tools/codemap.py
 Run `py -m pip install -e ".[test,ui]"` again after every pull, not only after a fresh clone.
 The editable install picks up changed source files, but it does not install a dependency that
 `pyproject.toml` gained since, so the next start can fail with `ModuleNotFoundError`. Settings →
-Updates says so when an update changes `pyproject.toml`.
+General says so when an update changes `pyproject.toml`.
 
 Contributing a task: pick the next issue from the [tracker](docs/TRACKER.md), branch
 exactly as the issue says, write the failing tests first, open one PR with verification,
@@ -202,7 +215,7 @@ Packaged Windows builds are produced by the release workflow; see
 
 ## Updates
 
-Settings → Updates checks for updates. A source checkout compares its branch with its upstream
+Settings → General checks for updates. A source checkout compares its branch with its upstream
 and can fast-forward a clean tree; it never forces and never restarts itself. A packaged build
 without `.git` checks the latest GitHub Release and opens its release page instead. No path
 installs or restarts an update without the user.

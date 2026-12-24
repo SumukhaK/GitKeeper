@@ -18,7 +18,7 @@
 - `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def is_runner_notice`, `def infra_signature`, `def failure_excerpt`
 - `src/gitkeeper/relay/config.py`: Validated local configuration for the review relay. `class ConfigError`, `class AutopilotConfig`, `class Config`, `def is_model_id`, `def data_dir`, `def store_path`, `def config_path`, `def set_owner`, `class RepositoryInput`, `def parse_repository_input`, `def save_repositories`, `def create_config`, `def load_config`, `def validate_models`
 - `src/gitkeeper/relay/credentials.py`: Read and write secrets in Windows Credential Manager with ctypes (no new dependency). `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
-- `src/gitkeeper/relay/diagnostics.py`: The local log file: rotating, and free of secrets (ADR 0005). `def logs_dir`, `def add_secret`, `def redact`, `def setup_logging`
+- `src/gitkeeper/relay/diagnostics.py`: The local log file: rotating, and free of secrets (ADR 0005). `def logs_dir`, `def add_secret`, `def redact`, `def log_excerpt`, `class ProblemRecorder`, `def setup_logging`
 - `src/gitkeeper/relay/explain.py`: Name every failure GitKeeper knows with a code, its texts and at most one action. `class Explanation`, `def explain`, `def classify`
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class TaskCandidate`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
@@ -32,17 +32,17 @@
 - `src/gitkeeper/relay/poller.py`: The GitHub poll loop: read pull requests and checks, advance each record, set the next delay. `class PollResult`, `def poll_error_line`, `def ignored_line`, `def merged_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: Subprocess launches: no console window, and text read as UTF-8. `def run`
 - `src/gitkeeper/relay/prompts.py`: Build ready-to-copy worker prompts from already-fetched repository data. `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
-- `src/gitkeeper/relay/queue_order.py`: Every rule for the order of the task queue, with no reading or writing. `class QueueState`, `def merge`, `def effective_order`, `def move`, `def move_group`, `def arrange`
+- `src/gitkeeper/relay/queue_order.py`: Every rule for the order of the task queue, with no reading or writing. `class QueueState`, `def merge`, `def effective_order`, `def move`, `def move_group`, `def adopt`, `def arrange`
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
-- `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`, `def archive_for`, `def record_run`
+- `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`, `def keep_choices`, `def archive_for`, `def record_run`, `def used_mb`, `def export_diagnostics`, `def clear_diagnostics`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
-- `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelTotals`, `class Problem`, `class RelayStore`
-- `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
+- `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelRun`, `class ModelTotals`, `class Problem`, `class RelayStore`
+- `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `def worker_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
 - `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`
 - `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Verdict`, `class VerdictError`, `def parse_follow_up_asks`, `def parse_verdict`, `def parse_earlier_review`, `def count_changes_requested`
-- `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def run_worker`
+- `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def error_line`, `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: The worker-only GitHub token: workers push and open PRs, but cannot merge. `def worker_environment`
 - `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`: PySide6 companion UI.
@@ -52,8 +52,9 @@
 - `src/gitkeeper/ui/taskbar.py`: Windows draws a taskbar button from the window class icons. `def png`, `def apply`
 - `src/gitkeeper/ui/tray.py`: The system-tray icon: the way back to a window that is hidden or behind others. `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
-- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
+- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def compact`, `def dollars`, `def default_auth_check`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
+- `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
 - `src/gitkeeper/ui/viewmodels/review_points.py`: How many points a fix has to answer, in one place for Home and Reviews. `def review_points`, `def points_text`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def owner`, `class ReviewsViewModel`
