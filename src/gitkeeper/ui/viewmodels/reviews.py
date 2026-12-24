@@ -14,7 +14,7 @@ from gitkeeper.relay.explain import explain
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.ui.i18n import Translator
-from gitkeeper.ui.viewmodels.review_groups import pr_facts, show
+from gitkeeper.ui.viewmodels.review_groups import show
 from gitkeeper.ui.viewmodels.review_points import points_text, review_points
 
 _ACTIONS = {
@@ -100,7 +100,7 @@ def _reason(item, context, text) -> str:
     return " · ".join(filter(None, (line, seen)))
 
 
-def _owner_context(items, store, now, ladders, github, required_checks):
+def _owner_context(items, store, now, ladders, required_checks):
     """The store-backed facts the owner rule needs, gathered off the UI thread."""
     review, fix = ladders(store) if ladders is not None else ((), ())
     resting = store.resting_models(now)
@@ -130,7 +130,10 @@ def _owner_context(items, store, now, ladders, github, required_checks):
             "restingTime": resting_time,
             **blocked_context(item["blocked_reason"]),
             "points": review_points(item["worker_prompt"]),
-            **pr_facts(item, github, required_checks.get(repository, ()), review),
+            "has_checks": bool(required_checks.get(repository)),
+            "approver": item["last_model"]
+            if item["last_model"] in map(ladder.short_name, review)
+            else "",
         }
     return context
 
@@ -200,7 +203,7 @@ class ReviewsViewModel(QObject):
         self._focus_notice = ""
         self._translator = translator
         self._refresh_async = refresh_async
-        self._refresh_loading = False
+        self._refresh_loading = self._refresh_again = False
         self._refresh_thread = None
         self._actions_async = actions_async
         self._action_thread = None
@@ -297,6 +300,7 @@ class ReviewsViewModel(QObject):
     @Slot(result=bool)
     def refresh(self) -> bool:
         if self._refresh_loading:
+            self._refresh_again = True  # The read that runs may have missed what changed.
             return False
         if not self._refresh_async:
             return self._apply_items(self._build_items(self._store))
@@ -373,13 +377,16 @@ class ReviewsViewModel(QObject):
             "paused": paused,
             "resting": resting_text,
             "owner_context": _owner_context(
-                items, store, now, self._ladders, self._github, self._required_checks
+                items, store, now, self._ladders, self._required_checks
             ),
         }
 
     def _apply_items(self, data: dict) -> bool:
         self._refresh_loading = False
         self._refresh_thread = None
+        if self._refresh_again:
+            self._refresh_again = False
+            self.refresh()
         if "error" in data:
             self._error = data["error"]
             self.changed.emit()

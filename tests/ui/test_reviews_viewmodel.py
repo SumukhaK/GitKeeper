@@ -53,9 +53,8 @@ HEAD = "a" * 40
 NEW_HEAD = "b" * 40
 Pr = namedtuple(
     "Pr",
-    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha base_ref "
-    "changed_files additions deletions",
-    defaults=("c" * 40, "develop", 0, 0, 0),
+    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha base_ref",
+    defaults=("c" * 40, "develop"),
 )
 Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")

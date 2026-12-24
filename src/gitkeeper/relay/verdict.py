@@ -261,12 +261,6 @@ def parse_earlier_review(text: str) -> EarlierReview | None:
     )
 
 
-def reviewer_name(comment: str) -> str:
-    """The model that a GitKeeper review comment names; empty when the owner recorded it."""
-    match = re.search(r"^GitKeeper autopilot review · ([^\n]+) · ", comment, re.MULTILINE)
-    return match.group(1) if match else ""
-
-
 def count_changes_requested(comments: Iterable[str]) -> int:
     """GitKeeper review comments that requested changes, for rebuilding review rounds."""
     count = 0
