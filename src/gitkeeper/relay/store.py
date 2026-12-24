@@ -279,6 +279,14 @@ class RelayStore:
         ).fetchall()
         return [self._record(row) for row in rows]
 
+    def finished_since(self, at: datetime) -> list[tuple[str, int]]:
+        """Pull requests GitKeeper has seen merged or closed since then."""
+        rows = self._db.execute(
+            "SELECT repository, number FROM pull_requests WHERE phase = 'done' AND updated_at >= ?",
+            (_utc(at),),
+        ).fetchall()
+        return [tuple(row) for row in rows]
+
     def rest_model(self, model: str, until: datetime) -> None:
         with self._db:
             self._db.execute(

@@ -14,7 +14,7 @@ from gitkeeper.relay.explain import explain
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.ui.i18n import Translator
-from gitkeeper.ui.viewmodels.review_groups import show
+from gitkeeper.ui.viewmodels import review_groups
 from gitkeeper.ui.viewmodels.review_points import points_text, review_points
 
 _ACTIONS = {
@@ -169,6 +169,7 @@ class ReviewsViewModel(QObject):
     problem_posted = Signal(int)
     actionCompleted = Signal(str, str, int, str)
     _items_loaded = Signal(object)
+    _facts_loaded = Signal(object)
 
     def __init__(
         self,
@@ -209,6 +210,8 @@ class ReviewsViewModel(QObject):
         self._action_thread = None
         self._busy = {}
         self._merged = set()
+        self._facts, self._finished_facts, self._finished = {}, {}, []
+        self._facts_thread = self._facts_next = None
         self._ladders = ladders
         self._owner_context = {}
         self._live_reviewer = {}
@@ -217,11 +220,13 @@ class ReviewsViewModel(QObject):
         self._live_timer.setInterval(1000)
         self._live_timer.timeout.connect(self._poll_live_reviewer)
         self._items_loaded.connect(self._apply_items)
+        self._facts_loaded.connect(self._apply_facts)
         if translator is not None:
             translator.changed.connect(self._apply_owners)
         self.autopilot_status_posted.connect(self._show_autopilot_status)
 
     items = Property("QVariantList", lambda self: self._items, notify=changed)
+    finished = Property("QVariantList", lambda self: self._finished, notify=changed)
     review_waiting = Property(
         bool,
         lambda self: any("review_packet" in i["allowed_actions"] for i in self._items),
@@ -257,12 +262,13 @@ class ReviewsViewModel(QObject):
         runs = self._runs_reviews()
         for item in self._items:
             key = f"{item['repository']}#{item['pr_number']}"
-            context = self._owner_context.get(key, {})
+            context = self._owner_context.get(key, {}) | self._facts.get(key, {})
             item["owner"], item["ownerLine"] = owner(
                 item, self._live_reviewer, context, runs, self._text, now
             )
             item["reason"] = _reason(item, context, self._text)
-            show(item, self._live_reviewer, context, self._text, now)
+            review_groups.show(item, self._live_reviewer, context, self._text, now)
+        self._finished = review_groups.finished_rows(self._finished_facts, self._text)
         self.changed.emit()
 
     def _poll_live_reviewer(self) -> None:
@@ -362,6 +368,7 @@ class ReviewsViewModel(QObject):
             focus_notice = f"Focused PR {focus_pr} is no longer open; focus cleared."
             focus_pr = ""
         now = datetime.now(timezone.utc)
+        midnight = review_groups.local_midnight(now)
         paused, resting_text = self._paused, self._resting
         if self._autopilot_enabled:
             paused = ladder.is_paused(store)
@@ -376,6 +383,8 @@ class ReviewsViewModel(QObject):
             "focus_notice": focus_notice,
             "paused": paused,
             "resting": resting_text,
+            "midnight": midnight,
+            "finished": store.finished_since(midnight),
             "owner_context": _owner_context(
                 items, store, now, self._ladders, self._required_checks
             ),
@@ -398,14 +407,62 @@ class ReviewsViewModel(QObject):
         self._paused = data["paused"]
         self._resting = data["resting"]
         self._owner_context = data["owner_context"]
+        finished, known = data["finished"], self._finished_facts
+        self._finished_facts = {key: pr for key, pr in known.items() if key in finished}
+        self._facts = {key: facts for key, facts in self._facts.items() if self._is_shown(facts)}
         self._poll_live_reviewer()
         self.refreshed.emit()
+        rows = [dict(item) for item in self._items]
+        self._load_facts(rows, finished, data["midnight"], self._finished_facts)
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
         for key in self._merged - listed:
             self._busy.pop(key, None)
             self._merged.discard(key)
             self.busyChanged.emit()
         return True
+
+    def _load_facts(self, *work) -> None:
+        """Ask GitHub what the store doesn't know. The rows are on screen already."""
+        if not self._refresh_async:
+            self._facts_worker(*work)
+        elif self._facts_thread is not None:
+            self._facts_next = work
+        else:
+            self._facts_thread = threading.Thread(
+                target=self._facts_worker, args=work, name="gitkeeper-reviews-facts", daemon=True
+            )
+            self._facts_thread.start()
+
+    def _facts_worker(self, items, finished, midnight, known) -> None:
+        try:
+            for item in items:
+                required = self._required_checks.get(item["repository"], ())
+                facts = review_groups.pr_facts(item, self._github, required)
+                pr = dict(key=f"{item['repository']}#{item['pr_number']}", head=item["head_sha"])
+                self._facts_loaded.emit(pr | facts)
+            facts = review_groups.finished_facts(finished, self._github, midnight, known)
+            self._facts_loaded.emit({"finished": facts})
+        finally:
+            self._facts_loaded.emit({})
+
+    def _apply_facts(self, facts: dict) -> None:
+        if not facts:
+            self._facts_thread, work, self._facts_next = None, self._facts_next, None
+            if work is not None:
+                self._load_facts(*work)
+            return
+        if "finished" in facts:
+            self._finished_facts = facts["finished"]
+        elif self._is_shown(facts):  # What GitHub couldn't say this time stays as it was.
+            self._facts[facts["key"]] = self._facts.get(facts["key"], {}) | facts
+        self._apply_owners()
+
+    def _is_shown(self, facts) -> bool:
+        return any(
+            f"{item['repository']}#{item['pr_number']}" == facts["key"]
+            and item["head_sha"] == facts["head"]
+            for item in self._items
+        )
 
     @Slot(str, int)
     def focusOn(self, repository: str, number: int) -> None:
