@@ -896,8 +896,8 @@ def test_the_go_plan_comes_first_and_shows_every_meter_without_scrolling():
         item = find_control(window, name)
         return item.mapRectToScene(item.boundingRect())
 
-    # quotaBody is the clipping ScrollView, so its rectangle is what the owner sees.
-    assert find_control(window, "quotaBody").property("contentItem").property("contentY") == 0
+    # quotaBody clips and scrolls, so its rectangle is what the owner sees.
+    assert find_control(window, "quotaBody").property("contentY") == 0
     body = scene("quotaBody")
     for index in range(3):
         meter = scene(f"quotaMeter{index}")
@@ -968,6 +968,52 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     assert log.height() == usage.height() and log.x() < usage.x()
     page = find_control(window, "homePage")
     assert log.mapToItem(page, QPointF(0, log.height())).y() <= page.height()
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_every_meter_says_its_reset_in_full_in_a_narrow_window(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    window.resize(720, 700)
+    body = find_control(window, "quotaBody")
+    names = [f"quota{part}{index}" for index in range(3) for part in ("Label", "Value")]
+
+    def whole(name):
+        text = find_control(window, name)
+        right = text.mapRectToItem(body, text.boundingRect()).right()
+        room = text.width() >= text.property("contentWidth") and right <= body.width()
+        return room and not text.property("truncated")
+
+    for _ in range(100):  # The layout may take a few frames to settle.
+        QTest.qWait(20)
+        if all(map(whole, names)):
+            break
+    assert [name for name in names if not whole(name)] == []
+    engine.deleteLater()
+
+
+def test_the_wheel_over_the_usage_panel_scrolls_home():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
+    window.resize(720, 500)
+    QTest.qWait(50)
+    page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
+    assert page.property("contentY") == 0
+    for _ in range(20):
+        point = body.mapToScene(QPointF(body.width() / 2, 10))
+        event = QWheelEvent(
+            point,
+            window.mapToGlobal(point),
+            QPoint(),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        application.sendEvent(window, event)
+        QTest.qWait(20)
+    assert page.property("contentY") > 0
     engine.deleteLater()
 
 

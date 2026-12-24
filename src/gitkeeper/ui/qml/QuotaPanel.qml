@@ -47,20 +47,20 @@ Rectangle {
             }
         }
 
-        ScrollView {
+        // Not a ScrollView: that keeps every turn of the wheel, and Home has to scroll too.
+        Flickable {
             id: body
             objectName: "quotaBody"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             clip: true
-            contentWidth: availableWidth
-            background: null
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+            contentHeight: rows.implicitHeight; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
 
             ColumnLayout {
-                width: body.availableWidth
+                id: rows
+                width: body.width
                 spacing: 10
 
                 Rectangle {
@@ -89,18 +89,23 @@ Rectangle {
                                     ColumnLayout {
                                         id: meterBody
                                         anchors.left: parent.left; anchors.right: parent.right; spacing: 3
-                                        RowLayout {
-                                            Layout.fillWidth: true
+                                        GridLayout {
+                                            Layout.fillWidth: true; rowSpacing: 0
+                                            // The reset goes below when both don't fit in one line.
+                                            columns: label.implicitWidth + columnSpacing + value.implicitWidth
+                                                <= meterBody.width ? 2 : 1
                                             Text {
+                                                id: label
                                                 objectName: "quotaLabel" + index
                                                 text: (index ? "" : "OpenCode Go, ") + modelData.label
                                                 color: theme.ink2; font.family: theme.sans
                                                 font.pixelSize: 13; font.capitalization: Font.Capitalize
                                             }
                                             Text {
+                                                id: value
                                                 objectName: "quotaValue" + index
-                                                Layout.fillWidth: true; elide: Text.ElideRight
-                                                horizontalAlignment: Text.AlignRight
+                                                Layout.fillWidth: true; wrapMode: Text.Wrap
+                                                horizontalAlignment: parent.columns > 1 ? Text.AlignRight : Text.AlignLeft
                                                 text: modelData.percent + " · " + modelData.reset
                                                 color: theme.ink2; font.family: theme.sans
                                                 font.pixelSize: 12
