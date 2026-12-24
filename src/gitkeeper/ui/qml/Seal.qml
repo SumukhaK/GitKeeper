@@ -8,7 +8,7 @@ Rectangle {
     property string repository: ""
     property var repositories: []
     property int place: Math.max(0, repositories.indexOf(repository))
-    property int size: 20
+    property int size: 24
     implicitWidth: size; implicitHeight: size; radius: 6
     Accessible.ignored: true
     color: theme.repoHues[place % 4]
@@ -16,6 +16,6 @@ Rectangle {
     Label {
         anchors.centerIn: parent
         text: root.letters
-        color: theme.canvas; font.pixelSize: 11; font.weight: Font.Bold
+        color: theme.canvas; font.pixelSize: 12; font.weight: Font.Bold
     }
 }

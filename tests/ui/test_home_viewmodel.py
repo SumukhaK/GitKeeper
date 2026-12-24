@@ -167,7 +167,44 @@ def fixing_home(times=None):
     return home
 
 
-@pytest.mark.parametrize(
+def signing_in_home():
+    home = make()
+    home._state = "authenticating"
+    return home
+
+
+def signed_out_home():
+    home = make("gh: not logged in")
+    home.start()
+    return home
+
+
+def failed_home():
+    home = make(store=FakeStore(fail=True))
+    home.start()
+    return home
+
+
+def unnamed_model_home(phase, status):
+    home = headline_home([record(604, phase)])
+    home.autopilotStatus(status)
+    return home
+
+
+def starting_build_home():
+    home = headline_home()
+    home._next_task_value, home._builder_state = next_task(591), "starting"
+    return home
+
+
+def stopped_home():
+    home = make()
+    home.start()
+    home.autopilotStatus("Autopilot stopped: Something went wrong.")
+    return home
+
+
+every_situation = pytest.mark.parametrize(
     ("setup", "expected"),
     [
         (headline_home, "Idle · nothing to do"),
@@ -189,10 +226,38 @@ def fixing_home(times=None):
         (lambda: hh([record(604, M)], **OFF), "Autopilot off · #604 is ready to merge"),
         (lambda: hh([record(604, B)], **OFF), "Autopilot off · #604 is blocked"),
         (lambda: headline_home(autopilot_on=False), "Autopilot off"),
+        (signing_in_home, "Authenticating · Checking"),
+        (signed_out_home, "Auth needed · Sign in"),
+        (failed_home, "Error · read only"),
+        (
+            lambda: unnamed_model_home(R, "#604: review in progress"),
+            "Working · reviewing #604 · 0:00",
+        ),
+        (lambda: unnamed_model_home(F, "#604: fix in progress"), "Working · fixing #604 · 0:00"),
+        (starting_build_home, "Working · building #591"),
+        (stopped_home, "Autopilot stopped · Something went wrong."),
     ],
 )
+
+
+@every_situation
 def test_headline_matches_every_situation(setup, expected):
     assert setup().headline == expected
+
+
+@pytest.mark.parametrize("code", ["es", "fr", "de", "zh"])
+@every_situation
+def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, expected, code):
+    home = setup()
+    pose, changes = home.mascotPose, []
+    home.changed.connect(lambda: changes.append(home.headline))
+
+    home._translator.set_language(code)
+
+    kept = {"0:00", "read only", "Something went wrong."}  # A timer, or an error's own words.
+    assert not set(home.headline.split(" · ")) & set(expected.split(" · ")) - kept
+    assert changes == [home.headline] == [home.footer]
+    assert home.mascotPose == pose
 
 
 @pytest.mark.parametrize(
@@ -574,7 +639,7 @@ def test_no_saved_catalog_means_no_model_notice():
 
 def test_two_failures_show_commands_and_open_the_terminal():
     opened = []
-    home = make("gh: not logged in", open_terminal=opened.append)
+    home = make("gh: not logged in", open_terminal=lambda text: opened.append(text) or "Opened.")
     home.checkAuth()
     assert home.authFallback is False
     home.checkAuth()
@@ -633,31 +698,6 @@ def test_a_failed_restart_stops_the_previous_runtime():
     assert runtime == ["start", "stop"]
 
 
-def test_elapsed_freezes_on_stop():
-    times = [NOW]
-    home = make(times=times)
-    home.start()
-    times[0] = NOW + timedelta(seconds=10)
-    home.tick()
-    home.stop()
-    times[0] = NOW + timedelta(seconds=40)
-    home.tick()
-    assert home.elapsed == "00:10"
-
-
-def test_elapsed_freezes_while_auth_is_needed():
-    times, results = [NOW], iter(["", "missing"])
-    home = HomeViewModel(auth_check=lambda: next(results), now=lambda: times[0])
-    home.start()
-    times[0] = NOW + timedelta(seconds=10)
-    home.tick()
-    home.start()
-    times[0] = NOW + timedelta(seconds=40)
-    home.tick()
-    assert home.state == "auth_needed"
-    assert home.elapsed == "00:10"
-
-
 def test_auth_action_and_start_report_inline():
     home = make("gh: not logged in")
     home.checkAuth()
@@ -670,13 +710,12 @@ def test_auth_action_and_start_report_inline():
     assert (failed.state, failed.activity[-1]["level"]) == ("error", "ERROR")
 
 
-def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
+def test_autopilot_status_feeds_stage_queue_and_level():
     home = make(store=FakeStore(active=[record(56), record(57)]))
     assert home.queue == 2
     home.autopilotStatus("#57: approved by kimi-k3.1-pro")
     assert home.stage == "#57: approved by kimi-k3.1-pro"
-    assert (home.currentPr, home.queue, home.activity[-1]["level"]) == ("#57", 2, "OK")
-    assert home.currentPrNumber == 57
+    assert (home.queue, home.activity[-1]["level"]) == (2, "OK")
     home.autopilotStatus("autopilot error: boom")
     assert home.activity[-1]["level"] == "ERROR"
 
@@ -706,41 +745,6 @@ def test_repeated_autopilot_status_is_logged_once():
     assert len(home.activity) == logged
     home.autopilotStatus("#18: CI green")
     assert home.activity[-1]["message"] == "#18: CI green"
-
-
-def test_current_review_metrics_follow_the_active_store_record():
-    store = FakeStore(active=[record(56, Phase.changes_requested, 1, 2)])
-    home = make(store=store)
-
-    assert home.hasCurrentReview is True
-    assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
-
-    store.active = [record(56, Phase.review_needed, 2, 3)]
-    home.refreshStore()
-    assert home.currentPhase == "review_needed"
-
-
-def test_current_review_metrics_are_empty_without_an_active_pr():
-    home = make(store=FakeStore())
-
-    assert home.hasCurrentReview is False
-    assert home.currentPrNumber == 0
-    assert home.currentPhase == ""
-
-
-def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
-    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
-    home = make(store=store)
-
-    assert home.currentPrNumber == 57
-
-
-def test_the_current_autopilot_pr_wins_when_it_is_active():
-    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
-    home = make(store=store)
-    home.autopilotStatus("#56: reviewing")
-
-    assert home.currentPrNumber == 56
 
 
 def test_default_auth_check_runs_the_token_provider(monkeypatch):
@@ -840,14 +844,14 @@ def test_an_unknown_quota_percentage_is_explicit():
     assert home.quotaMeters[0]["percent"] == "limit unknown"
 
 
-def test_elapsed_log_cap_and_auto_follow():
+def test_log_cap_and_auto_follow():
     times = [NOW]
     home = make(times=times)
     home.start()
     times[0] = NOW + timedelta(seconds=65)
     home.tick()
     home.append("INFO", "after a minute")
-    assert (home.elapsed, home.activity[-1]["time"]) == ("01:05", "10:01:05")
+    assert home.activity[-1]["time"] == "10:01:05"
 
     home.setAutoFollow(False)
     for number in range(205):
@@ -943,9 +947,20 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
 
 
 def test_next_task_model_handles_short_ladders():
-    assert make(ladders=lambda _store: ()).nextTaskModel == ""
-    assert make(ladders=lambda _store: (("review",),)).nextTaskModel == ""
-    assert make(ladders=lambda _store: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
+    assert make(ladders=lambda _store: ()).nextTaskModels == ""
+    assert make(ladders=lambda _store: (("review",),)).nextTaskModels == ""
+
+
+@pytest.mark.parametrize(
+    ("ladder", "text"),
+    [
+        ((), ""),
+        (("opencode-go/hy4",), "hy4"),
+        (("opencode-go/hy4", "opencode-go/qwen3.7-plus", "x/y"), "hy4, then qwen3.7-plus"),
+    ],
+)
+def test_the_dialog_names_the_first_two_build_models(ladder, text):
+    assert make(ladders=lambda _store: (("review",), ladder)).nextTaskModels == text
 
 
 def test_start_builder_reports_progress_and_done():
@@ -964,7 +979,7 @@ def test_start_builder_reports_progress_and_done():
     assert calls == [306]
     assert home.builderState == "done"
     assert "opened" in home.builderMessage
-    assert any("Builder: opened" in entry["message"] for entry in home.activity)
+    assert any(entry["message"].startswith("opened") for entry in home.activity)
 
 
 def test_start_builder_surfaces_a_failure():
@@ -1005,7 +1020,7 @@ def test_a_build_ended_by_stop_says_so_and_is_no_failure(status, message):
     home.startBuilder("repo", 306)
 
     assert (home.builderState, home.builderMessage) == ("stopped", message)
-    assert home.activity[-1]["message"] == f"Builder: {message}"
+    assert home.activity[-1]["message"] == message
     assert home.activity[-1]["level"] == "INFO"
 
 
@@ -1102,6 +1117,47 @@ def builder_home(status="opened https://github.com/x/pull/1", **kwargs):
     return home, calls
 
 
+@pytest.mark.parametrize(
+    ("message", "who"),
+    [
+        ("Builder: opened PR 606", "builder"),
+        ("Builder failed: no model", "builder"),
+        ("#606: approved by step-5", "reviewer"),
+        ("#606: fix in progress", "reviewer"),
+        ("#606: CI green", "ci"),
+        ("waiting for CI on #606", "ci"),
+        ("idle: waiting for CI", "ci"),
+        ("Autopilot off.", ""),
+    ],
+)
+def test_an_activity_line_names_its_actor(message, who):
+    home = make()
+    home.append("INFO", message)
+    entry = home.activity[-1]
+    assert (entry["who"], entry["message"]) == (who, message.removeprefix("Builder: "))
+
+
+def test_the_main_action_follows_what_runs_and_the_sign_in():
+    errors = [""]
+    home = make(autopilot_on=True)
+    home._auth_check = lambda: errors[0]
+    assert home.mainAction == "stop"
+    home.stop()
+    assert home.mainAction == "start"
+
+    errors[0] = "gh is signed out"
+    home.start()
+    assert (home.state, home.mainAction) == ("auth_needed", "checkAuth")
+    errors[0] = ""
+    home.checkAuth()
+    assert home.mainAction == "start"
+
+    home._state, home._auth, home._builder_state = "stopped", "signed_out", "running"
+    assert home.mainAction == "stop"  # A build still runs, so it can be stopped.
+    home._state, home._builder_state = "paused", "idle"
+    assert home.mainAction == "checkAuth"
+
+
 def test_start_builder_waits_for_the_sign_in_check_to_end():
     started, release = threading.Event(), threading.Event()
 
@@ -1148,7 +1204,7 @@ def test_a_build_refused_as_paused_says_autopilot_is_off():
     home.startBuilder("repo", 306)
 
     assert home.builderMessage == "Autopilot is off. Turn it on to build."
-    assert home.activity[-1]["message"] == f"Builder: {home.builderMessage}"
+    assert home.activity[-1]["message"] == home.builderMessage
 
 
 def test_start_builder_refuses_a_stale_task():
@@ -1334,7 +1390,8 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
     assert home.usageRows == [
         {
             "model": "anthropic/claude",
-            "runs": "2 runs · 1 limited",
+            "runs": "2 runs",
+            "limited": "1 limited",
             "tokens": "43.5k tokens",
             "cached": "Cached: 900 read, 0 written",
             "cost": "$0.04",
@@ -1343,13 +1400,26 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
         },
         {
             "model": "ollama/qwen",
-            "runs": "1 runs · 0 limited",
+            "runs": "1 run",
+            "limited": "",
             "tokens": "320 tokens",
             "cached": "Cached: 0 read, 0 written",
             "cost": "n/a",
             "resting": "",
         },
     ]
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    list(enumerate(["1 run", "1 ejecución", "1 exécution", "1 Lauf", "1 次运行"])),
+)
+def test_a_model_that_ran_once_says_one_run_in_every_language(language, expected):
+    home = quota_home(FakeQuota(), NON_GO, store=UsageStore())
+    home._translator.select_language(language)
+    home.setUsagePeriod("week")
+
+    assert home.usageRows[1]["runs"] == expected
 
 
 def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
@@ -1360,7 +1430,7 @@ def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
 
     assert home.usagePeriod == "week"
     assert store.since[-1] == datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
-    assert home.usageRows[0]["runs"] == "9 runs · 1 limited"
+    assert home.usageRows[0]["runs"] == "9 runs"
     home.setUsagePeriod("today")
     midnight = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc).astimezone()
     assert store.since[-1] == midnight.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1403,7 +1473,7 @@ def test_tick_never_reads_the_store():
     home._ladders = lambda _store: pytest.fail("the ladders were read on the UI thread")
     home.tick()
     assert (home.headline, home.queue) == ("Waiting · models back at 22:40", 1)
-    assert (home.currentPrNumber, home.nextTaskModel) == (604, "opencode-go/hy4")
+    assert home.nextTaskModels == "hy4"
 
 
 @pytest.fixture

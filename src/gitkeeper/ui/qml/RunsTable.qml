@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property string body: texts.reply === texts.log ? texts.reply || ""
         : [texts.reply, texts.log].filter(Boolean).join("\n\n")
     readonly property var columns: [
-        ["time", 150], ["kind", 70], ["task", 60], ["model", 0], ["result", 120], ["tokens", 70], ["cost", 70]]
+        ["time", 150], ["kind", 70], ["task", 60], ["model", 0], ["result", 150], ["tokens", 70], ["cost", 70]]
 
     function shownText(run, column) {
         return column === "kind" || column === "result" ? t["runs." + column + "." + run[column]] : run[column]

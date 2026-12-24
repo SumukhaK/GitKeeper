@@ -5,6 +5,7 @@ import subprocess
 import threading
 import time
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,7 +49,12 @@ def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
         autopilot=SimpleNamespace(enabled=enabled, review_models=review, worker_models=worker),
         repositories=("SumukhaK/Setu-mobile",),
         required_checks={"SumukhaK/Setu-mobile": ("build", "test")},
+        review_status=frozenset(),
     )
+
+
+def states(rows):
+    return [(row["id"], row["state"]) for row in rows]
 
 
 def fake_run(calls=None, threads=None):
@@ -163,11 +169,11 @@ def test_ladders_start_from_the_config_and_autopilot_follows_it():
     assert view_model.ladderSource == "config.toml"
     assert view_model.autopilotEnabled is True
     assert SettingsViewModel(FakeStore(), make_config(enabled=False)).autopilotEnabled is False
-    assert view_model.reviewModels == [
-        {"id": GO_KIMI, "available": False},
-        {"id": GO_DEEP, "available": False},
+    assert states(view_model.reviewModels) == [
+        (GO_KIMI, "missing"),
+        (GO_DEEP, "missing"),
     ]
-    assert view_model.workerModels == [{"id": GO_GLM, "available": False}]
+    assert states(view_model.workerModels) == [(GO_GLM, "missing")]
 
 
 def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
@@ -176,8 +182,8 @@ def test_saved_ladders_win_over_the_config_and_report_set_in_the_app():
     view_model = SettingsViewModel(store, make_config())
 
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_GLM, "available": False}]
-    assert view_model.workerModels == [{"id": GO_KIMI, "available": False}]
+    assert states(view_model.reviewModels) == [(GO_GLM, "missing")]
+    assert states(view_model.workerModels) == [(GO_KIMI, "missing")]
 
 
 def test_edits_stay_local_until_save():
@@ -206,7 +212,7 @@ def test_save_persists_both_ladders_and_marks_them_set_in_the_app():
     load_catalog(view_model)
 
     assert view_model.catalogModels == [GO_KIMI, GO_GLM, GO_DEEP]
-    assert view_model.reviewModels[0]["available"] is True
+    assert view_model.reviewModels[0]["state"] == "ready"
 
     view_model.addModel("worker", GO_KIMI)
     view_model.save()
@@ -228,7 +234,7 @@ def test_save_shows_the_not_in_plan_error_and_saves_nothing():
 
     assert view_model.validationError == (
         "review_models has opencode-go/rogue, which is not in your model list. Sign in to its "
-        "provider with `opencode auth login`, then Refresh."
+        "provider with `opencode auth login`, then Refresh models."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -241,7 +247,7 @@ def test_save_fails_closed_until_the_catalog_loads():
 
     assert view_model.validationError == (
         "review_models has opencode-go/kimi-k3.1-pro, which is not in your model list. Sign in "
-        "to its provider with `opencode auth login`, then Refresh."
+        "to its provider with `opencode auth login`, then Refresh models."
     )
     assert "autopilot_ladders" not in store.settings
 
@@ -265,6 +271,38 @@ def test_save_rejects_duplicates_and_empty_ladders_with_text():
         "worker_models must be non-empty unique provider/model strings."
     )
     assert "autopilot_ladders" not in store.settings
+
+
+def test_unsaved_changes_are_counted_and_undo_brings_the_saved_lists_back():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+    assert view_model.unsavedChanges == 0
+
+    view_model.moveModel("review", 0, 1)
+    assert view_model.unsavedChanges == 1
+    view_model.addModel("worker", GO_KIMI)
+    assert view_model.unsavedChanges == 2
+    view_model.moveModel("review", 1, -1)
+    assert view_model.unsavedChanges == 1
+    view_model.save()
+    assert view_model.unsavedChanges == 0
+
+    view_model.removeModel("review", 0)
+    view_model.addModel("review", "opencode-go/rogue")
+    view_model.removeModel("worker", 0)
+    view_model.save()
+    assert (view_model.unsavedChanges, view_model.validationError != "") == (3, True)
+    view_model.undoLadders()
+    assert (view_model.unsavedChanges, view_model.validationError) == (0, "")
+    assert {
+        "review": [row["id"] for row in view_model.reviewModels],
+        "worker": [row["id"] for row in view_model.workerModels],
+    } == json.loads(store.get_setting("autopilot_ladders", ""))
+
+    view_model.addModel("review", GO_GLM)
+    view_model.resetToConfig()
+    assert view_model.unsavedChanges == 0
 
 
 def test_reset_to_config_undoes_saved_and_unsaved_ladders():
@@ -311,7 +349,7 @@ def test_catalog_failure_keeps_the_ladders_editable():
     assert view_model.catalogModels == []
     assert view_model.catalogError == "opencode: not logged in"
     assert view_model.ladderSource == "set in the app"
-    assert view_model.reviewModels == [{"id": GO_KIMI, "available": False}]
+    assert states(view_model.reviewModels) == [(GO_KIMI, "missing")]
     assert "model_catalog" not in store.settings
 
 
@@ -751,6 +789,39 @@ def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
     setup.save()
     assert (setup.error, setup.saved) == ("", True)
     assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ()}
+
+
+@pytest.mark.parametrize(
+    ("names", "text"),
+    [
+        (("Lint, test", "build"), '"Lint, test", build'),
+        (("build", "Tests (ubuntu, 3.10)"), "build, Tests (ubuntu, 3.10)"),
+        (("deploy (a (b), c)", "build"), "deploy (a (b), c), build"),
+        (('Say "hi", then stop', "build"), '"Say ""hi"", then stop", build'),
+        (("a (b", "c) d"), '"a (b", c) d'),
+        (('"quoted"', 'say "hi"'), '"""quoted""", say "hi"'),
+    ],
+)
+def test_an_edit_saved_without_a_change_keeps_every_check_name(tmp_path, names, text):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    config = replace(load_config(path), required_checks={"SumukhaK/Setu-mobile": names})
+    view_model = SettingsViewModel(FakeStore(), config, config_path=path, repository_async=False)
+
+    assert view_model.repositories[0]["checks"] == text
+    view_model.addRepository("SumukhaK/Setu-mobile", text)
+
+    assert load_config(path).required_checks == {"SumukhaK/Setu-mobile": names}
+
+
+def test_setup_reads_a_check_name_in_quotes_in_one_piece(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", ' "Lint, test" ,build')
+    setup.save()
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ("Lint, test", "build")}
 
 
 def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):

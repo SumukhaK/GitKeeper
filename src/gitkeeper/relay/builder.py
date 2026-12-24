@@ -176,11 +176,12 @@ def build_once(
 
         head = workspace.head(worktree)
         if head == base_sha:
-            store.record_event(
-                repository, number, "builder_no_commit", f"{model}: {output[-700:]}", at=at
-            )
+            last = (output or "the worker said nothing").splitlines()[-1][:200]
+            status = f"no commit: {last}"
+            detail = f"{status}\n{model}: {output[-700:]}"
+            store.record_event(repository, number, "builder_no_commit", detail, at=at)
             _failed(problems, repository, number, reason="no commit", since=now)
-            return f"no commit: {(output or 'the worker said nothing').splitlines()[-1][:200]}"
+            return status
 
         workspace.push(worktree, branch)
         url = github.create_pull_request(

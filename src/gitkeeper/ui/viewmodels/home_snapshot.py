@@ -8,26 +8,29 @@ from datetime import datetime
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder
+from gitkeeper.relay.prompts import asked_points
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import Problem, RelayStore
-from gitkeeper.ui.viewmodels.review_points import review_points
 
 
 @dataclass(frozen=True)
 class HomeSnapshot:
     active: tuple = ()
-    points: dict[tuple[str, int], int] = field(default_factory=dict)
+    points: dict[tuple[str, int], list[str]] = field(default_factory=dict)
     approved_by: dict[tuple[str, int], str] = field(default_factory=dict)
     focus: tuple[str, int] | None = None
     review: tuple[str, ...] = ()
     worker: tuple[str, ...] = ()
     no_models: bool = False
+    no_build_models: bool = False
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
     failure_problem: Problem | None = None
     # The newest open problem of each blocked pull request that has one.
     blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
+    notify_windows: bool = False
+    notify_limits: bool = False
 
 
 def _build_problem(store, failure) -> Problem | None:
@@ -38,7 +41,9 @@ def _build_problem(store, failure) -> Problem | None:
     return next((problem for problem in problems if problem.source == "build"), None)
 
 
-def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapshot | None:
+def read_snapshot(
+    store, ladders, since: datetime, now: datetime, templates=None
+) -> HomeSnapshot | None:
     """The store's side of Home; None when it can't be read, so the last answer stays."""
     try:
         review, worker = (*(ladders(store) if ladders else ()), (), ())[:2]
@@ -46,11 +51,14 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
             return HomeSnapshot(review=review, worker=worker)
         active = tuple(store.list_active())
         failure = store.last_build_failure()
+        no_review, no_build = (
+            bool(m) and ladder.all_unavailable(m, store) for m in (review, worker)
+        )
         by_pr = {(pr.repository, pr.number): pr for pr in active}
         return HomeSnapshot(
             active=active,
             points={
-                key: review_points(store.get_prompt(*key) or "")
+                key: asked_points(store.get_prompt(*key) or "", (templates or {}).get(key[0], {}))
                 for key, pr in by_pr.items()
                 if pr.phase is Phase.changes_requested
             },
@@ -62,7 +70,8 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
             focus=store.focus_pr(),
             review=review,
             worker=worker,
-            no_models=any(m and ladder.all_unavailable(m, store) for m in (review, worker)),
+            no_models=no_review or no_build,
+            no_build_models=no_build,
             resting=store.resting_models(now),
             failure=failure,
             failure_problem=_build_problem(store, failure),
@@ -73,6 +82,8 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
                 for problem in store.problems(repository=repository, number=number)[:1]
             },
             usage={row.model: row for row in store.usage_since(since)},
+            notify_windows=store.get_setting("notify.windows", "true") == "true",
+            notify_limits=store.get_setting("notify.limits", "false") == "true",
         )
     except (sqlite3.Error, QueueError, ValueError):
         return None

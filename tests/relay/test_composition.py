@@ -25,11 +25,13 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import TaskCandidate
+from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app as ui_app
 from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.viewmodels.home_snapshot import HomeSnapshot
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 
 REPO = "SumukhaK/Setu-mobile"
@@ -38,10 +40,17 @@ SHA = "a" * 40
 API = "https://api.github.com"
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _application():
+    """Signals from a worker thread arrive only while an application exists."""
+    return QApplication.instance() or QApplication([])
+
+
 @pytest.fixture(autouse=True)
-def _no_real_log(monkeypatch):
-    """main() never writes to the developer's own log."""
+def _no_real_data(monkeypatch, tmp_path):
+    """main() never touches the developer's own log or lock."""
     monkeypatch.setattr("gitkeeper.__main__._start_log", lambda: None)
+    monkeypatch.setattr("gitkeeper.__main__.data_dir", lambda: tmp_path)
 
 
 @pytest.fixture
@@ -111,6 +120,21 @@ def test_composition_composes_every_configured_repository(tmp_path):
             assert store.list_active() == []
     finally:
         store.close()
+
+
+def test_what_home_reads_reaches_the_notifications_but_not_what_was_true_at_the_start(relay):
+    config, store = relay
+    store.put(PrRecord(REPO, 7, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "Old"))
+    with closing(
+        compose(config, github=github_client(), store=store, reviews_async=False)
+    ) as composed:
+        told = []
+        composed.notifier.wanted.connect(lambda text, *_: told.append(text))
+        old = PrRecord(REPO, 7, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "Old")
+        new = PrRecord(REPO, 8, SHA, Phase.ready_to_merge, 0, 0, SHA, None, "New")
+        composed.home.snapshot_read.emit(HomeSnapshot(active=(old, new), notify_windows=True))
+
+    assert [text.split()[0] for text in told] == ["#8"]
 
 
 def test_composition_polls_once_and_exposes_live_reviews(relay):
@@ -756,7 +780,7 @@ def test_a_merge_seen_by_the_poller_is_logged_in_the_activity_log(relay):
     github = github_client()
     github.list_open_pull_requests.return_value = []
     github.get_pr_details.return_value = Mock(
-        title="Merged PR", is_open=False, is_merged=True, is_draft=False
+        title="Merged PR", is_open=False, is_merged=True, is_draft=False, closed_at=""
     )
 
     with closing(
@@ -941,6 +965,8 @@ def test_entry_point_starts_composition_exposes_reviews_and_always_closes(monkey
         queue_view_model=composition.queue,
         store=composition.store,
         translator=composition.translator,
+        instance=ANY,
+        notifier=composition.notifier,
     )
     assert order.mock_calls == [call.stop_all(), call.close()]
 
@@ -962,6 +988,7 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
         "setup_view_model": setup,
         "store": ANY,
         "translator": ANY,
+        "instance": ANY,
     }
 
     path.write_text("not = [valid", encoding="utf-8")
@@ -1013,6 +1040,7 @@ def test_first_run_survives_a_store_that_cannot_open(monkeypatch, tmp_path, fail
         "setup_view_model": setup,
         "store": None,
         "translator": ANY,
+        "instance": ANY,
     }
 
 
@@ -1213,19 +1241,23 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
 
 
 def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+    def phases(app):
+        return [record.phase for record in app.home._data.active]
+
     config, store = relay
     store.put(PrRecord(REPO, 19, SHA, Phase.ci_pending, 0, 0, None, None))
     with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
-        qtbot.waitUntil(lambda: app.home.currentPhase == "review_needed")
+        qtbot.waitUntil(lambda: phases(app) == [Phase.review_needed])
         store.put(PrRecord(REPO, 19, SHA, Phase.ready_to_merge, 1, 0, SHA, None))
         app.refresh()  # What a poll without a status line does.
-        qtbot.waitUntil(lambda: app.home.currentPhase == "ready_to_merge")
+        qtbot.waitUntil(lambda: phases(app) == [Phase.ready_to_merge])
         app.settings._catalog = ["opencode-go/new", *app.settings._review]
         app.settings._worker = ["opencode-go/new"]
         app.settings.save()
-        qtbot.waitUntil(lambda: app.home.nextTaskModel == "opencode-go/new")
+        qtbot.waitUntil(lambda: app.home.nextTaskModels == "new")
         app.settings.resetToConfig()
-        qtbot.waitUntil(lambda: app.home.nextTaskModel == config.autopilot.worker_models[0])
+        first = short_name(config.autopilot.worker_models[0])
+        qtbot.waitUntil(lambda: app.home.nextTaskModels.startswith(first))
 
 
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):

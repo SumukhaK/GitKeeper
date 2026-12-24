@@ -1,7 +1,7 @@
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +22,7 @@ from PySide6.QtCore import (
     QUrl,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QAccessible, QColor, QFontMetricsF, QGuiApplication, QWheelEvent
+from PySide6.QtGui import QAccessible, QColor, QFont, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
+from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
@@ -88,6 +89,7 @@ def load_main_window(
     home_next_task=None,
     problems=None,
     queue_view_model=None,
+    notifier=None,
 ):
     application = QApplication.instance() or QApplication([])
     config = settings_config or make_config(enabled=True)
@@ -121,6 +123,7 @@ def load_main_window(
     context.setContextProperty("appSetupViewModel", setup_view_model)
     context.setContextProperty("appProblemsViewModel", problems)
     context.setContextProperty("appQueueViewModel", queue_view_model)
+    context.setContextProperty("appNotifier", notifier)
     translator = translator or Translator()
     translator.setParent(engine)
     context.setContextProperty("i18n", translator)
@@ -197,6 +200,86 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     assert stage.property("roaming") is False
     assert fox.property("x") == 0
     assert prey.property("opacity") == 0
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("state", "auth", "text", "tone", "slot"),
+    [
+        ("working", "signed_in", "Stop", "secondary", "stop"),
+        ("paused", "signed_in", "Start", "primary", "start"),
+        ("auth_needed", "signed_out", "Sign in", "primary", "checkAuth"),
+    ],
+)
+def test_the_status_line_has_exactly_one_button(state, auth, text, tone, slot):
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    home._state, home._auth = state, auth
+    home.tick()
+    application.processEvents()
+
+    line = find_control(window, "homeStatusStage").parentItem()
+    buttons = [i for i in visual_children(line) if i.inherits("QQuickButton") and i.isVisible()]
+    assert [(b.property("text"), b.property("tone")) for b in buttons] == [(text, tone)]
+    assert buttons[0].property("slotName") == slot
+    font = find_control(window, "homeStatus").property("font")
+    assert (font.pixelSize(), font.weight()) == (20, 600)
+    engine.deleteLater()
+
+
+def test_no_text_on_home_is_smaller_than_12_px():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
+    home = window._home_view_model
+    home._auth_failures = 2
+    home._status_map = {"account": "Octo-Dev"}
+    home._builder_card = home._builder_card | MERGE_CARD
+    home.append("INFO", "Autopilot off.")
+    application.processEvents()
+    small = {
+        (item.objectName(), item.property("text"), item.property("font").pixelSize())
+        for item in visual_children(find_control(window, "handscrollPanel"))
+        if item.isVisible() and item.property("text") and item.property("font").pixelSize() < 12
+    }
+    assert small == set()
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("cards", "state", "color"),
+    [
+        (("needsYou", "problem"), "working", "#ec7b70"),
+        (("none", "needsYou"), "working", "#e4633f"),
+        (("none", "none"), "auth_needed", "#ec7b70"),
+        (("none", "none"), "paused", "#6a665e"),
+    ],
+)
+def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color):
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    home._state = state
+    home._builder_card, home._reviewer_card = ({"edge": edge} for edge in cards)
+    home.changed.emit()
+    mark = find_control(window, "homeStatusDot").parentItem()
+    assert mark.property("tint").name() == color
+    engine.deleteLater()
+
+
+def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request():
+    application, engine, window, settings, _ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    parts = [find_control(window, f"homeStatus{part}") for part in ("Dot", "Ring", "Spin")]
+    dot, ring = parts[:2]
+    spin = window.findChild(QObject, "homeStatusSpin")
+    assert (dot.width(), dot.isVisible(), ring.isVisible()) == (12, True, False)
+
+    home = window._home_view_model
+    home._reviewer_card = home._reviewer_card | {"edge": "working"}
+    home.changed.emit()
+    assert (dot.isVisible(), ring.isVisible(), spin.property("running")) == (False, True, True)
+    settings.set_motion_preference("reduced")
+    assert (ring.isVisible(), spin.property("running")) == (True, False)
     engine.deleteLater()
 
 
@@ -349,6 +432,7 @@ def test_home_checks_the_next_task_again_only_while_active_and_not_building():
     application.processEvents()
     assert timer.property("running") is True
 
+    home._next_task_value = next_task_card_task(306)
     for builder_state, running in (("starting", False), ("running", False), ("failed", True)):
         home._builder_state = builder_state
         home.changed.emit()
@@ -375,7 +459,7 @@ def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
 
     show_next_task(window, next_task_card_task(307))
     application.processEvents()
-    assert "306" in find_control(window, "nextTaskDialogText").property("text")
+    assert find_control(window, "nextTaskDialogTitle").property("text") == "Build Setu-mobile #306?"
     click(window, "nextTaskDialogStart")
     assert started == [306]
     engine.deleteLater()
@@ -390,7 +474,7 @@ def test_next_task_start_requires_confirmation():
 
     press(window, "builderCard", "Primary")
     assert dialog.property("visible") is True
-    assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
+    assert find_control(window, "nextTaskDialogModel").property("text") == "worker-x"
     click(window, "nextTaskDialogCancel")
     assert dialog.property("visible") is False
 
@@ -400,22 +484,51 @@ def test_next_task_start_requires_confirmation():
     engine.deleteLater()
 
 
-def test_next_task_dialog_reads_as_an_indigo_handscroll():
-    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+def test_the_builder_dialog_is_a_plain_sheet_with_four_facts():
+    ladders = (("review",), ("x/hy4", "x/qwen3.7-plus"))
+    application, engine, window, *_ = load_main_window(quota_ladders=ladders)
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
-    application.processEvents()
     press(window, "builderCard", "Primary")
+    shown = {
+        name: find_control(window, f"nextTaskDialog{name}").property("text")
+        for name in ("Seal", "Title", "Task", "Model", "Branch", "Result", "Cancel", "Start")
+    }
+    assert shown == {
+        "Seal": "建",
+        "Title": "Build Setu-mobile #306?",
+        "Task": "AT-07 · Connected desktops",
+        "Model": "hy4, then qwen3.7-plus",
+        "Branch": "feature/AT-07-connected-desktops",
+        "Result": "One PR. It never merges by itself.",
+        "Cancel": "Cancel",
+        "Start": "Start builder",
+    }
+    sheet = find_control(window, "nextTaskDialogSheet")
+    assert (sheet.property("color").name(), sheet.property("radius")) == ("#1e1e1c", 14)
+    engine.deleteLater()
 
+
+def test_the_builder_dialog_starts_on_cancel_and_esc_returns_to_the_opener():
+    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+    window.findChild(QObject, "foxPetButton").click()
+    window._home_view_model._state = "working"
+    show_next_task(window, next_task_card_task())
+    started = []
     dialog = find_control(window, "nextTaskDialog")
-    assert dialog.property("visible") is True
-    assert find_control(window, "nextTaskBuilderTitleText").property("text") == dialog.property(
-        "title"
-    )
-    assert find_control(window, "nextTaskBuilderHankoText").property("text") == "建"
-    start = find_control(window, "nextTaskDialogStart")
-    assert start.property("fill").name() == "#4f7cc9"
-    assert start.property("foreground").name() == "#f4f7fd"
+    dialog.startRequested.connect(lambda *task: started.append(task))
+    opener = card_part(window, "builderCard", "Primary")
+    opener.forceActiveFocus()
+
+    for key in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        QTest.qWait(200)
+        assert window.activeFocusItem().objectName() == "nextTaskDialogCancel"
+        QTest.keyClick(window, key)
+        QTest.qWait(50)
+        assert dialog.property("visible") is False
+        assert window.activeFocusItem() == opener
+        assert started == []
     engine.deleteLater()
 
 
@@ -473,7 +586,7 @@ def why(request, tmp_path):
         reviews._store.problems.side_effect = store.problems
         reviews.refresh()
         window.findChild(QObject, "reviewsTabButton").click()
-        application.processEvents()
+        QTest.qWait(50)
         return find_control(window, "reviewsWhy309Button")
 
     yield SimpleNamespace(button=button, store=store, problems=problems, window=window)
@@ -525,7 +638,8 @@ def test_settings_shows_the_current_version():
     window.findChild(QObject, "settingsTabButton").click()
     application.processEvents()
 
-    assert find_control(window, "settingsVersion").property("text") == "GitKeeper v0.1.4"
+    status = find_control(window, "settingsUpdateStatus").property("text")
+    assert status == "v0.1.4 · Not checked yet."
     engine.deleteLater()
 
 
@@ -574,6 +688,69 @@ def test_pet_keeps_its_own_space_in_the_home_layout():
         assert not fox_box.intersects(text.mapRectToScene(text.boundingRect()))
 
 
+def test_the_title_bar_is_one_calm_line():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    account = find_control(window, "panelAccount")
+    assert account.isVisible() is False
+    home._status_map = {"account": "Octo-Dev"}
+    home.changed.emit()
+    application.processEvents()
+
+    font = find_control(window, "panelBrandText").property("font")
+    assert (font.pixelSize(), font.weight(), font.letterSpacing()) == (14, 600, 0)
+    assert font.capitalization() == QFont.Capitalization.MixedCase
+    assert (account.property("text"), account.isVisible()) == ("Octo-Dev", True)
+    home._next_task_value = next_task_card_task()
+    home._builder_state, home._state, home._auth = "running", "working", "signed_out"
+    home.changed.emit()
+    assert account.isVisible() is False, "nobody is signed in, also while a run ends"
+    home._builder_state, home._auth = "idle", "signed_in"
+    home.changed.emit()
+    application.processEvents()
+    names = ["foxLogoMark", "homeTabButton", "reviewsTabButton", "settingsTabButton"]
+    items = [find_control(window, n) for n in [*names, "panelAccount", "handscrollAutopilotSwitch"]]
+    boxes = [item.mapRectToScene(item.boundingRect()) for item in items]
+    assert [box.left() for box in boxes] == sorted(box.left() for box in boxes)
+    assert max(box.center().y() for box in boxes) - min(box.center().y() for box in boxes) <= 1
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("width", [720, 899, 900])
+def test_the_title_bar_fits_in_every_language(width):
+    translator = Translator()
+    _, _, window, reviews = open_reviews(translator=translator)
+    window._home_view_model._status_map = {"account": "a-login-name-of-25-letters"}
+    window._home_view_model.changed.emit()
+    reviews._items = [reviews.items[0] | {"owner": "you", "pr_number": n} for n in range(12)]
+    reviews.changed.emit()
+    window.resize(width, 700)
+    close = find_control(window, "handscrollCloseButton")
+    for language in range(5):
+        translator.select_language(language)
+        QTest.qWait(30)
+        assert close.mapRectToScene(close.boundingRect()).right() <= width - 20
+    assert find_control(window, "reviewsTabButton").property("badge") == "12"
+    assert find_control(window, "panelAccount").isVisible() is (width >= 900)
+
+    flexible = find_control(window, "panelAccount" if width >= 900 else "panelBrandText")
+    window._home_view_model._status_map = {"account": "octo"}
+    window._home_view_model.changed.emit()
+    QTest.qWait(30)
+    assert flexible.property("truncated") is False, "Chinese leaves room for the whole text"
+    window._home_view_model._status_map = {"account": "a-login-name-of-25-letters"}
+    window._home_view_model.changed.emit()
+    QTest.qWait(30)
+
+    # A wider font, or longer words: the text that can give way does, and Close stays inside.
+    tab, before = find_control(window, "settingsTabButton"), flexible.width()
+    while flexible.width() >= before:
+        tab.setProperty("text", tab.property("text") + "n")
+        QTest.qWait(10)
+        assert close.mapRectToScene(close.boundingRect()).right() <= width - 20
+
+
 def test_panel_header_carries_the_fox_logo_beside_the_wordmark():
     _, _, window, _ = open_reviews()
 
@@ -620,7 +797,7 @@ def find_control(window, object_name):
     return visual if visual is not None else window.findChild(QObject, object_name)
 
 
-def open_reviews(phase=Phase.review_needed, **kwargs):
+def open_reviews(phase=Phase.review_needed, more=False, **kwargs):
     application, engine, window, _, reviews = load_main_window(review_phase=phase, **kwargs)
     window.findChild(QObject, "foxPetButton").click()
     window.findChild(QObject, "reviewsTabButton").click()
@@ -628,7 +805,14 @@ def open_reviews(phase=Phase.review_needed, **kwargs):
     application.processEvents()
     window._qml_engine = engine
     window._reviews_view_model = reviews
+    if more:
+        click(window, "reviewMore56Button")
     return application, engine, window, reviews
+
+
+def chip(window, number=56):
+    """The state of a row, in the words a screen reader says."""
+    return find_control(window, f"reviewsItem{number}").property("accessibleLabel").split(", ")[1]
 
 
 def click(window, object_name):
@@ -644,7 +828,7 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     application.processEvents()
 
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
-    names = ("homeStart", "homeStop", "homeAuth", "homeActivity", "homeStatus")
+    names = ("homeAction", "homeActivity", "homeStatus")
     controls = [find_control(window, name) for name in names]
     assert all(controls) and all(
         c.property("accessibleLabel") or c.property("text") for c in controls
@@ -684,8 +868,8 @@ def test_opening_a_pr_from_home_ends_on_reviews_with_it_on_top(qtbot):
     assert pages.property("currentIndex") == 1
     assert reviews.focusPr == f"{REPO}#56"
     # The list draws its cards at the next frame.
-    qtbot.waitUntil(lambda: find_control(window, "reviewsFocusChip56") is not None)
-    assert find_control(window, "reviewsFocusChip56").property("visible") is True
+    qtbot.waitUntil(lambda: find_control(window, "reviewsFocus56") is not None)
+    assert find_control(window, "reviewsFocus56").property("visible") is True
     engine.deleteLater()
 
 
@@ -727,9 +911,7 @@ def open_home_quota(
 def test_home_quota_panel_names_meters_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
-    assert find_control(window, "quotaPanel").property("stacked") is False
-    assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
-    assert find_control(window, "usageHeader").property("text") == "GitKeeper usage"
+    assert find_control(window, "usageHeader").property("text") == "Usage"
     assert find_control(window, "quotaGoCard").property("visible") is True
     expected = (
         ("32% used", "resets "),
@@ -762,8 +944,8 @@ def test_the_go_plan_comes_first_and_shows_every_meter_without_scrolling():
         item = find_control(window, name)
         return item.mapRectToScene(item.boundingRect())
 
-    # quotaBody is the clipping ScrollView, so its rectangle is what the owner sees.
-    assert find_control(window, "quotaBody").property("contentItem").property("contentY") == 0
+    # quotaBody clips and scrolls, so its rectangle is what the owner sees.
+    assert find_control(window, "quotaBody").property("contentY") == 0
     body = scene("quotaBody")
     for index in range(3):
         meter = scene(f"quotaMeter{index}")
@@ -795,16 +977,145 @@ def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
     engine.deleteLater()
 
 
-def test_home_quota_panel_stacks_above_the_log_when_narrow():
-    application, engine, window, *_ = open_home_quota()
+def test_the_usage_panel_has_one_line_per_meter_and_model():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     panel = find_control(window, "quotaPanel")
-    log = find_control(window, "homeActivity")
-    assert panel.property("stacked") is False
-    window.setWidth(700)
+    assert (panel.property("color").name(), panel.property("radius")) == ("#161615", 12)
+    labels = [find_control(window, f"quotaLabel{i}").property("text") for i in range(3)]
+    assert labels == ["OpenCode Go, 5h", "week", "month"]
+    assert find_control(window, "quotaValue2").property("text") == "61% used · resets 1 Jan"
+    assert find_control(window, "usageValue0").property("text") == "2 runs · $0.04"
+    assert "1 limited" in find_control(window, "usageRow0").property("accessibleLabel")
+    assert find_control(window, "usageEmpty").isVisible() is False
+    order = ("quotaMeter2", "usageRow0", "usageRow1", "usageNote")
+    tops = [find_control(window, n).mapToScene(QPointF(0, 0)).y() for n in order]
+    assert tops == sorted(tops)
+    engine.deleteLater()
+
+
+def test_a_period_without_runs_offers_the_other_one():
+    application, engine, window, *_ = open_home_quota()
+    assert find_control(window, "usageEmpty").isVisible() is True
+    for text, period in (("7 days", "week"), ("Today", "today")):
+        assert find_control(window, "usageOther").property("text") == text
+        click(window, "usageOther")
+        assert window._home_view_model.usagePeriod == period
+    engine.deleteLater()
+
+
+def test_activity_and_usage_are_equally_high_side_by_side():
+    application, engine, window, *_ = open_home_quota()
+    window.resize(1100, 760)
+    QTest.qWait(50)
+    log, usage = (find_control(window, name) for name in ("homeActivityPanel", "quotaPanel"))
+    assert log.height() == usage.height() > 300
+    assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
+    assert (log.property("color").name(), log.property("radius")) == ("#161615", 12)
+    window.resize(720, 620)  # The narrowest window: still side by side, and nothing is cut off.
+    QTest.qWait(50)
+    assert log.height() == usage.height() and log.x() < usage.x()
+    page = find_control(window, "homePage")
+    assert log.mapToItem(page, QPointF(0, log.height())).y() <= page.height()
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_every_meter_says_its_reset_in_full_in_a_narrow_window(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    window.resize(720, 700)
+    body = find_control(window, "quotaBody")
+    names = [f"quota{part}{index}" for index in range(3) for part in ("Label", "Value")]
+
+    def whole(name):
+        text = find_control(window, name)
+        right = text.mapRectToItem(body, text.boundingRect()).right()
+        room = text.width() >= text.property("contentWidth") and right <= body.width()
+        return room and not text.property("truncated")
+
+    for _ in range(100):  # The layout may take a few frames to settle.
+        QTest.qWait(20)
+        if all(map(whole, names)):
+            break
+    assert [name for name in names if not whole(name)] == []
+    engine.deleteLater()
+
+
+def test_the_wheel_over_the_usage_panel_scrolls_home():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
+    window.resize(720, 500)
+    QTest.qWait(50)
+    page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
+    assert page.property("contentY") == 0
+    for _ in range(20):
+        point = body.mapToScene(QPointF(body.width() / 2, 10))
+        event = QWheelEvent(
+            point,
+            window.mapToGlobal(point),
+            QPoint(),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        application.sendEvent(window, event)
+        QTest.qWait(20)
+    assert page.property("contentY") > 0
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("code", ["en", "fr", "de"])
+def test_the_last_control_on_home_can_be_reached_in_the_smallest_window(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    page, refresh = (find_control(window, name) for name in ("homePage", "quotaRefresh"))
+
+    def lower_edge():
+        return refresh.mapToItem(page, QPointF(0, refresh.height())).y()
+
+    window.resize(1100, 760)
+    QTest.qWait(50)
+    assert page.property("interactive") is False and lower_edge() <= page.height()
+
+    window.resize(720, 500)
+    QTest.qWait(50)
+    assert page.property("interactive") is True and lower_edge() > page.height()
+    page.setProperty("contentY", page.property("contentHeight") - page.height())
+    assert lower_edge() <= page.height()
+    engine.deleteLater()
+
+
+def test_activity_rows_say_when_who_and_what():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    assert find_control(window, "homeActivityEmpty").isVisible() is True
+
+    home.append("OK", "Builder: opened PR 606")
+    home.append("INFO", "#606: approved by step-5")
+    home.append("INFO", "Autopilot off.")
     application.processEvents()
-    assert panel.property("stacked") is True
-    assert panel.property("y") < log.property("y")
-    assert panel.property("y") + panel.property("height") <= log.property("y")
+    assert find_control(window, "homeActivityEmpty").isVisible() is False
+    rows = [find_control(window, f"homeActivityRow{index}") for index in range(3)]
+    texts = [[label.property("text") for label in row.childItems()[:3]] for row in rows]
+    assert [text[1:] for text in texts] == [
+        ["Builder", "opened PR 606"],
+        ["Reviewer", "#606: approved by step-5"],
+        ["GitKeeper", "Autopilot off."],
+    ]
+    colors = [row.childItems()[2].property("color").name() for row in rows]
+    assert colors == ["#9dbb86", "#a9a398", "#ece7dc"]  # passed, older, newest
+    engine.deleteLater()
+
+
+def test_empty_activity_offers_the_queue():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    asked = []
+    find_control(window, "homePage").queueRequested.connect(lambda: asked.append(True))
+    click(window, "homeActivityQueue")
+    assert asked == [True]
     engine.deleteLater()
 
 
@@ -832,8 +1143,8 @@ def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
 def test_quota_and_activity_text_use_readable_sizes():
     application, engine, window, *_ = open_home_quota()
 
-    assert find_control(window, "quotaHeader").property("font").pixelSize() >= 11
-    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 10
+    assert find_control(window, "quotaValue0").property("font").pixelSize() >= 12
+    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 12
     assert find_control(window, "homeActivity").property("height") > 0
     engine.deleteLater()
 
@@ -904,9 +1215,8 @@ def test_reviews_page_exposes_named_pr_controls():
     assert window.findChild(QObject, "reviewsTabButton").property("text") == "Reviews"
     for object_name in (
         "reviewsItem56",
-        "reviewsRepository56",
         "reviewsTitle56",
-        "reviewsPhase56",
+        "reviewsStatusLine56",
         "reviewPacket56Button",
         "reviewVerdict56Input",
         "reviewVerdictRecord56Button",
@@ -914,24 +1224,8 @@ def test_reviews_page_exposes_named_pr_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
-    assert find_control(window, "reviewsRepository56").property("text").startswith(REPO)
-    assert find_control(window, "reviewsTitle56").property("text") == "Add fox pet"
+    assert find_control(window, "reviewsTitle56").property("text") == "#56 · Add fox pet"
     assert find_control(window, "reviewsItem56").property("width") > 0
-
-
-def test_reviews_row_shows_the_last_autopilot_model_when_set():
-    application, _, window, reviews = open_reviews()
-    line = find_control(window, "reviewsLastModel56")
-    assert line is not None
-    assert line.property("visible") is False
-
-    reviews._store.last_model.return_value = "opencode-go/kimi-k3.1-pro"
-    assert reviews.refresh() is True
-    application.processEvents()
-
-    line = find_control(window, "reviewsLastModel56")
-    assert line.property("text") == "Last autopilot model: kimi-k3.1-pro"
-    assert line.property("visible") is True
 
 
 def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
@@ -939,7 +1233,7 @@ def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
     reviews._store.focus_pr.return_value = (REPO, 56)
     assert reviews.refresh() is True
     application.processEvents()
-    assert find_control(window, "reviewsFocusChip56").property("visible") is True
+    assert find_control(window, "reviewsFocus56").property("visible") is True
 
     reviews._store.focus_pr.return_value = (REPO, 99)
     assert reviews.refresh() is True
@@ -948,7 +1242,7 @@ def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
 
 
 def test_awaiting_verdict_card_offers_re_review_and_returns_to_the_queue():
-    application, _, window, reviews = open_reviews(Phase.awaiting_verdict)
+    application, _, window, reviews = open_reviews(Phase.awaiting_verdict, more=True)
     button = find_control(window, "reviewReReview56Button")
     assert button is not None and button.property("visible") is True
     assert button.property("text") == "Re-review"
@@ -958,14 +1252,14 @@ def test_awaiting_verdict_card_offers_re_review_and_returns_to_the_queue():
 
     click(window, "reviewReReview56Button")
 
-    assert find_control(window, "reviewsPhase56").property("text") == "review needed"
+    assert chip(window) == "review needed"
     assert find_control(window, "reviewReReview56Button").property("visible") is False
     assert reviews.items[0]["phase"] == "review_needed"
     application.processEvents()
 
 
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
-    application, _, window, _ = open_reviews()
+    application, _, window, _ = open_reviews(more=True)
     click(window, "reviewPacket56Button")
     copied = application.clipboard().text()
     assert copied.startswith("Review this:\n")
@@ -973,7 +1267,7 @@ def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
     assert f"head {HEAD}" in copied
     assert "+ fox spirit" in copied
     assert find_control(window, "reviewCopyFeedback56").property("text") == "Copied"
-    assert find_control(window, "reviewsPhase56").property("text") == "awaiting verdict"
+    assert chip(window) == "awaiting verdict"
     assert find_control(window, "reviewVerdict56Input").property("visible") is True
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is True
 
@@ -999,7 +1293,7 @@ def test_review_copied_label_does_not_carry_over_to_the_next_step():
     find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
     click(window, "reviewVerdictRecord56Button")
 
-    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
+    assert chip(window) == "ready to merge"
     assert find_control(window, "reviewCopyFeedback56").property("text") == ""
 
 
@@ -1007,7 +1301,7 @@ def test_changes_requested_verdict_can_copy_returned_worker_prompt():
     application, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
     click(window, "reviewVerdictRecord56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "changes requested"
+    assert chip(window) == "changes requested"
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     prompt = find_control(window, "reviewWorkerPrompt56Text")
     expected = "Fix PR 56 on feature/fox: Fix the fox."
@@ -1023,14 +1317,14 @@ def test_approval_refreshes_ready_to_merge_controls():
     _, _, window, _ = open_reviews(Phase.awaiting_verdict)
     find_control(window, "reviewVerdict56Input").setProperty("text", APPROVE)
     click(window, "reviewVerdictRecord56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
+    assert chip(window) == "ready to merge"
     assert find_control(window, "reviewVerdictRecord56Button").property("visible") is False
     assert find_control(window, "reviewMerge56Button").property("visible") is True
     assert find_control(window, "reviewMerge56Button").property("enabled") is True
 
 
 def test_long_verdict_wraps_and_scrolls_with_wheel_and_keyboard():
-    application, _, window, _ = open_reviews(Phase.awaiting_verdict)
+    application, _, window, _ = open_reviews(Phase.awaiting_verdict, more=True)
     verdict = find_control(window, "reviewVerdict56Input")
     box = find_control(window, "reviewVerdict56Scroll")
     view = box.property("contentItem")
@@ -1071,7 +1365,9 @@ def test_long_verdict_wraps_and_scrolls_with_wheel_and_keyboard():
 
 def test_stored_worker_prompt_is_copyable_without_a_current_session_verdict():
     expected = "Fix the request stored before this session."
-    application, _, window, _ = open_reviews(Phase.changes_requested, review_worker_prompt=expected)
+    application, _, window, _ = open_reviews(
+        Phase.changes_requested, more=True, review_worker_prompt=expected
+    )
     prompt = find_control(window, "reviewWorkerPrompt56Text")
     assert prompt.property("text") == expected
     copy_button = find_control(window, "reviewWorkerPrompt56Button")
@@ -1105,9 +1401,6 @@ def test_merge_requires_confirmation_and_preserves_head_sha_validation():
     click(window, "reviewMerge56Button")
     dialog = find_control(window, "reviewMergeDialog")
     assert dialog.property("visible") is True
-    merge_sha_text = find_control(window, "reviewMergeHeadShaText").property("text")
-    assert f"reviewed head SHA: {HEAD}" in merge_sha_text
-    assert "unavailable" not in merge_sha_text
     assert not reviews_view_model._github.merge_pull_request.called
     click(window, "reviewMergeCancel56Button")
     assert dialog.property("visible") is False
@@ -1152,7 +1445,6 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
         assert merge.property("enabled") is False
         assert merge.property("text") == "Merging…"
         assert find_control(window, "reviewsItem56").property("opacity") < 1
-        assert find_control(window, "reviewsPhase56").property("text") == "Merging…"
         assert reviews.merge(REPO, 56) is False
     finally:
         release.set()
@@ -1164,9 +1456,9 @@ def test_running_merge_disables_the_card_until_it_is_refused(monkeypatch):
     assert calls == [56]
     merge = find_control(window, "reviewMerge56Button")
     assert merge.property("enabled") is True
-    assert merge.property("text") == "Merge"
+    assert merge.property("text") == "Review and merge"
     assert find_control(window, "reviewsItem56").property("opacity") == 1
-    assert find_control(window, "reviewsPhase56").property("text") == "ready to merge"
+    assert chip(window) == "ready to merge"
     assert find_control(window, "reviewsErrorText").property("text") == str(MergeRefused())
 
 
@@ -1193,16 +1485,58 @@ def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
     assert reviews.busyActions == {}
 
 
-def test_merge_dialog_reads_as_a_ninja_scroll():
-    _, _, window, _ = open_reviews(Phase.ready_to_merge)
-    click(window, "reviewMerge56Button")
+MERGE_CARD = {"number": 606, "seal": "GK", "model": "step-5", "modelNote": "note", "timer": "0:21"}
+MERGE_FACTS = {
+    "Seal": "合",
+    "Title": "Merge #56 into develop?",
+    "Change": "Add fox pet",
+    "Review": "Approved in round 2",
+    "Ci": "2 of 2 checks passed",
+    "Commit": "aaaaaaa, the one that was reviewed",
+}
 
-    assert find_control(window, "reviewMergeDialog").property("title") == "Confirm merge"
-    assert find_control(window, "reviewMergeTitleText").property("text") == "Confirm merge"
-    assert find_control(window, "reviewMergeHankoText").property("text") == "忍"
-    confirm = find_control(window, "reviewMergeConfirm56Button")
-    assert confirm.property("fill").name() == "#e0432f"
-    assert confirm.property("foreground").name() == "#f8f4ec"
+
+def merge_dialog_texts(window):
+    return {n: find_control(window, f"reviewMergeDialog{n}").property("text") for n in MERGE_FACTS}
+
+
+def test_the_merge_dialog_is_a_plain_sheet_with_four_facts():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    click(window, "reviewMerge56Button")
+    assert merge_dialog_texts(window) == MERGE_FACTS
+    assert find_control(window, "reviewMergeConfirm56Button").property("text") == "Merge"
+    assert find_control(window, "reviewMergeDialogSheet").property("radius") == 14
+    click(window, "reviewMergeCancel56Button")
+
+    for checks, line in ((0, "No required checks, your choice"), (1, "1 check passed")):
+        known = {"base": "", "approvedBy": "step-5", "round": 1, "checks": checks}
+        reviews._items = [reviews.items[0] | {"merge": known}]
+        reviews.changed.emit()
+        click(window, "reviewMerge56Button")
+        assert merge_dialog_texts(window) == MERGE_FACTS | {
+            "Title": "Merge #56?",
+            "Review": "Approved by step-5 in round 1",
+            "Ci": line,
+        }
+        click(window, "reviewMergeCancel56Button")
+
+
+def test_esc_closes_the_merge_dialog_without_merging():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    find_control(window, "reviewMerge56Button").forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    QTest.qWait(200)
+    assert window.activeFocusItem().objectName() == "reviewMergeCancel56Button"
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+    QTest.qWait(50)
+    assert find_control(window, "reviewMergeDialog").property("visible") is False
+    assert not reviews._github.merge_pull_request.called
+
+
+def test_no_scroll_drawing_is_left_in_the_app():
+    qml = Path(__file__).parents[2] / "src/gitkeeper/ui/qml"
+    text = "".join(path.read_text(encoding="utf-8") for path in qml.rglob("*.qml"))
+    assert "Georgia" not in text and "fibres" not in text and "Rollers" not in text
 
 
 def test_blocked_review_can_be_reset_from_the_page():
@@ -1346,9 +1680,9 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
 SETTINGS_SECTIONS = {
     "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
     "repositories": ("settingsRepositories",),
-    "notifications": ("settingsNoNotifications",),
+    "notifications": ("settingsNotifications",),
     "general": (
-        "settingsVersion",
+        "settingsGeneral",
         "settingsLanguage",
         "settingsMotionPreference",
         "settingsUpdates",
@@ -1434,12 +1768,11 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
-    for object_name in ("settingsReviewAddLabel", "settingsWorkerAddLabel"):
-        add_label = find_control(window, object_name)
-        assert add_label is not None, object_name
-        assert add_label.property("visible") is True, object_name
-        assert add_label.property("text") == "Add model", object_name
-    assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
+    for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
+        assert find_control(window, object_name).property("displayText") == "Add model"
+    assert find_control(window, "settingsReviewState0").property("text") == "Ready"
+    name = find_control(window, "settingsReviewName1").property("accessibleLabel")
+    assert name == f"2. {GO_DEEP}"
     engine.deleteLater()
 
 
@@ -1447,10 +1780,7 @@ def test_go_key_controls_are_masked_named_and_save_the_key():
     application, engine, window, settings = open_settings()
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
-    assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go"
-    assert find_control(window, "settingsGoKeyLabel").property("text") == (
-        "Optional: show your Go plan limits on Home"
-    )
+    assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go plan on Home"
     assert find_control(window, "settingsGoSection").property("visible") is True
     assert find_control(window, "settingsProviders").property("text") == (
         "Signed in through OpenCode: opencode-go"
@@ -1462,15 +1792,21 @@ def test_go_key_controls_are_masked_named_and_save_the_key():
         assert find_control(window, name).property("accessibleLabel")
     field.setProperty("text", "sk-secret-value")
     click(window, "settingsGoKeySave")
-    status = find_control(window, "settingsGoKeyStatus").property("text")
-    assert (settings.goKeySet, status, state.property("text")) == (
+    assert (settings.goKeySet, state.property("text")) == (
         True,
         "Key saved in Windows Credential Manager.",
-        "Key configured",
     )
+    assert field.property("visible") is False
+
+    click(window, "settingsGoKeyReplace")
+    assert field.property("visible") is True and field.property("activeFocus") is True
+    field.setProperty("text", "sk-other-value")
+    click(window, "settingsGoKeySave")
+    assert (settings.goKeySet, field.property("visible")) == (True, False)
 
     click(window, "settingsGoKeyClear")
-    assert (settings.goKeySet, state.property("text")) == (False, "No key")
+    assert (settings.goKeySet, state.property("text")) == (False, "Key cleared.")
+    assert field.property("visible") is True
     engine.deleteLater()
 
 
@@ -1480,7 +1816,7 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
 
     assert find_control(window, "settingsGoSection").property("visible") is False
     assert find_control(window, "settingsProvidersHint").property("text") == (
-        "Sign in to more providers with `opencode auth login`, then Refresh."
+        "Sign in to more providers with `opencode auth login`, then Refresh models."
     )
     engine.deleteLater()
 
@@ -1489,18 +1825,84 @@ def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
     show_section(window, "repositories")
     assert find_control(window, "settingsRepositories").property("visible") is True
-    assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
+    assert find_control(window, "settingsRepositoryName0").property("text") == REPO
     note = find_control(window, "settingsRepositoryWatchedNote")
     assert note.property("text") == "All configured repositories are watched."
     assert "SHA-256" in find_control(window, "settingsSha256Note").property("text")
     for name in (
-        "settingsRepositoryRemove0",
+        "settingsRepositoryEdit0",
+        "settingsRepositoryRemove",
         "settingsRepositoryInput",
         "settingsRepositoryChecksInput",
         "settingsRepositoryAdd",
+        "settingsRepositorySave",
     ):
         control = find_control(window, name)
         assert control.property("accessibleLabel") or control.property("text"), name
+    engine.deleteLater()
+
+
+def test_each_repository_says_which_checks_it_requires():
+    config = make_config()
+    names = ("me/four", "me/one", "me/none")
+    config.repositories = names
+    config.required_checks = dict(zip(names, (("a", "b", "c", "d"), ("a",), ()), strict=True))
+    config.review_status = frozenset({"me/four"})
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    lines = [
+        find_control(window, f"settingsRepositoryChecks{n}").property("text") for n in range(3)
+    ]
+    assert lines == [
+        "4 required checks · posts its review status",
+        "1 required check",
+        "No required checks, your choice",
+    ]
+    engine.deleteLater()
+
+
+def test_a_repository_is_added_edited_and_removed(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    application, engine, window, settings = open_settings(settings_config=load_config(path))
+    settings._config_path = path
+    show_section(window, "repositories")
+    form = find_control(window, "settingsRepositoryForm")
+    checks = find_control(window, "settingsRepositoryChecksInput")
+    assert form.property("visible") is False
+
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
+    click(window, "settingsRepositorySave")  # No check is named, so the form stays open.
+    message = find_control(window, "settingsRepositoryMessage")
+    assert (form.property("visible"), message.property("text")) == (
+        True,
+        "Enter at least one required check, or tick “No required checks”.",
+    )
+    click(window, "settingsRepositoryCancel")
+    assert message.property("text") == ""
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
+    checks.setProperty("text", "lint")
+    click(window, "settingsRepositorySave")
+    assert form.property("visible") is False
+    assert load_config(path).required_checks["me/new"] == ("lint",)
+
+    click(window, "settingsRepositoryEdit1")
+    assert find_control(window, "settingsRepositoryEditing").property("text") == "me/new"
+    assert checks.property("text") == "lint"
+    checks.setProperty("text", "")
+    assert find_control(window, "settingsRepositorySave").property("enabled") is False
+    checks.setProperty("text", "lint, Tests (ubuntu-latest, 3.10), test")
+    for _ in range(2):  # Typed first, then saved again as it stands.
+        click(window, "settingsRepositorySave")
+        names = load_config(path).required_checks["me/new"]
+        assert names == ("lint", "Tests (ubuntu-latest, 3.10)", "test")
+        click(window, "settingsRepositoryEdit1")
+
+    click(window, "settingsRepositoryRemove")
+    assert form.property("visible") is False
+    assert "me/new" not in load_config(path).repositories
     engine.deleteLater()
 
 
@@ -1515,10 +1917,23 @@ def test_not_in_plan_models_are_marked_in_text():
     config = make_config(review=(GO_KIMI, "opencode-go/rogue"))
     application, engine, window, _ = open_settings(settings_config=config)
 
-    assert find_control(window, "settingsReviewNotInPlan0").property("visible") is False
-    rogue = find_control(window, "settingsReviewNotInPlan1")
-    assert rogue.property("visible") is True
-    assert rogue.property("text") == "not in your model list"
+    states = [find_control(window, f"settingsReviewState{n}").property("text") for n in (0, 1)]
+    assert states == ["Ready", "not in your model list"]
+    engine.deleteLater()
+
+
+def test_a_resting_model_shows_when_it_is_back():
+    application, engine, window, settings = open_settings()
+    until = datetime.now(timezone.utc) + timedelta(hours=1)
+    settings.followSnapshot(SimpleNamespace(resting={GO_KIMI: until}))
+    application.processEvents()
+
+    states = [find_control(window, f"settingsReviewState{n}").property("text") for n in (0, 1)]
+    assert states == [f"Back {until.astimezone():%H:%M}", "Ready"]
+    settings.followSnapshot(None)  # A failed read changes nothing.
+    settings.followSnapshot(SimpleNamespace(resting={GO_KIMI: until - timedelta(hours=2)}))
+    application.processEvents()
+    assert find_control(window, "settingsReviewState0").property("text") == "Ready"
     engine.deleteLater()
 
 
@@ -1558,11 +1973,80 @@ def test_row_buttons_and_page_controls_drive_the_view_model():
     click(window, "settingsResetLadders")
     assert [row["id"] for row in settings.reviewModels] == before
 
+    click(window, "settingsReviewMoveUp1")
     click(window, "settingsSaveLadders")
     assert settings.ladderSource == "set in the app"
     assert (
         find_control(window, "settingsLadderSource").property("text") == "Ladders: set in the app"
     )
+    engine.deleteLater()
+
+
+def test_the_build_list_works_like_the_review_list():
+    config = make_config(worker=(GO_GLM, GO_KIMI))
+    application, engine, window, settings = open_settings(settings_config=config)
+
+    def models():
+        return [row["id"] for row in settings.workerModels]
+
+    click(window, "settingsWorkerMoveDown0")
+    assert models() == [GO_KIMI, GO_GLM]
+    click(window, "settingsWorkerRemove0")
+    assert models() == [GO_GLM]
+    picker = find_control(window, "settingsWorkerAdd")
+    picker.setProperty("currentIndex", 2)
+    picker.activated.emit(2)
+    assert models() == [GO_GLM, GO_DEEP]
+    engine.deleteLater()
+
+
+def test_a_long_state_stays_inside_the_model_list():
+    config = make_config(review=(GO_KIMI, "opencode-go/rogue"))
+    application, engine, window, _ = open_settings(settings_config=config)
+    window.resize(1000, 800)
+    QTest.qWait(50)
+
+    card = find_control(window, "settingsReviewList")
+    remove = find_control(window, "settingsReviewRemove1")
+    right = remove.mapToItem(card, QPointF(remove.width(), 0)).x()
+    assert right <= card.width() - 20
+    engine.deleteLater()
+
+
+def test_the_bar_says_what_is_not_saved_and_undoes_it():
+    application, engine, window, settings = open_settings()
+    bar = find_control(window, "settingsUnsavedBar")
+    count = find_control(window, "settingsUnsavedCount")
+    assert bar.property("visible") is False
+
+    click(window, "settingsReviewMoveUp1")
+    assert (bar.property("visible"), count.property("text")) == (True, "1 change not saved")
+    click(window, "settingsWorkerRemove0")
+    assert count.property("text") == "2 changes not saved"
+    assert bar.mapToScene(QPointF(0, bar.height())).y() <= window.height()
+
+    click(window, "settingsUndoLadders")
+    assert bar.property("visible") is False
+    assert [row["id"] for row in settings.workerModels] == [GO_GLM]
+    engine.deleteLater()
+
+
+def test_the_model_lists_are_side_by_side_until_the_page_is_narrow():
+    application, engine, window, _ = open_settings()
+
+    def corner(name):
+        card = find_control(window, name)
+        return card.mapToScene(QPointF(0, 0)), card.width()
+
+    window.resize(1100, 800)
+    QTest.qWait(50)
+    (build, width), (review, other) = corner("settingsWorkerList"), corner("settingsReviewList")
+    assert build.y() == review.y() and build.x() < review.x()
+    assert abs(width - other) <= 1
+    window.resize(760, 800)
+    QTest.qWait(50)
+    (build, _), (review, _) = corner("settingsWorkerList"), corner("settingsReviewList")
+    assert build.x() == review.x() and build.y() < review.y()
     engine.deleteLater()
 
 
@@ -1698,7 +2182,8 @@ def test_settings_update_section_is_named_and_unavailable_without_a_checker():
 
     assert find_control(window, "settingsUpdates").property("visible") is True
     check = find_control(window, "settingsCheckUpdates")
-    assert check.property("text") == "Check for updates"
+    assert check.property("text") == "Check"
+    assert check.property("accessibleLabel") == "Check for updates"
     assert check.property("enabled") is False
     assert "unavailable" in find_control(window, "settingsUpdateStatus").property("text").lower()
     assert find_control(window, "settingsUpdateNow").property("visible") is False
@@ -1735,7 +2220,7 @@ def test_launch_account_control(account, text):
     opened = []
     status = _launch_status(github="signed in" if account else "not signed in", account=account)
     _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
-    window._home_view_model._open_terminal = lambda commands: opened.append(commands)
+    window._home_view_model._open_terminal = lambda commands: opened.append(commands) or "Opened."
     window._home_view_model.refreshConnections()
     QGuiApplication.instance().processEvents()
     button = find_control(window, "launchGithubButton")
@@ -1780,6 +2265,9 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
         window, "settingsOpencodeError"
     ).property("text")
     assert "expired" in errors and "not installed" in errors
+    show_section(window, "general")
+    account = find_control(window, "settingsAccount")
+    assert account.property("text") == "Signed in as Octo-Dev"
     button = find_control(window, "settingsSignOut")
     assert button.property("text") == "Sign out"
     click(window, "settingsSignOut")
@@ -1797,7 +2285,7 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
 
 
 def test_worker_prompt_is_collapsed_and_toggles_per_pr():
-    application, engine, window, _ = open_reviews(Phase.awaiting_verdict)
+    application, engine, window, _ = open_reviews(Phase.awaiting_verdict, more=True)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
     click(window, "reviewVerdictRecord56Button")
     prompt = find_control(window, "reviewWorkerPrompt56Text")
@@ -1846,7 +2334,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"pass": "#9dbb86", "accent": "#ff6b2c", "fail": "#ec7b70", "hairline": "#2a2927"}
+OWNER_EDGE = {"working": "#4c5c40", "shu": "#e4633f", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
@@ -1860,16 +2348,16 @@ ACTION_BUTTONS = (
 
 def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
     _, _, window, _ = open_reviews(autopilot=True)
-    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
-    line = find_control(window, "reviewsOwnerLine56")
+    assert chip(window) == "up next"
+    line = find_control(window, "reviewsStatusLine56")
     assert line.property("visible") is True
     assert line.property("text") == "GitKeeper reviews this next · round 2 of 3"
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["hairline"])
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
-    by_hand = find_control(window, "reviewByHand56Button")
-    assert by_hand.property("visible") is True
-    assert by_hand.property("text") == "Do it by hand"
-    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    more = find_control(window, "reviewMore56Button")
+    assert more.property("visible") is True
+    assert more.property("text") == "More"
+    assert more.property("accessibleLabel") == "More for PR #56"
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
         "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
     )
@@ -1877,11 +2365,13 @@ def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
 
 def test_ci_pending_card_has_no_buttons_or_escape_hatch():
     _, _, window, _ = open_reviews(Phase.ci_pending, autopilot=True)
-    assert find_control(window, "reviewsPhase56").property("text") == "CI running"
-    assert find_control(window, "reviewsOwnerLine56").property("text") == "Waiting for CI"
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["hairline"])
+    assert chip(window) == "ci running"
+    assert find_control(window, "reviewsStatusLine56").property("text") == (
+        "Waiting for CI · 1 of 2 checks done"
+    )
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["hairline"])
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewMore56Button").property("visible") is False
 
 
 def test_by_hand_shows_the_buttons_and_the_warning_line():
@@ -1890,19 +2380,25 @@ def test_by_hand_shows_the_buttons_and_the_warning_line():
     assert warning.property("visible") is False
     assert find_control(window, "reviewPacket56Button").property("visible") is False
 
-    click(window, "reviewByHand56Button")
+    click(window, "reviewMore56Button")
 
+    assert find_control(window, "reviewByHand56").property("text") == "Do it by hand"
     assert warning.property("visible") is True
     assert warning.property("text") == "GitKeeper may start on this at any moment."
     assert find_control(window, "reviewPacket56Button").property("visible") is True
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewMore56Button").property("text") == "Less"
+
+    click(window, "reviewMore56Button")
+
+    assert warning.property("visible") is False
+    assert find_control(window, "reviewPacket56Button").property("visible") is False
 
 
 def test_by_hand_collapses_on_the_next_phase_change():
     from dataclasses import replace
 
     application, _, window, reviews = open_reviews(autopilot=True)
-    click(window, "reviewByHand56Button")
+    click(window, "reviewMore56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
 
     reviews._store.list_active.return_value = [
@@ -1913,7 +2409,7 @@ def test_by_hand_collapses_on_the_next_phase_change():
 
     assert find_control(window, "reviewPacket56Button").property("visible") is False
     assert find_control(window, "reviewByHandWarning56").property("visible") is False
-    assert find_control(window, "reviewByHand56Button").property("visible") is True
+    assert find_control(window, "reviewMore56Button").property("visible") is True
 
 
 @pytest.mark.parametrize(("shift", "duration"), [(0, "4 minutes"), (3, "1 minute")])
@@ -1924,37 +2420,38 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     from tests.ui.test_reviews_viewmodel import live_step, set_live
 
     application, _, window, reviews = open_reviews(autopilot=True)
-    click(window, "reviewByHand56Button")
+    click(window, "reviewMore56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
     step = live_step("fix", "opencode-go/hy4")
-    step.started_at += timedelta(minutes=shift)
-    set_live(monkeypatch, step)
+    started = step.started_at + timedelta(minutes=shift)
+    set_live(monkeypatch, replace(step, started_at=started))
     reviews._poll_live_reviewer()
     application.processEvents()
 
-    assert find_control(window, "reviewsPhase56").property("text") == "Fixing"
-    owner_line = find_control(window, "reviewsOwnerLine56").property("text")
-    assert owner_line.startswith(f"hy4 is fixing this now · {4 - shift}:")
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE["pass"])
+    assert chip(window) == "fixing"
+    line = find_control(window, "reviewsStatusLine56").property("text")
+    assert line.startswith("hy4 is fixing 1 point from round 1 · ")
+    timer = find_control(window, "reviewsTimer56").property("text")
+    assert timer.startswith(f"{4 - shift}:")
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["working"])
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
         f"PR 56, fixing, hy4 is fixing this now, {duration}"
     )
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
-    assert find_control(window, "reviewsLastModel56").property("visible") is False
+    assert find_control(window, "reviewMore56Button").property("visible") is False
     reviews._live_timer.stop()
 
     set_live(monkeypatch, None)
     reviews._poll_live_reviewer()
     application.processEvents()
 
-    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
+    assert chip(window) == "up next"
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
         "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
     )
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
     assert find_control(window, "reviewByHandWarning56").property("visible") is False
-    assert find_control(window, "reviewByHand56Button").property("visible") is True
+    assert find_control(window, "reviewMore56Button").property("visible") is True
 
     for phase in (Phase.awaiting_verdict, Phase.review_needed):
         reviews._store.list_active.return_value = [replace(reviews._store.record, phase=phase)]
@@ -1964,30 +2461,31 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
             find_control(window, name).property("visible") is False for name in ACTION_BUTTONS
         )
         assert find_control(window, "reviewByHandWarning56").property("visible") is False
-        assert find_control(window, "reviewByHand56Button").property("visible") is True
+        assert find_control(window, "reviewMore56Button").property("visible") is True
 
 
 @pytest.mark.parametrize(
-    ("phase", "chip", "button", "edge"),
+    ("phase", "words", "button", "edge"),
     [
-        (Phase.review_needed, "review needed", "reviewPacket56Button", "accent"),
-        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "accent"),
+        (Phase.review_needed, "review needed", "reviewStart56Button", "hairline"),
+        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "shu"),
         (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
     ],
 )
-def test_you_cards_keep_todays_chip_buttons_and_edge(phase, chip, button, edge):
+def test_you_cards_name_their_state_and_keep_their_button_and_edge(phase, words, button, edge):
     _, _, window, _ = open_reviews(phase)
 
-    assert find_control(window, "reviewsPhase56").property("text") == chip
+    assert chip(window) == words
     assert find_control(window, button).property("visible") is True
-    assert find_control(window, "reviewsEdge56").property("color") == QColor(OWNER_EDGE[edge])
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE[edge])
+    more = find_control(window, "reviewMore56Button").property("visible")
+    assert more is (phase is Phase.review_needed)
 
 
 def test_you_card_line_and_accessible_name_name_the_owner():
     _, _, window, _ = open_reviews()
 
-    assert find_control(window, "reviewsOwnerLine56").property("text") == (
+    assert find_control(window, "reviewsStatusLine56").property("text") == (
         "GitKeeper is stopped. Start it on Home, or do this by hand."
     )
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
@@ -1995,20 +2493,20 @@ def test_you_card_line_and_accessible_name_name_the_owner():
     )
 
 
-def test_ready_to_merge_card_has_no_owner_line():
+def test_ready_to_merge_card_says_who_approved():
     _, _, window, _ = open_reviews(Phase.ready_to_merge)
 
-    assert find_control(window, "reviewsOwnerLine56").property("visible") is False
+    line = find_control(window, "reviewsStatusLine56").property("text")
+    assert line == "CI passed · approved in round 2"
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
-        "PR 56, ready to merge, your turn"
+        "PR 56, ready to merge, CI passed, approved in round 2"
     )
 
 
 def test_blocked_card_line_is_todays_reason():
     _, _, window, _ = open_reviews(Phase.blocked)
 
-    assert find_control(window, "reviewsOwnerLine56").property("visible") is False
-    reason = find_control(window, "reviewsBlockedReason56")
+    reason = find_control(window, "reviewsStatusLine56")
     assert reason.property("visible") is True
     assert reason.property("text") == (
         "Blocked: CI stopped before it could test the code. Re-run the failed jobs on GitHub."
@@ -2040,9 +2538,7 @@ def test_blocked_accessible_name_resolves_the_details(stored, resolved):
     reviews.refresh()
     application.processEvents()
 
-    assert find_control(window, "reviewsBlockedReason56").property("text") == (
-        f"Blocked: {resolved}"
-    )
+    assert find_control(window, "reviewsStatusLine56").property("text") == f"Blocked: {resolved}"
     assert resolved in find_control(window, "reviewsItem56").property("accessibleLabel")
     assert "{" not in find_control(window, "reviewsItem56").property("accessibleLabel")
 
@@ -2068,17 +2564,17 @@ def test_reviews_tab_badge_counts_only_you_cards():
     assert tab.property("badge") == "2"
 
 
-def test_owner_chip_and_by_hand_button_follow_the_chosen_language():
+def test_owner_chip_and_more_button_follow_the_chosen_language():
     translator = Translator()
     application, _, window, _ = open_reviews(autopilot=True, translator=translator)
-    by_hand = find_control(window, "reviewByHand56Button")
-    assert find_control(window, "reviewsPhase56").property("text") == "Up next"
-    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    more = find_control(window, "reviewMore56Button")
+    assert chip(window) == "up next"
+    assert more.property("accessibleLabel") == "More for PR #56"
     translator.select_language(1)
     application.processEvents()
-    assert find_control(window, "reviewsPhase56").property("text") == "A continuación"
-    assert by_hand.property("text") == "Hazlo a mano"
-    assert by_hand.property("accessibleLabel") == "Hazlo a mano #56"
+    assert chip(window) == "a continuación"
+    assert more.property("text") == "Más"
+    assert more.property("accessibleLabel") == "Más del PR #56"
 
 
 def test_owner_strings_are_in_every_language():
@@ -2092,7 +2588,6 @@ def test_owner_strings_are_in_every_language():
         "reviews.action.byHand",
         "reviews.byHandWarning",
         "reviews.owner.accessible",
-        "reviews.owner.youTurn",
         "reviews.owner.minute",
         "reviews.owner.minutes",
     )
@@ -2114,16 +2609,13 @@ def test_owner_strings_are_in_every_language():
         ("zh", "没有打开的 PR", "1 个打开的 PR"),
     ),
 )
-def test_the_footer_and_the_status_line_count_open_prs(code, none, one):
-    for count, (phase, text) in enumerate(((Phase.done, none), (Phase.review_needed, one))):
+def test_the_footer_counts_open_prs(code, none, one):
+    for phase, text in ((Phase.done, none), (Phase.review_needed, one)):
         translator = Translator()
         translator.set_language(code)
         _, engine, window, *_ = load_main_window(phase, translator=translator)
         window.findChild(QObject, "foxPetButton").click()
         assert find_control(window, "panelQueueCount").property("text") == text
-        window._home_view_model._queue = count
-        window._home_view_model.changed.emit()
-        assert f" · {text} · " in find_control(window, "homeStatusLine").property("text")
         engine.deleteLater()
 
 
@@ -2161,7 +2653,7 @@ def test_a_build_is_on_its_way_in_reviews_until_its_pull_request_opens():
         texts = {
             "Title": "#58 · Pair by QR",
             "Line": "hy4 is building this one. Its PR appears here when it is done.",
-            "Count": "1",
+            "HeadingCount": "1",
             "Timer": "0:00",
         }
         for name, text in texts.items():
@@ -2169,6 +2661,9 @@ def test_a_build_is_on_its_way_in_reviews_until_its_pull_request_opens():
         steps = [find_control(window, f"onItsWayStep{n}") for n in range(4)]
         assert [s.property("text") for s in steps] == ["Build", "CI", "Review", "Merge"]
         assert [s.property("font").bold() for s in steps] == [True, False, False, False]
+        assert find_control(window, "onItsWaySpin").property("running") is True
+        find_control(window, "homePage").setProperty("motionPreference", "reduced")
+        assert find_control(window, "onItsWaySpin").property("running") is False
         assert find_control(window, "onItsWayRow").property("accessibleLabel") == (
             "On its way, setu-desktop issue 58, Pair by QR, building with hy4, 0 minutes"
         )

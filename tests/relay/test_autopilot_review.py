@@ -19,6 +19,7 @@ from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, RunUsage
 from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 
@@ -130,7 +131,7 @@ CONFIG = Config(
 )
 
 
-def run(env, runner, config=CONFIG):
+def run(env, runner, config=CONFIG, now=NOW):
     return review_once(
         env.actions,
         env.store,
@@ -138,7 +139,7 @@ def run(env, runner, config=CONFIG):
         18,
         config=config,
         runner=runner,
-        now=NOW,
+        now=now,
         folder_root=env.root,
     )
 
@@ -507,8 +508,7 @@ def saved_runs(store) -> list[tuple[str, str]]:
     """(run_id of the usage row, the reply in the folder that id names)."""
     with closing(sqlite3.connect(store.path)) as db:
         ids = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")]
-    runs = store.path.parent / "runs"
-    return [(i, (runs / i / "reply.md").read_text(encoding="utf-8")) for i in ids if i]
+    return [(i, archive_for(store).read(i, "reply.md")) for i in ids if i]
 
 
 def test_every_attempt_is_saved_also_an_unreadable_one_and_linked_to_its_usage(env):
@@ -600,7 +600,8 @@ def test_a_push_during_the_review_refuses_the_verdict(env):
 def event_kinds(store):
     db = sqlite3.connect(store.path)
     try:
-        return [kind for (kind,) in db.execute("SELECT kind FROM events")]
+        rows = db.execute("SELECT kind FROM events WHERE kind != 'review_start'")
+        return [kind for (kind,) in rows]
     finally:
         db.close()
 
@@ -639,6 +640,13 @@ def test_a_failed_review_call_is_a_problem_and_the_third_one_names_the_block(env
     ]
     detail = next(p.detail for p in env.store.problems() if p.code == "review.failing")
     assert detail == "claude-opus-5-5 failed: exit code 1"
+
+
+def test_a_problem_names_only_the_models_of_its_own_review(env):
+    run(env, FakeRunner(LIMIT, RunResult("", "other", "exit code 1")))
+    run(env, FakeRunner(RunResult("", "other", "exit code 1")), now=NOW + timedelta(minutes=5))
+
+    assert env.store.models_of(env.store.problems()[0]) == [SONNET]
 
 
 def test_a_review_that_timed_out_is_named_as_such(env):

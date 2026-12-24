@@ -3,15 +3,37 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
+from shutil import which
 
-from gitkeeper.relay import ladder
+from gitkeeper.relay import ladder, process
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.worker_token import worker_environment
+
+_INDEX_TIMEOUT_S = 120
+
+
+def _index_for_cgrep(folder: Path) -> str:
+    """Index `folder` when cgrep is installed; return why it failed, or "".
+
+    The index cgrep builds by itself on a first search finds nothing, and only --force repairs it.
+    """
+    cgrep = which("cgrep")
+    if cgrep is None:
+        return ""
+    argv = [cgrep, "index", "--force"]
+    try:
+        done = process.run(
+            argv, cwd=folder, capture_output=True, text=True, timeout=_INDEX_TIMEOUT_S
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+    return (done.stderr.strip()[-200:] or f"exit {done.returncode}") if done.returncode else ""
 
 
 def _keep_installs_out(env: Mapping[str, str], folder: Path) -> dict[str, str]:
@@ -61,6 +83,9 @@ def run_worker(
         notify(f"#{number}: no worker token saved; workers use your own GitHub login")
         env = os.environ
     env = _keep_installs_out(env, Path(worktree))
+    problem = _index_for_cgrep(Path(worktree))
+    if problem:
+        notify(f"#{number}: cgrep could not index the folder: {problem}")
     tried: set[str] = set()
     failure = earlier = code = ""
     cause = "no worker ran"

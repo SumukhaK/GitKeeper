@@ -124,6 +124,7 @@ def _fix_once(
     worktree = workspace.prepare(repository, number, pr.head_ref, pr.head_sha)
     message = f"{prompt}\n\n{autopilot_push_addendum(pr.head_ref)}"
 
+    store.record_event(repository, number, "fix_start", pr.head_sha, at=now)
     kind = "fix_ci" if record.phase is Phase.ci_failed else "fix"
 
     def run_model(argv, **kwargs):

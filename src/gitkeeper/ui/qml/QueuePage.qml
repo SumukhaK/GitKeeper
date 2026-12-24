@@ -15,6 +15,7 @@ ColumnLayout {
     property string lostHeader: ""  // the repository whose header had the focus when the rows went
     // While dragging: the task, whether its whole repository moves, and the row it would land on.
     property var drag: null
+    property point dragPoint  // where the pointer is, in the window
     readonly property bool usesEsc: rowMenu.visible || arrangeMenu.visible || held !== ""
     readonly property var t: i18n.strings
     readonly property bool grouped: !!queueViewModel && queueViewModel.mode === "grouped"
@@ -41,8 +42,14 @@ ColumnLayout {
         const key = held || (old ? old.key : "")
         const now = rows.findIndex(row => row.key === key)
         if (now < 0) held = ""
+        const top = list.contentY
         list.model = rows
         list.currentIndex = Math.max(0, now < 0 ? Math.min(at, rows.length - 1) : now)
+        if (now === at) {  // nothing moved, so the list must not scroll
+            list.forceLayout()
+            list.contentY = top
+            list.returnToBounds()
+        }
         if (list.activeFocus && lostHeader) focusHeader(lostHeader)
         lostHeader = ""
     }
@@ -85,6 +92,7 @@ ColumnLayout {
     function dragTo(task, whole, scenePoint) {
         const at = list.mapFromItem(null, scenePoint)
         held = ""
+        dragPoint = scenePoint
         drag = { task: task, whole: whole, to: -1 }
         if (!list.contains(at)) return
         const under = list.indexAt(1, at.y + list.contentY)
@@ -95,6 +103,21 @@ ColumnLayout {
         if (whole) to = down ? rows.map(row => row.repository).lastIndexOf(other)
                              : rows.findIndex(row => row.repository === other)
         drag = { task: task, whole: whole, to: to, down: down }
+    }
+    // How far a drag held near an edge of the list moves it in one step: up is negative.
+    function edgeStep() {
+        const at = list.mapFromItem(null, dragPoint)
+        if (!list.contains(at)) return 0
+        const above = 40 - at.y, below = 40 - (list.height - at.y)
+        return above > 0 ? -Math.ceil(above * 0.4) : below > 0 ? Math.ceil(below * 0.4) : 0
+    }
+    function scrollAtEdge() {
+        const step = edgeStep(), y = list.contentY
+        const end = list.originY + list.contentHeight - list.footerItem.height - list.height
+        const to = step < 0 ? Math.max(list.originY, y + step) : Math.min(end, y + step)
+        if (step === 0 || (to - y) * step <= 0) return  // already at the first or the last row
+        list.contentY = to
+        dragTo(drag.task, drag.whole, dragPoint)
     }
     function drop() {
         const { task, whole, to } = drag || { to: -1 }
@@ -321,6 +344,8 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; boundsBehavior: Flickable.StopAtBounds
         onModelChanged: root.drag = null
+        // A row that goes out of view would be destroyed, and the drag that started on it too.
+        cacheBuffer: root.drag ? 1000000 : 320
         Accessible.role: Accessible.List; Accessible.name: t["queuePage.title"]
         ScrollBar.vertical: ScrollBar {}
         delegate: FocusScope {
@@ -417,6 +442,12 @@ ColumnLayout {
         width: list.width; height: 2; color: theme.ink
         y: !there ? 0 : root.drag.down ? there.y + there.height - 2
             : there.y + (root.drag.whole ? 0 : there.row.y)
+    }
+
+    Timer {
+        interval: 16; repeat: true
+        running: !!root.drag
+        onTriggered: root.scrollAtEdge()
     }
 
     QueueToast {

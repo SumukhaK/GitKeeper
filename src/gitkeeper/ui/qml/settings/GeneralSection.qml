@@ -1,0 +1,162 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import ".."
+
+// Language, motion, updates and the GitHub account.
+Rectangle {
+    id: root
+    property var settingsViewModel: null
+    readonly property var t: i18n.strings
+    readonly property string account: settingsViewModel?.connections.account ?? ""
+    readonly property string signOutError: settingsViewModel?.signOutError ?? ""
+    readonly property string updateState: settingsViewModel?.updateState ?? ""
+    readonly property var updateInks: ({ current: theme.matcha, updated: theme.matcha,
+        behind: theme.accent, dirty: theme.beni, error: theme.beni })
+    implicitHeight: column.implicitHeight + 32
+    radius: theme.radiusCard; color: theme.s1
+    Accessible.role: Accessible.Grouping; Accessible.name: t["settings.general"]
+    Theme { id: theme }
+
+    // A name with its details on the left, and what changes it on the right.
+    component Entry: RowLayout {
+        id: entry
+        property string name
+        property string details: ""
+        property string detailsName: ""
+        property color detailsInk: theme.ink2
+        spacing: theme.space12
+        ColumnLayout {
+            spacing: 2
+            Label {
+                Layout.fillWidth: true; elide: Text.ElideRight
+                text: entry.name
+                color: theme.ink; font.family: theme.sans; font.pixelSize: theme.fontBody
+                Accessible.name: text
+            }
+            Label {
+                objectName: entry.detailsName
+                Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                visible: text !== ""
+                text: entry.details
+                color: entry.detailsInk; font.family: theme.sans; font.pixelSize: theme.fontCaption
+                Accessible.name: text
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: column
+        x: 20; y: 16
+        width: parent.width - 40
+        spacing: theme.space16
+        Label {
+            Layout.fillWidth: true
+            text: t["settings.general"]; elide: Text.ElideRight
+            color: theme.ink; font.family: theme.sans
+            font.pixelSize: theme.fontBody; font.weight: Font.DemiBold
+            Accessible.role: Accessible.Heading; Accessible.name: text
+        }
+        Entry {
+            name: t["settings.language"]
+            GkComboBox {
+                objectName: "settingsLanguage"
+                implicitContentWidthPolicy: ComboBox.WidestText
+                model: i18n.languageLabels
+                currentIndex: i18n.languageIndex
+                Accessible.name: t["settings.language"]
+                onActivated: i18n.select_language(currentIndex)
+            }
+        }
+        Entry {
+            name: t["settings.motion"]
+            GkComboBox {
+                objectName: "settingsMotionPreference"
+                implicitContentWidthPolicy: ComboBox.WidestText
+                model: [t["settings.motionSystem"], t["settings.motionReduced"],
+                    t["settings.motionDisabled"]]
+                Accessible.name: t["settings.motion"]
+                onActivated: root.settingsViewModel.set_motion_preference(
+                    ["system", "reduced", "disabled"][currentIndex])
+            }
+        }
+        Entry {
+            objectName: "settingsUpdates"
+            readonly property string version: root.settingsViewModel?.version ?? ""
+            name: t["settings.updates"]
+            details: (version ? "v" + version + " · " : "")
+                + (root.settingsViewModel?.updateMessage ?? "")
+            detailsName: "settingsUpdateStatus"
+            detailsInk: root.updateInks[root.updateState] ?? theme.ink2
+            GkButton {
+                objectName: "settingsUpdateNow"
+                text: t["settings.updateNow"]; tone: "primary"
+                visible: root.settingsViewModel?.updateAvailable === true
+                    && root.updateState !== "updating" && root.settingsViewModel.updateMode === "source"
+                enabled: !root.settingsViewModel?.updateBusy
+                onClicked: root.settingsViewModel.applyUpdate()
+            }
+            GkButton {
+                objectName: "settingsOpenRelease"
+                text: t["settings.openRelease"]; tone: "primary"
+                visible: root.settingsViewModel?.updateAvailable === true
+                    && root.settingsViewModel.updateMode === "packaged"
+                onClicked: Qt.openUrlExternally(root.settingsViewModel.updateUrl)
+            }
+            GkButton {
+                objectName: "settingsCheckUpdates"
+                text: t["settings.check"]
+                readonly property string accessibleLabel: t["settings.checkForUpdates"]
+                Accessible.name: accessibleLabel
+                enabled: !root.settingsViewModel?.updateBusy && root.updateState !== "unavailable"
+                onClicked: root.settingsViewModel.checkForUpdates()
+            }
+        }
+        Label {
+            objectName: "settingsUpdateDetail"
+            Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+            visible: text !== ""
+            text: root.settingsViewModel?.updateDetail ?? ""
+            color: theme.muted; font.family: theme.mono; font.pixelSize: theme.fontCaption
+            Accessible.name: text
+        }
+        Entry {
+            name: "GitHub"
+            details: root.account ? t["settings.signedInAs"].replace("{account}", root.account)
+                : root.settingsViewModel?.connections.github ?? ""
+            detailsName: "settingsAccount"
+            GkButton {
+                objectName: "settingsSignOut"
+                text: t["settings.signOut"]; tone: "danger"
+                onClicked: signOutDialog.open()
+            }
+        }
+        Label {
+            objectName: "settingsSignOutFeedback"
+            Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+            visible: text !== ""
+            text: root.signOutError || (root.settingsViewModel?.signOutNotice ?? "")
+            color: root.signOutError ? theme.beni : theme.matcha
+            font.family: theme.sans; font.pixelSize: theme.fontCaption
+            Accessible.name: text
+        }
+    }
+
+    Dialog {
+        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: t["settings.signOutTitle"]; width: 420
+        parent: Overlay.overlay; anchors.centerIn: parent
+        palette.window: theme.surface; palette.windowText: theme.text
+        palette.text: theme.text; palette.button: theme.raised
+        palette.buttonText: theme.text; palette.mid: theme.buttonLine
+        palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
+        contentItem: Text {
+            objectName: "settingsSignOutWarning"; Accessible.name: text; textFormat: Text.PlainText; wrapMode: Text.Wrap
+            text: t["settings.signOutWarning"]; color: theme.text; font.pixelSize: 12
+        }
+        footer: RowLayout {
+            spacing: 8; Item { Layout.fillWidth: true }
+            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
+            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
+        }
+    }
+}

@@ -16,9 +16,11 @@ Item {
 
     readonly property string edge: card.edge || "none"
     readonly property bool working: edge === "working"
-    readonly property color edgeColor: working ? Qt.alpha(theme.pass, 0.45)
-        : edge === "needsYou" ? theme.accent
-        : edge === "problem" ? theme.fail : theme.hairline
+    readonly property string mood: edge !== "none" ? edge
+        : ["waiting", "waitingCi", "resting"].includes(card.state) ? "waiting" : "none"
+    readonly property color edgeColor: working ? theme.workingEdge
+        : edge === "needsYou" ? theme.needsYou
+        : edge === "problem" ? theme.problem : theme.hairline
     readonly property string accessibleLabel:
         [roleName, card.model, card.headline, card.line].filter(Boolean).join(", ")
 
@@ -31,8 +33,8 @@ Item {
     Rectangle {
         objectName: "roleCardEdge"
         anchors.fill: parent
-        radius: 12
-        color: theme.surface
+        radius: theme.radiusCard
+        color: theme.s1
         border.width: root.activeFocus ? 2 : 1
         border.color: root.edgeColor
     }
@@ -44,34 +46,9 @@ Item {
         anchors.topMargin: 11; anchors.bottomMargin: 11
         spacing: 13
 
-        Item {
-            implicitWidth: 18; implicitHeight: 18
-            Rectangle {
-                objectName: "roleCardDot"
-                anchors.fill: parent
-                visible: !root.working
-                radius: 9
-                color: root.edge === "none" ? theme.muted : root.edgeColor
-            }
-            Canvas {
-                objectName: "roleCardRing"
-                anchors.fill: parent
-                visible: root.working
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.lineWidth = 2
-                    ctx.strokeStyle = theme.buttonLine
-                    ctx.beginPath(); ctx.arc(9, 9, 8, 0, 2 * Math.PI); ctx.stroke()
-                    ctx.strokeStyle = theme.pass
-                    ctx.beginPath(); ctx.arc(9, 9, 8, -Math.PI / 2, 0); ctx.stroke()
-                }
-                RotationAnimation on rotation {
-                    objectName: "roleCardSpin"
-                    running: root.working && root.motionEnabled && root.visible
-                    from: 0; to: 360; duration: 1100; loops: Animation.Infinite
-                }
-            }
+        StateMark {
+            name: "roleCard"
+            mood: root.mood; motionEnabled: root.motionEnabled
         }
 
         ColumnLayout {
@@ -88,7 +65,7 @@ Item {
                     implicitWidth: Math.ceil(modelText.implicitWidth) + 17
                     implicitHeight: modelText.implicitHeight + 2
                     radius: 6
-                    color: theme.raised
+                    color: theme.s3
                     Label {
                         id: modelText
                         objectName: "roleCardModel"
@@ -169,6 +146,7 @@ Item {
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredHeight: 32
                 text: root.card.primary || ""; tone: "primary"
+                fill: root.edge === "needsYou" ? theme.needsYou : theme.ink
                 Accessible.name: text
                 onClicked: root.primaryClicked()
             }

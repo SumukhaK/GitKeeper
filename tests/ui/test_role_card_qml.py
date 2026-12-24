@@ -126,16 +126,19 @@ def rgba(color):
 
 
 @pytest.mark.parametrize(
-    ("edge", "border", "dot"),
+    ("edge", "state", "border", "dot"),
     [
-        ("working", "#739DBB86", None),
-        ("needsYou", "#FF6B2C", "#FF6B2C"),
-        ("problem", "#EC7B70", "#EC7B70"),
-        ("none", "#2A2927", "#A9A398"),
+        ("working", "building", "#4C5C40", None),
+        ("needsYou", "ready", "#E4633F", "#E4633F"),
+        ("problem", "blocked", "#EC7B70", "#EC7B70"),
+        ("none", "waiting", "#2A2927", "#D2AE5B"),
+        ("none", "waitingCi", "#2A2927", "#D2AE5B"),
+        ("none", "resting", "#2A2927", "#D2AE5B"),
+        ("none", "idle", "#2A2927", "#6A665E"),
     ],
 )
-def test_the_edge_and_the_mark_follow_the_state(show, edge, border, dot):
-    _, root = show(card=BUILDING | {"edge": edge})
+def test_the_edge_and_the_mark_follow_the_state(show, edge, state, border, dot):
+    _, root = show(card=BUILDING | {"edge": edge, "state": state})
     drawn = [
         QQmlProperty(part(root, "Edge"), f"border.{name}").read() for name in ("color", "width")
     ]
@@ -143,7 +146,14 @@ def test_the_edge_and_the_mark_follow_the_state(show, edge, border, dot):
     assert part(root, "Ring").property("visible") is (dot is None)
     assert part(root, "Dot").property("visible") is (dot is not None)
     if dot:
-        assert rgba(part(root, "Dot").property("color")) == rgba(dot)
+        mark = part(root, "Dot")
+        assert rgba(QQmlProperty(mark, "border.color").read()) == rgba(dot)
+        # Filled only when the owner should act.
+        assert (mark.property("color").alpha() > 0) is (edge != "none")
+    assert rgba(part(root, "Edge").property("color")) == rgba("#161615")
+    assert rgba(part(root, "Chip").property("color")) == rgba("#262624")
+    face = "#E4633F" if edge == "needsYou" else "#ECE7DC"
+    assert rgba(part(root, "Primary").property("fill")) == rgba(face)
 
 
 def test_the_ring_stands_still_with_reduced_motion(show):

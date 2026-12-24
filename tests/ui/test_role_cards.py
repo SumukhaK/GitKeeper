@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -98,7 +99,7 @@ building|building|hy4||SD|setu-desktop|58|Building #58 · Show a pairing QR code
 Editing DevicesPage.tsx · 8 s ago|6:12|working|||Queue
 stopped|stopped|||SD|setu-desktop|58|The build of #58 stopped|\
 Every build model ran out of time||problem|||Queue
-resting|resting|||||0|Models back at 22:40|Every build model reached its limit||none|||Queue
+resting|resting|||||0|Models back at 22:40|Every build model is resting||none|||Queue
 waiting|waiting|||SM|setu-mobile|63|Waiting on #61 · every task is blocked|\
 Reorder or unblock a task in the queue||none|||Queue
 ready|ready|hy4||SM|setu-mobile|306|Next up #306 · Connected desktops|\
@@ -167,6 +168,77 @@ def test_the_builder_card_says_why_no_build_can_start(
     assert result["line"] == (LINE if failure else reason)
 
 
+PICK = "No build model available. Pick one in Settings."
+
+
+@pytest.fixture
+def with_catalog(card, monkeypatch):
+    """The card when this list of available models was saved."""
+
+    def build(*available, **known):
+        catalog = {"model_catalog": json.dumps(available)}
+        monkeypatch.setattr(
+            FakeStore, "get_setting", lambda _, key, default="": catalog.get(key, default)
+        )
+        return card(**known)
+
+    return build
+
+
+@pytest.mark.parametrize("known", [{}, {"failure": FAILURE}, {"resting": RESTING}])
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+def test_without_a_build_model_the_card_asks_to_pick_one(with_catalog, known, language):
+    translator = Translator()
+    translator.set_language(language)
+    home = with_catalog("ollama/qwen", next_task=task(), translator=translator, **known)
+    result = home.builderCard
+    said = translator.text("builder.pickModels")
+    assert (result["state"], result["primary"]) == (
+        "stopped" if "failure" in known else "ready",
+        "",
+    )
+    assert (result["line"], said == PICK) == (said, language == "en")
+
+
+def test_the_card_asks_for_a_model_before_autopilot_but_after_sign_in(with_catalog):
+    home = with_catalog("ollama/qwen", next_task=task(), stopped=True)
+    assert home.builderCard["line"] == PICK
+    home._state = "auth_needed"
+    home.tick()
+    assert home.builderCard["line"] == "Sign in to build"
+
+
+def test_missing_review_models_do_not_stop_builds(with_catalog):
+    ladders = (("ollama/gone",), LADDERS[1])
+    result = with_catalog("opencode-go/hy4", next_task=task(), ladders=ladders).builderCard
+    assert result["primary"] == "Start builder"
+
+
+def test_a_picked_model_brings_the_button_back(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        worker = ["ollama/gone"]
+        home = make(
+            store=store,
+            utcnow=lambda: NOW,
+            ladders=lambda _store: ((), tuple(worker)),
+            autopilot_on=True,
+        )
+        home._next_task_value = task()
+        home.refreshStore()
+        assert home.builderCard["primary"] == "Start builder"  # No list was saved yet.
+
+        store.set_setting("model_catalog", json.dumps(["ollama/qwen"]))
+        home.refreshStore()
+        assert (home.builderCard["primary"], home.builderCard["line"]) == ("", PICK)
+
+        worker[:] = ["ollama/gone", "ollama/qwen"]
+        home.refreshStore()
+        assert home.builderCard["primary"] == "Start builder"
+    finally:
+        store.close()
+
+
 def test_a_failed_build_can_be_followed_by_the_next_one(card):
     result = card(next_task=task(), failure=FAILURE).builderCard
     assert (result["state"], result["number"], result["line"]) == ("stopped", 58, LINE)
@@ -223,10 +295,11 @@ def test_translate_defaults_to_english_and_accepts_a_callback(translate, expecte
     assert make(translate=translate, utcnow=lambda: NOW).builderCard["headline"] == expected
 
 
-def test_a_real_store_records_and_clears_the_stopped_card(tmp_path):
+@pytest.mark.parametrize("ending", ["builder_failed", "builder_no_commit"])
+def test_a_real_store_records_and_clears_the_stopped_card(tmp_path, ending):
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:
-        store.record_event("setu-desktop", 58, "builder_failed", LINE, at=NOW)
+        store.record_event("setu-desktop", 58, ending, LINE, at=NOW)
         assert store.last_build_failure() == ("setu-desktop", 58, LINE)
         home = make(store=store, utcnow=lambda: NOW, ladders=lambda _store: LADDERS)
         assert (home.builderCard["state"], home.builderCard["line"]) == ("stopped", LINE)
@@ -301,7 +374,7 @@ stopped|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for review|
 Nothing runs until you start it||none|Start|
 stopped fix|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for a fix|\
 Nothing runs until you start it||none|Start|
-resting|resting|||||0|Models back at 22:40|Every review model reached its limit||none||
+resting|resting|||||0|Models back at 22:40|Every review model is resting||none||
 next review|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
 GitKeeper reviews this next · round 3 of 3||none||
 next verdict|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\

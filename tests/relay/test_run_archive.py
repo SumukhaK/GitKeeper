@@ -59,6 +59,17 @@ def test_a_run_is_saved_as_four_files(tmp_path) -> None:
     }
 
 
+def test_a_stopped_run_keeps_only_the_files_with_text(tmp_path) -> None:
+    archive = RunArchive(tmp_path)
+    run_id = save(archive, result=RunResult("", "interrupted", "", stdout="", stderr="log line\n"))
+
+    files = sorted(path.name for path in (tmp_path / "runs" / run_id).iterdir())
+    assert files == ["meta.json", "opencode.log"]
+    assert archive.read(run_id, "reply.md") == archive.read(run_id, "events.jsonl") == ""
+    assert archive.read(run_id, "opencode.log") == "log line\n"
+    assert archive.read("20261218T135902-review-pr553-abcdef", "reply.md") is None
+
+
 @pytest.mark.parametrize(
     ("kind", "raw", "outcome"),
     [
@@ -195,6 +206,18 @@ def test_the_export_holds_what_the_owner_chose_and_no_token(tmp_path, evidence, 
         (1, False),
     ]
     assert not any("A reply" in text for text in texts.values()) or replies
+
+
+def test_the_export_leaves_out_the_empty_files_that_older_versions_saved(tmp_path, evidence):
+    store, logs = evidence
+    folder = max((tmp_path / "runs").iterdir())  # The newest, which is always exported.
+    (folder / "opencode.log").write_text("")
+
+    target = export_diagnostics(store, logs, tmp_path / "out.zip", START, include_replies=True)
+
+    with zipfile.ZipFile(target) as bundle:
+        assert all(info.file_size for info in bundle.infolist())
+        assert f"runs/{folder.name}/meta.json" in bundle.namelist()
 
 
 def test_a_failed_export_leaves_the_old_file_and_no_half_one(tmp_path, evidence, monkeypatch):

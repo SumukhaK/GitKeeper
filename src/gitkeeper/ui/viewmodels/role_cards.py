@@ -1,26 +1,18 @@
 """Pure builders for the Home role cards."""
 
-import re
-
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS, Phase
-from gitkeeper.ui.viewmodels.review_points import points_text
-from gitkeeper.ui.viewmodels.reviews import owner
+from gitkeeper.ui.viewmodels.review_points import ago_text, points_text, seal, timer_text
+from gitkeeper.ui.viewmodels.reviews import blocked_context, owner
 
+PICK_MODELS = "builder.pickModels"
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
-_WORDS = re.compile(r"[-_]|(?<=[a-z0-9])(?=[A-Z])")
 _NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
 _FIELDS = _NAMES.split()
 _REVIEW_PHASES = (Phase.review_needed, Phase.awaiting_verdict)
 _FIX_PHASES = (Phase.changes_requested, Phase.ci_failed)
 _STOPPED_STATES = ("paused", "stopped", "auth_needed", "error")
-
-
-def seal(repository: str) -> str:
-    name = repository.rsplit("/", 1)[-1]
-    words = [word for word in _WORDS.split(name) if word]
-    return ("".join(word[0] for word in words[:2]) if len(words) > 1 else name[:2]).upper()
 
 
 def _card(**values) -> dict:
@@ -40,17 +32,13 @@ def _first(models) -> str:
 
 def _live_values(translate, now, live) -> dict:
     """The parts that every running model's card has."""
-    elapsed = max(0, int((now - live.started_at).total_seconds()))
-    ago = max(0, int((now - live.at).total_seconds()))
-    key = "builder.secondsAgo" if ago < 60 else "builder.minutesAgo"
-    ago_text = _text(translate, key, n=ago if ago < 60 else ago // 60)
     return dict(
         model=short_name(live.model),
         repository=live.repository,
         number=live.number,
-        timer=f"{elapsed // 60}:{elapsed % 60:02d}",
+        timer=timer_text(now, live.started_at),
         edge="working",
-        line=f"{live.text} · {ago_text}",
+        line=f"{live.text} · {ago_text(translate, now, live.at)}",
     )
 
 
@@ -172,8 +160,10 @@ def _builder_state(
         values |= _buttons(translate, next_task, wait_key)
         if problem:
             values |= dict(secondary=translate("details.show"), problem=problem)
+        if wait_key == PICK_MODELS:
+            return _card(**values, line=translate(wait_key))
         return _card(**values, line=message.splitlines()[0] if message else "")
-    if build_models and all(model in resting for model in build_models):
+    if wait_key != PICK_MODELS and build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
         time = until.astimezone().strftime("%H:%M")
         values = dict(state="resting", line=translate("builder.restingLine"))
@@ -211,10 +201,9 @@ def _your_turn(translate, data, now, first) -> dict | None:
         line = " · ".join(filter(None, (ready.title, approved)))
         return _pr_card(translate, ready, "ready", "reviewer.ready", line, **values)
     if blocked := _pick(data, Phase.blocked):
-        code, _, details = (blocked.blocked_reason or "").partition(":")
-        context = dict(blockedKey=f"blocked.{code}" if code else "", blockedAsks=details.strip())
+        context = blocked_context(blocked.blocked_reason or "")
         line = _owner_line(translate, now, blocked, context)
-        if code == "review_rounds_exhausted":
+        if context["blockedKey"] == "blocked.review_rounds_exhausted":
             line = _text(translate, "reviewer.outOfRounds", n=MAX_REVIEW_ROUNDS)
         values = dict(model=first, edge="problem", secondary=translate("reviews.why"))
         if problem := data.blocked_problems.get((blocked.repository, blocked.number)):
@@ -239,7 +228,7 @@ def _stopped(translate, waiting, home_state) -> dict:
     return card
 
 
-def _back_at(models, resting) -> str:
+def back_at(models, resting) -> str:
     """When the first model returns; empty while one of them can run."""
     if not models or any(model not in resting for model in models):
         return ""
@@ -249,8 +238,8 @@ def _back_at(models, resting) -> str:
 def _up_next(translate, data, now, waiting) -> dict:
     fix = waiting.phase in _FIX_PHASES
     models = data.worker if fix else data.review
-    context = dict(points=data.points.get((waiting.repository, waiting.number), 1))
-    if time := _back_at(models, data.resting):
+    context = dict(points=data.points.get((waiting.repository, waiting.number), []))
+    if time := back_at(models, data.resting):
         context |= dict(restingKey="reviews.owner.restingFix", restingTime=time)
     line = _owner_line(translate, now, waiting, context)
     key = "reviewer.nextFix" if fix else "reviewer.nextReview"
@@ -265,7 +254,7 @@ def _waiting(translate, now, data, home_state) -> dict:
     waiting = _pick(data, *_REVIEW_PHASES, *_FIX_PHASES)
     if waiting and home_state in _STOPPED_STATES:
         return _stopped(translate, waiting, home_state)
-    if time := _back_at(data.review, data.resting):
+    if time := back_at(data.review, data.resting):
         headline = _text(translate, "builder.resting", time=time)
         return _card(state="resting", headline=headline, line=translate("reviewer.restingLine"))
     if waiting:
@@ -292,7 +281,7 @@ def reviewer_card(translate, now, live, data, home_state="working"):
         state, count, limit = "fixingCi", "reviewer.attempt", MAX_CI_ATTEMPTS
         done = record.ci_attempts if record else 1
     else:
-        args["points"] = points_text(translate, data.points.get(key, 1))
+        args["points"] = points_text(translate, data.points.get(key, []))
     values = _live_values(translate, now, live) | dict(state=state)
     values["headline"] = _text(translate, f"reviewer.{state}", **args)
     values["line"] += " · " + _text(translate, count, n=done, max=limit)

@@ -1,13 +1,16 @@
+import ast
 import logging
 import sys
 import threading
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.relay import autopilot_fix, autopilot_review
 from gitkeeper.relay.diagnostics import setup_logging
 from gitkeeper.relay.explain import ACTIONS
 from gitkeeper.relay.opencode import INTERRUPTED, RunResult, RunUsage
@@ -76,10 +79,101 @@ def test_opening_a_problem_says_what_happened_in_the_owners_words(store):
         "models": "hy4, qwen3.7-plus",
         "count": 2,
         "detail": "saved detail",
+        "cause": "saved detail",
         "runId": "run-2",
     }
     problems.close()
     assert problems.current == {}
+
+
+@pytest.mark.parametrize(
+    ("kind", "start"),
+    [("build", "builder_start"), ("fix", "fix_start"), ("review", "review_start")],
+)
+def test_details_name_only_the_models_of_the_try_that_failed(store, kind, start):
+    def attempt(minutes, *models_and_runs):
+        store.record_event(REPO, 58, start, at=NOW + timedelta(minutes=minutes))
+        for offset, (model, run_id) in enumerate(models_and_runs, start=1):
+            at = NOW + timedelta(minutes=minutes + offset)
+            store.record_run_usage(at, REPO, 58, kind, model, None, "other", run_id)
+
+    attempt(-60, ("go/old", "run-1"))
+    attempt(-30, ("go/hy4", "a"), ("go/qwen3.7-plus", "run-2"))
+    problem_id = fail(store)
+    attempt(-10, ("go/later", "run-3"))  # A later try is not part of it either.
+    problems = make(store)
+
+    problems.open(problem_id)
+
+    assert problems.current["models"] == "hy4, qwen3.7-plus"
+
+
+def block_codes(module):
+    """Every code a module blocks a pull request with, read from its calls of block()."""
+    codes = set()
+    for function in ast.walk(ast.parse(Path(module.__file__).read_text(encoding="utf-8"))):
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        nodes = list(ast.walk(function))
+        assigned = {
+            node.targets[0].id: node.value
+            for node in nodes
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+        }
+        for node in nodes:
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") in ("block", "_block"):
+                reason = node.args[-1]
+                reason = assigned.get(getattr(reason, "id", ""), reason)
+                if isinstance(reason, ast.JoinedStr):
+                    reason = reason.values[0]
+                if isinstance(reason, ast.Constant):
+                    codes.add(reason.value.partition(":")[0])
+    return codes
+
+
+def test_every_code_autopilot_blocks_with_has_words():
+    codes = block_codes(autopilot_fix) | block_codes(autopilot_review)
+    assert codes >= {
+        "size_cap", "worker_no_progress", "review_failing", "review_unreadable",
+        "asks_missing", "asks_invalid",
+    }  # fmt: skip
+    text = Translator().text
+    assert [code for code in sorted(codes) if text(f"blocked.{code}") == f"blocked.{code}"] == []
+
+
+@pytest.mark.parametrize(
+    ("detail", "cause"),
+    [
+        ("worker_no_progress", "The worker tried twice and pushed no fix. Push one yourself, "),
+        ("size_cap: 612/400", "The fix needs about 612 lines; the limit is 400. "),
+        (
+            "asks_missing: Ask 1, Ask 2",
+            "The reviewer didn't say whether these earlier asks are done: Ask 1, Ask 2. ",
+        ),
+        ("Traceback\nWorkspaceError: disk full\n", "WorkspaceError: disk full"),
+        ("hy4 failed: timeout", "hy4 failed: timeout"),
+        ("", ""),
+    ],
+)
+def test_the_cause_is_a_sentence_and_the_saved_detail_stays_raw(store, detail, cause):
+    store.record_problem("fix", "stopped", "unknown", "", detail, repository=REPO, number=5, at=NOW)
+    problems = make(store)
+    problems.open(0)
+
+    assert problems.current["cause"].startswith(cause)
+    assert problems.current["detail"] == detail
+    problems.copyReport()
+    assert detail.strip() in QApplication.clipboard().text()
+
+
+def test_the_cause_follows_the_chosen_language(store):
+    store.record_problem("fix", "stopped", "worker.no_push", "", "worker_no_progress", at=NOW)
+    translator = Translator()
+    problems = ProblemsViewModel(store, translator)
+    problems.open(0)
+    translator.language = "de"
+    assert problems.current["cause"] == translator.text("blocked.worker_no_progress")
+    assert problems.current["cause"] != Translator().text("blocked.worker_no_progress")
 
 
 def test_an_older_problem_shows_its_date_and_no_id_opens_the_newest(store):
@@ -266,7 +360,7 @@ def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(stor
     finally:
         logging.getLogger("gitkeeper").removeHandler(handler)
         handler.close()
-    assert home.activity[-1]["message"] == "Builder: no commit: The SDK field is missing."
+    assert home.activity[-1]["message"] == "no commit: The SDK field is missing."
     problems = make(store)
     problems.open(fail(store, at=datetime.now(timezone.utc)))
 
@@ -339,6 +433,41 @@ def test_the_runs_are_listed_newest_first_with_what_is_known(store):
         "cost": "$0.02",
     }
     assert (rows[0]["runId"], rows[0]["tokens"], rows[0]["cost"]) == ("", "n/a", "n/a")
+
+
+def meta_of(store, result):
+    """The saved facts of a run that ended with this result."""
+    run_id = record_run(store, "build", REPO, 7, "m", ["opencode"], result, NOW, NOW)
+    return archive_for(store).root / "runs" / run_id / "meta.json"
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        ("Model not found: go/gone. Did you mean: go/hy4?", "not_found"),
+        ("Free usage limit reached (weekly, resets in 2d 12h)", "limit"),
+    ],
+)
+def test_a_missing_model_is_not_a_reached_limit(store, error, shown):
+    meta_of(store, RunResult("", "limit", error))
+    problems = make(store)
+    problems.listing = True
+    assert [row["result"] for row in problems.runs] == [shown]
+
+
+@pytest.mark.parametrize(
+    "damaged", [b'{"outc', b"[]", b"\xff", b'{"raw_error": 5}', None, "folder"]
+)
+def test_a_limit_without_readable_facts_stays_a_limit(store, damaged):
+    meta = meta_of(store, RunResult("", "limit", "Model not found: go/gone."))
+    meta.unlink()
+    if damaged == "folder":  # Reading it fails, as when another program holds the file.
+        meta.mkdir()
+    elif damaged is not None:
+        meta.write_bytes(damaged)
+    problems = make(store)
+    problems.listing = True
+    assert [row["result"] for row in problems.runs] == ["limit"]
 
 
 @pytest.mark.parametrize("damaged", [b'{"outc', b"[]", b"\xff"])

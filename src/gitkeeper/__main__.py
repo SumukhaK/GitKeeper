@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -23,7 +24,14 @@ from gitkeeper.relay import ladder
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import build_once, end_cut_off_build
-from gitkeeper.relay.config import Config, ConfigError, config_path, load_config, store_path
+from gitkeeper.relay.config import (
+    Config,
+    ConfigError,
+    config_path,
+    data_dir,
+    load_config,
+    store_path,
+)
 from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
 from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.go_key import GoKey
@@ -39,8 +47,11 @@ from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
 from gitkeeper.ui import app as ui_app
-from gitkeeper.ui.i18n import Translator
+from gitkeeper.ui.i18n import ENGLISH, LANGUAGE_SETTING, Translator
+from gitkeeper.ui.notifications import Notifier
+from gitkeeper.ui.single_instance import SingleInstance, Start, tell_no_answer
 from gitkeeper.ui.viewmodels.home import HomeViewModel
+from gitkeeper.ui.viewmodels.home_snapshot import read_snapshot
 from gitkeeper.ui.viewmodels.problems import ProblemsViewModel
 from gitkeeper.ui.viewmodels.queue import QueueViewModel
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
@@ -140,6 +151,7 @@ class Composition:
     translator: Any = None
     queue: QueueViewModel | None = None
     problems: ProblemsViewModel | None = None
+    notifier: Notifier | None = None
 
     def follow_owner(self, owner: str) -> None:
         """Point the poller at the account that is now signed in."""
@@ -356,6 +368,10 @@ def _autopilot_factory(
     return build
 
 
+def _ladders(config: Config, store: RelayStore) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    return ladder.review_models(config, store), ladder.worker_models(config, store)
+
+
 def compose(
     config: Config,
     *,
@@ -379,6 +395,7 @@ def compose(
     go_key = GoKey()
     go_key.migrate(store)
     autopilot_on = ladder.is_on(config, store)
+    ladders = partial(_ladders, config)
     reviews = ReviewsViewModel(
         github,
         store,
@@ -389,10 +406,7 @@ def compose(
         refresh_async=reviews_async,
         actions_async=reviews_async,
         translator=translator,
-        ladders=lambda ladder_store: (
-            ladder.review_models(config, ladder_store),
-            ladder.worker_models(config, ladder_store),
-        ),
+        ladders=ladders,
     )
     settings = SettingsViewModel(
         store,
@@ -432,10 +446,8 @@ def compose(
         connection_check=connection_status,
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
-        ladders=lambda ladder_store: (
-            ladder.review_models(config, ladder_store),
-            ladder.worker_models(config, ladder_store),
-        ),
+        ladders=ladders,
+        templates=templates,
         next_task=_next_task_finder(config, github, templates, database),
         start_builder=_builder_starter(config, github, store, runtime, wake, translator.text),
         connections_async=True,
@@ -446,6 +458,7 @@ def compose(
     reviews.problem_posted.connect(home.showProblem)
     reviews.refreshed.connect(home.refreshStore)
     settings.ladders_changed.connect(home.refreshStore)
+    home.snapshot_read.connect(settings.followSnapshot)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)
@@ -479,6 +492,11 @@ def compose(
             store.close()
         raise
 
+    notifier = Notifier(translator.text)
+    now = datetime.now(timezone.utc)
+    notifier.look(read_snapshot(store, ladders, now, now))  # What is true before the window opens.
+    home.snapshot_read.connect(notifier.look)
+
     factory = autopilot_factory or _autopilot_factory(
         config,
         github,
@@ -510,6 +528,7 @@ def compose(
             prompt=lambda task: worker_prompt(task, github, templates),
         ),
         problems=problems,
+        notifier=notifier,
     )
     start_composition = composition.start
     settings.owner_changed.connect(composition.follow_owner)
@@ -523,9 +542,42 @@ def _start_log() -> None:
         print(f"GitKeeper could not open its log file: {error}", file=sys.stderr)
 
 
+def _saved_language() -> str:
+    """Read only: a second start must not change the running copy's database."""
+    try:
+        with closing(sqlite3.connect(f"{store_path().as_uri()}?mode=ro", uri=True)) as database:
+            row = database.execute(
+                "SELECT value FROM settings WHERE key = ?", (LANGUAGE_SETTING,)
+            ).fetchone()
+    except sqlite3.Error:
+        return ENGLISH
+    return row[0] if row else ENGLISH
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
+        instance = SingleInstance(data_dir())
+    except ConfigError as error:
+        print(f"GitKeeper could not start: {error}", file=sys.stderr)
+        return 2
+    start = instance.claim()
+    if start is Start.no_answer:
+        translator = Translator()
+        translator.set_language(_saved_language())
+        tell_no_answer(translator.text("start.noAnswer"))
+    if start is not Start.first:
+        return 0
+    try:
+        return _run(argv, instance)
+    finally:
+        instance.release()
+
+
+def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
+    try:
         _start_log()
+        if instance.problem:
+            _log.warning("Can't make sure that only one GitKeeper runs: %s", instance.problem)
         path = config_path()
         if not path.exists():
             try:
@@ -536,7 +588,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             setup = SetupViewModel(path, translator=translator)
             try:
                 return ui_app.main(
-                    argv=argv, setup_view_model=setup, store=store, translator=translator
+                    argv=argv,
+                    setup_view_model=setup,
+                    store=store,
+                    translator=translator,
+                    instance=instance,
                 )
             finally:
                 if store is not None:
@@ -557,6 +613,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             queue_view_model=composition.queue,
             store=composition.store,
             translator=composition.translator,
+            instance=instance,
+            notifier=composition.notifier,
         )
     finally:
         stop_all()  # Before close(), which waits for the thread that runs the model.

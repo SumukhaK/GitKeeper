@@ -20,6 +20,7 @@ from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
 from gitkeeper.relay import ladder
 from gitkeeper.relay.github_reads import IssueDetails
+from gitkeeper.relay.live_steps import LiveStep
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.ui.i18n import Translator
 
@@ -53,8 +54,9 @@ HEAD = "a" * 40
 NEW_HEAD = "b" * 40
 Pr = namedtuple(
     "Pr",
-    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha base_ref",
-    defaults=("c" * 40, "develop"),
+    "number title body url head_sha head_ref linked_issue is_open is_merged base_sha base_ref "
+    "changed_files additions deletions closed_at",
+    defaults=("c" * 40, "develop", 0, 0, 0, ""),
 )
 Check = namedtuple("Check", "check_id check_run_id head_sha conclusion")
 Checks = namedtuple("Checks", "head_sha results")
@@ -208,6 +210,7 @@ def make(
     relay.get_setting.side_effect = lambda key, default: relay.settings.get(key, default)
     relay.set_setting.side_effect = lambda key, value: relay.settings.__setitem__(key, value)
     relay.focus_pr.return_value = None
+    relay.finished_since.return_value = []
     relay.problems.return_value = []
     relay.resting_models.return_value = {} if resting is None else resting
     relay.last_model.return_value = ""
@@ -253,7 +256,7 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
     if item is None:
         assert view_model.review_waiting is False
         return
-    assert tuple(item.values()) == (
+    assert tuple(item.values())[:16] == (
         REPO,
         56,
         "Add fox pet",
@@ -610,15 +613,15 @@ def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
 
 def live_step(kind="fix", model="opencode-go/hy4", number=56):
     started = datetime.now(timezone.utc) - timedelta(minutes=4, seconds=12)
-    return SimpleNamespace(
-        kind=kind, model=model, repository=REPO, number=number, started_at=started
-    )
+    return LiveStep(kind, model, REPO, number, "Fix the fox", "", started, started, "")
 
 
 def set_live(monkeypatch, value):
     import gitkeeper.ui.viewmodels.reviews as reviews_module
 
-    monkeypatch.setattr(reviews_module.live_steps, "current", lambda role: value)
+    monkeypatch.setattr(
+        reviews_module.live_steps, "current", lambda role: value if role == "reviewer" else None
+    )
 
 
 def test_only_runs_reviews_reads_the_autopilot_switch():
@@ -766,7 +769,7 @@ def test_you_count_counts_only_you_cards():
         replace(relay.record, number=57, phase=M),
     ]
     view_model.refresh()
-    assert [item["owner"] for item in view_model.items] == ["gitkeeper", "you"]
+    assert [item["owner"] for item in view_model.items] == ["you", "gitkeeper"]
     assert view_model.youCount == 1
     view_model.setAutopilotOn(False)
     view_model.refresh()

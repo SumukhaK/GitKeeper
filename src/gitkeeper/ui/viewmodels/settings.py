@@ -3,9 +3,11 @@
 import re
 import sqlite3
 import threading
+from collections import Counter
 from contextlib import closing, suppress
 from dataclasses import replace
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -29,6 +31,7 @@ from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_o
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.relay.usage import tracks_go
 from gitkeeper.ui.viewmodels.home import AUTH_COMMANDS, default_open_terminal
+from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
 _NOTICE_KEYS = {
@@ -58,6 +61,39 @@ def translated_error(error: BaseException, translator) -> str:
     return translator.message(key, getattr(error, "values", {}))
 
 
+# A name in quotes, where "" stands for a quote, or one that ends at a comma outside brackets.
+_CHECK_NAME = re.compile(
+    r'[,\s]*(?:"((?:[^"]|"")*)"\s*(?=[,\n]|$)|((?:\((?:[^()]|\([^()]*\))*\)|[^,\n])+))'
+)
+
+
+def _check_names(text: str) -> tuple[str, ...]:
+    """The checks named in a form, such as: "Lint, test", Tests (ubuntu, 3.10), build."""
+    found = _CHECK_NAME.findall(text)
+    names = (quoted.replace('""', '"') or plain for quoted, plain in found)
+    return tuple(name.strip() for name in names if name.strip())
+
+
+def _checks_text(names: tuple[str, ...]) -> str:
+    """The names as a form shows them, with quotes only where one would be read differently."""
+
+    def shown(name: str) -> str:
+        if name[0] != '"' and _check_names(f"{name}, x)") == (name, "x)"):
+            return name
+        return '"' + name.replace('"', '""') + '"'
+
+    return ", ".join(map(shown, names))
+
+
+def _changes(saved: list[str], models: list[str]) -> int:
+    """How many models were added, removed or moved."""
+    kept: Counter = Counter()
+    for block in SequenceMatcher(None, saved, models).get_matching_blocks():
+        kept.update(saved[block.a : block.a + block.size])
+    # A moved model is gone from one place and new in another, and counts once.
+    return sum(((Counter(saved) - kept) | (Counter(models) - kept)).values())
+
+
 class SettingsViewModel(QObject):
     """Local-only settings state for the v1 desktop companion."""
 
@@ -65,6 +101,7 @@ class SettingsViewModel(QObject):
     autopilot_changed = Signal(bool)
     owner_changed = Signal(str)
     ladders_changed = Signal()
+    repositories_saved = Signal()
     _catalog_loaded = Signal(object, str)
     _connections_loaded = Signal(object, str)
     _sign_out_done = Signal(str, str)
@@ -161,6 +198,8 @@ class SettingsViewModel(QObject):
             self._ladder_source = (
                 "set in the app" if ladder.has_saved_ladders(store) else "config.toml"
             )
+        self._keep_ladders()
+        self._resting: dict[str, datetime] = {}
         self._catalog: list[str] = []
         self._catalog_error = ""
         self._catalog_read = False
@@ -174,6 +213,10 @@ class SettingsViewModel(QObject):
         self._update_applied.connect(self._apply_update_result)
         self._logs = logs
         self._keep = (True, 14) if store is None else run_archive.keep_choices(store)
+        self._notify = {
+            key: (start if store is None else store.get_setting(key, start)) == "true"
+            for key, start in (("notify.windows", "true"), ("notify.limits", "false"))
+        }
         self._diagnostics_used = 0
         self._diagnostics_state = self._diagnostics_error = ""
         self.diagnostics_thread: threading.Thread | None = None
@@ -188,6 +231,13 @@ class SettingsViewModel(QObject):
     catalogModels = Property("QVariantList", lambda self: list(self._catalog), notify=changed)
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
     modelNotices = Property("QVariantList", lambda self: self._model_notices(), notify=changed)
+    unsavedChanges = Property(
+        int,
+        lambda self: (
+            _changes(self._saved_review, self._review) + _changes(self._saved_worker, self._worker)
+        ),
+        notify=changed,
+    )
     ladderSource = Property(str, lambda self: self._ladder_source, notify=changed)
     validationError = Property(str, lambda self: self._validation_error, notify=changed)
     updateState = Property(str, lambda self: self._update_state, notify=changed)
@@ -213,7 +263,14 @@ class SettingsViewModel(QObject):
     repositories = Property(
         "QVariantList",
         lambda self: [
-            {"name": r, "checks": ", ".join(self._checks[r])} for r in self._repositories
+            {
+                "name": repo,
+                "seal": seal(repo),
+                "checks": _checks_text(self._checks[repo]),
+                "required": len(self._checks[repo]),
+                "postsReview": repo in self._config.review_status,
+            }
+            for repo in self._repositories
         ],
         notify=changed,
     )
@@ -308,6 +365,10 @@ class SettingsViewModel(QObject):
         self._repository_error, self._repository_notice = error, notice
         self.changed.emit()
 
+    @Slot()
+    def forgetRepositoryError(self) -> None:
+        self._repository_message(notice=self._repository_notice)
+
     def _write_repositories(self, repositories, checks) -> bool:
         try:
             save_repositories(self._config_path, repositories, checks)
@@ -343,7 +404,7 @@ class SettingsViewModel(QObject):
         except ConfigError as error:
             self._repository_message(error=translated_error(error, self._translator))
             return
-        names = tuple(part.strip() for part in re.split(r"[,\n]", checks) if part.strip())
+        names = _check_names(checks)
         if parsed.pr_number is None:
             self._apply_repository(parsed, names, "")
             return
@@ -399,6 +460,7 @@ class SettingsViewModel(QObject):
         if notice.startswith("Focused"):
             self._store.set_focus_pr(parsed.repository, parsed.pr_number)
         self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
+        self.repositories_saved.emit()
 
     @Slot(str)
     def removeRepository(self, name: str) -> None:
@@ -413,6 +475,7 @@ class SettingsViewModel(QObject):
             return
         self._repositories, self._checks = repositories, {r: list(n) for r, n in checks.items()}
         self._repository_message(notice=f"Removed {name}. Restart GitKeeper to apply.")
+        self.repositories_saved.emit()
 
     def _model_notices(self) -> list[dict]:
         if not self._catalog_read or self._catalog_error:
@@ -424,7 +487,24 @@ class SettingsViewModel(QObject):
         ]
 
     def _rows(self, models):
-        return [{"id": model, "available": model in self._catalog} for model in models]
+        """Each model with its state, and the time when a resting one is back."""
+        now = datetime.now(timezone.utc)
+        rows = []
+        for model in models:
+            until = self._resting.get(model, now)
+            state = "resting" if until > now else "ready"
+            if model not in self._catalog:
+                state = "missing"
+            back = f"{until.astimezone():%H:%M}" if state == "resting" else ""
+            rows.append({"id": model, "state": state, "back": back})
+        return rows
+
+    @Slot(object)
+    def followSnapshot(self, data) -> None:
+        """Take the resting models from what Home has read; None is a failed read."""
+        if data is not None and data.resting != self._resting:
+            self._resting = data.resting
+            self.changed.emit()
 
     def _ladder(self, name):
         if name == "review":
@@ -656,6 +736,18 @@ class SettingsViewModel(QObject):
         self._update_available = False
         self.changed.emit()
 
+    # Which Windows notifications the owner wants, by the setting's key.
+    notify = Property("QVariantMap", lambda self: dict(self._notify), notify=changed)
+
+    @Slot(str, bool)
+    def setNotify(self, key: str, wanted: bool) -> None:
+        if self._store is None or key not in self._notify:
+            return
+        with suppress(sqlite3.Error, QueueError):  # Not saved: the switch goes back.
+            self._store.set_setting(key, "true" if wanted else "false")
+            self._notify[key] = wanted
+        self.changed.emit()
+
     keepRuns = Property(bool, lambda self: self._keep[0], notify=changed)
     keepDays = Property(int, lambda self: self._keep[1], notify=changed)
     # The saved runs, in MB.
@@ -736,6 +828,16 @@ class SettingsViewModel(QObject):
         self._diagnostics_used = used
         self.changed.emit()
 
+    def _keep_ladders(self) -> None:
+        """Take both lists as they are now for the saved ones."""
+        self._saved_review, self._saved_worker = list(self._review), list(self._worker)
+
+    @Slot()
+    def undoLadders(self) -> None:
+        self._review, self._worker = list(self._saved_review), list(self._saved_worker)
+        self._validation_error = ""
+        self.changed.emit()
+
     @Slot()
     def save(self) -> None:
         if self._config is None:
@@ -747,6 +849,7 @@ class SettingsViewModel(QObject):
         except ConfigError as error:
             self._validation_error = translated_error(error, self._translator)
         else:
+            self._keep_ladders()
             self._ladder_source = "set in the app"
             self.ladders_changed.emit()
         self.changed.emit()
@@ -758,6 +861,7 @@ class SettingsViewModel(QObject):
         ladder.reset_ladders(self._store)
         self._review = list(self._config.autopilot.review_models)
         self._worker = list(self._config.autopilot.worker_models)
+        self._keep_ladders()
         self._ladder_source = "config.toml"
         self._validation_error = ""
         self.ladders_changed.emit()
@@ -800,7 +904,7 @@ class SetupViewModel(QObject):
     def save(self) -> None:
         try:
             parsed = parse_repository_input(self._repository)
-            names = tuple(part.strip() for part in re.split(r"[,\n]", self._checks) if part.strip())
+            names = _check_names(self._checks)
             if self._no_checks:
                 names = ()
             elif not names:

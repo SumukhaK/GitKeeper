@@ -1,6 +1,8 @@
 import json
 import os
 import sqlite3
+import subprocess
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -113,6 +115,18 @@ def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
         store.close()
     assert (model, output) == (None, "")
     assert failure == f"glm-5.3: {message}"
+
+
+def test_a_missing_model_rests_and_the_next_one_is_tried(tmp_path):
+    results = [RunResult("", "limit", "Model not found: go/gone."), RunResult("done", "none", "")]
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        model, output, _failure = run_worker(
+            store, "o/r", 7, ["go/gone", MODEL], "do it", tmp_path,
+            lambda argv, **kwargs: results.pop(0), AutopilotConfig(), NOW, lambda _: None,
+            environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+        )  # fmt: skip
+        assert (model, output) == (MODEL, "done")
+        assert list(store.resting_models(NOW)) == ["go/gone"]
 
 
 def test_a_limit_never_reads_its_message_or_reset_from_the_models_own_text(tmp_path):
@@ -252,3 +266,43 @@ def test_a_fix_and_a_build_are_saved_and_linked_to_their_usage(tmp_path, kind):
     assert meta["seconds"] == 90
     assert "do it" not in meta["argv"]
     assert (folder / "reply.md").read_text(encoding="utf-8") == "done"
+
+
+def index_with(monkeypatch, outcome, cgrep="cgrep.exe"):
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs["cwd"]))
+        if isinstance(outcome, Exception):
+            raise outcome
+        return subprocess.CompletedProcess(argv, outcome, "", "disk full")
+
+    monkeypatch.setattr("gitkeeper.relay.worker.which", lambda name: cgrep)
+    monkeypatch.setattr("gitkeeper.relay.worker.process.run", run)
+    return calls
+
+
+def test_the_folder_is_indexed_for_cgrep_before_the_worker_starts(tmp_path, monkeypatch):
+    calls = index_with(monkeypatch, 0)
+    notes = []
+    (model, _, _), _ = work(tmp_path, lambda: {}, notes)
+    assert calls == [(["cgrep.exe", "index", "--force"], tmp_path)]
+    assert model == MODEL
+    assert not any("cgrep" in note for note in notes)
+
+
+def test_without_cgrep_nothing_is_indexed(tmp_path, monkeypatch):
+    calls = index_with(monkeypatch, 0, cgrep=None)
+    (model, _, _), _ = work(tmp_path, lambda: {}, [])
+    assert (calls, model) == ([], MODEL)
+
+
+@pytest.mark.parametrize(
+    "outcome", [1, OSError("blocked"), subprocess.TimeoutExpired("cgrep", 120)]
+)
+def test_a_failed_index_is_logged_and_the_worker_still_runs(tmp_path, monkeypatch, outcome):
+    index_with(monkeypatch, outcome)
+    notes = []
+    (model, _, _), _ = work(tmp_path, lambda: {}, notes)
+    assert model == MODEL
+    assert any("cgrep could not index" in note for note in notes)

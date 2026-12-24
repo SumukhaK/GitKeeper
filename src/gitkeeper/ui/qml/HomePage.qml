@@ -2,9 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Item {
+Flickable {
     id: root
     objectName: "homePage"
+    contentHeight: page.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+    interactive: contentHeight > height
+    ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)
     signal diagnosticsWanted()
     signal queueRequested()
@@ -15,21 +18,20 @@ Item {
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
-    readonly property bool quotaStacked: width < 760
+    readonly property string mood: {
+        var moods = [builder.mood, reviewer.mood]
+        if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
+        return ["working", "problem", "needsYou", "waiting"].find(mood => moods.includes(mood)) ?? "none"
+    }
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
     onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
 
     Theme { id: theme }
 
-    function tone(value) {
-        var colors = { working: theme.pass, OK: theme.pass, WARN: theme.accent,
-            auth_needed: theme.fail, error: theme.fail, ERROR: theme.fail }
-        return colors[value] || theme.muted
-    }
-
     BuilderDialog {
         id: builderDialog
+        motionEnabled: root.motionEnabled
         homeViewModel: root.homeViewModel
         onStartRequested: function(repository, number) {
             root.homeViewModel.startBuilder(repository, number)
@@ -57,7 +59,9 @@ Item {
     }
 
     ColumnLayout {
-        anchors.fill: parent
+        id: page
+        width: root.width; height: Math.max(root.height, implicitHeight)
+        spacing: 14
         RowLayout {
             Layout.fillWidth: true
             Item {
@@ -113,7 +117,7 @@ Item {
                     objectName: "homeStatusPlate"
                     z: 2
                     x: 100
-                    width: Math.min(statusStage.width - x, homeStatus.width + 33)
+                    width: Math.min(statusStage.width - x, homeStatus.width + 36)
                     height: 48
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.canvas
@@ -129,16 +133,18 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
 
-                    Rectangle {
-                        width: 9; height: 9; radius: 4.5
+                    StateMark {
+                        name: "homeStatus"
+                        width: 12; height: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
+                        mood: root.mood
+                        motionEnabled: root.motionEnabled
                     }
                     Label {
                         id: homeStatus
-                        objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
+                        objectName: "homeStatus"; color: theme.ink; font.pixelSize: theme.fontTitle
                         font.weight: Font.DemiBold
-                        width: Math.min(implicitWidth, Math.max(0, statusContent.width - 17))
+                        width: Math.min(implicitWidth, Math.max(0, statusContent.width - 20))
                         elide: Text.ElideRight
                         text: root.homeViewModel ? root.homeViewModel.headline : "Idle"
                     }
@@ -191,52 +197,15 @@ Item {
                     PauseAnimation { duration: 1200 }
                 }
             }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Repeater {
-                model: [
-                    { name: "homeStart", label: t["home.start"], action: "start",
-                        tone: "primary" },
-                    { name: "homeStop", label: t["home.stop"], action: "stop",
-                        tone: "secondary" },
-                    { name: "homeAuth", label: t["home.auth"], action: "checkAuth",
-                        tone: "ghost" }
-                ]
-                delegate: GkButton {
-                    objectName: modelData.name; text: modelData.label; tone: modelData.tone
-                    compact: true
-                    onClicked: root.homeViewModel[modelData.action]()
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                objectName: "homeStatusLine"
-                Layout.fillWidth: true; elide: Text.ElideRight
-                text: root.homeViewModel ? [
-                    root.homeViewModel.authStatus === "signed_in" ? t["home.signedIn"]
-                        : root.homeViewModel.authStatus === "signed_out" ? t["home.signedOut"]
-                        : t["home.authUnchecked"],
-                    root.homeViewModel.currentPr,
-                    root.homeViewModel.queue === 0 ? t["queue.empty"]
-                        : root.homeViewModel.queue === 1 ? t["queue.one"]
-                        : t["queue.many"].replace("{n}", root.homeViewModel.queue),
-                    root.homeViewModel.elapsed
-                ].filter(function(part) { return part !== "" }).join(" · ") : ""
-                color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
-                font.family: theme.mono; font.pixelSize: 10
-            }
             GkButton {
-                objectName: "homeDiagnostics"; tone: "ghost"; compact: true
-                text: t["diagnostics.all"]
-                onClicked: root.diagnosticsWanted()
-            }
-            GkButton {
-                objectName: "homeAutoFollow"; tone: "ghost"; compact: true
-                text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
-                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
+                objectName: "homeAction"
+                readonly property string slotName: root.homeViewModel?.mainAction ?? "start"
+                text: slotName === "stop" ? t["home.stop"]
+                    : slotName === "checkAuth" ? t["settings.signIn"] : t["home.start"]
+                tone: slotName === "stop" ? "secondary" : "primary"; compact: true
+                enabled: root.homeViewModel?.state !== "authenticating"
+                Accessible.name: text
+                onClicked: root.homeViewModel[slotName]()
             }
         }
         ColumnLayout {
@@ -249,7 +218,7 @@ Item {
                 Accessible.name: accessibleLabel
                 readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
                 Layout.fillWidth: true; Layout.preferredHeight: 64
-                color: theme.text; font.family: theme.mono; font.pixelSize: 11
+                color: theme.text; font.family: theme.mono; font.pixelSize: 12
                 background: Rectangle { color: theme.inset; radius: theme.radiusSmall }
             }
             GkButton {
@@ -257,7 +226,7 @@ Item {
                 compact: true
                 onClicked: root.homeViewModel.openTerminal()
             }
-            Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 11 }
+            Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 12 }
             TextField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
@@ -265,7 +234,7 @@ Item {
                 Accessible.name: accessibleLabel
                 Layout.fillWidth: true; placeholderText: "gh auth login"
                 color: theme.text; placeholderTextColor: theme.dim
-                font.family: theme.mono; font.pixelSize: 11
+                font.family: theme.mono; font.pixelSize: 12
             }
             GkButton {
                 objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"
@@ -282,6 +251,7 @@ Item {
             uniformCellWidths: true
 
             RoleCard {
+                id: builder
                 objectName: "builderCard"
                 Layout.fillWidth: true
                 roleName: t["home.builder"]
@@ -293,6 +263,7 @@ Item {
                 onQueueClicked: root.queueRequested()
             }
             RoleCard {
+                id: reviewer
                 objectName: "reviewerCard"
                 Layout.fillWidth: true
                 roleName: t["home.reviewer"]
@@ -306,59 +277,24 @@ Item {
             }
         }
 
-        GridLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true
-            columns: root.quotaStacked ? 1 : 2
-            columnSpacing: 12; rowSpacing: 12
-
-            ListView {
-                id: activity
-                objectName: "homeActivity"
-                property string accessibleLabel: t["home.activityLog"]
-                Accessible.name: accessibleLabel
-                Layout.row: root.quotaStacked ? 1 : 0
-                Layout.column: 0
+        RowLayout {
+            spacing: 14
+            ActivityPanel {
+                objectName: "homeActivityPanel"
+                homeViewModel: root.homeViewModel
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
-                Layout.minimumHeight: 44
-                clip: true
-                model: root.homeViewModel ? root.homeViewModel.activity : []
-                onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
-                delegate: RowLayout {
-                    width: activity.width
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: modelData.time + "  " + modelData.level + "  " + modelData.message
-                        color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
-                    }
-                    GkButton {
-                        objectName: "homeActivityDetails"
-                        visible: modelData.problem > 0
-                        text: t["details.show"]; tone: "ghost"; compact: true
-                        Accessible.name: t["details.about"].replace("{what}", modelData.message)
-                        onClicked: root.problemWanted(modelData.problem)
-                    }
-                }
-                Text {
-                    objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
-                    visible: activity.count === 0; text: t["home.noActivity"]; font.pixelSize: 11
-                }
+                Layout.minimumHeight: 180  // In a lower window the page scrolls.
+                onProblemWanted: (id) => root.problemWanted(id)
+                onDiagnosticsWanted: root.diagnosticsWanted()
+                onQueueRequested: root.queueRequested()
             }
-
             QuotaPanel {
                 objectName: "quotaPanel"
                 homeViewModel: root.homeViewModel
                 motionEnabled: root.motionEnabled
-                stacked: root.quotaStacked
-                Layout.row: 0
-                Layout.column: root.quotaStacked ? 0 : 1
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.preferredWidth: root.quotaStacked ? -1 : 2
-                Layout.preferredHeight: root.quotaStacked ? 250 : -1
-                Layout.maximumHeight: root.quotaStacked ? 250 : Infinity
-                Layout.minimumHeight: root.quotaStacked ? 130 : 0
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Layout.preferredWidth: 2
             }
         }
     }

@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QMetaObject, QObject
 from PySide6.QtGui import QAccessible
 
 from gitkeeper.relay.config import (
@@ -27,6 +27,7 @@ from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.relay.test_update_check import Git as FakeGit
 from tests.relay.test_update_check import checker as make_checker
 from tests.ui.test_qml_accessibility import (
+    chip,
     connection_status,
     find_control,
     load_main_window,
@@ -42,7 +43,7 @@ def test_home_quota_labels_are_in_every_catalogue():
     translator, english = Translator(), Translator().strings
     keys = {key for key in english if key.startswith("quota.")}
     keys |= {key for key in english if key.startswith("usage.")}
-    assert len(keys) == 25 and english["quota.header"] == "OpenCode Go plan · live"
+    assert len(keys) == 28 and english["quota.header"] == "OpenCode Go plan · live"
     assert english["quota.limitUnknown"] == "limit unknown"
     for code in ("es", "fr", "de", "zh"):
         translator.set_language(code)
@@ -70,6 +71,15 @@ def test_english_is_the_default_and_unknown_codes_fall_back():
     assert translator.strings["queue.many"].format(n=2) == "2 open PRs"
     translator.set_language("xx")
     assert translator.language == "en"
+
+
+@pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
+def test_the_update_line_leaves_the_version_to_the_words_before_it(code):
+    translator = Translator()
+    translator.set_language(code)
+    strings = translator.strings
+
+    assert "{version}" not in strings["update.noRelease"] + strings["update.packagedCurrent"]
 
 
 @pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
@@ -217,7 +227,7 @@ def test_settings_buttons_name_their_model_in_the_chosen_language():
     model = make_config(enabled=True).autopilot.review_models[0]
     assert label("settingsReviewMoveUp0") == f"{model} nach oben"
     assert label("settingsReviewRemove0") == f"{model} entfernen"
-    assert label("settingsReviewAdd") == "Review-Modelle: Modell hinzufügen"
+    assert label("settingsReviewAdd") == "Review: Modell hinzufügen"
     engine.deleteLater()
 
 
@@ -295,6 +305,7 @@ def test_every_review_action_has_translations_and_a_qml_handler():
         )
     }
     actions = {action for keys in reviews._ACTIONS.values() for action in keys}
+    actions -= {"merge", "reset"}  # Buttons of their own on the row.
     for action in actions:
         assert action in rows, action
         token, key = rows[action]
@@ -305,15 +316,16 @@ def test_every_review_action_has_translations_and_a_qml_handler():
 
 def test_review_cards_follow_the_chosen_language():
     translator = Translator()
-    application, engine, window, _ = open_reviews(translator=translator)
+    application, engine, window, _ = open_reviews(Phase.ready_to_merge, translator=translator)
     translator.select_language(1)
     application.processEvents()
 
     packet = find_control(window, "reviewPacket56Button")
     assert packet.property("text") == "Copiar paquete de revisión"
-    assert find_control(window, "reviewMerge56Button").property("text") == "Fusionar"
-    dialog = window.findChild(QObject, "reviewMergeDialog")
-    assert dialog.property("title") == "Confirmar fusión"
+    assert find_control(window, "reviewMerge56Button").property("text") == "Revisar y fusionar"
+    QMetaObject.invokeMethod(find_control(window, "reviewMerge56Button"), "clicked")
+    title = find_control(window, "reviewMergeDialogTitle").property("text")
+    assert title == "¿Fusionar #56 en develop?"
     engine.deleteLater()
 
 
@@ -350,13 +362,12 @@ def test_autopilot_status_follows_the_language():
 def test_phase_chips_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)
-    chip = find_control(window, "reviewsPhase56")
-    assert chip.property("text") == "review needed"
+    assert chip(window) == "review needed"
 
     translator.select_language(1)
     application.processEvents()
 
-    assert chip.property("text") == "revisión necesaria"
+    assert chip(window) == "revisión necesaria"
     engine.deleteLater()
 
 
@@ -435,7 +446,7 @@ def test_a_blocked_card_says_why_and_what_to_do():
     ]
     reviews.refresh()
     application.processEvents()
-    reason = find_control(window, "reviewsBlockedReason56")
+    reason = find_control(window, "reviewsStatusLine56")
     assert reason.property("visible")
     assert reason.property("text").startswith(
         "Blocked: These required checks never ran: lint, test."
@@ -444,8 +455,8 @@ def test_a_blocked_card_says_why_and_what_to_do():
     translator.select_language(1)
     application.processEvents()
 
-    assert "lint, test" in find_control(window, "reviewsBlockedReason56").property("text")
-    assert "no se ejecutaron" in find_control(window, "reviewsBlockedReason56").property("text")
+    assert "lint, test" in find_control(window, "reviewsStatusLine56").property("text")
+    assert "no se ejecutaron" in find_control(window, "reviewsStatusLine56").property("text")
     engine.deleteLater()
 
 
@@ -458,7 +469,7 @@ def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
     ]
     reviews.refresh()
     application.processEvents()
-    reason = find_control(window, "reviewsBlockedReason56")
+    reason = find_control(window, "reviewsStatusLine56")
     assert reason.property("visible")
     assert reason.property("text") == (
         "Blocked: " + Translator().strings["blocked.asks_missing"].replace("{asks}", "Ask 1")
@@ -467,7 +478,7 @@ def test_an_asks_missing_blocked_card_names_the_ask_and_is_translated():
     translator.select_language(1)
     application.processEvents()
 
-    text = find_control(window, "reviewsBlockedReason56").property("text")
+    text = find_control(window, "reviewsStatusLine56").property("text")
     assert "Ask 1" in text
     assert "no dijo" in text
     engine.deleteLater()

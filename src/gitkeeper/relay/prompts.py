@@ -1,6 +1,14 @@
 """Build ready-to-copy worker prompts from already-fetched repository data."""
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
+
+_WORKER_PROMPT = "<WORKER PROMPT from the reviewer's verdict block>"
+_OPEN_ASKS = "Earlier asks that are still open:\n"
+_FILLED = {_WORKER_PROMPT: "(.*)", "<PR_NUMBER>": r"\d+", "<BRANCH>": r"[^\n]+"}
+_ASK = re.compile(r"^Ask \d+(?: \([^)\n]*\))?:", re.MULTILINE)
+_POINT = re.compile(r"^\d+[.)]\s+", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -44,14 +52,30 @@ def changes_prompt(
     result = template.replace("<PR_NUMBER>", str(pr_number)).replace("<BRANCH>", branch)
     asks_text = ""
     if open_asks:
-        asks_text = "Earlier asks that are still open:\n" + "\n\n".join(
-            ask.strip() for ask in open_asks
-        )
-    placeholder = "<WORKER PROMPT from the reviewer's verdict block>"
-    if placeholder in template:
+        asks_text = _OPEN_ASKS + "\n\n".join(ask.strip() for ask in open_asks)
+    if _WORKER_PROMPT in template:
         replacement = worker_prompt + (f"\n\n{asks_text}" if asks_text else "")
-        return result.replace(placeholder, replacement)
+        return result.replace(_WORKER_PROMPT, replacement)
     return result + (f"\n\n{asks_text}" if asks_text else "")
+
+
+def points(review: str) -> list[str]:
+    """The numbered points of a review, or all of it as one point."""
+    first, *numbered = _POINT.split(review)
+    return [text for part in numbered or [first] if (text := " ".join(part.split()))]
+
+
+def asked_points(prompt: str, templates: Mapping[str, str]) -> list[str]:
+    """What a changes_prompt() asks for: the review's points and those of earlier open asks."""
+    template = templates.get("changes", "")
+    parts = re.split(f"({'|'.join(map(re.escape, _FILLED))})", template)
+    filled = re.fullmatch(
+        "".join(_FILLED.get(part) or re.escape(part) for part in parts), prompt, re.DOTALL
+    )
+    # The template has numbered steps of its own, which nobody asked for.
+    asked = filled[1] if filled and _WORKER_PROMPT in template else prompt
+    review, _, earlier = asked.partition(_OPEN_ASKS)
+    return [point for ask in (review, *_ASK.split(earlier)) for point in points(ask)]
 
 
 def _failure_section(failure: CiFailure) -> str:

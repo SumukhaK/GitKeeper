@@ -45,8 +45,6 @@ QtObject {
     readonly property color accentInk: "#100A07"
     readonly property color passInk: "#07130A"
 
-    readonly property color chipAccentFill: "#17FF6B2C"
-    readonly property color chipAccentStroke: "#52FF6B2C"
     readonly property color chipPassFill: Qt.alpha(matcha, 0.08)
     readonly property color chipPassStroke: Qt.alpha(matcha, 0.32)
     readonly property color chipFailFill: Qt.alpha(beni, 0.09)

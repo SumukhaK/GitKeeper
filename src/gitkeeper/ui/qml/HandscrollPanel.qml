@@ -19,18 +19,55 @@ Rectangle {
         function(entry) { return entry.name })
     readonly property var problemsModel: typeof appProblemsViewModel !== "undefined" ? appProblemsViewModel : null
     readonly property int problemCount: problemsModel ? problemsModel.openCount : 0
+    // Below this width the title bar has no room for the account in every language.
+    readonly property bool roomy: width >= 900
     readonly property int queueCount: reviewsModel ? reviewsModel.items.length : 0
     readonly property var t: i18n.strings
+    readonly property var notifier: typeof appNotifier !== "undefined" ? appNotifier : null
     signal closeRequested()
+    signal openRequested()
 
     Theme { id: theme }
 
+    function openReviews(repository, number) {
+        if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
+        pageStack.currentIndex = 1
+    }
+
+    component PageTab: GkButton {
+        id: tab
+        property bool current: false
+        tone: "tab"; implicitHeight: 48
+        font.pixelSize: 14; font.weight: current ? Font.DemiBold : Font.Normal
+        foreground: current ? tabTheme.ink : tabTheme.ink2
+        Theme { id: tabTheme }
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            anchors { leftMargin: tab.leftPadding; rightMargin: tab.rightPadding }
+            height: 2; visible: tab.current; color: tab.foreground
+        }
+    }
+
+    Connections {
+        target: root.notifier
+        function onOpened(repository, number) {
+            root.openRequested()
+            if (number) root.openReviews(repository, number)
+            else pageStack.currentIndex = 0
+        }
+    }
+
+    // What the owner is looking at needs no notification.
+    Binding {
+        target: root.notifier; when: root.notifier !== null
+        property: "seenPage"
+        value: root.panelVisible && root.Window.active && root.Window.visibility !== Window.Hidden
+            ? pageStack.currentIndex : -1
+    }
+
     Connections {
         target: root.homeModel
-        function onOpenReviews(repository, number) {
-            if (root.reviewsModel) root.reviewsModel.focusOn(repository, number)
-            pageStack.currentIndex = 1
-        }
+        function onOpenReviews(repository, number) { root.openReviews(repository, number) }
     }
 
     ProblemSheet {
@@ -89,37 +126,63 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 20
             Layout.rightMargin: 20
-            Layout.topMargin: 14
-            Layout.bottomMargin: 13
-            spacing: 10
+            spacing: root.roomy ? theme.space12 : theme.space8
 
             FoxMark {
                 objectName: "foxLogoMark"
+                implicitWidth: 20; implicitHeight: 20
             }
 
             Text {
                 objectName: "panelBrandText"
                 text: "GitKeeper"
-                color: theme.text
-                font.family: theme.mono
-                font.pixelSize: 12
-                font.letterSpacing: 2.2
-                font.capitalization: Font.AllUppercase
+                color: theme.ink
+                font.family: theme.sans
+                font.pixelSize: theme.fontBody
+                font.weight: Font.DemiBold
+                Layout.rightMargin: root.roomy ? theme.space12 : 0
+                Layout.fillWidth: !root.roomy; Layout.maximumWidth: Layout.preferredWidth
+                Layout.preferredWidth: Math.ceil(implicitWidth)  // Half a pixel less would cut it off.
+                elide: Text.ElideRight
             }
 
-            Text {
-                objectName: "panelRepository"
-                visible: root.queueCount > 0
-                text: root.queueCount > 0 ? root.reviewsModel.items[0].repository : ""
-                color: theme.dim
-                font.family: theme.mono
-                font.pixelSize: 11
-                elide: Text.ElideRight
-                Layout.maximumWidth: 280
-                Accessible.name: text
+            PageTab {
+                objectName: "homeTabButton"
+                text: t["nav.home"]
+                current: pageStack.currentIndex === 0 || queuePage.active
+                onClicked: pageStack.currentIndex = 0
+            }
+            PageTab {
+                objectName: "reviewsTabButton"
+                text: t["nav.reviews"]
+                badge: root.reviewsModel && root.reviewsModel.youCount > 0
+                    ? String(root.reviewsModel.youCount) : ""
+                current: pageStack.currentIndex === 1
+                onClicked: pageStack.currentIndex = 1
+            }
+            PageTab {
+                objectName: "settingsTabButton"
+                text: t["nav.settings"]
+                current: pageStack.currentIndex === 2
+                onClicked: pageStack.currentIndex = 2
             }
 
             Item { Layout.fillWidth: true }
+
+            Rectangle {
+                visible: root.roomy && panelAccount.text !== ""
+                implicitWidth: 8; implicitHeight: 8; radius: 4
+                color: theme.pass
+            }
+            Label {
+                id: panelAccount
+                objectName: "panelAccount"
+                Layout.fillWidth: true; Layout.maximumWidth: Layout.preferredWidth
+                Layout.preferredWidth: Math.min(Math.ceil(implicitWidth), 120)
+                text: root.homeModel?.authStatus === "signed_out" ? "" : root.homeModel?.githubAccount ?? ""
+                visible: root.roomy && text !== ""; elide: Text.ElideRight
+                color: theme.ink2; font.family: theme.sans; font.pixelSize: 13
+            }
 
             RowLayout {
                 objectName: "handscrollAutopilot"
@@ -127,10 +190,9 @@ Rectangle {
 
                 Text {
                     text: t["settings.autopilot"]
-                    color: theme.muted
-                    font.family: theme.mono
-                    font.pixelSize: 10
-                    font.letterSpacing: 0.4
+                    color: theme.ink2
+                    font.family: theme.sans
+                    font.pixelSize: 13
                     Accessible.name: text
                 }
 
@@ -164,87 +226,6 @@ Rectangle {
             color: theme.hairline
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
-            spacing: 24
-
-            Column {
-                spacing: 0
-                GkButton {
-                    id: homeTab
-                    objectName: "homeTabButton"
-                    text: t["nav.home"]
-                    tone: "tab"
-                    font.pixelSize: 12
-                    font.weight: Font.Normal
-                    readonly property bool current: pageStack.currentIndex === 0 || queuePage.active
-                    foreground: current ? theme.text : theme.muted
-                    onClicked: pageStack.currentIndex = 0
-                }
-                Rectangle {
-                    width: parent.width
-                    height: 2
-                    color: homeTab.current ? theme.accent : "transparent"
-                }
-            }
-
-            Column {
-                spacing: 0
-
-                GkButton {
-                    id: reviewsTab
-                    objectName: "reviewsTabButton"
-                    text: t["nav.reviews"]
-                    tone: "tab"
-                    font.pixelSize: 12
-                    font.weight: Font.Normal
-                    badge: root.reviewsModel && root.reviewsModel.youCount > 0
-                        ? String(root.reviewsModel.youCount) : ""
-                    readonly property bool current: pageStack.currentIndex === 1
-                    foreground: current ? theme.text : theme.muted
-                    onClicked: pageStack.currentIndex = 1
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: 2
-                    color: reviewsTab.current ? theme.accent : "transparent"
-                }
-            }
-
-            Column {
-                spacing: 0
-
-                GkButton {
-                    id: settingsTab
-                    objectName: "settingsTabButton"
-                    text: t["nav.settings"]
-                    tone: "tab"
-                    font.pixelSize: 12
-                    font.weight: Font.Normal
-                    readonly property bool current: pageStack.currentIndex === 2
-                    foreground: current ? theme.text : theme.muted
-                    onClicked: pageStack.currentIndex = 2
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: 2
-                    color: settingsTab.current ? theme.accent : "transparent"
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 1
-            color: theme.hairline
-        }
-
         StackLayout {
             id: pageStack
             objectName: "handscrollPages"
@@ -256,6 +237,7 @@ Rectangle {
             Layout.bottomMargin: 16
 
             HomePage {
+                id: homePage
                 onQueueRequested: if (root.queueModel) pageStack.currentIndex = 3
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
@@ -269,6 +251,8 @@ Rectangle {
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
                 onItsWay: root.homeModel?.onItsWay ?? ({})
+                motionEnabled: homePage.motionEnabled
+                onStartWanted: root.homeModel.start()
                 onWhyWanted: (id) => id ? root.problemsModel.open(id) : root.showDiagnostics()
                 repositories: root.repositories
             }
@@ -340,10 +324,9 @@ Rectangle {
                 text: root.queueCount === 0 ? t["queue.empty"]
                     : root.queueCount === 1 ? t["queue.one"]
                     : t["queue.many"].replace("{n}", root.queueCount)
-                color: theme.dim
-                font.family: theme.mono
-                font.pixelSize: 10
-                font.letterSpacing: 0.4
+                color: theme.ink2
+                font.family: theme.sans
+                font.pixelSize: 12
                 Accessible.name: text
             }
         }

@@ -267,8 +267,9 @@ class RelayStore:
     def last_build_failure(self) -> tuple[str, int, str] | None:
         row = self._db.execute(
             "SELECT repository, number, detail FROM events WHERE rowid = ("
-            "SELECT MAX(rowid) FROM events WHERE kind IN ('builder_start', 'builder_failed'))"
-            " AND kind = 'builder_failed'"
+            "SELECT MAX(rowid) FROM events"
+            " WHERE kind IN ('builder_start', 'builder_failed', 'builder_no_commit'))"
+            " AND kind != 'builder_start'"
         ).fetchone()
         return tuple(row) if row is not None else None
 
@@ -278,6 +279,14 @@ class RelayStore:
             "WHERE phase != 'done' ORDER BY repository, number"
         ).fetchall()
         return [self._record(row) for row in rows]
+
+    def finished_since(self, at: datetime) -> list[tuple[str, int]]:
+        """Pull requests GitKeeper has seen merged or closed since then."""
+        rows = self._db.execute(
+            "SELECT repository, number FROM pull_requests WHERE phase = 'done' AND updated_at >= ?",
+            (_utc(at),),
+        ).fetchall()
+        return [tuple(row) for row in rows]
 
     def rest_model(self, model: str, until: datetime) -> None:
         with self._db:
@@ -323,15 +332,23 @@ class RelayStore:
     def models_of(self, problem: Problem) -> list[str]:
         """The models that were tried up to the problem's run, in the order they were tried.
 
-        One pass through a ladder ends within 3 hours; an older call belongs to an earlier try.
+        A try begins at the newest start event before the run. Runs from before v0.1.9 can miss
+        that event; for them, a call more than 3 hours old belongs to an earlier try.
         """
-        since = datetime.fromisoformat(problem.last_at) - timedelta(hours=3)
+        started = self._db.execute(
+            "SELECT MAX(event.at) FROM run_usage AS run JOIN events AS event "
+            "ON event.repository = run.repository AND event.number = run.number "
+            "AND event.kind = iif(run.kind = 'build', 'builder', run.kind) || '_start' "
+            "AND event.at <= run.at WHERE run.run_id = ?",
+            (problem.run_id,),
+        ).fetchone()[0]
+        since = started or _utc(datetime.fromisoformat(problem.last_at) - timedelta(hours=3))
         rows = self._db.execute(
             "SELECT tried.model FROM run_usage AS run JOIN run_usage AS tried "
             "ON tried.repository = run.repository AND tried.number = run.number "
             "AND tried.kind = run.kind AND tried.rowid <= run.rowid "
             "WHERE run.run_id = ? AND run.run_id != '' AND tried.at >= ? ORDER BY tried.rowid",
-            (problem.run_id, _utc(since)),
+            (problem.run_id, since),
         ).fetchall()
         return list(dict.fromkeys(row["model"] for row in rows))
 

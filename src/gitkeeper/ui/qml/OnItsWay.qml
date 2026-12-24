@@ -7,19 +7,13 @@ ColumnLayout {
     id: root
     property var build: ({})
     property var repositories: []
+    property bool motionEnabled: true
     readonly property var t: i18n.strings
     visible: (build.number || 0) > 0
     spacing: 8
     Theme { id: theme }
 
-    RowLayout {
-        spacing: 9
-        Label {
-            text: t["onItsWay.title"]
-            color: theme.textStrong; font.pixelSize: 13; font.weight: Font.DemiBold
-        }
-        Label { objectName: "onItsWayCount"; text: "1"; color: theme.muted; font.pixelSize: 13 }
-    }
+    GroupHeading { objectName: "onItsWayHeading"; title: t["onItsWay.title"]; count: 1 }
     Rectangle {
         objectName: "onItsWayRow"
         readonly property string accessibleLabel: root.build.accessible || ""
@@ -28,15 +22,16 @@ ColumnLayout {
         radius: 12
         color: theme.surface
         border.width: 1
-        border.color: Qt.alpha(theme.pass, 0.45)
+        border.color: theme.workingEdge
         Accessible.role: Accessible.Grouping
         Accessible.name: accessibleLabel
 
         RowLayout {
             id: row
             anchors.fill: parent
-            anchors.leftMargin: 16; anchors.rightMargin: 16
+            anchors.leftMargin: 18; anchors.rightMargin: 18
             spacing: 12
+            StateMark { name: "onItsWay"; mood: "working"; motionEnabled: root.motionEnabled }
             Seal {
                 letters: root.build.seal || ""
                 repository: root.build.repository || ""
@@ -60,27 +55,7 @@ ColumnLayout {
                     color: theme.muted; font.pixelSize: 13
                 }
             }
-            Repeater {
-                model: [t["onItsWay.build"], "CI", t["onItsWay.review"], t["reviews.action.merge"]]
-                delegate: Row {
-                    id: step
-                    readonly property bool current: index === 0
-                    spacing: 5
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 7; height: 7; radius: 3.5
-                        color: step.current ? theme.pass : "transparent"
-                        border.width: step.current ? 0 : 1
-                        border.color: theme.muted
-                    }
-                    Label {
-                        objectName: "onItsWayStep" + index
-                        text: modelData
-                        color: step.current ? theme.textStrong : theme.muted
-                        font.pixelSize: 12; font.bold: step.current
-                    }
-                }
-            }
+            StepStrip { name: "onItsWay" }
             Label {
                 objectName: "onItsWayTimer"
                 text: root.build.timer || ""

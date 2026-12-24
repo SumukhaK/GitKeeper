@@ -7,7 +7,7 @@ from PySide6.QtCore import QMetaObject, QObject, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
-from test_qml_accessibility import click, find_control
+from test_qml_accessibility import click, find_control, visual_children
 
 from gitkeeper.relay.opencode import RunResult, RunUsage
 from gitkeeper.relay.run_archive import record_run
@@ -140,6 +140,21 @@ def test_the_model_runs_are_listed_newest_first(runs):
     assert build.startswith("build, #58, hy4, timed out, ")
     assert review.startswith("review, #58, hy4, done, ")
     assert review.endswith(", 18.0k, $0.02")
+
+
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+def test_a_missing_model_is_named_in_full_in_the_run_list(window, language):  # noqa: F811
+    store, now = window.problems._store, datetime.now(timezone.utc)
+    result = RunResult("", "limit", "Model not found: go/gone.")
+    record_run(store, "build", "o/setu", 58, "go/gone", ["opencode"], result, now, now)
+    window.problems._translator.language = language
+    go(window)
+    said = window.problems._translator.text("runs.result.not_found")
+    assert f", {said}, " in rows(window, "runsTable", "runRow")[0]
+    cells = visual_children(find_control(window, "runRow0"))
+    assert [item.property("truncated") for item in cells if item.property("text") == said] == [
+        False
+    ]
 
 
 def test_a_run_opens_to_its_reply_and_log_with_the_keyboard_and_copies_them(runs):
