@@ -611,6 +611,7 @@ def problems(env):
         (RunResult("", "other", "exit code 1"), "worker.failed"),
         (RunResult("", "other", "timeout"), "model.timeout"),
         (LIMIT, "model.limit"),
+        (RunResult("", "limit", "Model not found: go/gone."), "worker.failed"),
     ],
 )
 def test_a_fix_that_every_model_failed_is_one_problem(env, result, code):

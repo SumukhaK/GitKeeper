@@ -500,6 +500,7 @@ def problems(store):
         (RunResult("", "other", "exit code 1"), "head", "builder.failed"),
         (RunResult("", "other", "timeout"), "head", "model.timeout"),
         (RunResult("", "limit", "429"), "head", "model.limit"),
+        (RunResult("", "limit", "Model not found: go/gone."), "head", "builder.failed"),
         (RunResult("I looked around.", "none", ""), "base", "builder.failed"),
         (RunResult("I looked around.", "other", ""), "head", "builder.failed"),
     ],

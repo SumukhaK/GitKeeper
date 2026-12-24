@@ -25,6 +25,10 @@ _VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
 _VERSION_TIMEOUT_S = 30
 _STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
 _STATUS_AFTER = r"(?![\w./-])"
+# OpenCode logs a failure as error="…" or error.error="…"; a cause="…" after it repeats the stack.
+_LOGGED_ERROR = re.compile(r' error(?:\.error)?="((?:[^"\\]|\\.)*)"')
+# The event OpenCode prints when only its log knows the reason.
+_SEE_LOG = "Unexpected server error."
 
 
 def version_error(text: str) -> str:
@@ -205,8 +209,8 @@ def _own_errors(stderr: str) -> str:
         if not line.startswith("timestamp="):
             errors.append(line)
         elif " level=ERROR " in line and " small=true " not in line:
-            _, found, message = line.partition(' error.error="')
-            errors.append(message.rstrip('"') if found else line)
+            found = _LOGGED_ERROR.search(line)
+            errors.append(found[1] if found else line)
     return "\n".join(errors).strip()
 
 
@@ -247,6 +251,8 @@ def parse_events(
     failed = failed or (bool(stderr) and not text)
     if not failed:
         return RunResult(text, "none", "", usage)
+    if stderr and any(message.startswith(_SEE_LOG) for message in messages):
+        messages = []
     error_text = "\n".join([stderr, *messages] if stderr else messages)
     if any(_matches_limit(pattern, error_text, status_codes) for pattern in limit_patterns):
         return RunResult(text, "limit", error_text, usage)

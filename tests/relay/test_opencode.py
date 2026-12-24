@@ -677,6 +677,18 @@ def test_a_failed_run_reports_its_own_error_without_the_log():
     assert (parsed.error_kind, parsed.raw_error) == ("other", "Error: no such agent")
 
 
+def test_a_model_opencode_does_not_know_is_named_without_the_stack():
+    reason = "ProviderModelNotFoundError: Model not found: opencode-go/gone."
+    logged = f'failed ref=err_1 error="{reason}" cause="{reason}\\n    at run (a.js:1)"'
+    log = _LOG.format(level="ERROR", rest=logged)
+    generic = "Unexpected server error. Check server logs for details."
+    event = {"type": "error", "error": {"name": "UnknownError", "data": {"message": generic}}}
+
+    parsed = parse_events(json.dumps(event), log, 1, ("model not found",))
+
+    assert (parsed.error_kind, parsed.raw_error) == ("limit", reason)
+
+
 def test_run_process_calls_on_line_before_the_child_ends(caplog):
     first, seen, outcome = threading.Event(), [], []
     code = "import time; [print(x, flush=True) or time.sleep(1) for x in ('one','two','three')]"

@@ -99,7 +99,8 @@ def run_worker(
             return None, earlier, INTERRUPTED
         if result.error_kind == "limit":
             failure = earlier = f"{ladder.short_name(candidate)}: {result.raw_error or 'limit'}"
-            code, cause = "model.limit", error_line(result)
+            gone = "model not found" in result.raw_error.lower()
+            code, cause = "" if gone else "model.limit", error_line(result)
             ladder.on_result(store, candidate, result, at, autopilot.retry_after_minutes)
             continue
         if result.error_kind != "none":
