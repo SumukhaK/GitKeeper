@@ -5,6 +5,7 @@ import subprocess
 import threading
 import time
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -788,6 +789,39 @@ def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
     setup.save()
     assert (setup.error, setup.saved) == ("", True)
     assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ()}
+
+
+@pytest.mark.parametrize(
+    ("names", "text"),
+    [
+        (("Lint, test", "build"), '"Lint, test", build'),
+        (("build", "Tests (ubuntu, 3.10)"), "build, Tests (ubuntu, 3.10)"),
+        (("deploy (a (b), c)", "build"), "deploy (a (b), c), build"),
+        (('Say "hi", then stop', "build"), '"Say ""hi"", then stop", build'),
+        (("a (b", "c) d"), '"a (b", c) d'),
+        (('"quoted"', 'say "hi"'), '"""quoted""", say "hi"'),
+    ],
+)
+def test_an_edit_saved_without_a_change_keeps_every_check_name(tmp_path, names, text):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    config = replace(load_config(path), required_checks={"SumukhaK/Setu-mobile": names})
+    view_model = SettingsViewModel(FakeStore(), config, config_path=path, repository_async=False)
+
+    assert view_model.repositories[0]["checks"] == text
+    view_model.addRepository("SumukhaK/Setu-mobile", text)
+
+    assert load_config(path).required_checks == {"SumukhaK/Setu-mobile": names}
+
+
+def test_setup_reads_a_check_name_in_quotes_in_one_piece(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", ' "Lint, test" ,build')
+    setup.save()
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ("Lint, test", "build")}
 
 
 def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):
