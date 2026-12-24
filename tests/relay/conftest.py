@@ -20,6 +20,12 @@ class _EmptyBackend:
 
 
 @pytest.fixture(autouse=True)
+def _no_real_cgrep(monkeypatch):
+    """Tests never index a folder with the developer's own cgrep."""
+    monkeypatch.setattr("gitkeeper.relay.worker.which", lambda name: None)
+
+
+@pytest.fixture(autouse=True)
 def _runs_allowed():
     """A test that presses Stop doesn't stop the model runs of the next one."""
     yield
