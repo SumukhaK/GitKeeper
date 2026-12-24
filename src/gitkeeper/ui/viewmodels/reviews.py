@@ -219,6 +219,8 @@ class ReviewsViewModel(QObject):
         self._live_timer = QTimer(self)
         self._live_timer.setInterval(1000)
         self._live_timer.timeout.connect(self._poll_live_reviewer)
+        self._facts_timer = QTimer(self, interval=60_000, singleShot=True)
+        self._facts_timer.timeout.connect(self._reload_facts)
         self._items_loaded.connect(self._apply_items)
         self._facts_loaded.connect(self._apply_facts)
         if translator is not None:
@@ -433,6 +435,22 @@ class ReviewsViewModel(QObject):
             )
             self._facts_thread.start()
 
+    def _counting(self) -> list[dict]:
+        """The pull requests whose checks are being counted."""
+        ci = state.Phase.ci_pending.value
+        return [
+            dict(item)
+            for item in self._items
+            if item["phase"] == ci and self._required_checks.get(item["repository"])
+        ]
+
+    def _reload_facts(self) -> None:
+        """The count of checks and midnight change without a new phase, so nothing says so."""
+        if self._facts_thread is None:  # Else the timer starts again after the running read.
+            known, now = self._finished_facts, datetime.now(timezone.utc)
+            midnight = review_groups.local_midnight(now)
+            self._load_facts(self._counting(), list(known), midnight, known)
+
     def _facts_worker(self, items, finished, midnight, known) -> None:
         try:
             for item in items:
@@ -450,6 +468,8 @@ class ReviewsViewModel(QObject):
             self._facts_thread, work, self._facts_next = None, self._facts_next, None
             if work is not None:
                 self._load_facts(*work)
+            elif self._counting() or self._finished_facts:
+                self._facts_timer.start()
             return
         if "finished" in facts:
             self._finished_facts = facts["finished"]
