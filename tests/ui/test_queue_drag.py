@@ -152,6 +152,15 @@ def wait_until(ready):
     raise AssertionError("it never happened")
 
 
+def to_the_end(rows, side):
+    """How far the list still is from its first or its last row."""
+    end = rows.property("originY")
+    if side == "bottom":
+        end += rows.property("contentHeight") - rows.property("footerItem").height()
+        end -= rows.height()
+    return abs(rows.property("contentY") - end)
+
+
 def line_is_under(window, rows, at):
     """Whether the drop line belongs to the row that is under the pointer now."""
     line = find_control(window, "queueDropLine")
@@ -172,13 +181,9 @@ def test_a_task_held_at_an_edge_scrolls_the_list(long_queue, mixed, start, side,
     pull(window, f"queueGrip{name}#{first}", at)
     wait_until(lambda: abs(rows.property("contentY") - y) > 300)  # the pointer is still
     assert line_is_under(window, rows, at)
-    edge_of_list = rows.property("originY")
-    if side == "bottom":
-        edge_of_list += rows.property("contentHeight") - rows.height()
-        edge_of_list -= rows.property("footerItem").height()
-    wait_until(lambda: abs(rows.property("contentY") - edge_of_list) < 1)
+    wait_until(lambda: to_the_end(rows, side) < 1)
     QTest.qWait(50)
-    assert abs(rows.property("contentY") - edge_of_list) < 1
+    assert to_the_end(rows, side) < 1
 
     if mixed:
         let_go(window, at)
