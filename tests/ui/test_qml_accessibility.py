@@ -528,7 +528,8 @@ def test_settings_shows_the_current_version():
     window.findChild(QObject, "settingsTabButton").click()
     application.processEvents()
 
-    assert find_control(window, "settingsVersion").property("text") == "GitKeeper v0.1.4"
+    status = find_control(window, "settingsUpdateStatus").property("text")
+    assert status == "v0.1.4 · Not checked yet."
     engine.deleteLater()
 
 
@@ -1342,7 +1343,7 @@ SETTINGS_SECTIONS = {
     "repositories": ("settingsRepositories",),
     "notifications": ("settingsNotifications",),
     "general": (
-        "settingsVersion",
+        "settingsGeneral",
         "settingsLanguage",
         "settingsMotionPreference",
         "settingsUpdates",
@@ -1838,7 +1839,8 @@ def test_settings_update_section_is_named_and_unavailable_without_a_checker():
 
     assert find_control(window, "settingsUpdates").property("visible") is True
     check = find_control(window, "settingsCheckUpdates")
-    assert check.property("text") == "Check for updates"
+    assert check.property("text") == "Check"
+    assert check.property("accessibleLabel") == "Check for updates"
     assert check.property("enabled") is False
     assert "unavailable" in find_control(window, "settingsUpdateStatus").property("text").lower()
     assert find_control(window, "settingsUpdateNow").property("visible") is False
@@ -1920,6 +1922,9 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
         window, "settingsOpencodeError"
     ).property("text")
     assert "expired" in errors and "not installed" in errors
+    show_section(window, "general")
+    account = find_control(window, "settingsAccount")
+    assert account.property("text") == "Signed in as Octo-Dev"
     button = find_control(window, "settingsSignOut")
     assert button.property("text") == "Sign out"
     click(window, "settingsSignOut")
