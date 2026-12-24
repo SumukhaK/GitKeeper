@@ -1993,7 +1993,7 @@ def test_ready_to_merge_card_says_who_approved():
     line = find_control(window, "reviewsStatusLine56").property("text")
     assert line == "CI passed · approved in round 2"
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
-        "PR 56, ready to merge, your turn"
+        "PR 56, ready to merge, CI passed, approved in round 2"
     )
 
 
@@ -2082,7 +2082,6 @@ def test_owner_strings_are_in_every_language():
         "reviews.action.byHand",
         "reviews.byHandWarning",
         "reviews.owner.accessible",
-        "reviews.owner.youTurn",
         "reviews.owner.minute",
         "reviews.owner.minutes",
     )

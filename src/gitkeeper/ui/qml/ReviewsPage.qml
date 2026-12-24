@@ -120,7 +120,7 @@ Item {
         return t["reviews.chip.upNext"]
     }
     function accessibleName(item) {
-        var line = item.ownerLine
+        var line = item.statusLine
         if (item.owner === "running") {
             var live = reviewsViewModel.liveReviewer
             var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(live.startedAt)) / 60000))
@@ -128,10 +128,9 @@ Item {
             var duration = t[minutes === 1 ? "reviews.owner.minute" : "reviews.owner.minutes"]
             line = t[key].replace("{model}", live.model).replace("{time}", duration.replace("{n}", minutes))
         }
-        if (line === "") line = t["reviews.owner.youTurn"]
         return t["reviews.owner.accessible"].replace("{pr}", item.pr_number)
             .replace("{chip}", chipText(item).toLowerCase())
-            .replace("{line}", line.replace(" · ", ", "))
+            .replace("{line}", line.split(" · ").join(", "))
     }
 
     ColumnLayout {
