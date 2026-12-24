@@ -29,13 +29,12 @@ ColumnLayout {
                 color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
             }
         }
-        Switch {
+        GkSwitch {
             id: toggle
             objectName: choice.key
             function saved() { return root.settingsViewModel?.notify[choice.key] ?? false }
             checked: saved()
             Accessible.name: choice.name; Accessible.description: choice.hint
-            palette.highlight: theme.accent; palette.text: theme.text
             onToggled: {
                 root.settingsViewModel.setNotify(choice.key, checked)
                 checked = Qt.binding(saved)  // Goes back when it could not be saved.
