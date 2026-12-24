@@ -694,8 +694,16 @@ def test_the_title_bar_fits_in_every_language(width):
     assert find_control(window, "reviewsTabButton").property("badge") == "12"
     assert find_control(window, "panelAccount").isVisible() is (width >= 900)
 
-    # A wider font, or longer words: the text that can give way does, and Close stays inside.
     flexible = find_control(window, "panelAccount" if width >= 900 else "panelBrandText")
+    window._home_view_model._status_map = {"account": "octo"}
+    window._home_view_model.changed.emit()
+    QTest.qWait(30)
+    assert flexible.property("truncated") is False, "Chinese leaves room for the whole text"
+    window._home_view_model._status_map = {"account": "a-login-name-of-25-letters"}
+    window._home_view_model.changed.emit()
+    QTest.qWait(30)
+
+    # A wider font, or longer words: the text that can give way does, and Close stays inside.
     tab, before = find_control(window, "settingsTabButton"), flexible.width()
     while flexible.width() >= before:
         tab.setProperty("text", tab.property("text") + "n")
@@ -863,9 +871,7 @@ def open_home_quota(
 def test_home_quota_panel_names_meters_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
-    assert find_control(window, "quotaPanel").property("stacked") is False
-    assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
-    assert find_control(window, "usageHeader").property("text") == "GitKeeper usage"
+    assert find_control(window, "usageHeader").property("text") == "Usage"
     assert find_control(window, "quotaGoCard").property("visible") is True
     expected = (
         ("32% used", "resets "),
@@ -898,8 +904,8 @@ def test_the_go_plan_comes_first_and_shows_every_meter_without_scrolling():
         item = find_control(window, name)
         return item.mapRectToScene(item.boundingRect())
 
-    # quotaBody is the clipping ScrollView, so its rectangle is what the owner sees.
-    assert find_control(window, "quotaBody").property("contentItem").property("contentY") == 0
+    # quotaBody clips and scrolls, so its rectangle is what the owner sees.
+    assert find_control(window, "quotaBody").property("contentY") == 0
     body = scene("quotaBody")
     for index in range(3):
         meter = scene(f"quotaMeter{index}")
@@ -931,16 +937,29 @@ def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
     engine.deleteLater()
 
 
-def test_home_quota_panel_stacks_above_the_log_when_narrow():
-    application, engine, window, *_ = open_home_quota()
+def test_the_usage_panel_has_one_line_per_meter_and_model():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     panel = find_control(window, "quotaPanel")
-    log = find_control(window, "homeActivityPanel")
-    assert panel.property("stacked") is False
-    window.setWidth(700)
-    application.processEvents()
-    assert panel.property("stacked") is True
-    assert panel.property("y") < log.property("y")
-    assert panel.property("y") + panel.property("height") <= log.property("y")
+    assert (panel.property("color").name(), panel.property("radius")) == ("#161615", 12)
+    labels = [find_control(window, f"quotaLabel{i}").property("text") for i in range(3)]
+    assert labels == ["OpenCode Go, 5h", "week", "month"]
+    assert find_control(window, "quotaValue2").property("text") == "61% used · resets 1 Jan"
+    assert find_control(window, "usageValue0").property("text") == "2 runs · $0.04"
+    assert "1 limited" in find_control(window, "usageRow0").property("accessibleLabel")
+    assert find_control(window, "usageEmpty").isVisible() is False
+    order = ("quotaMeter2", "usageRow0", "usageRow1", "usageNote")
+    tops = [find_control(window, n).mapToScene(QPointF(0, 0)).y() for n in order]
+    assert tops == sorted(tops)
+    engine.deleteLater()
+
+
+def test_a_period_without_runs_offers_the_other_one():
+    application, engine, window, *_ = open_home_quota()
+    assert find_control(window, "usageEmpty").isVisible() is True
+    for text, period in (("7 days", "week"), ("Today", "today")):
+        assert find_control(window, "usageOther").property("text") == text
+        click(window, "usageOther")
+        assert window._home_view_model.usagePeriod == period
     engine.deleteLater()
 
 
@@ -952,6 +971,78 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     assert log.height() == usage.height() > 300
     assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
     assert (log.property("color").name(), log.property("radius")) == ("#161615", 12)
+    window.resize(720, 620)  # The narrowest window: still side by side, and nothing is cut off.
+    QTest.qWait(50)
+    assert log.height() == usage.height() and log.x() < usage.x()
+    page = find_control(window, "homePage")
+    assert log.mapToItem(page, QPointF(0, log.height())).y() <= page.height()
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_every_meter_says_its_reset_in_full_in_a_narrow_window(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    window.resize(720, 700)
+    body = find_control(window, "quotaBody")
+    names = [f"quota{part}{index}" for index in range(3) for part in ("Label", "Value")]
+
+    def whole(name):
+        text = find_control(window, name)
+        right = text.mapRectToItem(body, text.boundingRect()).right()
+        room = text.width() >= text.property("contentWidth") and right <= body.width()
+        return room and not text.property("truncated")
+
+    for _ in range(100):  # The layout may take a few frames to settle.
+        QTest.qWait(20)
+        if all(map(whole, names)):
+            break
+    assert [name for name in names if not whole(name)] == []
+    engine.deleteLater()
+
+
+def test_the_wheel_over_the_usage_panel_scrolls_home():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
+    window.resize(720, 500)
+    QTest.qWait(50)
+    page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
+    assert page.property("contentY") == 0
+    for _ in range(20):
+        point = body.mapToScene(QPointF(body.width() / 2, 10))
+        event = QWheelEvent(
+            point,
+            window.mapToGlobal(point),
+            QPoint(),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        application.sendEvent(window, event)
+        QTest.qWait(20)
+    assert page.property("contentY") > 0
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("code", ["en", "fr", "de"])
+def test_the_last_control_on_home_can_be_reached_in_the_smallest_window(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    page, refresh = (find_control(window, name) for name in ("homePage", "quotaRefresh"))
+
+    def lower_edge():
+        return refresh.mapToItem(page, QPointF(0, refresh.height())).y()
+
+    window.resize(1100, 760)
+    QTest.qWait(50)
+    assert page.property("interactive") is False and lower_edge() <= page.height()
+
+    window.resize(720, 500)
+    QTest.qWait(50)
+    assert page.property("interactive") is True and lower_edge() > page.height()
+    page.setProperty("contentY", page.property("contentHeight") - page.height())
+    assert lower_edge() <= page.height()
     engine.deleteLater()
 
 
@@ -1012,8 +1103,8 @@ def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
 def test_quota_and_activity_text_use_readable_sizes():
     application, engine, window, *_ = open_home_quota()
 
-    assert find_control(window, "quotaHeader").property("font").pixelSize() >= 11
-    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 10
+    assert find_control(window, "quotaValue0").property("font").pixelSize() >= 12
+    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 12
     assert find_control(window, "homeActivity").property("height") > 0
     engine.deleteLater()
 

@@ -2,9 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Item {
+Flickable {
     id: root
     objectName: "homePage"
+    contentHeight: page.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+    interactive: contentHeight > height
+    ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)
     signal diagnosticsWanted()
     signal queueRequested()
@@ -16,7 +19,6 @@ Item {
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property var edges: [homeViewModel?.builderCard.edge, homeViewModel?.reviewerCard.edge]
-    readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
     onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
@@ -59,7 +61,9 @@ Item {
     }
 
     ColumnLayout {
-        anchors.fill: parent
+        id: page
+        width: root.width; height: Math.max(root.height, implicitHeight)
+        spacing: 14
         RowLayout {
             Layout.fillWidth: true
             Item {
@@ -277,37 +281,24 @@ Item {
             }
         }
 
-        GridLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 9
-            columns: root.quotaStacked ? 1 : 2
-            columnSpacing: 14; rowSpacing: 14
-
+        RowLayout {
+            spacing: 14
             ActivityPanel {
                 objectName: "homeActivityPanel"
                 homeViewModel: root.homeViewModel
-                Layout.row: root.quotaStacked ? 1 : 0
-                Layout.column: 0
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
-                Layout.minimumHeight: 120
+                Layout.minimumHeight: 180  // In a lower window the page scrolls.
                 onProblemWanted: (id) => root.problemWanted(id)
                 onDiagnosticsWanted: root.diagnosticsWanted()
                 onQueueRequested: root.queueRequested()
             }
-
             QuotaPanel {
                 objectName: "quotaPanel"
                 homeViewModel: root.homeViewModel
                 motionEnabled: root.motionEnabled
-                stacked: root.quotaStacked
-                Layout.row: 0
-                Layout.column: root.quotaStacked ? 0 : 1
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.preferredWidth: root.quotaStacked ? -1 : 2
-                Layout.preferredHeight: root.quotaStacked ? 250 : -1
-                Layout.maximumHeight: root.quotaStacked ? 250 : Infinity
-                Layout.minimumHeight: root.quotaStacked ? 130 : 0
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Layout.preferredWidth: 2
             }
         }
     }

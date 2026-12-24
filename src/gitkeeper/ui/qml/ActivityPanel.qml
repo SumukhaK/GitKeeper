@@ -62,7 +62,7 @@ Rectangle {
                     text: texts[0]; color: theme.ink3; font.family: theme.mono; font.pixelSize: 12
                 }
                 Label {
-                    Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 72
+                    Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 80
                     text: texts[1]; elide: Text.ElideRight
                     color: theme.ink2; font.family: theme.sans; font.pixelSize: 12
                 }

@@ -1386,7 +1386,8 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
     assert home.usageRows == [
         {
             "model": "anthropic/claude",
-            "runs": "2 runs · 1 limited",
+            "runs": "2 runs",
+            "limited": "1 limited",
             "tokens": "43.5k tokens",
             "cached": "Cached: 900 read, 0 written",
             "cost": "$0.04",
@@ -1395,7 +1396,8 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
         },
         {
             "model": "ollama/qwen",
-            "runs": "1 runs · 0 limited",
+            "runs": "1 runs",
+            "limited": "",
             "tokens": "320 tokens",
             "cached": "Cached: 0 read, 0 written",
             "cost": "n/a",
@@ -1412,7 +1414,7 @@ def test_the_week_toggle_reads_seven_days_and_today_reads_since_midnight():
 
     assert home.usagePeriod == "week"
     assert store.since[-1] == datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
-    assert home.usageRows[0]["runs"] == "9 runs · 1 limited"
+    assert home.usageRows[0]["runs"] == "9 runs"
     home.setUsagePeriod("today")
     midnight = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc).astimezone()
     assert store.since[-1] == midnight.replace(hour=0, minute=0, second=0, microsecond=0)
