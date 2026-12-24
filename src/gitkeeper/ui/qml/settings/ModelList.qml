@@ -93,6 +93,8 @@ Rectangle {
                         Tag { text: "OpenCode" }
                         Tag {
                             objectName: root.name + "State" + row.index
+                            Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth)
+                            wrapMode: Text.Wrap
                             text: t[root.stateKeys[row.modelData.state]].replace("{time}", row.modelData.back)
                             ink: root.stateInks[row.modelData.state]
                             fill: Qt.alpha(ink, 0.12)

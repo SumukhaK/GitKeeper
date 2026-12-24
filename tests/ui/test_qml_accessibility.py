@@ -1589,6 +1589,19 @@ def test_the_build_list_works_like_the_review_list():
     engine.deleteLater()
 
 
+def test_a_long_state_stays_inside_the_model_list():
+    config = make_config(review=(GO_KIMI, "opencode-go/rogue"))
+    application, engine, window, _ = open_settings(settings_config=config)
+    window.resize(1000, 800)
+    QTest.qWait(50)
+
+    card = find_control(window, "settingsReviewList")
+    remove = find_control(window, "settingsReviewRemove1")
+    right = remove.mapToItem(card, QPointF(remove.width(), 0)).x()
+    assert right <= card.width() - 20
+    engine.deleteLater()
+
+
 def test_the_model_lists_are_side_by_side_until_the_page_is_narrow():
     application, engine, window, _ = open_settings()
 
