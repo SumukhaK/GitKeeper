@@ -325,7 +325,7 @@ def test_review_cards_follow_the_chosen_language():
     assert find_control(window, "reviewMerge56Button").property("text") == "Revisar y fusionar"
     QMetaObject.invokeMethod(find_control(window, "reviewMerge56Button"), "clicked")
     title = find_control(window, "reviewMergeDialogTitle").property("text")
-    assert title == "¿Fusionar #56?"
+    assert title == "¿Fusionar #56 en develop?"
     engine.deleteLater()
 
 

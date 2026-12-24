@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from PySide6.QtTest import QTest
 
+from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from tests.ui.test_reviews_viewmodel import (
@@ -65,6 +66,17 @@ def test_a_ready_row_names_the_approver():
     relay.last_model.return_value = HY4  # The owner recorded the approval.
     view_model.refresh()
     assert view_model.items[0]["statusLine"] == "CI passed · approved in round 1"
+
+
+def test_a_ready_row_carries_what_the_merge_dialog_shows():
+    item, view_model, relay = shown(M, rounds=0)
+    merge = {"base": "develop", "approvedBy": "step-5", "round": 1, "checks": 2}
+    assert item["merge"] == merge
+    relay.get_pr_details.side_effect = GitHubUnavailable()
+    relay.last_model.return_value = HY4
+    view_model._facts, view_model._required_checks = {}, {}
+    view_model.refresh()
+    assert view_model.items[0]["merge"] == {"base": "", "approvedBy": "", "round": 1, "checks": 0}
 
 
 def test_a_blocked_row_says_why():
