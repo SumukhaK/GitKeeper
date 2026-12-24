@@ -1,6 +1,6 @@
 import QtQuick
 
-// Asks before a build starts, and says which task, branch and model it uses.
+// Asks before a build starts, and says which task, models and branch it uses.
 ConfirmDialog {
     id: dialog
     objectName: "nextTaskDialog"
@@ -13,12 +13,15 @@ ConfirmDialog {
     onAboutToShow: {
         repository = homeViewModel.nextTaskRepository
         number = homeViewModel.nextTaskNumber
-        body = t["nextTask.dialogBody"].replace("{repo}", repository).replace("{n}", number)
-            .replace("{branch}", homeViewModel.nextTaskBranch)
-            .replace("{model}", homeViewModel.nextTaskModel)
+        facts = [
+            { name: "Task", label: t["build.task"], value: homeViewModel.nextTaskTitle },
+            { name: "Model", label: t["build.model"], value: homeViewModel.nextTaskModels },
+            { name: "Branch", label: t["build.branch"], value: homeViewModel.nextTaskBranch, mono: true },
+            { name: "Result", label: t["build.result"], value: t["build.onePr"] }
+        ]
     }
     seal: "建"
-    title: t["nextTask.dialogTitle"]
+    title: t["build.title"].replace("{n}", number).replace("{repository}", repository.split("/").pop())
     confirmText: t["nextTask.start"]
     cancelButton.objectName: "nextTaskDialogCancel"
     confirmButton.objectName: "nextTaskDialogStart"
