@@ -663,6 +663,12 @@ def test_the_title_bar_is_one_calm_line():
     assert (font.pixelSize(), font.weight(), font.letterSpacing()) == (14, 600, 0)
     assert font.capitalization() == QFont.Capitalization.MixedCase
     assert (account.property("text"), account.isVisible()) == ("Octo-Dev", True)
+    home._builder_state, home._state, home._auth = "running", "working", "signed_out"
+    home.changed.emit()
+    assert account.isVisible() is False, "nobody is signed in, also while a run ends"
+    home._builder_state, home._auth = "idle", "signed_in"
+    home.changed.emit()
+    application.processEvents()
     names = ["foxLogoMark", "homeTabButton", "reviewsTabButton", "settingsTabButton"]
     items = [find_control(window, n) for n in [*names, "panelAccount", "handscrollAutopilotSwitch"]]
     boxes = [item.mapRectToScene(item.boundingRect()) for item in items]
@@ -687,6 +693,14 @@ def test_the_title_bar_fits_in_every_language(width):
         assert close.mapRectToScene(close.boundingRect()).right() <= width - 20
     assert find_control(window, "reviewsTabButton").property("badge") == "12"
     assert find_control(window, "panelAccount").isVisible() is (width >= 900)
+
+    # A wider font, or longer words: the text that can give way does, and Close stays inside.
+    flexible = find_control(window, "panelAccount" if width >= 900 else "panelBrandText")
+    tab, before = find_control(window, "settingsTabButton"), flexible.width()
+    while flexible.width() >= before:
+        tab.setProperty("text", tab.property("text") + "n")
+        QTest.qWait(10)
+        assert close.mapRectToScene(close.boundingRect()).right() <= width - 20
 
 
 def test_panel_header_carries_the_fox_logo_beside_the_wordmark():
