@@ -202,21 +202,24 @@ def _usage(steps: Sequence[dict[str, Any]]) -> RunUsage | None:
     )
 
 
-def _own_errors(stderr: str) -> str:
-    """What went wrong in this run, without OpenCode's log or its title model's errors."""
+def _own_errors(stderr: str, *, whole: bool = False) -> str:
+    """What went wrong in this run, without OpenCode's log or its title model's errors.
+
+    `whole` keeps each error's full log line: a limit may be named only beside the reason.
+    """
     errors = []
     for line in stderr.splitlines():
         if not line.startswith("timestamp="):
             errors.append(line)
         elif " level=ERROR " in line and " small=true " not in line:
-            found = _LOGGED_ERROR.search(line)
+            found = None if whole else _LOGGED_ERROR.search(line)
             errors.append(found[1] if found else line)
     return "\n".join(errors).strip()
 
 
 def _waits_for_reset(line: str) -> bool:
     """OpenCode retries a used-up plan until it resets, days later, and prints no event."""
-    error = _own_errors(line).lower()
+    error = _own_errors(line, whole=True).lower()
     return any(words in error for words in ("usage limit", "quota", "insufficient"))
 
 
@@ -226,7 +229,7 @@ def parse_events(
     exit_code: int,
     limit_patterns: Sequence[str],
 ) -> RunResult:
-    stderr = _own_errors(stderr)
+    logged, stderr = _own_errors(stderr, whole=True), _own_errors(stderr)
     text = ""
     messages: list[str] = []
     status_codes: set[int] = set()
@@ -251,10 +254,11 @@ def parse_events(
     failed = failed or (bool(stderr) and not text)
     if not failed:
         return RunResult(text, "none", "", usage)
+    evidence = "\n".join([logged, *messages])
     if stderr and any(message.startswith(_SEE_LOG) for message in messages):
         messages = []
     error_text = "\n".join([stderr, *messages] if stderr else messages)
-    if any(_matches_limit(pattern, error_text, status_codes) for pattern in limit_patterns):
+    if any(_matches_limit(pattern, evidence, status_codes) for pattern in limit_patterns):
         return RunResult(text, "limit", error_text, usage)
     return RunResult(text, "other", error_text, usage)
 

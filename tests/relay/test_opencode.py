@@ -689,6 +689,32 @@ def test_a_model_opencode_does_not_know_is_named_without_the_stack():
     assert (parsed.error_kind, parsed.raw_error) == ("limit", reason)
 
 
+@pytest.mark.parametrize(
+    ("logged", "events", "shown"),
+    [
+        (
+            'error="Error: request failed" cause="AI_APICallError: Too Many Requests 429"',
+            [],
+            "Error: request failed",
+        ),
+        ('error="request failed" status=429', [], "request failed"),
+        ('error="outer" error.error="Go usage limit reached"', [], "outer"),
+        (
+            'error="request failed"',
+            ["Unexpected server error. Check server logs.", "Usage limit reached"],
+            "request failed",
+        ),
+    ],
+)
+def test_a_limit_beside_the_shown_reason_still_counts(logged, events, shown):
+    log = _LOG.format(level="ERROR", rest=f"failed {logged}")
+    stdout = "\n".join(_error_event(message) for message in events)
+
+    parsed = parse_events(stdout, log, 1, ("429", "usage limit"))
+
+    assert (parsed.error_kind, parsed.raw_error) == ("limit", shown)
+
+
 def test_run_process_calls_on_line_before_the_child_ends(caplog):
     first, seen, outcome = threading.Event(), [], []
     code = "import time; [print(x, flush=True) or time.sleep(1) for x in ('one','two','three')]"
