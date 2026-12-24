@@ -12,11 +12,14 @@ Rectangle {
     property var repositories: []
     // From the data, never from the tools themselves: they count as hidden while the slot is.
     property bool toolsVisible: false
+    property bool hasMore: false
+    property bool open: false
     default property alias tools: toolSlot.data
     signal mergeWanted()
     signal whyWanted()
     signal resetWanted()
     signal startWanted()
+    signal moreWanted()
 
     readonly property var t: i18n.strings
     readonly property string number: item.pr_number || ""
@@ -139,6 +142,14 @@ Rectangle {
                     Accessible.name: accessibleLabel
                     readonly property string accessibleLabel: root.forPr(text)
                     onClicked: root.startWanted()
+                }
+                GkButton {
+                    objectName: "reviewMore" + root.number + "Button"
+                    visible: root.hasMore
+                    text: t[root.open ? "reviews.less" : "queuePage.more"]; tone: "ghost"
+                    Accessible.name: accessibleLabel
+                    readonly property string accessibleLabel: root.forPr(text)
+                    onClicked: root.moreWanted()
                 }
             }
         }
