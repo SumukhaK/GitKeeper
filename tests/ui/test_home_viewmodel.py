@@ -698,31 +698,6 @@ def test_a_failed_restart_stops_the_previous_runtime():
     assert runtime == ["start", "stop"]
 
 
-def test_elapsed_freezes_on_stop():
-    times = [NOW]
-    home = make(times=times)
-    home.start()
-    times[0] = NOW + timedelta(seconds=10)
-    home.tick()
-    home.stop()
-    times[0] = NOW + timedelta(seconds=40)
-    home.tick()
-    assert home.elapsed == "00:10"
-
-
-def test_elapsed_freezes_while_auth_is_needed():
-    times, results = [NOW], iter(["", "missing"])
-    home = HomeViewModel(auth_check=lambda: next(results), now=lambda: times[0])
-    home.start()
-    times[0] = NOW + timedelta(seconds=10)
-    home.tick()
-    home.start()
-    times[0] = NOW + timedelta(seconds=40)
-    home.tick()
-    assert home.state == "auth_needed"
-    assert home.elapsed == "00:10"
-
-
 def test_auth_action_and_start_report_inline():
     home = make("gh: not logged in")
     home.checkAuth()
@@ -735,13 +710,12 @@ def test_auth_action_and_start_report_inline():
     assert (failed.state, failed.activity[-1]["level"]) == ("error", "ERROR")
 
 
-def test_autopilot_status_feeds_stage_current_pr_queue_and_level():
+def test_autopilot_status_feeds_stage_queue_and_level():
     home = make(store=FakeStore(active=[record(56), record(57)]))
     assert home.queue == 2
     home.autopilotStatus("#57: approved by kimi-k3.1-pro")
     assert home.stage == "#57: approved by kimi-k3.1-pro"
-    assert (home.currentPr, home.queue, home.activity[-1]["level"]) == ("#57", 2, "OK")
-    assert home.currentPrNumber == 57
+    assert (home.queue, home.activity[-1]["level"]) == (2, "OK")
     home.autopilotStatus("autopilot error: boom")
     assert home.activity[-1]["level"] == "ERROR"
 
@@ -771,41 +745,6 @@ def test_repeated_autopilot_status_is_logged_once():
     assert len(home.activity) == logged
     home.autopilotStatus("#18: CI green")
     assert home.activity[-1]["message"] == "#18: CI green"
-
-
-def test_current_review_metrics_follow_the_active_store_record():
-    store = FakeStore(active=[record(56, Phase.changes_requested, 1, 2)])
-    home = make(store=store)
-
-    assert home.hasCurrentReview is True
-    assert (home.currentPrNumber, home.currentPhase) == (56, "changes_requested")
-
-    store.active = [record(56, Phase.review_needed, 2, 3)]
-    home.refreshStore()
-    assert home.currentPhase == "review_needed"
-
-
-def test_current_review_metrics_are_empty_without_an_active_pr():
-    home = make(store=FakeStore())
-
-    assert home.hasCurrentReview is False
-    assert home.currentPrNumber == 0
-    assert home.currentPhase == ""
-
-
-def test_the_focused_pr_is_the_current_review_before_the_first_active_pr():
-    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
-    home = make(store=store)
-
-    assert home.currentPrNumber == 57
-
-
-def test_the_current_autopilot_pr_wins_when_it_is_active():
-    store = FakeStore(active=[record(56), record(57, review_rounds=1)], focus=("repo", 57))
-    home = make(store=store)
-    home.autopilotStatus("#56: reviewing")
-
-    assert home.currentPrNumber == 56
 
 
 def test_default_auth_check_runs_the_token_provider(monkeypatch):
@@ -905,14 +844,14 @@ def test_an_unknown_quota_percentage_is_explicit():
     assert home.quotaMeters[0]["percent"] == "limit unknown"
 
 
-def test_elapsed_log_cap_and_auto_follow():
+def test_log_cap_and_auto_follow():
     times = [NOW]
     home = make(times=times)
     home.start()
     times[0] = NOW + timedelta(seconds=65)
     home.tick()
     home.append("INFO", "after a minute")
-    assert (home.elapsed, home.activity[-1]["time"]) == ("01:05", "10:01:05")
+    assert home.activity[-1]["time"] == "10:01:05"
 
     home.setAutoFollow(False)
     for number in range(205):
@@ -1534,7 +1473,7 @@ def test_tick_never_reads_the_store():
     home._ladders = lambda _store: pytest.fail("the ladders were read on the UI thread")
     home.tick()
     assert (home.headline, home.queue) == ("Waiting · models back at 22:40", 1)
-    assert (home.currentPrNumber, home.nextTaskModels) == (604, "hy4")
+    assert home.nextTaskModels == "hy4"
 
 
 @pytest.fixture
