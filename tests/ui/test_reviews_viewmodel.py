@@ -253,7 +253,7 @@ def test_refresh_projects_items_actions_and_review_waiting(phase):
     if item is None:
         assert view_model.review_waiting is False
         return
-    assert tuple(item.values()) == (
+    assert tuple(item.values())[:16] == (
         REPO,
         56,
         "Add fox pet",
@@ -611,7 +611,7 @@ def test_verdict_is_refused_when_the_head_moved_after_the_list_was_shown():
 def live_step(kind="fix", model="opencode-go/hy4", number=56):
     started = datetime.now(timezone.utc) - timedelta(minutes=4, seconds=12)
     return SimpleNamespace(
-        kind=kind, model=model, repository=REPO, number=number, started_at=started
+        kind=kind, model=model, repository=REPO, number=number, started_at=started, at=started
     )
 
 

@@ -58,7 +58,8 @@
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
 - `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
-- `src/gitkeeper/ui/viewmodels/review_points.py`: How many points a fix has to answer, in one place for Home and Reviews. `def review_points`, `def points_text`
+- `src/gitkeeper/ui/viewmodels/review_groups.py`: What Reviews says about each pull request: its group, step and status line. `def show`
+- `src/gitkeeper/ui/viewmodels/review_points.py`: Texts that Home and Reviews both show: how many points a fix answers, and how long ago. `def review_points`, `def points_text`, `def ago_text`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def blocked_context`, `def blocked_line`, `def owner`, `class ReviewsViewModel`
 - `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def seal`, `def on_its_way`, `def builder_card`, `def back_at`, `def reviewer_card`
 - `src/gitkeeper/ui/viewmodels/settings.py`: Settings and first-run setup state: repositories, connections, models, updates. `def translated_error`, `class SettingsViewModel`, `class SetupViewModel`

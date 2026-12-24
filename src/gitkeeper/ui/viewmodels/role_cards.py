@@ -5,7 +5,7 @@ import re
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS, Phase
-from gitkeeper.ui.viewmodels.review_points import points_text
+from gitkeeper.ui.viewmodels.review_points import ago_text, points_text
 from gitkeeper.ui.viewmodels.reviews import blocked_context, owner
 
 PICK_MODELS = "builder.pickModels"
@@ -42,16 +42,13 @@ def _first(models) -> str:
 def _live_values(translate, now, live) -> dict:
     """The parts that every running model's card has."""
     elapsed = max(0, int((now - live.started_at).total_seconds()))
-    ago = max(0, int((now - live.at).total_seconds()))
-    key = "builder.secondsAgo" if ago < 60 else "builder.minutesAgo"
-    ago_text = _text(translate, key, n=ago if ago < 60 else ago // 60)
     return dict(
         model=short_name(live.model),
         repository=live.repository,
         number=live.number,
         timer=f"{elapsed // 60}:{elapsed % 60:02d}",
         edge="working",
-        line=f"{live.text} · {ago_text}",
+        line=f"{live.text} · {ago_text(translate, now, live.at)}",
     )
 
 
