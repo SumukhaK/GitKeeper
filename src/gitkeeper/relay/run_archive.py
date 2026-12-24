@@ -95,6 +95,8 @@ class RunArchive:
         try:
             folder.mkdir(parents=True)
             for name, text in files.items():
+                if not text:
+                    continue
                 (folder / name).write_text(text, encoding="utf-8", errors="replace", newline="")
         except OSError as error:  # A full disk must not end a review or a build.
             _log.warning("Could not save a model run: %s", error)
@@ -106,13 +108,14 @@ class RunArchive:
         return run_id
 
     def read(self, run_id: str, name: str) -> str | None:
-        """One saved file of a run; None when the run was not kept."""
+        """One saved file of a run, empty when it had no text; None when the run was not kept."""
         if not _RUN_ID.fullmatch(run_id):
             return None
+        folder = self.root / "runs" / run_id
         try:
-            return (self.root / "runs" / run_id / name).read_text(encoding="utf-8")
+            return (folder / name).read_text(encoding="utf-8")
         except FileNotFoundError:
-            return None
+            return "" if (folder / "meta.json").exists() else None
 
     def prune(self, now: datetime) -> None:
         """Delete runs that are too old, then the oldest until the archive fits."""
@@ -201,6 +204,8 @@ def export_diagnostics(
             text = json.dumps(problems, indent=2, ensure_ascii=False)
             bundle.writestr("problems.json", redact(text))
             for file in _exported_files(root, logs, now, include_replies):
+                if not file.stat().st_size:
+                    continue
                 folder = "logs" if file.parent == logs else f"runs/{file.parent.name}"
                 text = file.read_bytes().decode("utf-8", errors="replace")
                 bundle.writestr(f"{folder}/{file.name}", redact(text))
