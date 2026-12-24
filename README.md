@@ -54,7 +54,8 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
   place from **More**. **Arrange** sorts them all: oldest first, take turns, repository by repository, or ready
   tasks first. Ctrl+Z undoes the last change.
 - **See what is ready:** the next task, the blocked ones, the one being built now, and how many issues are
-  parked. Filter by repository or by text, and copy a worker prompt from **More**.
+  parked. Tasks added since you last opened the queue are marked "New". Filter by repository or by text.
+  **Copy worker prompt** moved here from the Builder card: it is under **More**.
 - **The Builder card counts the tasks that wait** and says which ones come after the next.
 
 **When something fails, you can see why**
@@ -68,7 +69,7 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
 **You decide what is kept**
 - **Settings → Diagnostics** turns saving replies and logs on or off, sets for how many days, shows the space
-  used, and clears everything.
+  used, and has **Clear**, which deletes the runs and logs and marks every problem as solved.
 - **Export** saves the logs and problems as a zip. The model replies are left out unless you add them.
 
 **Clearer Settings and Home**
