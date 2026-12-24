@@ -6,6 +6,7 @@ Item {
     id: root
     // Why a pull request is stuck: its problem's id, or 0 when none is stored.
     signal whyWanted(int id)
+    signal startWanted()
     property var reviewsViewModel
     property var onItsWay: ({})
     property var repositories: []
@@ -89,29 +90,9 @@ Item {
     function reReview(item) {
         reviewsViewModel.re_review(item.repository, item.pr_number)
     }
-    function failed(item) {
-        return item.phase === "changes_requested" || item.phase === "ci_failed" || item.phase === "blocked"
-    }
-    function phaseColor(item) {
-        if (item.phase === "ready_to_merge") return theme.pass
-        if (failed(item)) return theme.fail
-        return theme.accent
-    }
-    function phaseFill(item) {
-        if (item.phase === "ready_to_merge") return theme.chipPassFill
-        if (failed(item)) return theme.chipFailFill
-        return theme.chipAccentFill
-    }
-    function phaseStroke(item) {
-        if (item.phase === "ready_to_merge") return theme.chipPassStroke
-        if (failed(item)) return theme.chipFailStroke
-        return theme.chipAccentStroke
-    }
     function actionTone(action, item) {
-        if (action === "reviewMerge") return "merge"
         if (action === "reviewVerdictRecord") return "primary"
         if (action === "reviewPacket") return item.phase === "review_needed" ? "primary" : "ghost"
-        if (action === "reviewReset") return "danger"
         return "ghost"
     }
     function byHandOpen(item) { return root.byHand[root.itemKey(item)] === item.phase }
@@ -130,12 +111,6 @@ Item {
         }
         root.byHand = next
     }
-    function ownerColor(item) {
-        if (item.owner === "running") return theme.pass
-        if (item.owner === "gitkeeper") return theme.hairline
-        if (item.phase === "blocked") return theme.fail
-        return theme.accent
-    }
     function chipText(item) {
         if (item.owner === "you") return t["phase." + item.phase]
         if (item.owner === "running")
@@ -145,7 +120,7 @@ Item {
         return t["reviews.chip.upNext"]
     }
     function accessibleName(item) {
-        var line = item.ownerLine
+        var line = item.statusLine
         if (item.owner === "running") {
             var live = reviewsViewModel.liveReviewer
             var minutes = Math.max(0, Math.floor((Date.now() - Date.parse(live.startedAt)) / 60000))
@@ -153,10 +128,9 @@ Item {
             var duration = t[minutes === 1 ? "reviews.owner.minute" : "reviews.owner.minutes"]
             line = t[key].replace("{model}", live.model).replace("{time}", duration.replace("{n}", minutes))
         }
-        if (line === "") line = t["reviews.owner.youTurn"]
         return t["reviews.owner.accessible"].replace("{pr}", item.pr_number)
             .replace("{chip}", chipText(item).toLowerCase())
-            .replace("{line}", line.replace(" · ", ", "))
+            .replace("{line}", line.split(" · ").join(", "))
     }
 
     ColumnLayout {
@@ -278,127 +252,46 @@ Item {
             title: t["reviews.group." + section]
             count: reviewList.rows.filter(row => row.group === section).length
         }
-        delegate: Rectangle {
+        delegate: ReviewRow {
             id: card
             required property string key
-            readonly property var item: reviewList.byId[key]
+            item: reviewList.byId[key]
             readonly property bool byHandExpanded: item.owner === "gitkeeper" && root.byHandOpen(item)
             readonly property bool buttonsVisible: item.owner === "you" || card.byHandExpanded
+            readonly property bool waits: !ready && !blocked
             readonly property string accessibleLabel: root.accessibleName(item)
             readonly property string prompt: item.worker_prompt !== ""
                 ? (root.workerPrompts[key] || item.worker_prompt) : ""; readonly property string notice: root.copyFeedback[key] || ""
             readonly property bool promptOpen: root.promptIsOpen(item)
             readonly property string busyAction: reviewsViewModel ? (reviewsViewModel.busyActions[key] || "") : ""
             objectName: "reviewsItem" + item.pr_number
-            width: reviewList.width; height: content.implicitHeight + 20; radius: theme.radius
-            color: theme.surface; border.color: theme.hairline; border.width: 1
+            width: reviewList.width
+            merging: busyAction === "merge"
+            focused: !!reviewsViewModel && reviewsViewModel.focusPr === key
+            motionEnabled: root.motionEnabled; repositories: root.repositories
+            onMergeWanted: { root.mergeItem = item; mergeDialog.open() }
+            onWhyWanted: root.whyWanted(item.problem)
+            onResetWanted: reviewsViewModel.reset(item.repository, item.pr_number)
+            onStartWanted: root.startWanted()
+            toolsVisible: notice !== "" || (item.problem > 0 && !blocked)
+                || (buttonsVisible && (waits || prompt !== ""))
+                || (item.owner === "gitkeeper" && item.phase !== "ci_pending")
             enabled: busyAction === ""; opacity: enabled ? 1 : 0.6
             Accessible.name: accessibleLabel
-
-            Rectangle {
-                objectName: "reviewsEdge" + item.pr_number
-                width: 2
-                radius: 1
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.topMargin: 11
-                anchors.bottomMargin: 11
-                color: root.ownerColor(item)
-            }
+            Accessible.description: item.repository + ", " + item.title
 
             ColumnLayout {
-                id: content
-                anchors.fill: parent
-                anchors.leftMargin: 17; anchors.rightMargin: 15
-                anchors.topMargin: 10; anchors.bottomMargin: 10
                 spacing: 8
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-                    Rectangle {
-                        implicitWidth: phaseChip.width + 14
-                        implicitHeight: 18
-                        radius: 4
-                        color: root.phaseFill(item)
-                        border.color: root.phaseStroke(item)
-                        Text {
-                            id: phaseChip
-                            objectName: "reviewsPhase" + item.pr_number
-                            anchors.centerIn: parent
-                            text: card.busyAction === "merge" ? t["reviews.action.merging"] : root.chipText(item)
-                            textFormat: Text.PlainText; Accessible.name: text
-                            color: root.phaseColor(item)
-                            font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.2
-                            font.capitalization: Font.AllUppercase
-                        }
-                    }
-                    Rectangle {
-                        objectName: "reviewsFocusChip" + item.pr_number
-                        visible: !!reviewsViewModel
-                            && reviewsViewModel.focusPr === item.repository + "#" + item.pr_number
-                        implicitWidth: focusChip.width + 14
-                        implicitHeight: 18
-                        radius: 4
-                        color: theme.chipAccentFill
-                        border.color: theme.chipAccentStroke
-                        Text {
-                            id: focusChip
-                            anchors.centerIn: parent
-                            text: t["reviews.focus"]; Accessible.name: text
-                            color: theme.accent
-                            font.family: theme.mono; font.pixelSize: 9
-                            font.letterSpacing: 1.2
-                            font.capitalization: Font.AllUppercase
-                        }
-                    }
-                    Text {
-                        objectName: "reviewsRepository" + item.pr_number
-                        Layout.fillWidth: true
-                        text: item.repository
-                        textFormat: Text.PlainText; color: theme.dim
-                        font.family: theme.mono; font.pixelSize: 10
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        objectName: "reviewsTimer" + item.pr_number
-                        text: item.timer; color: theme.text
-                        font.family: theme.mono; font.pixelSize: 13
-                    }
-                }
                 Text {
-                    objectName: "reviewsTitle" + item.pr_number; Layout.fillWidth: true
-                    text: "#" + item.pr_number + " · " + item.title; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textStrong
-                }
-                Text {
-                    objectName: "reviewsStatusLine" + item.pr_number; Layout.fillWidth: true
-                    text: item.statusLine
+                    objectName: "reviewsProblem" + item.pr_number; Layout.fillWidth: true
+                    visible: item.problem > 0 && !card.blocked
+                    text: item.reason
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
-                    color: theme.text; font.pixelSize: 11
-                }
-                RowLayout {
-                    visible: item.phase === "blocked" || item.problem > 0
-                    spacing: 8
-                    Text {
-                        objectName: "reviewsProblem" + item.pr_number; Layout.fillWidth: true
-                        visible: item.phase !== "blocked"
-                        text: item.reason
-                        textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
-                        color: theme.text; font.pixelSize: 11
-                    }
-                    GkButton {
-                        objectName: "reviewsWhy" + item.pr_number + "Button"
-                        text: t["reviews.why"]; compact: true
-                        property string accessibleLabel: item.phase === "blocked"
-                            ? t["reviews.whyBlocked"].replace("{n}", item.pr_number)
-                            : t["details.about"].replace("{what}", item.reason)
-                        Accessible.name: accessibleLabel
-                        onClicked: root.whyWanted(item.problem)
-                    }
+                    color: theme.text; font.pixelSize: 12
                 }
                 Text {
                     objectName: "reviewsHead" + item.pr_number; Layout.fillWidth: true
+                    visible: card.buttonsVisible && card.waits
                     property string accessibleLabel: t["reviews.headAccessible"].replace("{sha}", item.head_sha)
                     text: "HEAD " + item.head_sha.substring(0, 7)
                     color: theme.dim; font.family: theme.mono; font.pixelSize: 10
@@ -504,18 +397,14 @@ Item {
                                 root.allows(item, "re_review")],
                             ["reviewCiPrompt", t["reviews.action.ciPrompt"],
                                 root.allows(item, "ci_fix_prompt")],
-                            ["reviewWorkerPrompt", t["reviews.action.workerPrompt"], prompt !== ""],
-                            ["reviewMerge", t["reviews.action.merge"], root.allows(item, "merge")],
-                            ["reviewReset", t["reviews.action.reset"], root.allows(item, "reset")]
+                            ["reviewWorkerPrompt", t["reviews.action.workerPrompt"], prompt !== ""]
                         ]
                         model: actions
                         delegate: GkButton {
                             objectName: modelData[0] + item.pr_number + "Button"
                             visible: modelData[2] && card.buttonsVisible
-                            readonly property bool merging: modelData[0] === "reviewMerge" && card.busyAction === "merge"
                             property string accessibleLabel: root.forPr(text, item)
-                            text: merging ? t["reviews.action.merging"] : modelData[1]
-                            opacity: enabled || merging ? 1 : 0.45
+                            text: modelData[1]
                             enabled: modelData[0] !== "reviewVerdictRecord" || verdictInput.text.trim() !== ""
                             tone: root.actionTone(modelData[0], item)
                             compact: true
@@ -526,8 +415,6 @@ Item {
                                 else if (modelData[0] === "reviewReReview") root.reReview(item)
                                 else if (modelData[0] === "reviewCiPrompt") root.copyCiPrompt(item)
                                 else if (modelData[0] === "reviewWorkerPrompt") root.copyText(item, prompt)
-                                else if (modelData[0] === "reviewMerge") { root.mergeItem = item; mergeDialog.open() }
-                                else if (modelData[0] === "reviewReset") reviewsViewModel.reset(item.repository, item.pr_number)
                             }
                         }
                     }

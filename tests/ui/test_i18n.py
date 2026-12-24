@@ -296,6 +296,7 @@ def test_every_review_action_has_translations_and_a_qml_handler():
         )
     }
     actions = {action for keys in reviews._ACTIONS.values() for action in keys}
+    actions -= {"merge", "reset"}  # Buttons of their own on the row.
     for action in actions:
         assert action in rows, action
         token, key = rows[action]
@@ -312,7 +313,7 @@ def test_review_cards_follow_the_chosen_language():
 
     packet = find_control(window, "reviewPacket56Button")
     assert packet.property("text") == "Copiar paquete de revisión"
-    assert find_control(window, "reviewMerge56Button").property("text") == "Fusionar"
+    assert find_control(window, "reviewMerge56Button").property("text") == "Revisar y fusionar"
     dialog = window.findChild(QObject, "reviewMergeDialog")
     assert dialog.property("title") == "Confirmar fusión"
     engine.deleteLater()

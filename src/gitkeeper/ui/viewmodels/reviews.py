@@ -15,7 +15,7 @@ from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import review_groups
-from gitkeeper.ui.viewmodels.review_points import points_text, review_points, timer_text
+from gitkeeper.ui.viewmodels.review_points import points_text, review_points, seal, timer_text
 
 _ACTIONS = {
     state.Phase.ci_failed: ["ci_fix_prompt"],
@@ -269,6 +269,8 @@ class ReviewsViewModel(QObject):
                 item, self._live_reviewer, context, runs, self._text, now
             )
             item["reason"] = _reason(item, context, self._text)
+            waits = item["owner"] == "you" and state.Phase(item["phase"]) in _YOU_PHASES
+            item["stopped"] = waits and not runs
             review_groups.show(item, self._live_reviewer, context, self._text, now)
         self._sort()
         self._finished = review_groups.finished_rows(self._finished_facts, self._text)
@@ -359,6 +361,7 @@ class ReviewsViewModel(QObject):
                 "problem": 0,
                 "reason": "",
                 "group": "",
+                "seal": seal(record.repository),
                 "id": f"{record.repository}#{record.number}",
             }
             for record in store.list_active()
