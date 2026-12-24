@@ -117,3 +117,135 @@ def test_new_rows_and_leaving_the_page_end_a_drag(opened, queue):  # noqa: F811
     press(window, KEY.Key_Escape)
     let_go(window, at)
     assert numbers(model) == [1, 2, 3, 4, 7]
+
+
+@pytest.fixture
+def long_queue(queue, open_window):  # noqa: F811
+    """Forty tasks, half of them in each repository, in the grouped order."""
+    queue.github.tasks = {
+        name: [task(name, number, 1) for number in range(first, first + 20)]
+        for name, first in ((A, 1), (B, 21))
+    }
+    model = queue.make()
+    window = open_window(model)
+    find_control(window, "queueMode_grouped").click()
+    QTest.qWait(20)
+    return model, window, find_control(window, "queueList")
+
+
+def edge(rows, side, inside=6):
+    """A point of the list that many pixels from its top or bottom edge."""
+    y = inside if side == "top" else rows.height() - inside
+    return rows.mapToScene(QPointF(rows.width() / 2, y)).toPoint()
+
+
+def scroll_to(rows, end):
+    rows.setProperty("currentIndex", 39 if end == "bottom" else 0)
+    QTest.qWait(20)
+
+
+def wait_until(ready):
+    for _ in range(300):
+        if ready():
+            return
+        QTest.qWait(10)
+    raise AssertionError("it never happened")
+
+
+def to_the_end(rows, side):
+    """How far the list still is from its first or its last row."""
+    end = rows.property("originY")
+    if side == "bottom":
+        end += rows.property("contentHeight") - rows.property("footerItem").height()
+        end -= rows.height()
+    return abs(rows.property("contentY") - end)
+
+
+def line_is_under(window, rows, at):
+    """Whether the drop line belongs to the row that is under the pointer now."""
+    line = find_control(window, "queueDropLine")
+    y = rows.property("contentY") + rows.mapFromScene(QPointF(at)).y()
+    return line.isVisible() and abs(line.y() - y) <= 110  # a row, and a header above it
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+@pytest.mark.parametrize(("start", "side", "first"), [("bottom", "top", 40), ("top", "bottom", 1)])
+def test_a_task_held_at_an_edge_scrolls_the_list(long_queue, mixed, start, side, first):
+    model, window, rows = long_queue
+    if mixed:
+        find_control(window, "queueMode_mixed").click()
+    scroll_to(rows, start)
+    order, at, y = numbers(model), edge(rows, side), rows.property("contentY")
+    name = A if first == 1 else B
+
+    pull(window, f"queueGrip{name}#{first}", at)
+    wait_until(lambda: abs(rows.property("contentY") - y) > 300)  # the pointer is still
+    assert line_is_under(window, rows, at)
+    wait_until(lambda: to_the_end(rows, side) < 1)
+    QTest.qWait(50)
+    assert to_the_end(rows, side) < 1
+
+    if mixed:
+        let_go(window, at)
+        moved = [n for n in order if n != first]
+        assert numbers(model) == ([first, *moved] if side == "top" else [*moved, first])
+        press(window, KEY.Key_Z, modifiers=Qt.ControlModifier)
+        assert numbers(model) == order
+    else:  # the end of the list is in the other repository, where the task can't go
+        assert not visible(window, "queueDropLine")
+        let_go(window, at)
+        assert numbers(model) == order
+
+
+@pytest.mark.parametrize(
+    ("repository", "start", "side"), [(B, "header", "top"), (A, "top", "bottom")]
+)
+def test_a_repository_held_at_an_edge_scrolls_the_list(long_queue, repository, start, side):
+    model, window, rows = long_queue
+    if start == "header":  # bring the second repository's header into view
+        rows.setProperty("currentIndex", 20)
+        rows.setProperty("contentY", 20 * 60 - 60)
+        QTest.qWait(20)
+    y, at = rows.property("contentY"), edge(rows, side)
+    pull(window, f"queueGrip{repository}", at)
+    wait_until(lambda: abs(rows.property("contentY") - y) > 900)
+    let_go(window, at)
+    assert numbers(model) == [*range(21, 41), *range(1, 21)]
+    press(window, KEY.Key_Z, modifiers=Qt.ControlModifier)
+    assert numbers(model) == list(range(1, 41))
+
+
+def test_the_list_scrolls_faster_closer_to_the_edge(long_queue):
+    _, window, rows = long_queue
+    travelled = []
+    for inside in (35, 2):
+        scroll_to(rows, "top")
+        rows.setProperty("contentY", 0)
+        at = edge(rows, "bottom", inside)
+        pull(window, f"queueGrip{A}#1", at)
+        before = rows.property("contentY")
+        QTest.qWait(200)
+        travelled.append(rows.property("contentY") - before)
+        let_go(window, edge(rows, "bottom", -30))
+    assert 0 < travelled[0] * 2 < travelled[1]
+
+
+@pytest.mark.parametrize("how", ["middle", "outside", "let go", "cancel"])
+def test_the_list_stops_scrolling(long_queue, how):
+    _, window, rows = long_queue
+    at = edge(rows, "bottom")
+    pull(window, f"queueGrip{A}#1", at)
+    wait_until(lambda: rows.property("contentY") > 100)
+    if how == "middle":
+        QTest.mouseMove(window, edge(rows, "bottom", 100))
+    elif how == "outside":
+        QTest.mouseMove(window, edge(rows, "bottom", -10))
+    elif how == "let go":
+        let_go(window, at)
+    else:
+        rows.parentItem().setProperty("drag", None)
+    QTest.qWait(40)
+    y = rows.property("contentY")
+    QTest.qWait(80)
+    assert rows.property("contentY") == y
+    let_go(window, at)

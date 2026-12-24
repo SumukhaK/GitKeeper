@@ -128,7 +128,7 @@ Popup {
             Heading { text: t["details.happened"] }
             Body {
                 objectName: "problemCause"
-                text: (sheet.problem.detail || "").trim().split("\n").pop()
+                text: sheet.problem.cause || ""
             }
             Heading { text: t["details.next"] }
             Body { objectName: "problemStep"; text: sheet.problem.step || "" }

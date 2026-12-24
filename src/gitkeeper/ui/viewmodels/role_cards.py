@@ -6,8 +6,9 @@ from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS, Phase
 from gitkeeper.ui.viewmodels.review_points import points_text
-from gitkeeper.ui.viewmodels.reviews import owner
+from gitkeeper.ui.viewmodels.reviews import blocked_context, owner
 
+PICK_MODELS = "builder.pickModels"
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
 _WORDS = re.compile(r"[-_]|(?<=[a-z0-9])(?=[A-Z])")
 _NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
@@ -172,8 +173,10 @@ def _builder_state(
         values |= _buttons(translate, next_task, wait_key)
         if problem:
             values |= dict(secondary=translate("details.show"), problem=problem)
+        if wait_key == PICK_MODELS:
+            return _card(**values, line=translate(wait_key))
         return _card(**values, line=message.splitlines()[0] if message else "")
-    if build_models and all(model in resting for model in build_models):
+    if wait_key != PICK_MODELS and build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
         time = until.astimezone().strftime("%H:%M")
         values = dict(state="resting", line=translate("builder.restingLine"))
@@ -211,10 +214,9 @@ def _your_turn(translate, data, now, first) -> dict | None:
         line = " · ".join(filter(None, (ready.title, approved)))
         return _pr_card(translate, ready, "ready", "reviewer.ready", line, **values)
     if blocked := _pick(data, Phase.blocked):
-        code, _, details = (blocked.blocked_reason or "").partition(":")
-        context = dict(blockedKey=f"blocked.{code}" if code else "", blockedAsks=details.strip())
+        context = blocked_context(blocked.blocked_reason or "")
         line = _owner_line(translate, now, blocked, context)
-        if code == "review_rounds_exhausted":
+        if context["blockedKey"] == "blocked.review_rounds_exhausted":
             line = _text(translate, "reviewer.outOfRounds", n=MAX_REVIEW_ROUNDS)
         values = dict(model=first, edge="problem", secondary=translate("reviews.why"))
         if problem := data.blocked_problems.get((blocked.repository, blocked.number)):

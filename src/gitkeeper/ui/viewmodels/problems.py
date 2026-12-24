@@ -23,21 +23,35 @@ from gitkeeper.relay.run_archive import RunArchive, archive_for
 from gitkeeper.relay.store import ModelRun, Problem, RelayStore
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.ui.viewmodels.home import compact, dollars
+from gitkeeper.ui.viewmodels.reviews import blocked_context, blocked_line
 
 _log = logging.getLogger(__name__)
 _MAX_ROWS = 200
-_RESULTS = {"none": "ok", "limit": "limit", INTERRUPTED: "stopped"}
+_RESULTS = {"none": "ok", INTERRUPTED: "stopped"}
 
 
 def _result(run: ModelRun, archive: RunArchive) -> str:
-    """How a run ended; only its saved facts tell a timeout from another failure."""
+    """How a run ended; only its saved facts tell a timeout or a missing model apart."""
     if run.outcome in _RESULTS:
         return _RESULTS[run.outcome]
     try:
         saved = json.loads(archive.read(run.run_id, "meta.json") or "{}")
-    except ValueError:  # Cut off, as by a crash or a full disk while it was written.
+    except (ValueError, OSError):  # Cut off, as by a crash while it was written, or not readable.
         saved = {}
-    return saved.get("outcome", "failed") if isinstance(saved, dict) else "failed"
+    if not isinstance(saved, dict):
+        saved = {}
+    if run.outcome == "limit":
+        gone = "model not found" in str(saved.get("raw_error")).lower()
+        return "not_found" if gone else "limit"
+    return saved.get("outcome", "failed")
+
+
+def _cause(detail: str, text: Callable[[str], str]) -> str:
+    """What happened: a block reason in words, or the last line of any other detail."""
+    context = blocked_context(detail.strip())
+    if text(context["blockedKey"]) != context["blockedKey"]:
+        return blocked_line(context, text)
+    return detail.strip().rpartition("\n")[2]
 
 
 class ProblemsViewModel(QObject):
@@ -118,6 +132,7 @@ class ProblemsViewModel(QObject):
             "models": ", ".join(short_name(model) for model in self._models),
             "count": problem.count,
             "detail": problem.detail,
+            "cause": _cause(problem.detail, text),
             "runId": problem.run_id,
         }
 
