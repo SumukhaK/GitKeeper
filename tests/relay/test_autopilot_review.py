@@ -19,6 +19,7 @@ from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, RunUsage
 from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 
@@ -507,8 +508,7 @@ def saved_runs(store) -> list[tuple[str, str]]:
     """(run_id of the usage row, the reply in the folder that id names)."""
     with closing(sqlite3.connect(store.path)) as db:
         ids = [row[0] for row in db.execute("SELECT run_id FROM run_usage ORDER BY rowid")]
-    runs = store.path.parent / "runs"
-    return [(i, (runs / i / "reply.md").read_text(encoding="utf-8")) for i in ids if i]
+    return [(i, archive_for(store).read(i, "reply.md")) for i in ids if i]
 
 
 def test_every_attempt_is_saved_also_an_unreadable_one_and_linked_to_its_usage(env):
