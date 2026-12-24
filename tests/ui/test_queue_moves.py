@@ -4,7 +4,7 @@ import pytest
 
 from gitkeeper.relay.queue_order import GROUPED, MIXED, QueueState
 from gitkeeper.relay.store import RelayStore
-from tests.ui.test_queue_viewmodel import A, B, loaded, numbers, queue, saved  # noqa: F401
+from tests.ui.test_queue_viewmodel import A, B, loaded, numbers, queue, saved, task  # noqa: F401
 
 A1, B2, A3, B4 = f"{A}#1", f"{B}#2", f"{A}#3", f"{B}#4"
 
@@ -110,3 +110,59 @@ def test_a_task_the_store_learned_meanwhile_is_not_lost_by_a_move(queue):  # noq
     )
     model.moveToTop(B4)
     assert [number for _, number in saved(queue).sequence] == [4, 1, 2, 3, 9]
+
+
+def test_the_task_being_built_is_not_in_the_list(queue):  # noqa: F811
+    model = loaded(queue)
+    model.setBuilding(A1)
+    assert [(row["number"], row["position"]) for row in model.rows] == [(2, 1), (3, 2), (4, 3)]
+    assert [row["state"] for row in model.rows] == ["blocked", "next", "ready"]
+    assert (model.count, model.waiting) == (3, 2)
+    assert [group["count"] for group in model.groups] == [1, 2]
+
+    model.moveToTop(B4)
+    assert (numbers(model), model.lastMove) == ([4, 2, 3], "Moved beta #4 to 1 of 3")
+    model.moveToBottom(B4)
+    assert numbers(model) == [2, 3, 4]
+
+
+def test_repositories_move_past_the_one_whose_only_task_is_being_built(queue):  # noqa: F811
+    c = "o/gamma"
+    queue.github.tasks = {A: [task(A, 1, 1)], B: [task(B, 2, 2)], c: [task(c, 3, 3)]}
+    model = queue.make(repositories=(A, B, c))
+    model.refresh()
+    model.setMode(GROUPED)
+    model.setBuilding(A1)
+    model.moveGroup(c, 0)
+    assert (numbers(model), model.lastMove) == ([3, 2], "Moved gamma to 1 of 2")
+    model.moveGroup(c, 1)
+    assert numbers(model) == [2, 3]
+
+
+@pytest.mark.parametrize("opened", [True, False])
+def test_after_a_build_the_task_returns_only_if_github_still_lists_it(queue, opened):  # noqa: F811
+    model = loaded(queue)
+    model.setBuilding(A1)
+    if opened:
+        queue.github.tasks[A].pop(0)
+    shown = []
+    model.changed.connect(lambda: shown.append(numbers(model)))
+    model.setBuilding("")
+    assert numbers(model) == ([2, 3, 4] if opened else [1, 2, 3, 4])
+    assert not opened or all(1 not in rows for rows in shown)
+
+
+def test_a_look_from_before_the_end_of_a_build_does_not_bring_the_task_back(queue):  # noqa: F811
+    model = loaded(queue)
+    model.setBuilding(A1)
+    started = []
+    model._start = lambda work, name: started.append(work)
+    model.refresh()
+    before = model._load()
+    queue.github.tasks[A].pop(0)
+    model.setBuilding("")
+    model._loaded.emit(before, model._edits)
+    assert numbers(model) == [2, 3, 4]
+    assert len(started) == 2
+    started[1]()
+    assert (numbers(model), model.loading) == ([2, 3, 4], False)
