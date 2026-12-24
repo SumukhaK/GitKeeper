@@ -203,6 +203,48 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize(
+    ("state", "auth", "text", "tone", "slot"),
+    [
+        ("working", "signed_in", "Stop", "secondary", "stop"),
+        ("paused", "signed_in", "Start", "primary", "start"),
+        ("auth_needed", "signed_out", "Sign in", "primary", "checkAuth"),
+    ],
+)
+def test_the_status_line_has_exactly_one_button(state, auth, text, tone, slot):
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    home._state, home._auth = state, auth
+    home.tick()
+    application.processEvents()
+
+    line = find_control(window, "homeStatusStage").parentItem()
+    buttons = [i for i in visual_children(line) if i.inherits("QQuickButton") and i.isVisible()]
+    assert [(b.property("text"), b.property("tone")) for b in buttons] == [(text, tone)]
+    assert buttons[0].property("slotName") == slot
+    font = find_control(window, "homeStatus").property("font")
+    assert (font.pixelSize(), font.weight()) == (20, 600)
+    engine.deleteLater()
+
+
+def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request():
+    application, engine, window, settings, _ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    parts = [find_control(window, f"homeStatus{part}") for part in ("Dot", "Ring", "Spin")]
+    dot, ring = parts[:2]
+    spin = window.findChild(QObject, "homeStatusSpin")
+    assert (dot.width(), dot.isVisible(), ring.isVisible()) == (12, True, False)
+
+    home = window._home_view_model
+    home._reviewer_card = home._reviewer_card | {"edge": "working"}
+    home.changed.emit()
+    assert (dot.isVisible(), ring.isVisible(), spin.property("running")) == (False, True, True)
+    settings.set_motion_preference("reduced")
+    assert (ring.isVisible(), spin.property("running")) == (True, False)
+    engine.deleteLater()
+
+
 def test_kitsune_steps_sniffs_and_runs():
     application, engine, window, *_ = load_main_window()
     window._home_view_model._store = HomeFakeStore([home_record(56)])
@@ -684,7 +726,7 @@ def test_home_is_first_with_named_controls_log_and_motion_support():
     application.processEvents()
 
     assert window.findChild(QObject, "handscrollPages").property("currentIndex") == 0
-    names = ("homeStart", "homeStop", "homeAuth", "homeActivity", "homeStatus")
+    names = ("homeAction", "homeActivity", "homeStatus")
     controls = [find_control(window, name) for name in names]
     assert all(controls) and all(
         c.property("accessibleLabel") or c.property("text") for c in controls
@@ -2337,16 +2379,13 @@ def test_owner_strings_are_in_every_language():
         ("zh", "没有打开的 PR", "1 个打开的 PR"),
     ),
 )
-def test_the_footer_and_the_status_line_count_open_prs(code, none, one):
-    for count, (phase, text) in enumerate(((Phase.done, none), (Phase.review_needed, one))):
+def test_the_footer_counts_open_prs(code, none, one):
+    for phase, text in ((Phase.done, none), (Phase.review_needed, one)):
         translator = Translator()
         translator.set_language(code)
         _, engine, window, *_ = load_main_window(phase, translator=translator)
         window.findChild(QObject, "foxPetButton").click()
         assert find_control(window, "panelQueueCount").property("text") == text
-        window._home_view_model._queue = count
-        window._home_view_model.changed.emit()
-        assert f" · {text} · " in find_control(window, "homeStatusLine").property("text")
         engine.deleteLater()
 
 

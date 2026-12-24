@@ -1114,6 +1114,27 @@ def builder_home(status="opened https://github.com/x/pull/1", **kwargs):
     return home, calls
 
 
+def test_the_main_action_follows_what_runs_and_the_sign_in():
+    errors = [""]
+    home = make(autopilot_on=True)
+    home._auth_check = lambda: errors[0]
+    assert home.mainAction == "stop"
+    home.stop()
+    assert home.mainAction == "start"
+
+    errors[0] = "gh is signed out"
+    home.start()
+    assert (home.state, home.mainAction) == ("auth_needed", "checkAuth")
+    errors[0] = ""
+    home.checkAuth()
+    assert home.mainAction == "start"
+
+    home._state, home._auth, home._builder_state = "stopped", "signed_out", "running"
+    assert home.mainAction == "stop"  # A build still runs, so it can be stopped.
+    home._state, home._builder_state = "paused", "idle"
+    assert home.mainAction == "checkAuth"
+
+
 def test_start_builder_waits_for_the_sign_in_check_to_end():
     started, release = threading.Event(), threading.Event()
 
