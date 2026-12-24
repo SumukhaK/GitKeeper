@@ -1,45 +1,59 @@
 import os
+import struct
+from importlib.resources import files
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QColor, QIcon  # noqa: E402
+import pytest  # noqa: E402
+from PySide6.QtGui import QIcon, QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from gitkeeper.ui.icon import INK, pixmap, window_icon  # noqa: E402
+from gitkeeper.ui.icon import window_icon  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+SIZES = [16, 24, 32, 48, 64, 128, 256]
 
 
 def application():
     return QApplication.instance() or QApplication([])
 
 
+def shipped_icon():
+    return QIcon(str(ROOT / "packaging" / "gitkeeper.ico"))
+
+
+def test_the_artwork_is_part_of_the_package():
+    asset = files("gitkeeper.ui") / "assets" / "kitsune.png"
+
+    assert asset.read_bytes() == (ROOT / "docs" / "kitsune-icon.png").read_bytes()
+
+
 def test_window_icon_ships_the_sizes_the_taskbar_asks_for():
     application()
 
-    icon = window_icon()
-
-    assert not icon.isNull()
-    sizes = {(size.width(), size.height()) for size in icon.availableSizes()}
-    for size in (16, 32, 48, 256):
-        assert (size, size) in sizes, size
+    assert sorted(size.width() for size in window_icon().availableSizes()) == SIZES
 
 
 def test_shipped_windows_icon_has_the_taskbar_sizes():
-    path = Path(__file__).resolve().parents[2] / "packaging" / "gitkeeper.ico"
-    icon = QIcon(str(path))
+    data = (ROOT / "packaging" / "gitkeeper.ico").read_bytes()
+    count = struct.unpack_from("<HHH", data)[2]
+    entries = [struct.unpack_from("<BB", data, 6 + 16 * index) for index in range(count)]
 
-    assert not icon.isNull()
-    sizes = {(size.width(), size.height()) for size in icon.availableSizes()}
-    for size in (16, 24, 32, 48, 64, 128, 256):
-        assert (size, size) in sizes, size
+    # One byte per side, so the header writes 256 as 0.
+    assert [(width or 256, height or 256) for width, height in entries] == [(s, s) for s in SIZES]
 
 
-def test_window_icon_is_the_fox_mark_with_the_eyes_cut_out():
+@pytest.mark.parametrize("icon", [window_icon, shipped_icon])
+@pytest.mark.parametrize("size", SIZES)
+def test_each_size_shows_the_kitsune_artwork(icon, size):
     application()
+    artwork = QImage(str(ROOT / "docs" / "kitsune-icon.png"))
+    image = icon().pixmap(size, size).toImage()
 
-    image = pixmap(64).toImage()
-
-    assert image.pixelColor(32, 45) == QColor(INK), "the silhouette is not accent"
-    assert image.pixelColor(0, 0).alpha() == 0, "the ground is not transparent"
-    assert image.pixelColor(22, 29).alpha() == 0, "the left eye is not a hole"
-    assert image.pixelColor(42, 29).alpha() == 0, "the right eye is not a hole"
+    assert image.width() == size
+    # The ground, the forehead and the snout, each in the middle of a plain area.
+    for x, y in ((0.5, 0.12), (0.5, 0.45), (0.47, 0.67)):
+        shown = image.pixelColor(int(x * size), int(y * size)).getRgb()
+        drawn = artwork.pixelColor(int(x * 512), int(y * 512)).getRgb()
+        assert max(abs(a - b) for a, b in zip(shown, drawn, strict=True)) <= 20, (x, y)
