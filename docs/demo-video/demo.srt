@@ -3,121 +3,121 @@
 GitKeeper runs the pull-request loop between your AI reviewer and your AI workers.
 
 2
-00:00:06,037 --> 00:00:09,267
-This is version 0.1.8.
+00:00:06,037 --> 00:00:09,400
+This is version 0.1.9.
 
 3
-00:00:09,817 --> 00:00:15,700
+00:00:09,950 --> 00:00:15,833
 First, setup asks for your GitHub owner, one repository, and the checks that must pass.
 
 4
-00:00:16,250 --> 00:00:20,850
+00:00:16,383 --> 00:00:20,983
 After that, GitKeeper waits on your desktop as a small fox.
 
 5
-00:00:20,900 --> 00:00:23,000
+00:00:21,033 --> 00:00:23,133
 Click it to open Home.
 
 6
-00:00:23,550 --> 00:00:27,425
-The Builder card shows the next task, and what follows it.
+00:00:23,683 --> 00:00:26,233
+Home has a new, calmer look.
 
 7
-00:00:27,475 --> 00:00:30,367
-The button beside it opens your queue.
+00:00:26,283 --> 00:00:30,783
+One line at the top says what is happening, with one button beside it.
 
 8
-00:00:30,917 --> 00:00:32,754
-The queue is new.
+00:00:30,833 --> 00:00:36,367
+The cards below stay grey, and get a colour only when they work, wait, or need you.
 
 9
-00:00:32,804 --> 00:00:38,829
-It lists the tasks of all your repositories in one order, and GitKeeper builds from the top.
+00:00:36,917 --> 00:00:41,004
+The queue lists the tasks of all your repositories in one order.
 
 10
-00:00:38,879 --> 00:00:41,842
-A blocked task says what it waits for.
-
-11
-00:00:41,892 --> 00:00:44,900
+00:00:41,054 --> 00:00:44,067
 To build something sooner, drag it up.
 
+11
+00:00:44,617 --> 00:00:47,429
+Back on Home, press Start builder.
+
 12
-00:00:45,450 --> 00:00:50,212
-You can also group the list by repository, or let Arrange sort it for you.
+00:00:47,479 --> 00:00:52,804
+You now see what you agree to: the task, the model, the branch and the result.
 
 13
-00:00:50,263 --> 00:00:52,587
-Undo takes a change back.
+00:00:52,854 --> 00:00:56,533
+Then the build begins, while another model reviews.
 
 14
-00:00:52,638 --> 00:00:55,367
-Your GitHub issues stay as they are.
+00:00:57,083 --> 00:01:00,771
+Reviews shows whose turn it is, in four groups.
 
 15
-00:00:55,917 --> 00:00:59,154
-Back on Home, the task you moved is next.
+00:01:00,821 --> 00:01:03,146
+What needs you comes first.
 
 16
-00:00:59,204 --> 00:01:06,100
-Press Start builder, check the branch and the model, and the build begins, while another model reviews a pull request.
+00:01:03,196 --> 00:01:07,608
+Then what is in progress, what is on its way, and what finished today.
 
 17
-00:01:06,650 --> 00:01:10,513
-When a build stops, its card says so in one line.
+00:01:07,658 --> 00:01:12,733
+Every row shows its step, from build to merge, and says what it waits for.
 
 18
-00:01:10,562 --> 00:01:14,062
-Details tells you what happened, and what you can do.
+00:01:13,283 --> 00:01:15,458
+You don't have to keep looking.
 
 19
-00:01:14,112 --> 00:01:17,433
-The model's output and the log are right there too.
+00:01:15,508 --> 00:01:19,433
+When a pull request is ready to merge, Windows tells you.
 
 20
-00:01:17,983 --> 00:01:21,633
-In Reviews, a blocked pull request has a Why button.
+00:01:19,483 --> 00:01:23,800
+Click the message, and GitKeeper opens at that pull request.
 
 21
-00:01:21,683 --> 00:01:24,700
-It opens the same kind of explanation.
+00:01:24,350 --> 00:01:29,025
+Before you merge, you see the target branch, the approval and the checks.
 
 22
-00:01:25,250 --> 00:01:29,362
-Diagnostics lists every problem and the newest model runs.
+00:01:29,075 --> 00:01:30,738
+Then confirm.
 
 23
-00:01:29,412 --> 00:01:32,225
-Click a run to read the model's reply.
-
-24
-00:01:32,275 --> 00:01:36,512
-It all stays on your computer, with tokens and keys removed.
-
-25
-00:01:36,562 --> 00:01:40,567
-If you need help, Export saves it as one zip file.
-
-26
-00:01:41,117 --> 00:01:44,554
-When a review approves, the card turns orange.
-
-27
-00:01:44,604 --> 00:01:46,292
-That's your turn.
-
-28
-00:01:46,342 --> 00:01:49,479
-Open it, check the commit, and confirm.
-
-29
-00:01:49,529 --> 00:01:51,667
+00:01:30,788 --> 00:01:32,900
 Only you click Merge.
 
+24
+00:01:33,450 --> 00:01:36,562
+When a build stops, its card says so.
+
+25
+00:01:36,612 --> 00:01:40,167
+Details tells you what happened, and what you can do.
+
+26
+00:01:40,717 --> 00:01:43,579
+Settings now has five sections.
+
+27
+00:01:43,629 --> 00:01:47,292
+In Models, both lists stand side by side.
+
+28
+00:01:47,342 --> 00:01:51,500
+In Notifications, you choose what GitKeeper tells you.
+
+29
+00:01:52,050 --> 00:01:57,767
+And if you start GitKeeper again, you get the window you already have, not a second copy.
+
 30
-00:01:52,217 --> 00:01:55,504
-GitKeeper 0.1.8.
+00:01:58,317 --> 00:02:01,704
+GitKeeper 0.1.9.
 
 31
-00:01:55,554 --> 00:01:58,033
+00:02:01,754 --> 00:02:04,233
 Your local PR companion.
