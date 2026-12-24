@@ -1478,7 +1478,7 @@ def test_only_non_go_models_show_gitkeeper_usage_and_never_ask_opencode_go():
 def test_a_model_that_ran_once_says_one_run_in_every_language(language, expected):
     home = quota_home(FakeQuota(), NON_GO, store=UsageStore())
     home._translator.select_language(language)
-    home.setUsagePeriod("today")
+    home.setUsagePeriod("week")
 
     assert home.usageRows[1]["runs"] == expected
 
