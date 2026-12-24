@@ -1241,13 +1241,16 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
 
 
 def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+    def phases(app):
+        return [record.phase for record in app.home._data.active]
+
     config, store = relay
     store.put(PrRecord(REPO, 19, SHA, Phase.ci_pending, 0, 0, None, None))
     with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
-        qtbot.waitUntil(lambda: app.home.currentPhase == "review_needed")
+        qtbot.waitUntil(lambda: phases(app) == [Phase.review_needed])
         store.put(PrRecord(REPO, 19, SHA, Phase.ready_to_merge, 1, 0, SHA, None))
         app.refresh()  # What a poll without a status line does.
-        qtbot.waitUntil(lambda: app.home.currentPhase == "ready_to_merge")
+        qtbot.waitUntil(lambda: phases(app) == [Phase.ready_to_merge])
         app.settings._catalog = ["opencode-go/new", *app.settings._review]
         app.settings._worker = ["opencode-go/new"]
         app.settings.save()

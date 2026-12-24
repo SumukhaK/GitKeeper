@@ -243,9 +243,7 @@ class HomeViewModel(QObject):
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._loop_stopped = self._say_when_stopped = False
-        self._current_pr, self._queue = "", 0
-        self._current_pr_number, self._current_phase = 0, ""
-        self._started_at, self._elapsed = None, "00:00"
+        self._queue = 0
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
         self._entries: list[dict] = []
@@ -315,12 +313,7 @@ class HomeViewModel(QObject):
         notify=changed,
     )
     footer = Property(str, lambda self: self._footer_text(), notify=changed)
-    currentPr = Property(str, lambda self: self._current_pr, notify=changed)
-    currentPrNumber = Property(int, lambda self: self._current_pr_number, notify=changed)
-    currentPhase = Property(str, lambda self: self._current_phase, notify=changed)
-    hasCurrentReview = Property(bool, lambda self: self._current_pr_number > 0, notify=changed)
     queue = Property(int, lambda self: self._queue, notify=changed)
-    elapsed = Property(str, lambda self: self._elapsed, notify=changed)
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
@@ -723,26 +716,6 @@ class HomeViewModel(QObject):
         self._auto_follow = follow
         self.changed.emit()
 
-    def _current_record(self, active):
-        if not active:
-            return None
-        number = self._current_pr.lstrip("#")
-        if number.isdigit():
-            for record in active:
-                if record.number == int(number):
-                    return record
-        for record in active:
-            if (record.repository, record.number) == self._data.focus:
-                return record
-        return active[0]
-
-    def _apply_current_record(self, record) -> None:
-        if record is None:
-            self._current_pr_number, self._current_phase = 0, ""
-            return
-        self._current_pr_number = record.number
-        self._current_phase = record.phase.value
-
     def _timer(self, started) -> str:
         seconds = max(0, int((self._now() - started).total_seconds()))
         return f" · {seconds // 60}:{seconds % 60:02d}"
@@ -862,12 +835,8 @@ class HomeViewModel(QObject):
         active = self._data.active
         if self._store is not None:
             self._queue = len(active)
-            self._apply_current_record(self._current_record(active))
         if self._state == "paused":
             self._stage = off_status(active)
-        if self._started_at is not None:
-            seconds = max(0, int((self._now() - self._started_at).total_seconds()))
-            self._elapsed = f"{seconds // 60:02d}:{seconds % 60:02d}"
         if self._progress_started is not None and self._state != "paused":
             seconds = max(0, int((self._now() - self._progress_started).total_seconds()))
             self._stage = f"{self._progress_label} · {seconds // 60}:{seconds % 60:02d}"
@@ -1008,7 +977,6 @@ class HomeViewModel(QObject):
         if self._apply_sign_in(error):
             if self._stop_runtime is not None:
                 self._stop_runtime()
-            self._started_at = None
             if self._set_autopilot(False):
                 self._state, self._status, self._stage = "auth_needed", "Auth needed", "Sign in"
             return self.tick()
@@ -1018,7 +986,6 @@ class HomeViewModel(QObject):
             self._start_runtime()
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
         self._loop_stopped = False
-        self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Signed in; autopilot resumed.")
         self._append_model_notices()
         self.tick()
@@ -1030,7 +997,6 @@ class HomeViewModel(QObject):
         if self._start_runtime is not None:
             self._start_runtime()
         self._state, self._status, self._stage = "working", "Working", "Autopilot resumed"
-        self._started_at, self._elapsed = self._now(), "00:00"
         self.append("OK", "Autopilot resumed.")
         self.tick()
 
@@ -1038,7 +1004,6 @@ class HomeViewModel(QObject):
     def stop(self) -> None:
         if self._stop_runtime is not None:
             self._stop_runtime()
-        self._started_at = None
         if self._set_autopilot(False):
             self._state, self._status, self._stage = "paused", "Autopilot off", ""
             self._say_when_stopped = True
@@ -1122,8 +1087,6 @@ class HomeViewModel(QObject):
             self._progress_label = ""
             self._progress_started = None
         self._stage = status.split(": ", 1)[-1] if stopped else status
-        found = re.search(r"#(\d+)", status)
-        self._current_pr = f"#{found.group(1)}" if found else self._current_pr
         if stopped:
             self._loop_stopped = True
             self._state, self._status = "stopped", "Autopilot stopped"
