@@ -17,15 +17,6 @@ Item {
 
     Theme { id: theme }
 
-    component GkField: TextField {
-        id: field; Layout.fillWidth: true; color: theme.text; placeholderTextColor: theme.dim
-        font.pixelSize: 12; leftPadding: 11; rightPadding: 11; topPadding: 8; bottomPadding: 8
-        background: Rectangle {
-            radius: theme.radiusSmall; color: theme.inset; border.width: 1
-            border.color: field.activeFocus ? theme.accent : theme.hairlineSoft
-        }
-    }
-
     function updateColor(state) {
         if (state === "current" || state === "updated") return theme.pass
         if (state === "behind") return theme.accent
@@ -80,6 +71,7 @@ Item {
         id: settingsScroll
         objectName: "settingsScroll"
         anchors.fill: parent; anchors.leftMargin: menu.width + theme.space24
+        anchors.bottomMargin: unsaved.visible ? unsaved.height + theme.space12 : 0
         clip: true
         contentWidth: width
         contentHeight: settingsColumn.implicitHeight + 24
@@ -263,39 +255,6 @@ Item {
                 Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
                     Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
-                ColumnLayout { objectName: "settingsGoSection"; Layout.fillWidth: true; spacing: 4
-                    visible: root.settingsViewModel ? root.settingsViewModel.showsGoKey : false
-                    Label { objectName: "settingsGoHeading"; text: t["settings.goHeading"]
-                        Accessible.name: text; color: theme.text; font.pixelSize: 12
-                        font.bold: true; Layout.topMargin: 4 }
-                    Label { objectName: "settingsGoKeyLabel"; text: t["settings.goKeyHint"]; Accessible.name: text
-                        color: theme.text; font.pixelSize: 11 }
-                    Label { objectName: "settingsGoKeyState"; Accessible.name: text; font.pixelSize: 10
-                        text: root.settingsViewModel && root.settingsViewModel.goKeySet
-                            ? t["settings.goKeyConfigured"] : t["settings.goKeyMissing"]
-                        color: root.settingsViewModel && root.settingsViewModel.goKeySet
-                            ? theme.pass : theme.muted }
-                    RowLayout { Layout.fillWidth: true; spacing: 6
-                        GkField { id: goKeyInput; objectName: "settingsGoKeyInput"; echoMode: TextInput.Password
-                            readonly property bool masked: echoMode === TextInput.Password
-                            property string accessibleLabel: t["settings.goKey"]; Accessible.name: accessibleLabel
-                            placeholderText: t["settings.goKey"] }
-                        GkButton { objectName: "settingsGoKeySave"; text: t["settings.save"]
-                            property string accessibleLabel: t["settings.goKeySaveAccessible"]
-                            Accessible.name: accessibleLabel; tone: "primary"; compact: true
-                            onClicked: { if (root.settingsViewModel) root.settingsViewModel.saveGoKey(goKeyInput.text); goKeyInput.text = "" } }
-                        GkButton { objectName: "settingsGoKeyClear"; text: t["settings.remove"]
-                            property string accessibleLabel: t["settings.goKeyClearAccessible"]
-                            Accessible.name: accessibleLabel; tone: "secondary"; compact: true
-                            onClicked: if (root.settingsViewModel) root.settingsViewModel.clearGoKey() }
-                    }
-                    Label { objectName: "settingsGoKeyStatus"; Accessible.name: text; visible: text !== ""
-                        color: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey.endsWith("Failed")
-                            ? theme.fail : theme.pass
-                        font.pixelSize: 10
-                        text: root.settingsViewModel && root.settingsViewModel.goKeyNoticeKey
-                            ? t[root.settingsViewModel.goKeyNoticeKey] : "" }
-                }
             }
 
             DiagnosticsSettings {
@@ -436,15 +395,25 @@ Item {
                     font.weight: Font.DemiBold
                     Accessible.name: text
                 }
-                Label {
-                    objectName: "settingsLadderSource"
-                    text: t["settings.ladders"].replace("{source}",
-                        root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
-                    textFormat: Text.PlainText
-                    color: theme.dim
-                    font.family: theme.mono
-                    font.pixelSize: 10
-                    Accessible.name: text
+                RowLayout {
+                    Label {
+                        objectName: "settingsLadderSource"
+                        Layout.fillWidth: true; elide: Text.ElideRight
+                        text: t["settings.ladders"].replace("{source}",
+                            root.settingsViewModel ? root.settingsViewModel.ladderSource : "")
+                        textFormat: Text.PlainText
+                        color: theme.dim
+                        font.family: theme.mono
+                        font.pixelSize: 10
+                        Accessible.name: text
+                    }
+                    GkButton {
+                        objectName: "settingsResetLadders"
+                        text: t["settings.reset"]
+                        tone: "ghost"
+                        compact: true
+                        onClicked: root.settingsViewModel.resetToConfig()
+                    }
                 }
                 Repeater {
                     model: root.settingsViewModel ? root.settingsViewModel.modelNotices : []
@@ -471,41 +440,20 @@ Item {
                     font.pixelSize: 11
                     Accessible.name: text
                 }
-                Label {
-                    objectName: "settingsValidationError"
-                    visible: root.settingsViewModel && root.settingsViewModel.validationError !== ""
-                    text: root.settingsViewModel ? root.settingsViewModel.validationError : ""
-                    textFormat: Text.PlainText
-                    color: theme.fail
-                    font.pixelSize: 11
-                    Accessible.name: text
-                }
-
                 ModelsSection {
                     Layout.fillWidth: true
                     settingsViewModel: root.settingsViewModel
                 }
 
-                RowLayout {
-                    spacing: 6
-                    Layout.topMargin: 6
-                    GkButton {
-                        objectName: "settingsSaveLadders"
-                        text: t["settings.save"]
-                        tone: "primary"
-                        compact: true
-                        onClicked: root.settingsViewModel.save()
-                    }
-                    GkButton {
-                        objectName: "settingsResetLadders"
-                        text: t["settings.reset"]
-                        tone: "ghost"
-                        compact: true
-                        onClicked: root.settingsViewModel.resetToConfig()
-                    }
-                }
             }
         }
+    }
+
+    UnsavedBar {
+        id: unsaved
+        anchors { left: settingsScroll.left; right: parent.right; bottom: parent.bottom; rightMargin: 12 }
+        visible: root.section === "models" && count > 0
+        settingsViewModel: root.settingsViewModel
     }
 
     Dialog {

@@ -1439,10 +1439,7 @@ def test_go_key_controls_are_masked_named_and_save_the_key():
     application, engine, window, settings = open_settings()
     field = find_control(window, "settingsGoKeyInput")
     assert field.property("masked") is True and field.property("accessibleLabel")
-    assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go"
-    assert find_control(window, "settingsGoKeyLabel").property("text") == (
-        "Optional: show your Go plan limits on Home"
-    )
+    assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go plan on Home"
     assert find_control(window, "settingsGoSection").property("visible") is True
     assert find_control(window, "settingsProviders").property("text") == (
         "Signed in through OpenCode: opencode-go"
@@ -1454,15 +1451,21 @@ def test_go_key_controls_are_masked_named_and_save_the_key():
         assert find_control(window, name).property("accessibleLabel")
     field.setProperty("text", "sk-secret-value")
     click(window, "settingsGoKeySave")
-    status = find_control(window, "settingsGoKeyStatus").property("text")
-    assert (settings.goKeySet, status, state.property("text")) == (
+    assert (settings.goKeySet, state.property("text")) == (
         True,
         "Key saved in Windows Credential Manager.",
-        "Key configured",
     )
+    assert field.property("visible") is False
+
+    click(window, "settingsGoKeyReplace")
+    assert field.property("visible") is True and field.property("activeFocus") is True
+    field.setProperty("text", "sk-other-value")
+    click(window, "settingsGoKeySave")
+    assert (settings.goKeySet, field.property("visible")) == (True, False)
 
     click(window, "settingsGoKeyClear")
-    assert (settings.goKeySet, state.property("text")) == (False, "No key")
+    assert (settings.goKeySet, state.property("text")) == (False, "Key cleared.")
+    assert field.property("visible") is True
     engine.deleteLater()
 
 
@@ -1563,6 +1566,7 @@ def test_row_buttons_and_page_controls_drive_the_view_model():
     click(window, "settingsResetLadders")
     assert [row["id"] for row in settings.reviewModels] == before
 
+    click(window, "settingsReviewMoveUp1")
     click(window, "settingsSaveLadders")
     assert settings.ladderSource == "set in the app"
     assert (
@@ -1599,6 +1603,24 @@ def test_a_long_state_stays_inside_the_model_list():
     remove = find_control(window, "settingsReviewRemove1")
     right = remove.mapToItem(card, QPointF(remove.width(), 0)).x()
     assert right <= card.width() - 20
+    engine.deleteLater()
+
+
+def test_the_bar_says_what_is_not_saved_and_undoes_it():
+    application, engine, window, settings = open_settings()
+    bar = find_control(window, "settingsUnsavedBar")
+    count = find_control(window, "settingsUnsavedCount")
+    assert bar.property("visible") is False
+
+    click(window, "settingsReviewMoveUp1")
+    assert (bar.property("visible"), count.property("text")) == (True, "1 change not saved")
+    click(window, "settingsWorkerRemove0")
+    assert count.property("text") == "2 changes not saved"
+    assert bar.mapToScene(QPointF(0, bar.height())).y() <= window.height()
+
+    click(window, "settingsUndoLadders")
+    assert bar.property("visible") is False
+    assert [row["id"] for row in settings.workerModels] == [GO_GLM]
     engine.deleteLater()
 
 

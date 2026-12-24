@@ -271,6 +271,38 @@ def test_save_rejects_duplicates_and_empty_ladders_with_text():
     assert "autopilot_ladders" not in store.settings
 
 
+def test_unsaved_changes_are_counted_and_undo_brings_the_saved_lists_back():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config(), run=fake_run())
+    load_catalog(view_model)
+    assert view_model.unsavedChanges == 0
+
+    view_model.moveModel("review", 0, 1)
+    assert view_model.unsavedChanges == 1
+    view_model.addModel("worker", GO_KIMI)
+    assert view_model.unsavedChanges == 2
+    view_model.moveModel("review", 1, -1)
+    assert view_model.unsavedChanges == 1
+    view_model.save()
+    assert view_model.unsavedChanges == 0
+
+    view_model.removeModel("review", 0)
+    view_model.addModel("review", "opencode-go/rogue")
+    view_model.removeModel("worker", 0)
+    view_model.save()
+    assert (view_model.unsavedChanges, view_model.validationError != "") == (3, True)
+    view_model.undoLadders()
+    assert (view_model.unsavedChanges, view_model.validationError) == (0, "")
+    assert {
+        "review": [row["id"] for row in view_model.reviewModels],
+        "worker": [row["id"] for row in view_model.workerModels],
+    } == json.loads(store.get_setting("autopilot_ladders", ""))
+
+    view_model.addModel("review", GO_GLM)
+    view_model.resetToConfig()
+    assert view_model.unsavedChanges == 0
+
+
 def test_reset_to_config_undoes_saved_and_unsaved_ladders():
     store = FakeStore()
     view_model = SettingsViewModel(store, make_config(), run=fake_run())
