@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QMetaObject, QObject
 from PySide6.QtGui import QAccessible
 
 from gitkeeper.relay.config import (
@@ -316,15 +316,16 @@ def test_every_review_action_has_translations_and_a_qml_handler():
 
 def test_review_cards_follow_the_chosen_language():
     translator = Translator()
-    application, engine, window, _ = open_reviews(translator=translator)
+    application, engine, window, _ = open_reviews(Phase.ready_to_merge, translator=translator)
     translator.select_language(1)
     application.processEvents()
 
     packet = find_control(window, "reviewPacket56Button")
     assert packet.property("text") == "Copiar paquete de revisión"
     assert find_control(window, "reviewMerge56Button").property("text") == "Revisar y fusionar"
-    dialog = window.findChild(QObject, "reviewMergeDialog")
-    assert dialog.property("title") == "Confirmar fusión"
+    QMetaObject.invokeMethod(find_control(window, "reviewMerge56Button"), "clicked")
+    title = find_control(window, "reviewMergeDialogTitle").property("text")
+    assert title == "¿Fusionar #56?"
     engine.deleteLater()
 
 
