@@ -458,6 +458,7 @@ def compose(
     reviews.problem_posted.connect(home.showProblem)
     reviews.refreshed.connect(home.refreshStore)
     settings.ladders_changed.connect(home.refreshStore)
+    home.snapshot_read.connect(settings.followSnapshot)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
     home.autopilot_changed.connect(settings.followAutopilot)

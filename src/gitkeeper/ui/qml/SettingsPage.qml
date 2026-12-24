@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "settings"
 
 Item {
     id: root
@@ -486,86 +487,9 @@ Item {
                     Accessible.name: text
                 }
 
-                Label {
-                    text: t["settings.reviewModels"]
-                    color: theme.text
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    Layout.topMargin: 4
-                    Accessible.name: text
-                }
-                Repeater {
-                    model: root.settingsViewModel ? root.settingsViewModel.reviewModels : []
-                    delegate: RowLayout {
-                        objectName: "settingsReviewModel" + index
-                        spacing: 4
-                        Layout.fillWidth: true
-
-                        Label {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: modelData.id
-                            textFormat: Text.PlainText
-                            color: theme.textStrong
-                            font.pixelSize: 12
-                            Accessible.name: text
-                        }
-                        Label {
-                            objectName: "settingsReviewNotInPlan" + index
-                            text: t["settings.notInPlan"]
-                            visible: !modelData.available
-                            color: theme.fail
-                            font.pixelSize: 11
-                            Accessible.name: text
-                        }
-                        GkButton {
-                            tone: "secondary"
-                            compact: true
-                            objectName: "settingsReviewMoveUp" + index
-                            text: t["settings.moveUp"]
-                            property string accessibleLabel: t["settings.moveUpNamed"].replace("{name}", modelData.id)
-                            enabled: index > 0
-                            Accessible.name: accessibleLabel
-                            onClicked: root.settingsViewModel.moveModel("review", index, -1)
-                        }
-                        GkButton {
-                            tone: "secondary"
-                            compact: true
-                            objectName: "settingsReviewMoveDown" + index
-                            text: t["settings.moveDown"]
-                            property string accessibleLabel: t["settings.moveDownNamed"].replace("{name}", modelData.id)
-                            enabled: index
-                                < (root.settingsViewModel ? root.settingsViewModel.reviewModels.length - 1 : 0)
-                            Accessible.name: accessibleLabel
-                            onClicked: root.settingsViewModel.moveModel("review", index, 1)
-                        }
-                        GkButton {
-                            tone: "secondary"
-                            compact: true
-                            objectName: "settingsReviewRemove" + index
-                            text: t["settings.remove"]
-                            property string accessibleLabel: t["settings.removeNamed"].replace("{name}", modelData.id)
-                            Accessible.name: accessibleLabel
-                            onClicked: root.settingsViewModel.removeModel("review", index)
-                        }
-                    }
-                }
-                Label {
-                    objectName: "settingsReviewAddLabel"
-                    text: t["settings.addModel"]
-                    visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
-                    color: theme.muted
-                    font.pixelSize: 11
-                    Accessible.name: text
-                }
-                GkComboBox {
-                    objectName: "settingsReviewAdd"
-                    implicitContentWidthPolicy: ComboBox.WidestText
-                    property string accessibleLabel: t["settings.reviewModels"] + ": " + t["settings.addModel"]
-                    visible: (root.settingsViewModel ? root.settingsViewModel.catalogModels : []).length > 0
-                    model: root.settingsViewModel ? root.settingsViewModel.catalogModels : []
-                    Accessible.name: accessibleLabel
-                    onActivated: root.settingsViewModel.addModel("review", currentText)
+                ModelsSection {
+                    Layout.fillWidth: true
+                    settingsViewModel: root.settingsViewModel
                 }
 
                 Label {
