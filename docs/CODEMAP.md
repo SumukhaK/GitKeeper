@@ -48,7 +48,7 @@
 - `src/gitkeeper/ui/__init__.py`: PySide6 companion UI.
 - `src/gitkeeper/ui/app.py`: Start Qt, load the QML window and give it the view models. `def main`
 - `src/gitkeeper/ui/i18n.py`: Runtime translations for the GitKeeper interface. `class Translator`
-- `src/gitkeeper/ui/icon.py`: The GitKeeper window icon: the fox mark painted with QPainter. `def mark_path`, `def pixmap`, `def window_icon`
+- `src/gitkeeper/ui/icon.py`: The GitKeeper window icon: the kitsune artwork in each size Windows asks for. `def pixmap`, `def window_icon`
 - `src/gitkeeper/ui/notifications.py`: Decide what is worth a Windows notification; the tray icon shows it. `class Notifier`
 - `src/gitkeeper/ui/single_instance.py`: Keep one GitKeeper per data folder: a second start shows the window that is open. `class Start`, `class SingleInstance`, `def tell_no_answer`
 - `src/gitkeeper/ui/taskbar.py`: Windows draws a taskbar button from the window class icons. `def png`, `def apply`
