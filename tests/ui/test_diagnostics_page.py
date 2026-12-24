@@ -7,7 +7,7 @@ from PySide6.QtCore import QMetaObject, QObject, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
-from test_qml_accessibility import click, find_control
+from test_qml_accessibility import click, find_control, visual_children
 
 from gitkeeper.relay.opencode import RunResult, RunUsage
 from gitkeeper.relay.run_archive import record_run
@@ -151,8 +151,8 @@ def test_a_missing_model_is_named_in_full_in_the_run_list(window, language):  # 
     go(window)
     said = window.problems._translator.text("runs.result.not_found")
     assert f", {said}, " in rows(window, "runsTable", "runRow")[0]
-    cells = find_control(window, "runRow0").findChildren(QObject)
-    assert [cell.property("truncated") for cell in cells if cell.property("text") == said] == [
+    cells = visual_children(find_control(window, "runRow0"))
+    assert [item.property("truncated") for item in cells if item.property("text") == said] == [
         False
     ]
 
