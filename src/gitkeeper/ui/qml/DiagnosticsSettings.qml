@@ -32,11 +32,10 @@ ColumnLayout {
             Name { id: keepName; text: t["settings.diagnostics.keep"] }
             Hint { id: keepHint; text: t["settings.diagnostics.keepHint"] }
         }
-        Switch {
+        GkSwitch {
             objectName: "diagnosticsKeep"
             checked: root.settingsViewModel?.keepRuns ?? true
             Accessible.name: keepName.text; Accessible.description: keepHint.text
-            palette.highlight: theme.accent; palette.text: theme.text
             onToggled: root.settingsViewModel.setKeepRuns(checked)
         }
     }
