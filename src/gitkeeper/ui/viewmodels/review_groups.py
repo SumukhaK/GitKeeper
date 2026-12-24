@@ -1,10 +1,16 @@
-"""What Reviews says about each pull request: its group, step and status line."""
+"""What Reviews says about each pull request: its group, step, status line and asked points."""
 
-from datetime import datetime
+import re
+from datetime import datetime, time
 
+from gitkeeper.queue.checks import CheckConclusion
+from gitkeeper.queue.errors import QueueError
+from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.state import MAX_REVIEW_ROUNDS, Phase
+from gitkeeper.relay.verdict import parse_earlier_review, reviewer_name
 from gitkeeper.ui.viewmodels.review_points import ago_text
 
+_POINT = re.compile(r"^\d+[.)]\s+", re.MULTILINE)
 _STEPS = {
     Phase.ci_pending: "ci",
     Phase.ci_failed: "fix",
@@ -21,6 +27,45 @@ _BLOCKED_STEPS = {
 }
 
 
+def _asked(comments) -> tuple[list[str], str]:
+    """The points of the last GitKeeper review that asked for changes, and its model."""
+    for comment in reversed(comments):
+        review = parse_earlier_review(comment)
+        if review is not None and review.head_sha and review.worker_prompt:
+            first, *numbered = _POINT.split(review.worker_prompt)
+            points = [" ".join(point.split()) for point in numbered or [first]]
+            return points, short_name(reviewer_name(comment))
+    return [], ""
+
+
+def _checks_done(item, github, required) -> tuple[int, int]:
+    """How many required checks have ended, and how many there are."""
+    checks = github.get_check_state(
+        item["repository"], item["pr_number"], item["head_sha"], required
+    )
+    waiting = {
+        r.check_id for r in checks.results if r.conclusion is CheckConclusion.action_required
+    }
+    return len({result.check_id for result in checks.results} - waiting), len(required)
+
+
+def pr_facts(item, github, required) -> dict:
+    """What GitHub knows about one pull request; what it can't say now is left out."""
+    phase, where = item["phase"], (item["repository"], item["pr_number"])
+    facts = {}
+    try:
+        if phase == Phase.ready_to_merge.value:
+            facts["asks"] = []  # Approved: what was asked before is done.
+            facts["details"] = github.get_pr_details(*where)
+        elif phase == Phase.ci_pending.value and required:
+            facts["checks"] = _checks_done(item, github, required)
+        if item["review_rounds"] and phase != Phase.ready_to_merge.value:
+            facts["asks"], facts["asker"] = _asked(github.get_pr_comments(*where))
+    except QueueError:
+        pass
+    return facts
+
+
 def _plural(text, key, count) -> str:
     return text(key if count == 1 else f"{key}s").format(n=count)
 
@@ -28,7 +73,7 @@ def _plural(text, key, count) -> str:
 def _running(item, live, context, text, now) -> str:
     kind = "fixingCi" if live["fixesCi"] else "fixing" if live["kind"] == "fix" else "reviewing"
     rounds = item["review_rounds"] + (kind == "reviewing")
-    points = context.get("points", 1)
+    points = len(item["asks"]) or context.get("points", 1)
     return text(f"reviews.status.{kind}").format(
         model=live["model"],
         n=rounds,
@@ -44,6 +89,9 @@ def _ready(item, context, text) -> str:
         parts.append(text("reviews.status.approvedBy").format(model=model, n=n))
     else:
         parts.append(text("reviewer.approved").format(n=n))
+    if (pr := context.get("details")) and pr.changed_files:
+        files = _plural(text, "reviews.status.file", pr.changed_files)
+        parts.append(f"{files}, +{pr.additions} −{pr.deletions}")
     return " · ".join(parts)
 
 
@@ -57,6 +105,9 @@ def _status_line(item, live, context, text, now) -> str:
         return text("reviews.status.outOfRounds").format(n=MAX_REVIEW_ROUNDS)
     if phase is Phase.blocked:
         return text("reviews.blocked").replace("{line}", line) if line else ""
+    if phase is Phase.ci_pending and "checks" in context:
+        done, total = context["checks"]
+        return text("reviews.status.checks").format(done=done, total=total)
     return line
 
 
@@ -71,4 +122,41 @@ def show(item, live, context, text, now) -> None:
     """Put the group and the texts on one open pull request, once its owner is known."""
     item["group"] = "needsYou" if item["owner"] == "you" else "inProgress"
     item["step"] = _step(item, live)
+    item["asks"] = context.get("asks", [])
+    key = "reviews.status.askedBy" if context.get("asker") else "reviews.status.asked"
+    heading = text(key).format(n=item["review_rounds"], model=context.get("asker"))
+    item["asksHeading"] = heading if item["asks"] else ""
     item["statusLine"] = _status_line(item, live, context, text, now)
+
+
+def _closed_at(pr) -> datetime:
+    return datetime.fromisoformat(pr.closed_at.replace("Z", "+00:00")).astimezone()
+
+
+def local_midnight(now) -> datetime:
+    return datetime.combine(now.astimezone().date(), time()).astimezone()
+
+
+def finished_facts(keys, github, midnight, known) -> dict:
+    """What was merged or closed since midnight, from GitHub once per pull request."""
+    facts = {}
+    for key in keys:
+        try:
+            pr = known.get(key) or github.get_pr_details(*key)
+            closed = _closed_at(pr)
+        except (QueueError, ValueError):
+            continue  # Until GitHub can say when.
+        if closed >= midnight:
+            facts[key] = pr
+    return facts
+
+
+def finished_rows(facts, text) -> list[dict]:
+    """The finished pull requests, the last one first."""
+    rows = []
+    for (repository, number), pr in sorted(facts.items(), key=lambda f: _closed_at(f[1])):
+        key = "reviews.status.merged" if pr.is_merged else "reviews.status.closed"
+        line = text(key).format(time=f"{_closed_at(pr):%H:%M}")
+        row = dict(repository=repository, pr_number=number, title=pr.title, statusLine=line)
+        rows.insert(0, row | dict(group="finished", step="merge"))
+    return rows

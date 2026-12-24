@@ -750,6 +750,13 @@ def test_get_pr_details_maps_fields_and_first_closing_reference():
     assert opener.calls[0]["url"] == f"{API}/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
 
 
+def test_get_pr_details_reads_the_size():
+    size = {"changed_files": 4, "additions": 133, "deletions": 9}
+    client, _ = _client(_Response(_pr_payload() | size))
+    pr = client.get_pr_details(REPOSITORY, PR_NUMBER)
+    assert (pr.changed_files, pr.additions, pr.deletions) == (4, 133, 9)
+
+
 @pytest.mark.parametrize(
     ("body", "linked"),
     [(None, None), ("No reference", None), ("resolves #61", 61), ("Closes #0", None)],
