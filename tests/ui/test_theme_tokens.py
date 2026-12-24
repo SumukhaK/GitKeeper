@@ -54,8 +54,7 @@ TINTS = {
     "chipFailStroke": ("beni", 0.34),
 }
 SIZES = {
-    **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 32, 48)},
-    "fontDisplay": 28,
+    **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 32)},
     "fontTitle": 20,
     "fontHeading": 16,
     "fontBody": 14,
@@ -112,6 +111,11 @@ def test_the_chip_tints_are_the_palette_at_their_old_opacity(theme):
 
 def test_type_spacing_and_radius_tokens(theme):
     assert {name: theme.property(name) for name in SIZES} == SIZES
+
+
+@pytest.mark.parametrize("token", ["space48", "fontDisplay"])
+def test_unused_sizes_are_gone(theme, token):
+    assert theme.property(token) is None
 
 
 @pytest.mark.parametrize(
