@@ -80,6 +80,15 @@ def test_the_sheet_explains_the_newest_problem_and_escape_gives_focus_back(windo
     assert window.problems.current == {}
 
 
+def test_a_blocked_pull_request_says_why_in_words_and_keeps_the_code_as_proof(window):
+    store = window.problems._store
+    at = datetime.now(timezone.utc)
+    store.record_problem("fix", "stopped", "worker.no_push", "", "worker_no_progress", at=at)
+    open_newest(window)
+    assert shown(window, "problemCause").startswith("The worker tried twice and pushed no fix.")
+    assert shown(window, "problemText") == "worker_no_progress"
+
+
 def test_the_tabs_show_the_proof_and_follow_the_arrow_keys(window):
     open_newest(window)
     assert shown(window, "problemText") == "Traceback\nWorkspaceError: disk full"
