@@ -1,7 +1,11 @@
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QAccessible
+from test_qml_accessibility import find_control, load_main_window, show_section
 
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
@@ -28,7 +32,7 @@ def desk(tmp_path):
         translator = Translator()
         translator.set_language(language)
         with_store.notifier = Notifier(translator.text)
-        with_store.notifier.wanted.connect(with_store.sent.append)
+        with_store.notifier.wanted.connect(lambda text, *_: with_store.sent.append(text))
         return look()
 
     def pull(number, phase, sha="a", reason=None):
@@ -191,3 +195,98 @@ def test_limits_are_told_with_the_other_notifications_off(desk):
     rest(desk, *BUILD, until=NOW + HOUR)
 
     assert desk.look() == [limit_text("build", NOW + HOUR)]
+
+
+def open_window(**kwargs):
+    notifier = Notifier(Translator().text)
+    application, engine, window, settings, reviews = load_main_window(
+        notifier=notifier, review_phase=Phase.ready_to_merge, **kwargs
+    )
+    pages = window.findChild(QObject, "handscrollPages")
+    return SimpleNamespace(
+        notifier=notifier,
+        application=application,
+        engine=engine,
+        window=window,
+        settings=settings,
+        reviews=reviews,
+        page=lambda: pages.property("currentIndex"),
+    )
+
+
+def test_a_notification_opens_reviews_on_its_pull_request_or_home():
+    ui = open_window()
+    item = ui.reviews.items[0]
+
+    ui.notifier.opened.emit(item["repository"], item["pr_number"])
+    assert ui.window.property("panelVisible") is True
+    assert ui.page() == 1
+    assert ui.reviews.focusPr == f"{item['repository']}#{item['pr_number']}"
+
+    ui.notifier.opened.emit("", 0)
+    assert ui.page() == 0
+    ui.engine.deleteLater()
+
+
+def test_what_the_owner_is_looking_at_is_not_told(desk):
+    ui = open_window()
+    ui.window.requestActivate()
+    ui.application.processEvents()
+    desk.start()
+    ui.notifier.seen_page_changed.connect(
+        lambda: desk.notifier.setProperty("seenPage", ui.notifier.seenPage)
+    )
+    ui.notifier.opened.emit("", 0)  # Home, in the active window.
+    desk.store.record_event(REPO, 58, "builder_failed", "Out of time", at=NOW)
+    assert desk.look() == []
+    desk.pull(606, Phase.ready_to_merge)
+    assert len(desk.look()) == 1
+
+    ui.window.findChild(QObject, "reviewsTabButton").click()
+    desk.pull(607, Phase.ready_to_merge)
+    assert len(desk.look()) == 1
+
+    ui.window.hide()
+    ui.application.processEvents()
+    desk.pull(608, Phase.ready_to_merge)
+    assert len(desk.look()) == 2
+    ui.engine.deleteLater()
+
+
+def test_each_switch_is_saved_and_named():
+    ui = open_window()
+    ui.window.setProperty("panelVisible", True)
+    ui.window.findChild(QObject, "settingsTabButton").click()
+    show_section(ui.window, "notifications")
+    saved = ui.settings._store.settings
+    for key, start, name in (
+        ("notify.windows", True, "Windows notifications"),
+        ("notify.limits", False, "Tell me when every model hits its limit"),
+    ):
+        switch = find_control(ui.window, key)
+        assert switch.property("checked") is start
+        spoken = QAccessible.queryAccessibleInterface(switch).text(QAccessible.Text.Name)
+        assert spoken == name
+        switch.toggle()
+        switch.toggled.emit()
+        assert switch.property("checked") is not start
+        assert saved[key] == ("false" if start else "true")
+    ui.engine.deleteLater()
+
+
+def test_a_switch_that_cannot_be_saved_goes_back(monkeypatch):
+    ui = open_window()
+    ui.window.setProperty("panelVisible", True)
+    ui.window.findChild(QObject, "settingsTabButton").click()
+    show_section(ui.window, "notifications")
+
+    def locked(*_):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(ui.settings._store, "set_setting", locked)
+    switch = find_control(ui.window, "notify.windows")
+    switch.toggle()
+    switch.toggled.emit()
+
+    assert switch.property("checked") is True
+    ui.engine.deleteLater()

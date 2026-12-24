@@ -114,6 +114,19 @@ def test_a_notification_shows_under_gitkeepers_name(monkeypatch):
     tray = TrayIcon(window())
     monkeypatch.setattr(tray, "showMessage", Mock())
 
-    tray.notify("#606 is ready to merge")
+    tray.notify("#606 is ready to merge", "o/setu", 606)
 
     tray.showMessage.assert_called_once_with("GitKeeper", "#606 is ready to merge", ANY)
+
+
+def test_a_click_on_a_notification_shows_the_window_and_says_what_it_was_about(monkeypatch):
+    view, opened = window(), Mock()
+    tray = TrayIcon(view)
+    monkeypatch.setattr(tray, "showMessage", Mock())
+    tray.message_opened.connect(opened)
+    tray.notify("#606 is ready to merge", "o/setu", 606)
+
+    tray.messageClicked.emit()
+
+    assert view.isVisible()
+    opened.assert_called_once_with("o/setu", 606)
