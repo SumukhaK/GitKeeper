@@ -308,7 +308,8 @@ which takes the hash algorithm from the server, so they need no change.
 - **Home** (first tab): Kitsune, the headline, Start/Stop, the Builder and Reviewer cards, the activity log and the usage card
   (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
   fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
-  (CI or resting models), idle. Kitsune's pose follows the headline; the status dot follows the raw state.
+  (CI or resting models), idle. Kitsune's pose follows the headline; the status dot shows the
+  most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
 - **Reviews page:** four groups, Needs you, On its way, In progress and Finished today. Each PR is one row with its
   step strip, status line and main action, such as Merge (a dialog with the target branch, approval, checks and
   head SHA). The hand tools are under **More**: Copy review packet · paste box + Record verdict · Copy worker prompt.
