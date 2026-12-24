@@ -141,7 +141,8 @@ Rectangle {
                 font.pixelSize: theme.fontBody
                 font.weight: Font.DemiBold
                 Layout.rightMargin: root.roomy ? theme.space12 : 0
-                Layout.fillWidth: !root.roomy; Layout.maximumWidth: implicitWidth
+                Layout.fillWidth: !root.roomy; Layout.maximumWidth: Layout.preferredWidth
+                Layout.preferredWidth: Math.ceil(implicitWidth)  // Half a pixel less would cut it off.
                 elide: Text.ElideRight
             }
 
@@ -176,7 +177,8 @@ Rectangle {
             Label {
                 id: panelAccount
                 objectName: "panelAccount"
-                Layout.fillWidth: true; Layout.maximumWidth: Math.min(implicitWidth, 120)
+                Layout.fillWidth: true; Layout.maximumWidth: Layout.preferredWidth
+                Layout.preferredWidth: Math.min(Math.ceil(implicitWidth), 120)
                 text: root.homeModel?.authStatus === "signed_out" ? "" : root.homeModel?.githubAccount ?? ""
                 visible: root.roomy && text !== ""; elide: Text.ElideRight
                 color: theme.ink2; font.family: theme.sans; font.pixelSize: 13

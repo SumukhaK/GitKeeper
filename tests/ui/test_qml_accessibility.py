@@ -694,8 +694,16 @@ def test_the_title_bar_fits_in_every_language(width):
     assert find_control(window, "reviewsTabButton").property("badge") == "12"
     assert find_control(window, "panelAccount").isVisible() is (width >= 900)
 
-    # A wider font, or longer words: the text that can give way does, and Close stays inside.
     flexible = find_control(window, "panelAccount" if width >= 900 else "panelBrandText")
+    window._home_view_model._status_map = {"account": "octo"}
+    window._home_view_model.changed.emit()
+    QTest.qWait(30)
+    assert flexible.property("truncated") is False, "Chinese leaves room for the whole text"
+    window._home_view_model._status_map = {"account": "a-login-name-of-25-letters"}
+    window._home_view_model.changed.emit()
+    QTest.qWait(30)
+
+    # A wider font, or longer words: the text that can give way does, and Close stays inside.
     tab, before = find_control(window, "settingsTabButton"), flexible.width()
     while flexible.width() >= before:
         tab.setProperty("text", tab.property("text") + "n")
