@@ -22,7 +22,7 @@ from PySide6.QtCore import (
     QUrl,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QAccessible, QColor, QFontMetricsF, QGuiApplication, QWheelEvent
+from PySide6.QtGui import QAccessible, QColor, QFont, QFontMetricsF, QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -647,6 +647,60 @@ def test_pet_keeps_its_own_space_in_the_home_layout():
     assert texts
     for text in texts:
         assert not fox_box.intersects(text.mapRectToScene(text.boundingRect()))
+
+
+def test_the_title_bar_is_one_calm_line():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    account = find_control(window, "panelAccount")
+    assert account.isVisible() is False
+    home._status_map = {"account": "Octo-Dev"}
+    home.changed.emit()
+    application.processEvents()
+
+    font = find_control(window, "panelBrandText").property("font")
+    assert (font.pixelSize(), font.weight(), font.letterSpacing()) == (14, 600, 0)
+    assert font.capitalization() == QFont.Capitalization.MixedCase
+    assert (account.property("text"), account.isVisible()) == ("Octo-Dev", True)
+    home._builder_state, home._state, home._auth = "running", "working", "signed_out"
+    home.changed.emit()
+    assert account.isVisible() is False, "nobody is signed in, also while a run ends"
+    home._builder_state, home._auth = "idle", "signed_in"
+    home.changed.emit()
+    application.processEvents()
+    names = ["foxLogoMark", "homeTabButton", "reviewsTabButton", "settingsTabButton"]
+    items = [find_control(window, n) for n in [*names, "panelAccount", "handscrollAutopilotSwitch"]]
+    boxes = [item.mapRectToScene(item.boundingRect()) for item in items]
+    assert [box.left() for box in boxes] == sorted(box.left() for box in boxes)
+    assert max(box.center().y() for box in boxes) - min(box.center().y() for box in boxes) <= 1
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("width", [720, 899, 900])
+def test_the_title_bar_fits_in_every_language(width):
+    translator = Translator()
+    _, _, window, reviews = open_reviews(translator=translator)
+    window._home_view_model._status_map = {"account": "a-login-name-of-25-letters"}
+    window._home_view_model.changed.emit()
+    reviews._items = [reviews.items[0] | {"owner": "you", "pr_number": n} for n in range(12)]
+    reviews.changed.emit()
+    window.resize(width, 700)
+    close = find_control(window, "handscrollCloseButton")
+    for language in range(5):
+        translator.select_language(language)
+        QTest.qWait(30)
+        assert close.mapRectToScene(close.boundingRect()).right() <= width - 20
+    assert find_control(window, "reviewsTabButton").property("badge") == "12"
+    assert find_control(window, "panelAccount").isVisible() is (width >= 900)
+
+    # A wider font, or longer words: the text that can give way does, and Close stays inside.
+    flexible = find_control(window, "panelAccount" if width >= 900 else "panelBrandText")
+    tab, before = find_control(window, "settingsTabButton"), flexible.width()
+    while flexible.width() >= before:
+        tab.setProperty("text", tab.property("text") + "n")
+        QTest.qWait(10)
+        assert close.mapRectToScene(close.boundingRect()).right() <= width - 20
 
 
 def test_panel_header_carries_the_fox_logo_beside_the_wordmark():
