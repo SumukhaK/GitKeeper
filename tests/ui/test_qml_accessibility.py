@@ -432,6 +432,7 @@ def test_home_checks_the_next_task_again_only_while_active_and_not_building():
     application.processEvents()
     assert timer.property("running") is True
 
+    home._next_task_value = next_task_card_task(306)
     for builder_state, running in (("starting", False), ("running", False), ("failed", True)):
         home._builder_state = builder_state
         home.changed.emit()

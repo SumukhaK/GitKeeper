@@ -345,6 +345,18 @@ def test_a_build_that_ends_while_the_details_load_is_looked_up_again(queue, held
     assert numbers(model) == [2, 3, 4]
 
 
+def test_saved_follows_the_language_at_once(queue):
+    model = queue.make()
+    model._show_saved()
+    assert model.notice == "Saved"
+    changes = []
+    model.changed.connect(lambda: changes.append(model.notice))
+
+    model._translator.set_language("de")
+
+    assert changes == ["Gespeichert"]
+
+
 def test_copying_a_prompt_says_what_happened(queue):
     def unavailable(found):
         raise GitHubUnavailable()
