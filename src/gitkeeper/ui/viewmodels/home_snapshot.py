@@ -8,15 +8,15 @@ from datetime import datetime
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder
+from gitkeeper.relay.prompts import asked_points
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import Problem, RelayStore
-from gitkeeper.ui.viewmodels.review_points import review_points
 
 
 @dataclass(frozen=True)
 class HomeSnapshot:
     active: tuple = ()
-    points: dict[tuple[str, int], int] = field(default_factory=dict)
+    points: dict[tuple[str, int], list[str]] = field(default_factory=dict)
     approved_by: dict[tuple[str, int], str] = field(default_factory=dict)
     focus: tuple[str, int] | None = None
     review: tuple[str, ...] = ()
@@ -41,7 +41,9 @@ def _build_problem(store, failure) -> Problem | None:
     return next((problem for problem in problems if problem.source == "build"), None)
 
 
-def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapshot | None:
+def read_snapshot(
+    store, ladders, since: datetime, now: datetime, templates=None
+) -> HomeSnapshot | None:
     """The store's side of Home; None when it can't be read, so the last answer stays."""
     try:
         review, worker = (*(ladders(store) if ladders else ()), (), ())[:2]
@@ -56,7 +58,7 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
         return HomeSnapshot(
             active=active,
             points={
-                key: review_points(store.get_prompt(*key) or "")
+                key: asked_points(store.get_prompt(*key) or "", (templates or {}).get(key[0], {}))
                 for key, pr in by_pr.items()
                 if pr.phase is Phase.changes_requested
             },

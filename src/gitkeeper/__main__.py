@@ -447,6 +447,7 @@ def compose(
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
         ladders=ladders,
+        templates=templates,
         next_task=_next_task_finder(config, github, templates, database),
         start_builder=_builder_starter(config, github, store, runtime, wake, translator.text),
         connections_async=True,

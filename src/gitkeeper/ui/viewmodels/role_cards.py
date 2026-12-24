@@ -238,7 +238,7 @@ def back_at(models, resting) -> str:
 def _up_next(translate, data, now, waiting) -> dict:
     fix = waiting.phase in _FIX_PHASES
     models = data.worker if fix else data.review
-    context = dict(points=data.points.get((waiting.repository, waiting.number), 1))
+    context = dict(points=data.points.get((waiting.repository, waiting.number), []))
     if time := back_at(models, data.resting):
         context |= dict(restingKey="reviews.owner.restingFix", restingTime=time)
     line = _owner_line(translate, now, waiting, context)
@@ -281,7 +281,7 @@ def reviewer_card(translate, now, live, data, home_state="working"):
         state, count, limit = "fixingCi", "reviewer.attempt", MAX_CI_ATTEMPTS
         done = record.ci_attempts if record else 1
     else:
-        args["points"] = points_text(translate, data.points.get(key, 1))
+        args["points"] = points_text(translate, data.points.get(key, []))
     values = _live_values(translate, now, live) | dict(state=state)
     values["headline"] = _text(translate, f"reviewer.{state}", **args)
     values["line"] += " · " + _text(translate, count, n=done, max=limit)

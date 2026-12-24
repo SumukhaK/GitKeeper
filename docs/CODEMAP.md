@@ -31,7 +31,7 @@
 - `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `class EarlierReview`, `class FixChanges`, `def earlier_asks`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: The GitHub poll loop: read pull requests and checks, advance each record, set the next delay. `class PollResult`, `def poll_error_line`, `def ignored_line`, `def merged_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: Subprocess launches: no console window, and text read as UTF-8. `def run`
-- `src/gitkeeper/relay/prompts.py`: Build ready-to-copy worker prompts from already-fetched repository data. `class CiFailure`, `def changes_prompt`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
+- `src/gitkeeper/relay/prompts.py`: Build ready-to-copy worker prompts from already-fetched repository data. `class CiFailure`, `def changes_prompt`, `def points`, `def asked_points`, `def ci_fix_prompt`, `def task_prompt`, `def autopilot_review_addendum`, `def autopilot_push_addendum`, `def builder_addendum`
 - `src/gitkeeper/relay/queue_order.py`: Every rule for the order of the task queue, with no reading or writing. `class QueueState`, `def merge`, `def effective_order`, `def move`, `def move_group`, `def adopt`, `def arrange`
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`, `def keep_choices`, `def archive_for`, `def record_run`, `def used_mb`, `def export_diagnostics`, `def clear_diagnostics`
@@ -59,7 +59,7 @@
 - `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
 - `src/gitkeeper/ui/viewmodels/review_groups.py`: What Reviews says about each pull request: its group, step, status line and asked points. `def pr_facts`, `def show`, `def local_midnight`, `def finished_facts`, `def finished_rows`
-- `src/gitkeeper/ui/viewmodels/review_points.py`: Short texts that Home and Reviews both show. `def review_points`, `def points_text`, `def ago_text`, `def timer_text`, `def seal`
+- `src/gitkeeper/ui/viewmodels/review_points.py`: Short texts that Home and Reviews both show. `def points_text`, `def ago_text`, `def timer_text`, `def seal`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def blocked_context`, `def blocked_line`, `def owner`, `class ReviewsViewModel`
 - `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def on_its_way`, `def builder_card`, `def back_at`, `def reviewer_card`
 - `src/gitkeeper/ui/viewmodels/settings.py`: Settings and first-run setup state: repositories, connections, models, updates. `def translated_error`, `class SettingsViewModel`, `class SetupViewModel`

@@ -199,6 +199,7 @@ class HomeViewModel(QObject):
         quota_provider=None,
         quota_key=None,
         ladders=None,
+        templates=None,
         translator=None,
         translate: Callable[[str], str] | None = None,
         quota_async=True,
@@ -240,6 +241,7 @@ class HomeViewModel(QObject):
         self._builder_asked_at: datetime | None = None
         self._auto_follow = True
         self._quota_provider, self._ladders = quota_provider, ladders
+        self._templates = templates
         self._quota_key = quota_key
         self._quota_async, self._quota_thread = quota_async, None
         self._utcnow = utcnow or (lambda: datetime.now(timezone.utc))
@@ -415,7 +417,7 @@ class HomeViewModel(QObject):
             since = now - timedelta(days=7)
         else:
             since = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-        return self._ladders, since, now
+        return self._ladders, since, now, self._templates
 
     @Slot()
     def refreshStore(self) -> None:

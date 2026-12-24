@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable
+from gitkeeper.relay.live_steps import LiveStep
 from gitkeeper.relay.prompts import changes_prompt
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
@@ -111,7 +112,9 @@ def test_home_and_reviews_count_the_same_points(monkeypatch, tmp_path):
         assert home.reviewerCard["line"] == line(reviews)
 
         at = datetime.now(timezone.utc)
-        set_live(monkeypatch, LiveStep("fix", "opencode-go/hy4", REPO, 56, "T", "Edits", at, at, ""))
+        set_live(
+            monkeypatch, LiveStep("fix", "opencode-go/hy4", REPO, 56, "T", "Edits", at, at, "")
+        )
         reviews._poll_live_reviewer()
         reviews._live_timer.stop()
         home.tick()

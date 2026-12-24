@@ -11,11 +11,12 @@ from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay import ladder, live_steps, state
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.explain import explain
+from gitkeeper.relay.prompts import asked_points
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import VerdictError
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import review_groups
-from gitkeeper.ui.viewmodels.review_points import points_text, review_points, seal, timer_text
+from gitkeeper.ui.viewmodels.review_points import points_text, seal, timer_text
 
 _ACTIONS = {
     state.Phase.ci_failed: ["ci_fix_prompt"],
@@ -80,7 +81,7 @@ def owner(item, live, context, runs, text, now):
         line = text("reviews.owner.nextReview").replace("{n}", str(item["review_rounds"] + 1))
         return "gitkeeper", line.replace("{max}", str(state.MAX_REVIEW_ROUNDS))
     if phase is state.Phase.changes_requested:
-        points = points_text(text, context.get("points", 1))
+        points = points_text(text, context.get("points", []))
         return "gitkeeper", text("reviews.owner.nextFix").replace("{points}", points)
     if phase is state.Phase.ci_failed:
         line = text("reviews.owner.nextCiFix").replace("{n}", str(item["ci_attempts"]))
@@ -99,7 +100,7 @@ def _reason(item, context, text) -> str:
     return " · ".join(filter(None, (line, seen)))
 
 
-def _owner_context(items, store, now, ladders, required_checks):
+def _owner_context(items, store, now, ladders, required_checks, templates):
     """The store-backed facts the owner rule needs, gathered off the UI thread."""
     review, fix = ladders(store) if ladders is not None else ((), ())
     resting = store.resting_models(now)
@@ -128,7 +129,9 @@ def _owner_context(items, store, now, ladders, required_checks):
             "restingKey": resting_key,
             "restingTime": resting_time,
             **blocked_context(item["blocked_reason"]),
-            "points": review_points(item["worker_prompt"]),
+            "points": asked_points(item["worker_prompt"], templates.get(repository, {}))
+            if phase is state.Phase.changes_requested
+            else [],
             "has_checks": bool(required_checks.get(repository)),
             "approver": item["last_model"]
             if item["last_model"] in map(ladder.short_name, review)
@@ -394,7 +397,7 @@ class ReviewsViewModel(QObject):
             "midnight": midnight,
             "finished": store.finished_since(midnight),
             "owner_context": _owner_context(
-                items, store, now, self._ladders, self._required_checks
+                items, store, now, self._ladders, self._required_checks, self._templates
             ),
         }
 
