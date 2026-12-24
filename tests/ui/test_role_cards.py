@@ -98,7 +98,7 @@ building|building|hy4||SD|setu-desktop|58|Building #58 · Show a pairing QR code
 Editing DevicesPage.tsx · 8 s ago|6:12|working|||Queue
 stopped|stopped|||SD|setu-desktop|58|The build of #58 stopped|\
 Every build model ran out of time||problem|||Queue
-resting|resting|||||0|Models back at 22:40|Every build model reached its limit||none|||Queue
+resting|resting|||||0|Models back at 22:40|Every build model is resting||none|||Queue
 waiting|waiting|||SM|setu-mobile|63|Waiting on #61 · every task is blocked|\
 Reorder or unblock a task in the queue||none|||Queue
 ready|ready|hy4||SM|setu-mobile|306|Next up #306 · Connected desktops|\
@@ -301,7 +301,7 @@ stopped|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for review|
 Nothing runs until you start it||none|Start|
 stopped fix|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for a fix|\
 Nothing runs until you start it||none|Start|
-resting|resting|||||0|Models back at 22:40|Every review model reached its limit||none||
+resting|resting|||||0|Models back at 22:40|Every review model is resting||none||
 next review|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
 GitKeeper reviews this next · round 3 of 3||none||
 next verdict|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
