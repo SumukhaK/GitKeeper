@@ -863,9 +863,7 @@ def open_home_quota(
 def test_home_quota_panel_names_meters_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
-    assert find_control(window, "quotaPanel").property("stacked") is False
-    assert find_control(window, "quotaHeader").property("text") == "OpenCode Go plan · live"
-    assert find_control(window, "usageHeader").property("text") == "GitKeeper usage"
+    assert find_control(window, "usageHeader").property("text") == "Usage"
     assert find_control(window, "quotaGoCard").property("visible") is True
     expected = (
         ("32% used", "resets "),
@@ -931,16 +929,29 @@ def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
     engine.deleteLater()
 
 
-def test_home_quota_panel_stacks_above_the_log_when_narrow():
-    application, engine, window, *_ = open_home_quota()
+def test_the_usage_panel_has_one_line_per_meter_and_model():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     panel = find_control(window, "quotaPanel")
-    log = find_control(window, "homeActivityPanel")
-    assert panel.property("stacked") is False
-    window.setWidth(700)
-    application.processEvents()
-    assert panel.property("stacked") is True
-    assert panel.property("y") < log.property("y")
-    assert panel.property("y") + panel.property("height") <= log.property("y")
+    assert (panel.property("color").name(), panel.property("radius")) == ("#161615", 12)
+    labels = [find_control(window, f"quotaLabel{i}").property("text") for i in range(3)]
+    assert labels == ["OpenCode Go, 5h", "week", "month"]
+    assert find_control(window, "quotaValue2").property("text") == "61% used · resets 1 Jan"
+    assert find_control(window, "usageValue0").property("text") == "2 runs · $0.04"
+    assert "1 limited" in find_control(window, "usageRow0").property("accessibleLabel")
+    assert find_control(window, "usageEmpty").isVisible() is False
+    order = ("quotaMeter2", "usageRow0", "usageRow1", "usageNote")
+    tops = [find_control(window, n).mapToScene(QPointF(0, 0)).y() for n in order]
+    assert tops == sorted(tops)
+    engine.deleteLater()
+
+
+def test_a_period_without_runs_offers_the_other_one():
+    application, engine, window, *_ = open_home_quota()
+    assert find_control(window, "usageEmpty").isVisible() is True
+    for text, period in (("7 days", "week"), ("Today", "today")):
+        assert find_control(window, "usageOther").property("text") == text
+        click(window, "usageOther")
+        assert window._home_view_model.usagePeriod == period
     engine.deleteLater()
 
 
@@ -952,6 +963,11 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     assert log.height() == usage.height() > 300
     assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
     assert (log.property("color").name(), log.property("radius")) == ("#161615", 12)
+    window.resize(720, 620)  # The narrowest window: still side by side, and nothing is cut off.
+    QTest.qWait(50)
+    assert log.height() == usage.height() and log.x() < usage.x()
+    page = find_control(window, "homePage")
+    assert log.mapToItem(page, QPointF(0, log.height())).y() <= page.height()
     engine.deleteLater()
 
 
@@ -1012,8 +1028,8 @@ def test_home_quota_panel_keeps_text_updates_with_reduced_motion():
 def test_quota_and_activity_text_use_readable_sizes():
     application, engine, window, *_ = open_home_quota()
 
-    assert find_control(window, "quotaHeader").property("font").pixelSize() >= 11
-    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 10
+    assert find_control(window, "quotaValue0").property("font").pixelSize() >= 12
+    assert find_control(window, "quotaUpdated").property("font").pixelSize() >= 12
     assert find_control(window, "homeActivity").property("height") > 0
     engine.deleteLater()
 
