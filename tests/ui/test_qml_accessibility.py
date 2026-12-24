@@ -622,7 +622,7 @@ def find_control(window, object_name):
     return visual if visual is not None else window.findChild(QObject, object_name)
 
 
-def open_reviews(phase=Phase.review_needed, **kwargs):
+def open_reviews(phase=Phase.review_needed, more=False, **kwargs):
     application, engine, window, _, reviews = load_main_window(review_phase=phase, **kwargs)
     window.findChild(QObject, "foxPetButton").click()
     window.findChild(QObject, "reviewsTabButton").click()
@@ -630,6 +630,8 @@ def open_reviews(phase=Phase.review_needed, **kwargs):
     application.processEvents()
     window._qml_engine = engine
     window._reviews_view_model = reviews
+    if more:
+        click(window, "reviewMore56Button")
     return application, engine, window, reviews
 
 
@@ -938,7 +940,7 @@ def test_focused_pr_is_marked_and_closed_focus_is_cleared_in_reviews():
 
 
 def test_awaiting_verdict_card_offers_re_review_and_returns_to_the_queue():
-    application, _, window, reviews = open_reviews(Phase.awaiting_verdict)
+    application, _, window, reviews = open_reviews(Phase.awaiting_verdict, more=True)
     button = find_control(window, "reviewReReview56Button")
     assert button is not None and button.property("visible") is True
     assert button.property("text") == "Re-review"
@@ -955,7 +957,7 @@ def test_awaiting_verdict_card_offers_re_review_and_returns_to_the_queue():
 
 
 def test_copy_review_packet_refreshes_phase_and_exposes_verdict_controls():
-    application, _, window, _ = open_reviews()
+    application, _, window, _ = open_reviews(more=True)
     click(window, "reviewPacket56Button")
     copied = application.clipboard().text()
     assert copied.startswith("Review this:\n")
@@ -1020,7 +1022,7 @@ def test_approval_refreshes_ready_to_merge_controls():
 
 
 def test_long_verdict_wraps_and_scrolls_with_wheel_and_keyboard():
-    application, _, window, _ = open_reviews(Phase.awaiting_verdict)
+    application, _, window, _ = open_reviews(Phase.awaiting_verdict, more=True)
     verdict = find_control(window, "reviewVerdict56Input")
     box = find_control(window, "reviewVerdict56Scroll")
     view = box.property("contentItem")
@@ -1061,7 +1063,9 @@ def test_long_verdict_wraps_and_scrolls_with_wheel_and_keyboard():
 
 def test_stored_worker_prompt_is_copyable_without_a_current_session_verdict():
     expected = "Fix the request stored before this session."
-    application, _, window, _ = open_reviews(Phase.changes_requested, review_worker_prompt=expected)
+    application, _, window, _ = open_reviews(
+        Phase.changes_requested, more=True, review_worker_prompt=expected
+    )
     prompt = find_control(window, "reviewWorkerPrompt56Text")
     assert prompt.property("text") == expected
     copy_button = find_control(window, "reviewWorkerPrompt56Button")
@@ -1786,7 +1790,7 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
 
 
 def test_worker_prompt_is_collapsed_and_toggles_per_pr():
-    application, engine, window, _ = open_reviews(Phase.awaiting_verdict)
+    application, engine, window, _ = open_reviews(Phase.awaiting_verdict, more=True)
     find_control(window, "reviewVerdict56Input").setProperty("text", CHANGES)
     click(window, "reviewVerdictRecord56Button")
     prompt = find_control(window, "reviewWorkerPrompt56Text")
@@ -1855,10 +1859,10 @@ def test_gitkeeper_card_shows_who_has_it_and_one_escape_hatch():
     assert line.property("text") == "GitKeeper reviews this next · round 2 of 3"
     assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["hairline"])
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
-    by_hand = find_control(window, "reviewByHand56Button")
-    assert by_hand.property("visible") is True
-    assert by_hand.property("text") == "Do it by hand"
-    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    more = find_control(window, "reviewMore56Button")
+    assert more.property("visible") is True
+    assert more.property("text") == "More"
+    assert more.property("accessibleLabel") == "More for PR #56"
     assert find_control(window, "reviewsItem56").property("accessibleLabel") == (
         "PR 56, up next, GitKeeper reviews this next, round 2 of 3"
     )
@@ -1872,7 +1876,7 @@ def test_ci_pending_card_has_no_buttons_or_escape_hatch():
     )
     assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE["hairline"])
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewMore56Button").property("visible") is False
 
 
 def test_by_hand_shows_the_buttons_and_the_warning_line():
@@ -1881,19 +1885,25 @@ def test_by_hand_shows_the_buttons_and_the_warning_line():
     assert warning.property("visible") is False
     assert find_control(window, "reviewPacket56Button").property("visible") is False
 
-    click(window, "reviewByHand56Button")
+    click(window, "reviewMore56Button")
 
+    assert find_control(window, "reviewByHand56").property("text") == "Do it by hand"
     assert warning.property("visible") is True
     assert warning.property("text") == "GitKeeper may start on this at any moment."
     assert find_control(window, "reviewPacket56Button").property("visible") is True
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewMore56Button").property("text") == "Less"
+
+    click(window, "reviewMore56Button")
+
+    assert warning.property("visible") is False
+    assert find_control(window, "reviewPacket56Button").property("visible") is False
 
 
 def test_by_hand_collapses_on_the_next_phase_change():
     from dataclasses import replace
 
     application, _, window, reviews = open_reviews(autopilot=True)
-    click(window, "reviewByHand56Button")
+    click(window, "reviewMore56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
 
     reviews._store.list_active.return_value = [
@@ -1904,7 +1914,7 @@ def test_by_hand_collapses_on_the_next_phase_change():
 
     assert find_control(window, "reviewPacket56Button").property("visible") is False
     assert find_control(window, "reviewByHandWarning56").property("visible") is False
-    assert find_control(window, "reviewByHand56Button").property("visible") is True
+    assert find_control(window, "reviewMore56Button").property("visible") is True
 
 
 @pytest.mark.parametrize(("shift", "duration"), [(0, "4 minutes"), (3, "1 minute")])
@@ -1915,7 +1925,7 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     from tests.ui.test_reviews_viewmodel import live_step, set_live
 
     application, _, window, reviews = open_reviews(autopilot=True)
-    click(window, "reviewByHand56Button")
+    click(window, "reviewMore56Button")
     assert find_control(window, "reviewPacket56Button").property("visible") is True
     step = live_step("fix", "opencode-go/hy4")
     step.started_at += timedelta(minutes=shift)
@@ -1933,7 +1943,7 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
         f"PR 56, fixing, hy4 is fixing this now, {duration}"
     )
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    assert find_control(window, "reviewMore56Button").property("visible") is False
     reviews._live_timer.stop()
 
     set_live(monkeypatch, None)
@@ -1946,7 +1956,7 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     )
     assert all(find_control(window, name).property("visible") is False for name in ACTION_BUTTONS)
     assert find_control(window, "reviewByHandWarning56").property("visible") is False
-    assert find_control(window, "reviewByHand56Button").property("visible") is True
+    assert find_control(window, "reviewMore56Button").property("visible") is True
 
     for phase in (Phase.awaiting_verdict, Phase.review_needed):
         reviews._store.list_active.return_value = [replace(reviews._store.record, phase=phase)]
@@ -1956,13 +1966,13 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
             find_control(window, name).property("visible") is False for name in ACTION_BUTTONS
         )
         assert find_control(window, "reviewByHandWarning56").property("visible") is False
-        assert find_control(window, "reviewByHand56Button").property("visible") is True
+        assert find_control(window, "reviewMore56Button").property("visible") is True
 
 
 @pytest.mark.parametrize(
     ("phase", "words", "button", "edge"),
     [
-        (Phase.review_needed, "review needed", "reviewPacket56Button", "hairline"),
+        (Phase.review_needed, "review needed", "reviewStart56Button", "hairline"),
         (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "shu"),
         (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
     ],
@@ -1973,7 +1983,8 @@ def test_you_cards_name_their_state_and_keep_their_button_and_edge(phase, words,
     assert chip(window) == words
     assert find_control(window, button).property("visible") is True
     assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE[edge])
-    assert find_control(window, "reviewByHand56Button").property("visible") is False
+    more = find_control(window, "reviewMore56Button").property("visible")
+    assert more is (phase is Phase.review_needed)
 
 
 def test_you_card_line_and_accessible_name_name_the_owner():
@@ -2058,17 +2069,17 @@ def test_reviews_tab_badge_counts_only_you_cards():
     assert tab.property("badge") == "2"
 
 
-def test_owner_chip_and_by_hand_button_follow_the_chosen_language():
+def test_owner_chip_and_more_button_follow_the_chosen_language():
     translator = Translator()
     application, _, window, _ = open_reviews(autopilot=True, translator=translator)
-    by_hand = find_control(window, "reviewByHand56Button")
+    more = find_control(window, "reviewMore56Button")
     assert chip(window) == "up next"
-    assert by_hand.property("accessibleLabel") == "Do it by hand #56"
+    assert more.property("accessibleLabel") == "More for PR #56"
     translator.select_language(1)
     application.processEvents()
     assert chip(window) == "a continuación"
-    assert by_hand.property("text") == "Hazlo a mano"
-    assert by_hand.property("accessibleLabel") == "Hazlo a mano #56"
+    assert more.property("text") == "Más"
+    assert more.property("accessibleLabel") == "Más del PR #56"
 
 
 def test_owner_strings_are_in_every_language():

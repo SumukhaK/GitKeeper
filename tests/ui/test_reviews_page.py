@@ -10,8 +10,8 @@ from PySide6.QtTest import QTest
 
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
-from tests.ui.test_qml_accessibility import find_control, open_reviews
-from tests.ui.test_reviews_viewmodel import REPO, live_step, set_live
+from tests.ui.test_qml_accessibility import click, find_control, open_reviews
+from tests.ui.test_reviews_viewmodel import HEAD, REPO, live_step, set_live
 
 
 @pytest.fixture
@@ -120,3 +120,52 @@ def test_a_stopped_row_starts_gitkeeper():
     start.clicked.emit()
     assert home.state != "idle"
     engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("phase", "tool"),
+    [
+        (Phase.review_needed, "reviewPacket"),
+        (Phase.awaiting_verdict, "reviewVerdictRecord"),
+        (Phase.awaiting_verdict, "reviewReReview"),
+        (Phase.ci_failed, "reviewCiPrompt"),
+        (Phase.changes_requested, "reviewWorkerPrompt"),
+    ],
+)
+def test_more_shows_the_hand_tools_and_less_hides_them(phase, tool):
+    _, engine, window, _ = open_reviews(phase, review_worker_prompt="Fix it.")
+    button = find_control(window, f"{tool}56Button")
+    seen = [button.property("visible")]
+    for _ in range(2):
+        click(window, "reviewMore56Button")
+        seen.append(button.property("visible"))
+    assert seen == [False, True, False]
+    engine.deleteLater()
+
+
+def test_more_lists_what_the_last_round_asked_for(page):
+    window, reviews = page([(40, Phase.changes_requested)])
+    store = reviews._store
+    store.get_pr_comments.return_value = [
+        f"GitKeeper autopilot review · opencode-go/step-5 · {HEAD}\n\nVERDICT: CHANGES_REQUESTED\n"
+        "WORKER PROMPT:\nPlease fix:\n1. A real review.\n2. A lock test.\n"
+    ]
+    reviews.refresh()
+    QTest.qWait(50)
+    asks = find_control(window, "reviewsAsks40")
+    assert asks.property("visible") is False
+    click(window, "reviewMore40Button")
+    assert asks.property("visible") is True
+    assert asks.property("text") == "1. A real review.\n2. A lock test."
+    heading = find_control(window, "reviewsAsksHeading40").property("text")
+    assert heading == "Round 1 · step-5 asked for"
+
+
+def test_a_row_that_a_model_works_on_has_no_more(page, monkeypatch):
+    window, reviews = page([(40, Phase.review_needed)])
+    click(window, "reviewMore40Button")
+    set_live(monkeypatch, live_step("review", number=40))
+    reviews._poll_live_reviewer()
+    QTest.qWait(50)
+    assert find_control(window, "reviewMore40Button").property("visible") is False
+    assert find_control(window, "reviewPacket40Button").property("visible") is False
