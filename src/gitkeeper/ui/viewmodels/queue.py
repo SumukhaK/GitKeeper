@@ -37,6 +37,13 @@ class _Loaded:
     offline: bool = False  # nothing could be read, only because GitHub was out of reach
     state: QueueState | None = None
     unseen: set[TaskKey] = field(default_factory=set)
+
+
+@dataclass
+class _Details:
+    """What the rows can wait for."""
+
+    errors: dict[str, str] = field(default_factory=dict)
     blocked_by: dict[TaskKey, tuple[int, ...]] = field(default_factory=dict)
     parked: dict[str, list[dict]] = field(default_factory=dict)
 
@@ -53,6 +60,7 @@ def _name(repository: str) -> str:
 class QueueViewModel(QObject):
     changed = Signal()
     _loaded = Signal(object, int)
+    _detailed = Signal(object)
     _stored = Signal()
     _save_failed = Signal(str)
     _prompt_ready = Signal(str, str)
@@ -90,6 +98,7 @@ class QueueViewModel(QObject):
         self._saves: deque[Callable[[RelayStore], object]] = deque()
         self._saving = threading.Lock()
         self._loaded.connect(self._apply)
+        self._detailed.connect(self._apply_details)
         self._stored.connect(self._show_saved)
         self._save_failed.connect(self._show_save_failure)
         self._prompt_ready.connect(self._copy_prompt)
@@ -119,7 +128,13 @@ class QueueViewModel(QObject):
             return
         self._loading, edits = True, self._edits
         self.changed.emit()
-        self._start(lambda: self._loaded.emit(self._load(), edits), "gitkeeper-queue-load")
+        self._start(lambda: self._look(edits), "gitkeeper-queue-load")
+
+    def _look(self, edits: int) -> None:
+        """Show the tasks as soon as their order is known, and the slower details after them."""
+        loaded = self._load()
+        self._loaded.emit(loaded, edits)
+        self._detailed.emit(self._load_details(loaded))
 
     @Slot(str)
     def setBuilding(self, key: str) -> None:
@@ -238,28 +253,38 @@ class QueueViewModel(QObject):
                 loaded.unseen = store.unseen_tasks()
         except (sqlite3.Error, StorageUnavailable):
             errors[_STORAGE] = str(StorageUnavailable())
+        return loaded
+
+    def _load_details(self, loaded: _Loaded) -> _Details:
+        details = _Details()
         for repository in self._repositories:
             if repository not in loaded.unreadable:
                 try:
-                    self._load_details(repository, loaded)
+                    self._load_details_of(repository, loaded.tasks, details)
                 except QueueError as error:
-                    errors[repository] = str(error)
-        return loaded
+                    details.errors[repository] = str(error)
+        return details
 
-    def _load_details(self, repository: str, loaded: _Loaded) -> None:
-        loaded.parked[repository] = [
+    def _load_details_of(
+        self, repository: str, tasks: list[TaskCandidate], details: _Details
+    ) -> None:
+        details.parked[repository] = [
             self._names(repository) | {"number": issue.number, "title": issue.title}
             for issue in self._github.parked_issues(repository)
         ]
-        for task in loaded.tasks:
+        for task in tasks:
             if task.repository == repository:
-                loaded.blocked_by[repository, task.number] = blockers(task, self._github)
+                details.blocked_by[repository, task.number] = blockers(task, self._github)
 
     def _apply(self, loaded: _Loaded, edits: int) -> None:
         kept = {key: task for key, task in self._tasks.items() if key[0] in loaded.unreadable}
         self._tasks = kept | {(task.repository, task.number): task for task in loaded.tasks}
-        self._blocked_by |= loaded.blocked_by
-        self._parked |= loaded.parked
+        for task in loaded.tasks:
+            key = task.repository, task.number
+            if task.blockers_known and not task.open_blockers:
+                self._blocked_by[key] = ()
+            elif not self._blocked_by.get(key):  # an older look's "none" may be wrong by now
+                self._blocked_by.pop(key, None)
         self._stale, self._errors = loaded.unreadable, loaded.errors
         self._offline = loaded.offline
         if len(self._stale) < len(self._repositories):
@@ -271,12 +296,18 @@ class QueueViewModel(QObject):
         # In a queue that nobody has opened yet, "new" would mark every task.
         unseen = loaded.unseen - self._seen
         self._new = unseen if set(self._tasks) - unseen else set()
+        if self._build_ended and not self._load_again:
+            self._building = None
+        self.changed.emit()
+
+    def _apply_details(self, details: _Details) -> None:
+        self._blocked_by |= details.blocked_by
+        self._parked |= details.parked
+        self._errors = self._errors | details.errors
         self._loading = False
         if self._load_again:
             self._load_again = False
             return self.refresh()
-        if self._build_ended:
-            self._building = None
         self.changed.emit()
 
     def _place(self, key: str) -> int:

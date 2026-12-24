@@ -12,7 +12,8 @@ Rectangle {
     readonly property var t: i18n.strings
     readonly property bool dimmed: task.state === "blocked" || task.state === "stale"
     readonly property string stateText: task.state === "blocked"
-        ? t["queuePage.blockedBy"].replace("{n}", task.blockedBy.map(n => "#" + n).join(", "))
+        ? task.blockedBy.length === 0 ? t["phase.blocked"]  // the numbers are not known yet
+        : t["queuePage.blockedBy"].replace("{n}", task.blockedBy.map(n => "#" + n).join(", "))
         : t["queuePage." + task.state]
     readonly property string accessibleLabel: t["queuePage.row"]
         .replace("{position}", task.position).replace("{total}", total).replace("{n}", task.number)
