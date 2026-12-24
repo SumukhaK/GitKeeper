@@ -1,11 +1,15 @@
 import QtQuick
 
-// The dot before a card's name. It is a turning ring while a model works.
+// The mark before a card's name: filled when the owner should act, hollow at rest, and a
+// turning ring while a model works.
 Item {
     id: root
     property string name: ""
-    property bool working: false
-    property color dotColor: theme.muted
+    property string mood: "none"  // working, needsYou, problem, waiting or none
+    readonly property bool working: mood === "working"
+    readonly property bool filled: mood === "needsYou" || mood === "problem"
+    readonly property color tint: mood === "needsYou" ? theme.needsYou
+        : mood === "problem" ? theme.problem : mood === "waiting" ? theme.waiting : theme.controlLine
     property bool motionEnabled: true
     implicitWidth: 18; implicitHeight: 18
     Theme { id: theme }
@@ -15,7 +19,8 @@ Item {
         anchors.fill: parent
         visible: !root.working
         radius: width / 2
-        color: root.dotColor
+        color: root.filled ? root.tint : "transparent"
+        border.width: 2; border.color: root.tint
     }
     Canvas {
         objectName: root.name + "Ring"

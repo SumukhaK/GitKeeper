@@ -228,6 +228,44 @@ def test_the_status_line_has_exactly_one_button(state, auth, text, tone, slot):
     engine.deleteLater()
 
 
+def test_no_text_on_home_is_smaller_than_12_px():
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
+    home = window._home_view_model
+    home._auth_failures = 2
+    home._status_map = {"account": "Octo-Dev"}
+    home._builder_card = home._builder_card | MERGE_CARD
+    home.append("INFO", "Autopilot off.")
+    application.processEvents()
+    small = {
+        (item.objectName(), item.property("text"), item.property("font").pixelSize())
+        for item in visual_children(find_control(window, "handscrollPanel"))
+        if item.isVisible() and item.property("text") and item.property("font").pixelSize() < 12
+    }
+    assert small == set()
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("cards", "state", "color"),
+    [
+        (("needsYou", "problem"), "working", "#ec7b70"),
+        (("none", "needsYou"), "working", "#e4633f"),
+        (("none", "none"), "auth_needed", "#ec7b70"),
+        (("none", "none"), "paused", "#6a665e"),
+    ],
+)
+def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color):
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    home._state = state
+    home._builder_card, home._reviewer_card = ({"edge": edge} for edge in cards)
+    home.changed.emit()
+    mark = find_control(window, "homeStatusDot").parentItem()
+    assert mark.property("tint").name() == color
+    engine.deleteLater()
+
+
 def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request():
     application, engine, window, settings, _ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
@@ -1445,6 +1483,7 @@ def test_merged_card_stays_disabled_until_it_leaves_the_list(monkeypatch):
     assert reviews.busyActions == {}
 
 
+MERGE_CARD = {"number": 606, "seal": "GK", "model": "step-5", "modelNote": "note", "timer": "0:21"}
 MERGE_FACTS = {
     "Seal": "合",
     "Title": "Merge #56 into develop?",

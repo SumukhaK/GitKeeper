@@ -55,8 +55,9 @@ Rectangle {
                 spacing: 12
                 StateMark {
                     name: "reviewsMark" + root.number
-                    working: root.running; motionEnabled: root.motionEnabled
-                    dotColor: root.mark
+                    mood: root.ready ? "needsYou" : root.blocked ? "problem"
+                        : root.running ? "working" : "waiting"
+                    motionEnabled: root.motionEnabled
                 }
                 Seal {
                     objectName: "reviewsSeal" + root.number
@@ -112,7 +113,7 @@ Rectangle {
                     visible: root.ready
                     text: root.merging ? t["reviews.action.merging"] : t["reviewer.merge"]
                     opacity: enabled || root.merging ? 1 : 0.45
-                    tone: "primary"
+                    tone: "primary"; fill: theme.needsYou
                     Accessible.name: accessibleLabel
                     readonly property string accessibleLabel: root.forPr(text)
                     onClicked: root.mergeWanted()

@@ -31,7 +31,7 @@ ColumnLayout {
             anchors.fill: parent
             anchors.leftMargin: 18; anchors.rightMargin: 18
             spacing: 12
-            StateMark { name: "onItsWay"; working: true; motionEnabled: root.motionEnabled }
+            StateMark { name: "onItsWay"; mood: "working"; motionEnabled: root.motionEnabled }
             Seal {
                 letters: root.build.seal || ""
                 repository: root.build.repository || ""

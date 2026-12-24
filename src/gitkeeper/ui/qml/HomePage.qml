@@ -18,18 +18,16 @@ Flickable {
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
-    readonly property var edges: [homeViewModel?.builderCard.edge, homeViewModel?.reviewerCard.edge]
+    readonly property string mood: {
+        var moods = [builder.mood, reviewer.mood]
+        if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
+        return ["working", "problem", "needsYou", "waiting"].find(mood => moods.includes(mood)) ?? "none"
+    }
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
     onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
 
     Theme { id: theme }
-
-    function tone(value) {
-        var colors = { working: theme.pass, OK: theme.pass, WARN: theme.accent,
-            auth_needed: theme.fail, error: theme.fail, ERROR: theme.fail }
-        return colors[value] || theme.muted
-    }
 
     BuilderDialog {
         id: builderDialog
@@ -139,12 +137,8 @@ Flickable {
                         name: "homeStatus"
                         width: 12; height: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        working: root.edges.includes("working")
+                        mood: root.mood
                         motionEnabled: root.motionEnabled
-                        dotColor: root.edges.includes("problem") ? theme.problem
-                            : root.edges.includes("needsYou") ? theme.needsYou
-                            : root.homeViewModel?.state === "working" ? theme.muted
-                            : root.tone(root.homeViewModel?.state)
                     }
                     Label {
                         id: homeStatus
@@ -224,7 +218,7 @@ Flickable {
                 Accessible.name: accessibleLabel
                 readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
                 Layout.fillWidth: true; Layout.preferredHeight: 64
-                color: theme.text; font.family: theme.mono; font.pixelSize: 11
+                color: theme.text; font.family: theme.mono; font.pixelSize: 12
                 background: Rectangle { color: theme.inset; radius: theme.radiusSmall }
             }
             GkButton {
@@ -232,7 +226,7 @@ Flickable {
                 compact: true
                 onClicked: root.homeViewModel.openTerminal()
             }
-            Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 11 }
+            Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 12 }
             TextField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
@@ -240,7 +234,7 @@ Flickable {
                 Accessible.name: accessibleLabel
                 Layout.fillWidth: true; placeholderText: "gh auth login"
                 color: theme.text; placeholderTextColor: theme.dim
-                font.family: theme.mono; font.pixelSize: 11
+                font.family: theme.mono; font.pixelSize: 12
             }
             GkButton {
                 objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"
@@ -257,6 +251,7 @@ Flickable {
             uniformCellWidths: true
 
             RoleCard {
+                id: builder
                 objectName: "builderCard"
                 Layout.fillWidth: true
                 roleName: t["home.builder"]
@@ -268,6 +263,7 @@ Flickable {
                 onQueueClicked: root.queueRequested()
             }
             RoleCard {
+                id: reviewer
                 objectName: "reviewerCard"
                 Layout.fillWidth: true
                 roleName: t["home.reviewer"]

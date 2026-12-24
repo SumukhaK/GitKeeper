@@ -183,7 +183,7 @@ Item {
             anchors.centerIn: parent
             text: root.bubble
             color: "#FF6B2C"
-            font.family: "Consolas"; font.pixelSize: 9
+            font.family: "Consolas"; font.pixelSize: 12
         }
     }
 
