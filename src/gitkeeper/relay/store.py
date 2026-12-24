@@ -267,8 +267,9 @@ class RelayStore:
     def last_build_failure(self) -> tuple[str, int, str] | None:
         row = self._db.execute(
             "SELECT repository, number, detail FROM events WHERE rowid = ("
-            "SELECT MAX(rowid) FROM events WHERE kind IN ('builder_start', 'builder_failed'))"
-            " AND kind = 'builder_failed'"
+            "SELECT MAX(rowid) FROM events"
+            " WHERE kind IN ('builder_start', 'builder_failed', 'builder_no_commit'))"
+            " AND kind != 'builder_start'"
         ).fetchone()
         return tuple(row) if row is not None else None
 
