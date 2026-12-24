@@ -33,15 +33,15 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@8d7299e8ec3da8e922d5acd7ebb7542c1e0d553b/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@3f388e9ca9b643050833a35e8389a35de8605e22/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 106-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@8d7299e8ec3da8e922d5acd7ebb7542c1e0d553b/docs/demo-video/demo.mp4)** (v0.1.7, December 2026), narrated
-and captioned. The real app with sample data, showing the two-card Home:
-- first-run setup, and the fox that opens Home;
-- the Builder and Reviewer cards at work, with the model, its latest step and the time;
-- Stop ending the running models, and Start picking the work up again;
-- Reviews with a build on its way, and a second review after a fix;
-- the approved PR waiting for your click on Merge.
+**▶ [Watch the 118-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@3f388e9ca9b643050833a35e8389a35de8605e22/docs/demo-video/demo.mp4)** (v0.1.8, December 2026), narrated
+and captioned. The real app with sample data, showing the new pages:
+- first-run setup and the fox that opens Home, for a quick start;
+- the Queue page: drag a task up, group and arrange the list, and undo;
+- the moved task being built while another model reviews;
+- **Details** on a stopped build and **Why?** on a blocked pull request;
+- the Diagnostics page, and the approved PR waiting for your click on Merge.
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
