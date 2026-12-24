@@ -22,6 +22,7 @@ class HomeSnapshot:
     review: tuple[str, ...] = ()
     worker: tuple[str, ...] = ()
     no_models: bool = False
+    no_build_models: bool = False
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
     failure_problem: Problem | None = None
@@ -46,6 +47,9 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
             return HomeSnapshot(review=review, worker=worker)
         active = tuple(store.list_active())
         failure = store.last_build_failure()
+        no_review, no_build = (
+            bool(m) and ladder.all_unavailable(m, store) for m in (review, worker)
+        )
         by_pr = {(pr.repository, pr.number): pr for pr in active}
         return HomeSnapshot(
             active=active,
@@ -62,7 +66,8 @@ def read_snapshot(store, ladders, since: datetime, now: datetime) -> HomeSnapsho
             focus=store.focus_pr(),
             review=review,
             worker=worker,
-            no_models=any(m and ladder.all_unavailable(m, store) for m in (review, worker)),
+            no_models=no_review or no_build,
+            no_build_models=no_build,
             resting=store.resting_models(now),
             failure=failure,
             failure_problem=_build_problem(store, failure),
