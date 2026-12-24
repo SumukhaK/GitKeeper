@@ -48,6 +48,7 @@ def make_config(enabled=True, review=(GO_KIMI, GO_DEEP), worker=(GO_GLM,)):
         autopilot=SimpleNamespace(enabled=enabled, review_models=review, worker_models=worker),
         repositories=("SumukhaK/Setu-mobile",),
         required_checks={"SumukhaK/Setu-mobile": ("build", "test")},
+        review_status=frozenset(),
     )
 
 

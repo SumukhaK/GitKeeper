@@ -112,93 +112,11 @@ Item {
                 onActivated: i18n.select_language(currentIndex)
             }
 
-            ColumnLayout {
-                id: repositories
+            RepositoriesSection {
                 objectName: "settingsRepositories"
                 visible: root.section === "repositories"
                 Layout.fillWidth: true
-                spacing: 6
-
-                Label {
-                    text: t["settings.repositories"]
-                    color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
-                    Accessible.name: text
-                }
-                Label {
-                    objectName: "settingsRepositoryWatchedNote"
-                    text: t["settings.repositoriesNote"]
-                    textFormat: Text.PlainText
-                    color: theme.muted; font.pixelSize: 11
-                    Accessible.name: text
-                }
-                Label {
-                    objectName: "settingsSha256Note"
-                    text: t["settings.sha256Note"]
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap; Layout.fillWidth: true
-                    color: theme.dim; font.pixelSize: 10
-                    Accessible.name: text
-                }
-                Repeater {
-                    model: root.settingsViewModel ? root.settingsViewModel.repositories : []
-                    delegate: ColumnLayout {
-                        Layout.fillWidth: true
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                objectName: "settingsRepositoryName" + index
-                                text: modelData.name + "  [" + (modelData.checks || t["setup.noChecks"]) + "]"
-                                elide: Text.ElideRight; color: theme.textStrong; font.pixelSize: 12
-                            }
-                            GkButton {
-                                objectName: "settingsRepositoryRemove" + index
-                                text: t["settings.remove"]; tone: "secondary"; compact: true
-                                property string accessibleLabel: t["settings.removeNamed"].replace("{name}", modelData.name)
-                                Accessible.name: accessibleLabel
-                                onClicked: root.settingsViewModel.removeRepository(modelData.name)
-                            }
-                        }
-                    }
-                }
-                GkField {
-                    id: repositoryInput; objectName: "settingsRepositoryInput"
-                    property string accessibleLabel: t["setup.repository"]
-                    Accessible.name: accessibleLabel
-                    placeholderText: t["settings.repositoryPlaceholder"]
-                }
-                GkField {
-                    id: repositoryChecks; objectName: "settingsRepositoryChecksInput"
-                    property string accessibleLabel: t["setup.checks"]
-                    Accessible.name: accessibleLabel
-                    placeholderText: t["settings.checksPlaceholder"]
-                    enabled: !repositoryNoChecks.checked
-                }
-                CheckBox {
-                    id: repositoryNoChecks; objectName: "settingsRepositoryNoChecks"
-                    text: t["setup.noChecks"]
-                    palette { windowText: theme.muted; base: theme.inset; text: theme.accent; mid: theme.dim }
-                    property string accessibleLabel: text
-                    Accessible.name: accessibleLabel
-                    onToggled: root.settingsViewModel.setNoChecks(checked)
-                }
-                GkButton {
-                    objectName: "settingsRepositoryAdd"
-                    text: t["settings.addRepository"]
-                    tone: "primary"; compact: true
-                    onClicked: root.settingsViewModel.addRepository(
-                        repositoryInput.text, repositoryChecks.text)
-                }
-                Label {
-                    objectName: "settingsRepositoryMessage"; visible: text !== ""
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 10
-                    text: root.settingsViewModel
-                        ? (root.settingsViewModel.repositoryError
-                            || root.settingsViewModel.repositoryNotice) : ""
-                    color: root.settingsViewModel && root.settingsViewModel.repositoryError !== ""
-                        ? theme.fail : theme.pass
-                    Accessible.name: text
-                }
+                settingsViewModel: root.settingsViewModel
             }
 
             ColumnLayout {

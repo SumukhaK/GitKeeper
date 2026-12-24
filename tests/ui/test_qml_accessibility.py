@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
+from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
@@ -1484,18 +1485,80 @@ def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
     show_section(window, "repositories")
     assert find_control(window, "settingsRepositories").property("visible") is True
-    assert find_control(window, "settingsRepositoryName0").property("text").startswith(REPO)
+    assert find_control(window, "settingsRepositoryName0").property("text") == REPO
     note = find_control(window, "settingsRepositoryWatchedNote")
     assert note.property("text") == "All configured repositories are watched."
     assert "SHA-256" in find_control(window, "settingsSha256Note").property("text")
     for name in (
-        "settingsRepositoryRemove0",
+        "settingsRepositoryEdit0",
+        "settingsRepositoryRemove",
         "settingsRepositoryInput",
         "settingsRepositoryChecksInput",
         "settingsRepositoryAdd",
+        "settingsRepositorySave",
     ):
         control = find_control(window, name)
         assert control.property("accessibleLabel") or control.property("text"), name
+    engine.deleteLater()
+
+
+def test_each_repository_says_which_checks_it_requires():
+    config = make_config()
+    names = ("me/four", "me/one", "me/none")
+    config.repositories = names
+    config.required_checks = dict(zip(names, (("a", "b", "c", "d"), ("a",), ()), strict=True))
+    config.review_status = frozenset({"me/four"})
+    application, engine, window, _ = open_settings(settings_config=config)
+
+    lines = [
+        find_control(window, f"settingsRepositoryChecks{n}").property("text") for n in range(3)
+    ]
+    assert lines == [
+        "4 required checks · posts its review status",
+        "1 required check",
+        "No required checks, your choice",
+    ]
+    engine.deleteLater()
+
+
+def test_a_repository_is_added_edited_and_removed(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    application, engine, window, settings = open_settings(settings_config=load_config(path))
+    settings._config_path = path
+    show_section(window, "repositories")
+    form = find_control(window, "settingsRepositoryForm")
+    checks = find_control(window, "settingsRepositoryChecksInput")
+    assert form.property("visible") is False
+
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
+    click(window, "settingsRepositorySave")  # No check is named, so the form stays open.
+    message = find_control(window, "settingsRepositoryMessage")
+    assert (form.property("visible"), message.property("text")) == (
+        True,
+        "Enter at least one required check, or tick “No required checks”.",
+    )
+    checks.setProperty("text", "lint")
+    click(window, "settingsRepositorySave")
+    assert form.property("visible") is False
+    assert load_config(path).required_checks["me/new"] == ("lint",)
+
+    click(window, "settingsRepositoryEdit1")
+    assert find_control(window, "settingsRepositoryEditing").property("text") == "me/new"
+    assert checks.property("text") == "lint"
+    checks.setProperty("text", "")
+    assert find_control(window, "settingsRepositorySave").property("enabled") is False
+    checks.setProperty("text", "lint, Tests (ubuntu-latest, 3.10), test")
+    for _ in range(2):  # Typed first, then saved again as it stands.
+        click(window, "settingsRepositorySave")
+        names = load_config(path).required_checks["me/new"]
+        assert names == ("lint", "Tests (ubuntu-latest, 3.10)", "test")
+        click(window, "settingsRepositoryEdit1")
+
+    click(window, "settingsRepositoryRemove")
+    assert form.property("visible") is False
+    assert "me/new" not in load_config(path).repositories
     engine.deleteLater()
 
 
