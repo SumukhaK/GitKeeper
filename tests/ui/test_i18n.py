@@ -67,7 +67,7 @@ def test_sha256_note_explains_the_checkout_limit_in_every_language():
 
 def test_english_is_the_default_and_unknown_codes_fall_back():
     translator = Translator()
-    assert translator.strings["queue.many"].format(n=2) == "2 reviews"
+    assert translator.strings["queue.many"].format(n=2) == "2 open PRs"
     translator.set_language("xx")
     assert translator.language == "en"
 
