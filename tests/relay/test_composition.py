@@ -25,6 +25,7 @@ from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
 from gitkeeper.relay.github_reads import TaskCandidate
+from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
@@ -1250,9 +1251,10 @@ def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
         app.settings._catalog = ["opencode-go/new", *app.settings._review]
         app.settings._worker = ["opencode-go/new"]
         app.settings.save()
-        qtbot.waitUntil(lambda: app.home.nextTaskModel == "opencode-go/new")
+        qtbot.waitUntil(lambda: app.home.nextTaskModels == "new")
         app.settings.resetToConfig()
-        qtbot.waitUntil(lambda: app.home.nextTaskModel == config.autopilot.worker_models[0])
+        first = short_name(config.autopilot.worker_models[0])
+        qtbot.waitUntil(lambda: app.home.nextTaskModels.startswith(first))
 
 
 def test_close_joins_the_reviews_refresh_worker(relay, monkeypatch):

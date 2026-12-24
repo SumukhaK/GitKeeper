@@ -15,6 +15,7 @@ Item {
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
+    readonly property var edges: [homeViewModel?.builderCard.edge, homeViewModel?.reviewerCard.edge]
     readonly property bool quotaStacked: width < 760
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
@@ -114,7 +115,7 @@ Item {
                     objectName: "homeStatusPlate"
                     z: 2
                     x: 100
-                    width: Math.min(statusStage.width - x, homeStatus.width + 33)
+                    width: Math.min(statusStage.width - x, homeStatus.width + 36)
                     height: 48
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.canvas
@@ -130,16 +131,22 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
 
-                    Rectangle {
-                        width: 9; height: 9; radius: 4.5
+                    StateMark {
+                        name: "homeStatus"
+                        width: 12; height: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        color: root.homeViewModel ? root.tone(root.homeViewModel.state) : theme.muted
+                        working: root.edges.includes("working")
+                        motionEnabled: root.motionEnabled
+                        dotColor: root.edges.includes("problem") ? theme.problem
+                            : root.edges.includes("needsYou") ? theme.needsYou
+                            : root.homeViewModel?.state === "working" ? theme.muted
+                            : root.tone(root.homeViewModel?.state)
                     }
                     Label {
                         id: homeStatus
-                        objectName: "homeStatus"; color: theme.textStrong; font.pixelSize: 18
+                        objectName: "homeStatus"; color: theme.ink; font.pixelSize: theme.fontTitle
                         font.weight: Font.DemiBold
-                        width: Math.min(implicitWidth, Math.max(0, statusContent.width - 17))
+                        width: Math.min(implicitWidth, Math.max(0, statusContent.width - 20))
                         elide: Text.ElideRight
                         text: root.homeViewModel ? root.homeViewModel.headline : "Idle"
                     }
@@ -192,52 +199,15 @@ Item {
                     PauseAnimation { duration: 1200 }
                 }
             }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Repeater {
-                model: [
-                    { name: "homeStart", label: t["home.start"], action: "start",
-                        tone: "primary" },
-                    { name: "homeStop", label: t["home.stop"], action: "stop",
-                        tone: "secondary" },
-                    { name: "homeAuth", label: t["home.auth"], action: "checkAuth",
-                        tone: "ghost" }
-                ]
-                delegate: GkButton {
-                    objectName: modelData.name; text: modelData.label; tone: modelData.tone
-                    compact: true
-                    onClicked: root.homeViewModel[modelData.action]()
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                objectName: "homeStatusLine"
-                Layout.fillWidth: true; elide: Text.ElideRight
-                text: root.homeViewModel ? [
-                    root.homeViewModel.authStatus === "signed_in" ? t["home.signedIn"]
-                        : root.homeViewModel.authStatus === "signed_out" ? t["home.signedOut"]
-                        : t["home.authUnchecked"],
-                    root.homeViewModel.currentPr,
-                    root.homeViewModel.queue === 0 ? t["queue.empty"]
-                        : root.homeViewModel.queue === 1 ? t["queue.one"]
-                        : t["queue.many"].replace("{n}", root.homeViewModel.queue),
-                    root.homeViewModel.elapsed
-                ].filter(function(part) { return part !== "" }).join(" · ") : ""
-                color: root.homeViewModel?.authStatus === "signed_out" ? theme.fail : theme.muted
-                font.family: theme.mono; font.pixelSize: 10
-            }
             GkButton {
-                objectName: "homeDiagnostics"; tone: "ghost"; compact: true
-                text: t["diagnostics.all"]
-                onClicked: root.diagnosticsWanted()
-            }
-            GkButton {
-                objectName: "homeAutoFollow"; tone: "ghost"; compact: true
-                text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
-                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
+                objectName: "homeAction"
+                readonly property string slotName: root.homeViewModel?.mainAction ?? "start"
+                text: slotName === "stop" ? t["home.stop"]
+                    : slotName === "checkAuth" ? t["settings.signIn"] : t["home.start"]
+                tone: slotName === "stop" ? "secondary" : "primary"; compact: true
+                enabled: root.homeViewModel?.state !== "authenticating"
+                Accessible.name: text
+                onClicked: root.homeViewModel[slotName]()
             }
         }
         ColumnLayout {
@@ -304,6 +274,20 @@ Item {
                     : root.homeViewModel.openReviewsFor(card.repository, card.number)
                 onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
                     : root.diagnosticsWanted()
+            }
+        }
+
+        RowLayout {
+            Layout.alignment: Qt.AlignRight
+            GkButton {
+                objectName: "homeDiagnostics"; tone: "ghost"; compact: true
+                text: t["diagnostics.all"]
+                onClicked: root.diagnosticsWanted()
+            }
+            GkButton {
+                objectName: "homeAutoFollow"; tone: "ghost"; compact: true
+                text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
+                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
             }
         }
 

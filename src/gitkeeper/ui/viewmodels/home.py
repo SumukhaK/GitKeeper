@@ -311,6 +311,7 @@ class HomeViewModel(QObject):
     activity = Property("QVariantList", lambda self: self._entries, notify=changed)
     autoFollow = Property(bool, lambda self: self._auto_follow, notify=changed)
     authStatus = Property(str, lambda self: self._auth, notify=changed)
+    mainAction = Property(str, lambda self: self._main_action(), notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
     authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
@@ -339,7 +340,6 @@ class HomeViewModel(QObject):
         "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
-    nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
     nextTaskModels = Property(str, lambda self: self._next_task_models(), notify=changed)
     nextTaskLoading = Property(
         bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
@@ -358,9 +358,6 @@ class HomeViewModel(QObject):
         first, second = (*map(ladder.short_name, self._data.worker[:2]), "", "")[:2]
         text = self._translator.message("build.then", {"first": first, "second": second})
         return text if second else first
-
-    def _next_task_model(self) -> str:
-        return self._data.worker[0] if self._data.worker else ""
 
     def _source(self) -> str:
         source = self._quota_source
@@ -572,6 +569,15 @@ class HomeViewModel(QObject):
             daemon=True,
         )
         self._next_task_thread.start()
+
+    def _main_action(self) -> str:
+        """The slot behind Home's one button: what the owner most likely wants now."""
+        live = self._building() or self._progress_started is not None
+        if live and self._state != "paused":
+            return "stop"
+        if self._auth == "signed_out":
+            return "checkAuth"
+        return "stop" if self._state == "working" else "start"
 
     def _building(self) -> bool:
         return self._builder_state in ("starting", "running")

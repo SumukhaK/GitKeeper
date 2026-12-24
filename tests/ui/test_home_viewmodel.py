@@ -943,9 +943,8 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
 
 
 def test_next_task_model_handles_short_ladders():
-    assert make(ladders=lambda _store: ()).nextTaskModel == ""
-    assert make(ladders=lambda _store: (("review",),)).nextTaskModel == ""
-    assert make(ladders=lambda _store: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
+    assert make(ladders=lambda _store: ()).nextTaskModels == ""
+    assert make(ladders=lambda _store: (("review",),)).nextTaskModels == ""
 
 
 @pytest.mark.parametrize(
@@ -1112,6 +1111,27 @@ def builder_home(status="opened https://github.com/x/pull/1", **kwargs):
     home = make(start_builder=start, builder_async=False, **kwargs)
     home._next_task_value = next_task()
     return home, calls
+
+
+def test_the_main_action_follows_what_runs_and_the_sign_in():
+    errors = [""]
+    home = make(autopilot_on=True)
+    home._auth_check = lambda: errors[0]
+    assert home.mainAction == "stop"
+    home.stop()
+    assert home.mainAction == "start"
+
+    errors[0] = "gh is signed out"
+    home.start()
+    assert (home.state, home.mainAction) == ("auth_needed", "checkAuth")
+    errors[0] = ""
+    home.checkAuth()
+    assert home.mainAction == "start"
+
+    home._state, home._auth, home._builder_state = "stopped", "signed_out", "running"
+    assert home.mainAction == "stop"  # A build still runs, so it can be stopped.
+    home._state, home._builder_state = "paused", "idle"
+    assert home.mainAction == "checkAuth"
 
 
 def test_start_builder_waits_for_the_sign_in_check_to_end():
@@ -1415,7 +1435,7 @@ def test_tick_never_reads_the_store():
     home._ladders = lambda _store: pytest.fail("the ladders were read on the UI thread")
     home.tick()
     assert (home.headline, home.queue) == ("Waiting · models back at 22:40", 1)
-    assert (home.currentPrNumber, home.nextTaskModel) == (604, "opencode-go/hy4")
+    assert (home.currentPrNumber, home.nextTaskModels) == (604, "hy4")
 
 
 @pytest.fixture
