@@ -6,11 +6,12 @@ import QtQuick.Layouts
 ColumnLayout {
     id: root
     required property var model
+    property bool building: false
     readonly property var t: i18n.strings
     readonly property bool empty: model.count === 0
     readonly property bool allBlocked: !empty && model.waiting === 0
     readonly property string note: model.loading || model.errors.length > 0 ? ""
-        : empty ? t["queuePage.empty"]
+        : empty ? (building ? "" : t["queuePage.empty"])
         : allBlocked ? t["queuePage.allBlocked"]
         : model.rows.length === 0 ? t["queuePage.noMatch"] : ""
     readonly property string offlineText: !model.offline ? ""

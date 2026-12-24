@@ -7,6 +7,9 @@ ColumnLayout {
     property var queueViewModel
     property bool active: false
     property var builderCard: ({})
+    readonly property string building: builderCard.state === "building" || builderCard.state === "stuck"
+        ? builderCard.repository + "#" + builderCard.number : ""
+    onBuildingChanged: if (queueViewModel) queueViewModel.setBuilding(building)
     property string held: ""  // the key of the task that Space picked up
     property int heldFrom: 0
     property string lostHeader: ""  // the repository whose header had the focus when the rows went
@@ -222,15 +225,15 @@ ColumnLayout {
 
     QueueNowRow {
         Layout.fillWidth: true
-        visible: root.builderCard.state === "building" || root.builderCard.state === "stuck"
+        visible: root.building !== ""
         card: root.builderCard
-        hue: root.groups.filter(g => g.repository === card.repository).map(g => g.hue)[0] || 0
+        hue: root.allGroups.filter(g => g.repository === card.repository).map(g => g.hue)[0] || 0
     }
 
     Loader {
         Layout.fillWidth: true
         active: !!root.queueViewModel; visible: !!item && item.needed
-        sourceComponent: QueueStates { model: root.queueViewModel }
+        sourceComponent: QueueStates { model: root.queueViewModel; building: root.building !== "" }
     }
 
     Shortcut {
