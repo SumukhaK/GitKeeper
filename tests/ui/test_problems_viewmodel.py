@@ -338,7 +338,7 @@ def test_the_report_after_a_build_without_a_commit_has_no_word_of_the_reply(stor
     finally:
         logging.getLogger("gitkeeper").removeHandler(handler)
         handler.close()
-    assert home.activity[-1]["message"] == "Builder: no commit: The SDK field is missing."
+    assert home.activity[-1]["message"] == "no commit: The SDK field is missing."
     problems = make(store)
     problems.open(fail(store, at=datetime.now(timezone.utc)))
 

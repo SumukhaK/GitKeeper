@@ -574,7 +574,7 @@ def test_no_saved_catalog_means_no_model_notice():
 
 def test_two_failures_show_commands_and_open_the_terminal():
     opened = []
-    home = make("gh: not logged in", open_terminal=opened.append)
+    home = make("gh: not logged in", open_terminal=lambda text: opened.append(text) or "Opened.")
     home.checkAuth()
     assert home.authFallback is False
     home.checkAuth()
@@ -975,7 +975,7 @@ def test_start_builder_reports_progress_and_done():
     assert calls == [306]
     assert home.builderState == "done"
     assert "opened" in home.builderMessage
-    assert any("Builder: opened" in entry["message"] for entry in home.activity)
+    assert any(entry["message"].startswith("opened") for entry in home.activity)
 
 
 def test_start_builder_surfaces_a_failure():
@@ -1016,7 +1016,7 @@ def test_a_build_ended_by_stop_says_so_and_is_no_failure(status, message):
     home.startBuilder("repo", 306)
 
     assert (home.builderState, home.builderMessage) == ("stopped", message)
-    assert home.activity[-1]["message"] == f"Builder: {message}"
+    assert home.activity[-1]["message"] == message
     assert home.activity[-1]["level"] == "INFO"
 
 
@@ -1113,6 +1113,26 @@ def builder_home(status="opened https://github.com/x/pull/1", **kwargs):
     return home, calls
 
 
+@pytest.mark.parametrize(
+    ("message", "who"),
+    [
+        ("Builder: opened PR 606", "builder"),
+        ("Builder failed: no model", "builder"),
+        ("#606: approved by step-5", "reviewer"),
+        ("#606: fix in progress", "reviewer"),
+        ("#606: CI green", "ci"),
+        ("waiting for CI on #606", "ci"),
+        ("idle: waiting for CI", "ci"),
+        ("Autopilot off.", ""),
+    ],
+)
+def test_an_activity_line_names_its_actor(message, who):
+    home = make()
+    home.append("INFO", message)
+    entry = home.activity[-1]
+    assert (entry["who"], entry["message"]) == (who, message.removeprefix("Builder: "))
+
+
 def test_the_main_action_follows_what_runs_and_the_sign_in():
     errors = [""]
     home = make(autopilot_on=True)
@@ -1180,7 +1200,7 @@ def test_a_build_refused_as_paused_says_autopilot_is_off():
     home.startBuilder("repo", 306)
 
     assert home.builderMessage == "Autopilot is off. Turn it on to build."
-    assert home.activity[-1]["message"] == f"Builder: {home.builderMessage}"
+    assert home.activity[-1]["message"] == home.builderMessage
 
 
 def test_start_builder_refuses_a_stale_task():

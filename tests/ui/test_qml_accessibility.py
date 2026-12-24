@@ -934,13 +934,57 @@ def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
 def test_home_quota_panel_stacks_above_the_log_when_narrow():
     application, engine, window, *_ = open_home_quota()
     panel = find_control(window, "quotaPanel")
-    log = find_control(window, "homeActivity")
+    log = find_control(window, "homeActivityPanel")
     assert panel.property("stacked") is False
     window.setWidth(700)
     application.processEvents()
     assert panel.property("stacked") is True
     assert panel.property("y") < log.property("y")
     assert panel.property("y") + panel.property("height") <= log.property("y")
+    engine.deleteLater()
+
+
+def test_activity_and_usage_are_equally_high_side_by_side():
+    application, engine, window, *_ = open_home_quota()
+    window.resize(1100, 760)
+    QTest.qWait(50)
+    log, usage = (find_control(window, name) for name in ("homeActivityPanel", "quotaPanel"))
+    assert log.height() == usage.height() > 300
+    assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
+    assert (log.property("color").name(), log.property("radius")) == ("#161615", 12)
+    engine.deleteLater()
+
+
+def test_activity_rows_say_when_who_and_what():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    assert find_control(window, "homeActivityEmpty").isVisible() is True
+
+    home.append("OK", "Builder: opened PR 606")
+    home.append("INFO", "#606: approved by step-5")
+    home.append("INFO", "Autopilot off.")
+    application.processEvents()
+    assert find_control(window, "homeActivityEmpty").isVisible() is False
+    rows = [find_control(window, f"homeActivityRow{index}") for index in range(3)]
+    texts = [[label.property("text") for label in row.childItems()[:3]] for row in rows]
+    assert [text[1:] for text in texts] == [
+        ["Builder", "opened PR 606"],
+        ["Reviewer", "#606: approved by step-5"],
+        ["GitKeeper", "Autopilot off."],
+    ]
+    colors = [row.childItems()[2].property("color").name() for row in rows]
+    assert colors == ["#9dbb86", "#a9a398", "#ece7dc"]  # passed, older, newest
+    engine.deleteLater()
+
+
+def test_empty_activity_offers_the_queue():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    asked = []
+    find_control(window, "homePage").queueRequested.connect(lambda: asked.append(True))
+    click(window, "homeActivityQueue")
+    assert asked == [True]
     engine.deleteLater()
 
 
@@ -2044,7 +2088,7 @@ def test_launch_account_control(account, text):
     opened = []
     status = _launch_status(github="signed in" if account else "not signed in", account=account)
     _, engine, window, *_ = load_main_window(home_connection_check=lambda: status)
-    window._home_view_model._open_terminal = lambda commands: opened.append(commands)
+    window._home_view_model._open_terminal = lambda commands: opened.append(commands) or "Opened."
     window._home_view_model.refreshConnections()
     QGuiApplication.instance().processEvents()
     button = find_control(window, "launchGithubButton")
