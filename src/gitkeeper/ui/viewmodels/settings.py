@@ -61,12 +61,9 @@ def translated_error(error: BaseException, translator) -> str:
     return translator.message(key, getattr(error, "values", {}))
 
 
-def _check_names(text: str, saved=()) -> tuple[str, ...]:
+def _check_names(text: str) -> tuple[str, ...]:
     """The checks named in a form. A comma in brackets is part of a name: Tests (ubuntu, 3.10)."""
-    if text == ", ".join(saved):
-        return tuple(saved)
-    names = re.split(r"[,\n](?![^()]*\))", text)
-    return tuple(name.strip() for name in names if name.strip())
+    return tuple(part.strip() for part in re.split(r"[,\n](?![^()]*\))", text) if part.strip())
 
 
 def _changes(saved: list[str], models: list[str]) -> int:
@@ -349,10 +346,6 @@ class SettingsViewModel(QObject):
         self._repository_error, self._repository_notice = error, notice
         self.changed.emit()
 
-    @Slot()
-    def forgetRepositoryError(self) -> None:
-        self._repository_message(notice=self._repository_notice)
-
     def _write_repositories(self, repositories, checks) -> bool:
         try:
             save_repositories(self._config_path, repositories, checks)
@@ -388,7 +381,7 @@ class SettingsViewModel(QObject):
         except ConfigError as error:
             self._repository_message(error=translated_error(error, self._translator))
             return
-        names = _check_names(checks, self._checks.get(parsed.repository, ()))
+        names = _check_names(checks)
         if parsed.pr_number is None:
             self._apply_repository(parsed, names, "")
             return

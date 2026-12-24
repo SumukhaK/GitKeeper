@@ -34,7 +34,6 @@ Rectangle {
         checksInput.text = checks
         noChecks.checked = name !== "" && checks === ""
         settingsViewModel.setNoChecks(noChecks.checked)
-        settingsViewModel.forgetRepositoryError()
         formOpen = true
         if (name === "") nameInput.forceActiveFocus()
         else checksInput.forceActiveFocus()
@@ -158,10 +157,7 @@ Rectangle {
                 GkButton {
                     objectName: "settingsRepositoryCancel"
                     text: t["reviews.cancel"]; tone: "ghost"
-                    onClicked: {
-                        root.closeForm()
-                        root.settingsViewModel.forgetRepositoryError()
-                    }
+                    onClicked: root.closeForm()
                 }
                 Item { Layout.fillWidth: true }
                 GkButton {
