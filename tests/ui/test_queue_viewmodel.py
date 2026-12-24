@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from dataclasses import replace
@@ -195,30 +196,34 @@ def test_the_layout_is_saved(queue):
     assert loaded(queue).mode == GROUPED
 
 
-def test_a_layout_chosen_while_loading_wins_over_the_loaded_one(queue):
+@pytest.fixture
+def after_reading(monkeypatch):
+    """Do something once the saved queue was read, before it is on screen."""
+    read = RelayStore.unseen_tasks
+
+    def hook(act):
+        def unseen_tasks(self):
+            unseen = read(self)
+            act()
+            return unseen
+
+        monkeypatch.setattr(RelayStore, "unseen_tasks", unseen_tasks)
+
+    return hook
+
+
+def test_a_layout_chosen_while_loading_wins_over_the_loaded_one(queue, after_reading):
     model = loaded(queue)
-    fetch = queue.github.blocked_by_issue_numbers
-
-    def choose_meanwhile(repository, number):  # asked after the saved order was read
-        model.setMode(GROUPED)
-        return fetch(repository, number)
-
-    queue.github.blocked_by_issue_numbers = choose_meanwhile
+    after_reading(lambda: model.setMode(GROUPED))
     model.refresh()
     assert (model.mode, saved(queue).mode) == (GROUPED, GROUPED)
 
 
-def test_tasks_seen_while_loading_do_not_become_new_again(queue):
+def test_tasks_seen_while_loading_do_not_become_new_again(queue, after_reading):
     loaded(queue).markSeen()
     queue.github.tasks[A].append(task(A, 5, 23))
     model = loaded(queue)
-    fetch = queue.github.blocked_by_issue_numbers
-
-    def leave_meanwhile(repository, number):  # asked after the unseen tasks were read
-        model.markSeen()
-        return fetch(repository, number)
-
-    queue.github.blocked_by_issue_numbers = leave_meanwhile
+    after_reading(model.markSeen)
     model.refresh()
     assert "new" not in [row["state"] for row in model.rows]
 
@@ -255,6 +260,89 @@ def test_loading_and_saving_run_off_the_ui_thread(queue):
     assert numbers(model) == [1, 2, 3, 4]
     model.setMode(GROUPED)
     wait_for(lambda: saved(queue).mode == GROUPED)
+
+
+@pytest.fixture
+def held_back(queue, monkeypatch):
+    """GitHub answers with the tasks, and with the details only once the test lets them go."""
+    go = threading.Event()
+    for name in ("parked_issues", "blocked_by_issue_numbers"):
+        answer = getattr(queue.github, name)
+
+        def wait(*args, answer=answer):
+            assert go.wait(5)
+            return answer(*args)
+
+        monkeypatch.setattr(queue.github, name, wait)
+    yield go
+    go.set()
+
+
+def states(model):
+    return [(row["number"], row["state"], row["blockedBy"]) for row in model.rows]
+
+
+def test_the_rows_show_before_the_parked_issues_and_the_blockers(queue, held_back):
+    queue.github.tasks[A][0] = replace(queue.github.tasks[A][0], blockers_known=False)
+    model = queue.make(run_async=True)
+    model.refresh()
+    wait_for(lambda: model.rows)
+    assert states(model) == [
+        (1, "blocked", []), (2, "blocked", []), (3, "next", []), (4, "ready", []),
+    ]  # fmt: skip
+    assert (model.loading, model.parked) == (True, [])
+
+    model.moveToTop(f"{B}#4")
+    held_back.set()
+    wait_for(lambda: not model.loading)
+
+    assert states(model) == [
+        (4, "next", []), (1, "blocked", [61]), (2, "blocked", [61]), (3, "ready", []),
+    ]  # fmt: skip
+    assert [row["number"] for row in model.parked] == [9]
+    wait_for(lambda: numbers(loaded(queue)) == [4, 1, 2, 3])
+
+
+def test_a_refresh_never_calls_a_task_ready_from_what_it_knew_before(queue, held_back):
+    held_back.set()
+    model = queue.make(run_async=True)
+    model.refresh()
+    wait_for(lambda: not model.loading)
+    held_back.clear()
+    queue.github.tasks = {A: [task(A, 1, 1, 1), task(A, 3, 22)], B: [task(B, 2, 14)]}
+
+    model.refresh()
+    wait_for(lambda: len(model.rows) == 3)
+
+    assert states(model) == [(1, "blocked", []), (2, "next", []), (3, "ready", [])]
+    held_back.set()
+    wait_for(lambda: not model.loading)
+    assert states(model)[0] == (1, "blocked", [61])
+
+
+def test_a_repository_whose_details_fail_keeps_its_tasks(queue):
+    def fail(repository):
+        raise GitHubUnavailable()
+
+    queue.github.parked_issues = fail
+    model = loaded(queue)
+    assert numbers(model) == [1, 2, 3, 4]
+    assert [error["repository"] for error in model.errors] == [A, B]
+    assert (model.loading, model.offline) == (False, False)
+
+
+def test_a_build_that_ends_while_the_details_load_is_looked_up_again(queue, held_back):
+    model = queue.make(run_async=True)
+    model.setBuilding(f"{A}#1")
+    model.refresh()
+    wait_for(lambda: model.rows)
+    model.setBuilding("")
+    assert numbers(model) == [2, 3, 4]
+    queue.github.tasks[A].pop(0)  # its pull request is open now
+
+    held_back.set()
+    wait_for(lambda: not model.loading)
+    assert numbers(model) == [2, 3, 4]
 
 
 def test_copying_a_prompt_says_what_happened(queue):

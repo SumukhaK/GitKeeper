@@ -41,8 +41,14 @@ ColumnLayout {
         const key = held || (old ? old.key : "")
         const now = rows.findIndex(row => row.key === key)
         if (now < 0) held = ""
+        const top = list.contentY
         list.model = rows
         list.currentIndex = Math.max(0, now < 0 ? Math.min(at, rows.length - 1) : now)
+        if (now === at) {  // nothing moved, so the list must not scroll
+            list.forceLayout()
+            list.contentY = top
+            list.returnToBounds()
+        }
         if (list.activeFocus && lostHeader) focusHeader(lostHeader)
         lostHeader = ""
     }

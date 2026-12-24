@@ -12,7 +12,14 @@ from gitkeeper.queue.errors import GitHubAuthorizationError, StorageUnavailable
 from gitkeeper.relay import live_steps
 from tests.ui.test_home_viewmodel import next_task
 from tests.ui.test_qml_accessibility import find_control, load_main_window
-from tests.ui.test_queue_viewmodel import A, B, queue, task  # noqa: F401 - the fixture
+from tests.ui.test_queue_viewmodel import (  # noqa: F401 - the fixtures
+    A,
+    B,
+    held_back,
+    queue,
+    task,
+    wait_for,
+)
 
 PAGES = {"home": 0, "queue": 3}
 
@@ -329,6 +336,30 @@ def test_a_refresh_keeps_the_place_in_a_long_queue(queue, open_window):  # noqa:
     QTest.qWait(20)
     assert rows.property("contentY") == 600
     assert find_control(window, f"queueRow{A}#12").isVisible()
+
+
+def test_late_details_keep_the_row_the_place_and_the_focus(queue, held_back, open_window):  # noqa: F811
+    queue.github.tasks = {A: [task(A, n, 1, n % 2) for n in range(1, 40)], B: []}
+    model = queue.make(run_async=True)
+    window = open_window(model)
+    wait_for(lambda: model.rows)
+    QTest.qWait(20)
+    rows = find_control(window, "queueList")
+    rows.forceActiveFocus()
+    rows.setProperty("currentIndex", 12)
+    rows.setProperty("contentY", 600)
+    QTest.qWait(20)
+    name = f"queueRow{A}#13"
+    row = find_control(window, name)
+    assert row.property("accessibleLabel").endswith(", blocked")
+
+    held_back.set()
+    wait_for(lambda: not model.loading)
+    QTest.qWait(20)
+
+    assert (rows.property("contentY"), focused(window)) == (600, name)
+    assert find_control(window, name).property("accessibleLabel").endswith("Blocked by #61")
+    assert visible(window, "queueParked")
 
 
 def test_a_failed_sign_in_is_not_offline(queue, open_window):  # noqa: F811
