@@ -31,6 +31,7 @@ from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_o
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.relay.usage import tracks_go
 from gitkeeper.ui.viewmodels.home import AUTH_COMMANDS, default_open_terminal
+from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
 _NOTICE_KEYS = {
@@ -76,6 +77,7 @@ class SettingsViewModel(QObject):
     autopilot_changed = Signal(bool)
     owner_changed = Signal(str)
     ladders_changed = Signal()
+    repositories_saved = Signal()
     _catalog_loaded = Signal(object, str)
     _connections_loaded = Signal(object, str)
     _sign_out_done = Signal(str, str)
@@ -237,7 +239,14 @@ class SettingsViewModel(QObject):
     repositories = Property(
         "QVariantList",
         lambda self: [
-            {"name": r, "checks": ", ".join(self._checks[r])} for r in self._repositories
+            {
+                "name": repo,
+                "seal": seal(repo),
+                "checks": ", ".join(self._checks[repo]),
+                "required": len(self._checks[repo]),
+                "postsReview": repo in self._config.review_status,
+            }
+            for repo in self._repositories
         ],
         notify=changed,
     )
@@ -423,6 +432,7 @@ class SettingsViewModel(QObject):
         if notice.startswith("Focused"):
             self._store.set_focus_pr(parsed.repository, parsed.pr_number)
         self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
+        self.repositories_saved.emit()
 
     @Slot(str)
     def removeRepository(self, name: str) -> None:
@@ -437,6 +447,7 @@ class SettingsViewModel(QObject):
             return
         self._repositories, self._checks = repositories, {r: list(n) for r, n in checks.items()}
         self._repository_message(notice=f"Removed {name}. Restart GitKeeper to apply.")
+        self.repositories_saved.emit()
 
     def _model_notices(self) -> list[dict]:
         if not self._catalog_read or self._catalog_error:
