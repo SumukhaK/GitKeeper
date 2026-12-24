@@ -11,10 +11,12 @@ from PySide6.QtTest import QTest
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable
+from gitkeeper.relay.prompts import changes_prompt
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import review_groups
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 from gitkeeper.ui.viewmodels.review_groups import finished_facts, finished_rows, local_midnight
 from gitkeeper.ui.viewmodels.reviews import ReviewsViewModel
 from tests.ui.test_reviews_viewmodel import (
@@ -83,6 +85,40 @@ def test_the_asked_points_are_a_list_under_their_round(monkeypatch):
     set_live(monkeypatch, None)
     item = shown(Phase.changes_requested, by="review · recorded by the owner")[0].items[0]
     assert (item["asksHeading"], item["asks"]) == ("Round 1 · the review asked for", POINTS)
+
+
+def test_home_and_reviews_count_the_same_points(monkeypatch, tmp_path):
+    template = "On <BRANCH>:\n<WORKER PROMPT from the reviewer's verdict block>\n1. Pull.\n2. Push."
+    templates = {REPO: {"changes": template}}
+    prompt = changes_prompt(
+        template,
+        pr_number=56,
+        branch="b",
+        worker_prompt="1. One.\n2. Two.",
+        open_asks=("Ask 1 (reviewed head abc):\nThree.",),
+    )
+    relay, _ = make(Phase.changes_requested)
+    relay.get_pr_comments.side_effect = GitHubUnavailable()
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(replace(relay.record, review_rounds=1, title="T"), worker_prompt=prompt)
+    reviews = ReviewsViewModel(relay, store, templates, {}, autopilot_enabled=True)
+    home = HomeViewModel(store, autopilot_on=True, templates=templates, quota_async=False)
+    try:
+        reviews.refresh()
+        home.tick()
+        assert reviews.items[0]["asks"] == ["One.", "Two.", "Three."]
+        assert line(reviews) == "GitKeeper fixes this next · 3 review points"
+        assert home.reviewerCard["line"] == line(reviews)
+
+        at = datetime.now(timezone.utc)
+        set_live(monkeypatch, LiveStep("fix", "opencode-go/hy4", REPO, 56, "T", "Edits", at, at, ""))
+        reviews._poll_live_reviewer()
+        reviews._live_timer.stop()
+        home.tick()
+        assert line(reviews).startswith("hy4 is fixing 3 points from round 1 · ")
+        assert home.reviewerCard["headline"] == "Fixing #56 · 3 review points"
+    finally:
+        store.close()
 
 
 def test_the_rows_do_not_wait_for_github(tmp_path):
