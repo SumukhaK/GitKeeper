@@ -277,6 +277,7 @@ Rectangle {
             Layout.bottomMargin: 16
 
             HomePage {
+                id: homePage
                 onQueueRequested: if (root.queueModel) pageStack.currentIndex = 3
                 homeViewModel: root.homeModel
                 active: root.panelVisible && pageStack.currentIndex === 0
@@ -290,6 +291,7 @@ Rectangle {
             ReviewsPage {
                 reviewsViewModel: typeof appReviewsViewModel !== "undefined" ? appReviewsViewModel : null
                 onItsWay: root.homeModel?.onItsWay ?? ({})
+                motionEnabled: homePage.motionEnabled
                 onWhyWanted: (id) => id ? root.problemsModel.open(id) : root.showDiagnostics()
                 repositories: root.repositories
             }

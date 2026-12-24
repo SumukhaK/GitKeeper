@@ -9,6 +9,7 @@ Item {
     property var reviewsViewModel
     property var onItsWay: ({})
     property var repositories: []
+    property bool motionEnabled: true
     property var workerPrompts: ({}); property var copyFeedback: ({}); property var mergeItem
     property var workerPromptExpanded: ({})
     property var byHand: ({})
@@ -229,6 +230,7 @@ Item {
                 width: parent.width
                 build: root.onItsWay
                 repositories: root.repositories
+                motionEnabled: root.motionEnabled
             }
             Column {
                 objectName: "reviewsFinished"
