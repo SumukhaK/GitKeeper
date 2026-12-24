@@ -1427,10 +1427,8 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         control = find_control(window, object_name)
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
-    assert find_control(window, "settingsReviewAdd").property("displayText") == "Add model"
-    add_label = find_control(window, "settingsWorkerAddLabel")
-    assert add_label.property("visible") is True
-    assert add_label.property("text") == "Add model"
+    for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
+        assert find_control(window, object_name).property("displayText") == "Add model"
     assert find_control(window, "settingsReviewState0").property("text") == "Ready"
     name = find_control(window, "settingsReviewName1").property("accessibleLabel")
     assert name == f"2. {GO_DEEP}"
@@ -1570,6 +1568,43 @@ def test_row_buttons_and_page_controls_drive_the_view_model():
     assert (
         find_control(window, "settingsLadderSource").property("text") == "Ladders: set in the app"
     )
+    engine.deleteLater()
+
+
+def test_the_build_list_works_like_the_review_list():
+    config = make_config(worker=(GO_GLM, GO_KIMI))
+    application, engine, window, settings = open_settings(settings_config=config)
+
+    def models():
+        return [row["id"] for row in settings.workerModels]
+
+    click(window, "settingsWorkerMoveDown0")
+    assert models() == [GO_KIMI, GO_GLM]
+    click(window, "settingsWorkerRemove0")
+    assert models() == [GO_GLM]
+    picker = find_control(window, "settingsWorkerAdd")
+    picker.setProperty("currentIndex", 2)
+    picker.activated.emit(2)
+    assert models() == [GO_GLM, GO_DEEP]
+    engine.deleteLater()
+
+
+def test_the_model_lists_are_side_by_side_until_the_page_is_narrow():
+    application, engine, window, _ = open_settings()
+
+    def corner(name):
+        card = find_control(window, name)
+        return card.mapToScene(QPointF(0, 0)), card.width()
+
+    window.resize(1100, 800)
+    QTest.qWait(50)
+    (build, width), (review, other) = corner("settingsWorkerList"), corner("settingsReviewList")
+    assert build.y() == review.y() and build.x() < review.x()
+    assert abs(width - other) <= 1
+    window.resize(760, 800)
+    QTest.qWait(50)
+    (build, _), (review, _) = corner("settingsWorkerList"), corner("settingsReviewList")
+    assert build.x() == review.x() and build.y() < review.y()
     engine.deleteLater()
 
 
