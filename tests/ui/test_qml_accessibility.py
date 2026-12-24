@@ -2171,6 +2171,9 @@ def test_a_build_is_on_its_way_in_reviews_until_its_pull_request_opens():
         steps = [find_control(window, f"onItsWayStep{n}") for n in range(4)]
         assert [s.property("text") for s in steps] == ["Build", "CI", "Review", "Merge"]
         assert [s.property("font").bold() for s in steps] == [True, False, False, False]
+        assert find_control(window, "onItsWaySpin").property("running") is True
+        find_control(window, "homePage").setProperty("motionPreference", "reduced")
+        assert find_control(window, "onItsWaySpin").property("running") is False
         assert find_control(window, "onItsWayRow").property("accessibleLabel") == (
             "On its way, setu-desktop issue 58, Pair by QR, building with hy4, 0 minutes"
         )
