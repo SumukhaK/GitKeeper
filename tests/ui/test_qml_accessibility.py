@@ -378,7 +378,7 @@ def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
 
     show_next_task(window, next_task_card_task(307))
     application.processEvents()
-    assert "306" in find_control(window, "nextTaskDialogText").property("text")
+    assert find_control(window, "nextTaskDialogTitle").property("text") == "Build Setu-mobile #306?"
     click(window, "nextTaskDialogStart")
     assert started == [306]
     engine.deleteLater()
@@ -393,7 +393,7 @@ def test_next_task_start_requires_confirmation():
 
     press(window, "builderCard", "Primary")
     assert dialog.property("visible") is True
-    assert "worker-x" in find_control(window, "nextTaskDialogText").property("text")
+    assert find_control(window, "nextTaskDialogModel").property("text") == "worker-x"
     click(window, "nextTaskDialogCancel")
     assert dialog.property("visible") is False
 
@@ -403,14 +403,26 @@ def test_next_task_start_requires_confirmation():
     engine.deleteLater()
 
 
-def test_the_builder_dialog_is_a_plain_sheet():
-    application, engine, window, *_ = load_main_window(quota_ladders=(("review",), ("worker-x",)))
+def test_the_builder_dialog_is_a_plain_sheet_with_four_facts():
+    ladders = (("review",), ("x/hy4", "x/qwen3.7-plus"))
+    application, engine, window, *_ = load_main_window(quota_ladders=ladders)
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
     press(window, "builderCard", "Primary")
-    names = ("Seal", "Title", "Cancel", "Start")
-    texts = [find_control(window, f"nextTaskDialog{name}").property("text") for name in names]
-    assert texts == ["建", "Start the builder?", "Cancel", "Start builder"]
+    shown = {
+        name: find_control(window, f"nextTaskDialog{name}").property("text")
+        for name in ("Seal", "Title", "Task", "Model", "Branch", "Result", "Cancel", "Start")
+    }
+    assert shown == {
+        "Seal": "建",
+        "Title": "Build Setu-mobile #306?",
+        "Task": "AT-07 · Connected desktops",
+        "Model": "hy4, then qwen3.7-plus",
+        "Branch": "feature/AT-07-connected-desktops",
+        "Result": "One PR. It never merges by itself.",
+        "Cancel": "Cancel",
+        "Start": "Start builder",
+    }
     sheet = find_control(window, "nextTaskDialogSheet")
     assert (sheet.property("color").name(), sheet.property("radius")) == ("#1e1e1c", 14)
     engine.deleteLater()

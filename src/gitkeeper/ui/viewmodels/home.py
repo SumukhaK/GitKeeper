@@ -340,6 +340,7 @@ class HomeViewModel(QObject):
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
     nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
+    nextTaskModels = Property(str, lambda self: self._next_task_models(), notify=changed)
     nextTaskLoading = Property(
         bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
     )
@@ -351,6 +352,12 @@ class HomeViewModel(QObject):
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
+
+    def _next_task_models(self) -> str:
+        """The first two models a build would use, in order."""
+        first, second = (*map(ladder.short_name, self._data.worker[:2]), "", "")[:2]
+        text = self._translator.message("build.then", {"first": first, "second": second})
+        return text if second else first
 
     def _next_task_model(self) -> str:
         return self._data.worker[0] if self._data.worker else ""
