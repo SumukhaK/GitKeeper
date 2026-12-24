@@ -943,9 +943,8 @@ def test_next_task_error_is_inline_and_keeps_the_last_task():
 
 
 def test_next_task_model_handles_short_ladders():
-    assert make(ladders=lambda _store: ()).nextTaskModel == ""
-    assert make(ladders=lambda _store: (("review",),)).nextTaskModel == ""
-    assert make(ladders=lambda _store: (("review",), ("worker-x",))).nextTaskModel == "worker-x"
+    assert make(ladders=lambda _store: ()).nextTaskModels == ""
+    assert make(ladders=lambda _store: (("review",),)).nextTaskModels == ""
 
 
 @pytest.mark.parametrize(
@@ -1436,7 +1435,7 @@ def test_tick_never_reads_the_store():
     home._ladders = lambda _store: pytest.fail("the ladders were read on the UI thread")
     home.tick()
     assert (home.headline, home.queue) == ("Waiting · models back at 22:40", 1)
-    assert (home.currentPrNumber, home.nextTaskModel) == (604, "opencode-go/hy4")
+    assert (home.currentPrNumber, home.nextTaskModels) == (604, "hy4")
 
 
 @pytest.fixture

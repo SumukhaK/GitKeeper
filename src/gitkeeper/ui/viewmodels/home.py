@@ -340,7 +340,6 @@ class HomeViewModel(QObject):
         "QVariantList", lambda self: list(self._task("blocked_by", ())), notify=changed
     )
     nextTaskBranch = Property(str, lambda self: self._task("branch", ""), notify=changed)
-    nextTaskModel = Property(str, lambda self: self._next_task_model(), notify=changed)
     nextTaskModels = Property(str, lambda self: self._next_task_models(), notify=changed)
     nextTaskLoading = Property(
         bool, lambda self: self._next_task_loading and not self._next_task_quiet, notify=changed
@@ -359,9 +358,6 @@ class HomeViewModel(QObject):
         first, second = (*map(ladder.short_name, self._data.worker[:2]), "", "")[:2]
         text = self._translator.message("build.then", {"first": first, "second": second})
         return text if second else first
-
-    def _next_task_model(self) -> str:
-        return self._data.worker[0] if self._data.worker else ""
 
     def _source(self) -> str:
         source = self._quota_source
