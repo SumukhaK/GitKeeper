@@ -52,6 +52,7 @@ _IDLE = "Idle · nothing to do"
 _ROLES = ("builder", "reviewer")
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
+_CI_LINE = re.compile(r"(?:#\d+: |idle: )?(?:waiting for )?CI\b")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
 _RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
@@ -163,6 +164,15 @@ def mascot_pose(state: str, stage: str, queue: int) -> str:
     if "resumed" in text or "starting" in text:
         return "stretch"
     return "sleep" if state == "idle" and queue == 0 else "sit"
+
+
+def actor(message: str) -> str:
+    """Whose line this is in Activity; empty for GitKeeper itself."""
+    if message.startswith("Builder"):
+        return "builder"
+    if _CI_LINE.match(message):
+        return "ci"
+    return "reviewer" if _STEP_LINE.match(message) else ""
 
 
 class HomeViewModel(QObject):
@@ -647,7 +657,7 @@ class HomeViewModel(QObject):
             self._builder_started = self._now()
         self._builder_state = "running"
         self._builder_message = message
-        self.append("INFO", message)
+        self.append("INFO", message, "builder")
         self._headline = self._headline_text(self._data.active)
         self.changed.emit()
 
@@ -682,13 +692,13 @@ class HomeViewModel(QObject):
         self.tick()
 
     @Slot(str, str)
-    def append(self, level: str, message: str) -> None:
+    def append(self, level: str, message: str, who: str = "") -> None:
         _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", message)
-        self._add_entry(level, message)
+        self._add_entry(level, message, who)
 
-    def _add_entry(self, level: str, message: str) -> dict:
-        entry = {"time": self._now().strftime("%H:%M:%S"), "level": level, "message": message}
-        entry["problem"] = 0
+    def _add_entry(self, level: str, message: str, who: str = "") -> dict:
+        entry = dict(time=self._now().strftime("%H:%M:%S"), level=level, who=who or actor(message))
+        entry |= {"message": message.removeprefix("Builder: "), "problem": 0}
         self._entries = (self._entries + [entry])[-_MAX_ENTRIES:]
         self.changed.emit()
         return entry

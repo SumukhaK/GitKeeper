@@ -277,58 +277,22 @@ Item {
             }
         }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
-            GkButton {
-                objectName: "homeDiagnostics"; tone: "ghost"; compact: true
-                text: t["diagnostics.all"]
-                onClicked: root.diagnosticsWanted()
-            }
-            GkButton {
-                objectName: "homeAutoFollow"; tone: "ghost"; compact: true
-                text: root.homeViewModel?.autoFollow ? t["home.autoFollowOn"] : t["home.autoFollowOff"]
-                onClicked: root.homeViewModel.setAutoFollow(!root.homeViewModel.autoFollow)
-            }
-        }
-
         GridLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 9
             columns: root.quotaStacked ? 1 : 2
-            columnSpacing: 12; rowSpacing: 12
+            columnSpacing: 14; rowSpacing: 14
 
-            ListView {
-                id: activity
-                objectName: "homeActivity"
-                property string accessibleLabel: t["home.activityLog"]
-                Accessible.name: accessibleLabel
+            ActivityPanel {
+                objectName: "homeActivityPanel"
+                homeViewModel: root.homeViewModel
                 Layout.row: root.quotaStacked ? 1 : 0
                 Layout.column: 0
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
-                Layout.minimumHeight: 44
-                clip: true
-                model: root.homeViewModel ? root.homeViewModel.activity : []
-                onCountChanged: if (root.homeViewModel?.autoFollow) positionViewAtEnd()
-                delegate: RowLayout {
-                    width: activity.width
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: modelData.time + "  " + modelData.level + "  " + modelData.message
-                        color: root.tone(modelData.level); font.family: theme.mono; font.pixelSize: 12
-                    }
-                    GkButton {
-                        objectName: "homeActivityDetails"
-                        visible: modelData.problem > 0
-                        text: t["details.show"]; tone: "ghost"; compact: true
-                        Accessible.name: t["details.about"].replace("{what}", modelData.message)
-                        onClicked: root.problemWanted(modelData.problem)
-                    }
-                }
-                Text {
-                    objectName: "homeActivityEmpty"; anchors.centerIn: parent; color: theme.dim
-                    visible: activity.count === 0; text: t["home.noActivity"]; font.pixelSize: 11
-                }
+                Layout.minimumHeight: 120
+                onProblemWanted: (id) => root.problemWanted(id)
+                onDiagnosticsWanted: root.diagnosticsWanted()
+                onQueueRequested: root.queueRequested()
             }
 
             QuotaPanel {
