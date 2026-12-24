@@ -163,6 +163,7 @@ def _safe(method):
 class ReviewsViewModel(QObject):
     changed = Signal()
     refreshed = Signal()
+    prOpened = Signal()
     busyChanged = Signal()
     autopilot_status_posted = Signal(str)
     # Emitted right after the status line that names the problem.
@@ -270,6 +271,7 @@ class ReviewsViewModel(QObject):
             )
             item["reason"] = _reason(item, context, self._text)
             review_groups.show(item, self._live_reviewer, context, self._text, now)
+        self._sort()
         self._finished = review_groups.finished_rows(self._finished_facts, self._text)
         self.changed.emit()
 
@@ -357,6 +359,8 @@ class ReviewsViewModel(QObject):
                 "ownerLine": "",
                 "problem": 0,
                 "reason": "",
+                "group": "",
+                "id": f"{record.repository}#{record.number}",
             }
             for record in store.list_active()
         ]
@@ -490,6 +494,7 @@ class ReviewsViewModel(QObject):
         self._opened_pr = f"{repository}#{number}"
         self._apply_focus()
         self.changed.emit()
+        self.prOpened.emit()
 
     def _apply_focus(self) -> None:
         """The pull request opened from Home is on top until it closes, then the stored one."""
@@ -497,7 +502,11 @@ class ReviewsViewModel(QObject):
         if self._opened_pr not in listed:
             self._opened_pr = ""
         self._focus_pr = self._opened_pr or self._stored_focus
-        self._items.sort(key=lambda i: f"{i['repository']}#{i['pr_number']}" != self._focus_pr)
+        self._sort()
+
+    def _sort(self) -> None:
+        """What needs the owner comes first; in each group, the pull request in focus."""
+        self._items.sort(key=lambda i: (i["group"] != "needsYou", i["id"] != self._focus_pr))
 
     def _call_action(self, work):
         try:

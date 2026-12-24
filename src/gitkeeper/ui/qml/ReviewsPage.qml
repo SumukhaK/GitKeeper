@@ -25,6 +25,10 @@ Item {
     Connections {
         target: reviewsViewModel
         function onItemsChanged() { root.pruneByHand() }
+        function onPrOpened() {
+            const at = reviewList.rows.findIndex(row => row.id === reviewsViewModel.focusPr)
+            if (at >= 0) reviewList.positionViewAtIndex(at, ListView.Beginning)
+        }
         function onActionCompleted(action, repository, prNumber, result) {
             var item = { repository: repository, pr_number: prNumber }
             var text = result ? result : ""
@@ -203,31 +207,79 @@ Item {
         topPadding: 6
     }
 
-    ListView {
+    KeyedList {
         id: reviewList
+        objectName: "reviewsList"
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        anchors.top: reviewsMessage.visible ? reviewsMessage.bottom : autopilotBar.bottom; clip: true
+        anchors.top: reviewsMessage.visible ? reviewsMessage.bottom : autopilotBar.bottom
         spacing: 10
-        boundsBehavior: Flickable.StopAtBounds
+        activeFocusOnTab: false
         ScrollBar.vertical: ScrollBar {
             palette.mid: theme.buttonLine
             palette.window: theme.raised
         }
-        model: reviewsViewModel ? reviewsViewModel.items : []
-        footer: Item {
+        rows: reviewsViewModel ? reviewsViewModel.items : []
+        footer: Column {
+            readonly property var finished: reviewsViewModel ? reviewsViewModel.finished : []
             width: reviewList.width
-            height: building.visible ? building.implicitHeight + 14 : 0
+            topPadding: 14
+            spacing: 14
             OnItsWay {
-                id: building
                 objectName: "onItsWay"
-                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                width: parent.width
                 build: root.onItsWay
                 repositories: root.repositories
             }
+            Column {
+                objectName: "reviewsFinished"
+                visible: parent.finished.length > 0
+                width: parent.width
+                spacing: 7
+                GroupHeading {
+                    objectName: "reviewsFinishedHeading"
+                    title: t["reviews.group.finished"]; count: parent.parent.finished.length
+                }
+                Repeater {
+                    model: parent.parent.finished
+                    delegate: RowLayout {
+                        objectName: "reviewsFinished" + modelData.pr_number
+                        readonly property string accessibleLabel:
+                            ["#" + modelData.pr_number, modelData.title, modelData.statusLine].join(", ")
+                        x: 17
+                        width: parent.width - 34
+                        spacing: 16
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: accessibleLabel
+                        Label {
+                            text: "#" + modelData.pr_number
+                            color: theme.muted; font.family: theme.mono; font.pixelSize: 12
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.title
+                            textFormat: Text.PlainText; elide: Text.ElideRight
+                            color: theme.muted; font.pixelSize: 13
+                        }
+                        Label {
+                            text: modelData.statusLine
+                            color: theme.muted; font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+        }
+        section.property: "group"
+        section.delegate: GroupHeading {
+            required property string section
+            objectName: "reviews" + section + "Heading"
+            topPadding: 6; bottomPadding: 8
+            title: t["reviews.group." + section]
+            count: reviewList.rows.filter(row => row.group === section).length
         }
         delegate: Rectangle {
             id: card
-            property var item: modelData; property string key: root.itemKey(item)
+            required property string key
+            readonly property var item: reviewList.byId[key]
             readonly property bool byHandExpanded: item.owner === "gitkeeper" && root.byHandOpen(item)
             readonly property bool buttonsVisible: item.owner === "you" || card.byHandExpanded
             readonly property string accessibleLabel: root.accessibleName(item)
