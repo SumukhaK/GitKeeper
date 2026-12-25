@@ -203,6 +203,13 @@ class Composition:
             _log.exception("Could not save why %s stopped", what)
         self._post(f"{what} stopped: {cause}.", problem_id)
 
+    def _report_changes(self, result) -> None:
+        """Post the merges a poll noticed, leaving the view models to the UI thread."""
+        for _, number in result.merged:
+            self._post(merged_line(number))
+        if result.merged:
+            QMetaObject.invokeMethod(self.home, "reloadNextTask", Qt.ConnectionType.QueuedConnection)
+
     def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
         problem_id = 0
         if error is None:
@@ -221,7 +228,7 @@ class Composition:
             with suppress(OSError):  # Cleaning up must not keep GitKeeper from watching.
                 archive_for(worker_store).prune(datetime.now(timezone.utc))
             self.poller = RelayPoller(
-                self.github, worker_store, self._config, self._clock, self.refresh
+                self.github, worker_store, self._config, self._clock, self._report_changes
             )
             if self._owner:
                 self.poller.set_owner(self._owner)
