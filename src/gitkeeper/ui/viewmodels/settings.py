@@ -74,6 +74,18 @@ _CHECK_NAME = re.compile(
 )
 
 
+def _closes_quote(name: str) -> bool:
+    index = 1
+    while index < len(name):
+        if name[index] != '"':
+            index += 1
+        elif index + 1 < len(name) and name[index + 1] == '"':
+            index += 2
+        else:
+            return True
+    return False
+
+
 def _check_names(text: str) -> tuple[str, ...]:
     """The checks named in a form, such as: "Lint, test", Tests (ubuntu, 3.10), build."""
     names = []
@@ -82,7 +94,7 @@ def _check_names(text: str) -> tuple[str, ...]:
         if quoted is not None:
             names.append(quoted.replace('""', '"'))
         else:
-            if plain.startswith('"'):
+            if plain.startswith('"') and not _closes_quote(plain):
                 raise _checks_unclosed_quote()
             names.append(plain)
     return tuple(name.strip() for name in names if name.strip())
@@ -92,8 +104,12 @@ def _checks_text(names: tuple[str, ...]) -> str:
     """The names as a form shows them, with quotes only where one would be read differently."""
 
     def shown(name: str) -> str:
-        if name[0] != '"' and _check_names(f"{name}, x)") == (name, "x)"):
-            return name
+        if name[0] != '"':
+            try:
+                if _check_names(f"{name}, x)") == (name, "x)"):
+                    return name
+            except ConfigError:
+                pass
         return '"' + name.replace('"', '""') + '"'
 
     return ", ".join(map(shown, names))

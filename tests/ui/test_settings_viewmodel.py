@@ -801,6 +801,8 @@ def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
         (("a (b", "c) d"), '"a (b", c) d'),
         (('"quoted"', 'say "hi"'), '"""quoted""", say "hi"'),
         (('"open',), '"""open"'),
+        (('Build, "fast" tests',), '"Build, ""fast"" tests"'),
+        (('Lint, "x',), '"Lint, ""x"'),
     ],
 )
 def test_an_edit_saved_without_a_change_keeps_every_check_name(tmp_path, names, text):
@@ -900,6 +902,17 @@ def test_a_quote_inside_a_check_name_is_still_allowed(tmp_path):
     assert load_config(path).required_checks == {
         "SumukhaK/GitKeeper": ('Build 24" screen', "Lint, test")
     }
+
+
+def test_setup_reads_a_closed_quote_followed_by_words_and_a_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"Lint" extra, build')
+    setup.save()
+    assert setup.error == ""
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ('"Lint" extra', "build")}
 
 
 def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):
