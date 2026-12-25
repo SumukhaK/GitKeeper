@@ -35,6 +35,7 @@ def page():
 
     yield show
     live_steps.end("builder")
+    live_steps.end("reviewer")
     for engine, reviews in opened:
         reviews.findChild(QTimer).stop()
         engine.deleteLater()
@@ -172,3 +173,58 @@ def test_a_row_that_a_model_works_on_has_no_more(page, monkeypatch):
     QTest.qWait(50)
     assert find_control(window, "reviewMore40Button").property("visible") is False
     assert find_control(window, "reviewPacket40Button").property("visible") is False
+
+
+def start_build(window):
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu", 894, "Pair by QR")
+    window._home_view_model.followRun()
+    QTest.qWait(50)
+
+
+def test_a_build_names_its_task_on_the_top_line(page):
+    window, reviews = page([])
+    reviews.autopilot_status_posted.emit("idle: nothing to do")
+    start_build(window)
+    status = find_control(window, "autopilotStatusText")
+
+    assert status.property("text") == "Autopilot: on · building #894"
+    assert find_control(window, "onItsWay").property("visible") is True
+
+
+@pytest.mark.parametrize("kind", ["review", "fix"])
+def test_a_review_or_fix_keeps_the_reviews_status(page, kind):
+    window, reviews = page([])
+    reviews.autopilot_status_posted.emit("#56: reviewing with step-5")
+    live_steps.begin_run("reviewer", kind, "opencode-go/hy4", REPO, 56, "Fix the fox")
+    reviews._poll_live_reviewer()
+    start_build(window)
+
+    assert find_control(window, "autopilotStatusText").property("text") == (
+        "Autopilot: on · #56: reviewing with step-5"
+    )
+
+
+def test_the_top_line_goes_back_to_the_reviews_status_when_the_build_ends(page):
+    window, reviews = page([])
+    reviews.autopilot_status_posted.emit("idle: nothing to do")
+    start_build(window)
+    status = find_control(window, "autopilotStatusText")
+    reviews.autopilot_status_posted.emit("#56: approved by kimi-k3.1-pro")
+    assert status.property("text") == "Autopilot: on · building #894"
+
+    live_steps.end("builder")
+    window._home_view_model.followRun()
+    QTest.qWait(50)
+
+    assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
+
+
+def test_the_top_line_stays_put_with_autopilot_off_and_nothing_running():
+    _, engine, window, _ = open_reviews(autopilot=False)
+    try:
+        assert find_control(window, "autopilotBar").property("visible") is False
+        assert find_control(window, "autopilotStatusText").property("text") == (
+            "Autopilot: on · autopilot off"
+        )
+    finally:
+        engine.deleteLater()

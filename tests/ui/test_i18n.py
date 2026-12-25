@@ -11,6 +11,7 @@ import pytest
 from PySide6.QtCore import QMetaObject, QObject
 from PySide6.QtGui import QAccessible
 
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.config import (
     ConfigError,
     create_config,
@@ -357,6 +358,31 @@ def test_autopilot_status_follows_the_language():
     translator.select_language(1)
 
     assert reviews.autopilotStatus == "piloto automático desactivado"
+
+
+def test_the_reviews_build_status_is_translated_in_every_language():
+    translator = Translator()
+    assert translator.strings["reviews.building"] == "building #{n}"
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        line = translator.strings["reviews.building"]
+        assert "{n}" in line and line != "building #{n}", code
+
+
+def test_the_top_line_names_the_build_in_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(autopilot=True, translator=translator)
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu", 894, "Pair by QR")
+    try:
+        window._home_view_model.followRun()
+        translator.select_language(1)
+        application.processEvents()
+        assert find_control(window, "autopilotStatusText").property("text") == (
+            "Piloto automático: activado · construyendo #894"
+        )
+    finally:
+        live_steps.end("builder")
+        engine.deleteLater()
 
 
 def test_phase_chips_follow_the_chosen_language():
