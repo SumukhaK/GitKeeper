@@ -800,6 +800,9 @@ def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
         (('Say "hi", then stop', "build"), '"Say ""hi"", then stop", build'),
         (("a (b", "c) d"), '"a (b", c) d'),
         (('"quoted"', 'say "hi"'), '"""quoted""", say "hi"'),
+        (('"open',), '"""open"'),
+        (('Build, "fast" tests',), '"Build, ""fast"" tests"'),
+        (('Lint, "x',), '"Lint, ""x"'),
     ],
 )
 def test_an_edit_saved_without_a_change_keeps_every_check_name(tmp_path, names, text):
@@ -822,6 +825,94 @@ def test_setup_reads_a_check_name_in_quotes_in_one_piece(tmp_path):
     setup.setField("checks", ' "Lint, test" ,build')
     setup.save()
     assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ("Lint, test", "build")}
+
+
+def test_settings_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    saved = []
+    view_model.repositories_saved.connect(lambda: saved.append(True))
+
+    view_model.addRepository("SumukhaK/Setu-mobile", '"open')
+    assert view_model.repositoryError == (
+        "A required check starts with a quote that is not closed."
+    )
+    view_model.addRepository("SumukhaK/Setu-mobile", 'build, "open')
+
+    assert path.read_text(encoding="utf-8") == before
+    assert [r["checks"] for r in view_model.repositories] == ["build, test"]
+    assert saved == []
+
+
+def test_settings_rejects_an_escaped_quote_in_an_unclosed_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    saved = []
+    view_model.repositories_saved.connect(lambda: saved.append(True))
+
+    view_model.addRepository("SumukhaK/Setu-mobile", '"say ""hi')
+    assert view_model.repositoryError == (
+        "A required check starts with a quote that is not closed."
+    )
+    assert path.read_text(encoding="utf-8") == before
+    assert [r["checks"] for r in view_model.repositories] == ["build, test"]
+    assert saved == []
+
+
+def test_setup_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"open')
+    setup.save()
+    assert setup.error == "A required check starts with a quote that is not closed."
+    assert not path.exists()
+    assert setup.checks == '"open'
+
+
+def test_setup_rejects_an_escaped_quote_in_an_unclosed_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"say ""hi')
+    setup.save()
+    assert setup.error == "A required check starts with a quote that is not closed."
+    assert not path.exists()
+    assert setup.checks == '"say ""hi'
+
+
+def test_a_quote_inside_a_check_name_is_still_allowed(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", 'Build 24" screen, "Lint, test"')
+    setup.save()
+    assert setup.error == ""
+    assert load_config(path).required_checks == {
+        "SumukhaK/GitKeeper": ('Build 24" screen', "Lint, test")
+    }
+
+
+def test_setup_reads_a_closed_quote_followed_by_words_and_a_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"Lint" extra, build')
+    setup.save()
+    assert setup.error == ""
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ('"Lint" extra', "build")}
 
 
 def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):

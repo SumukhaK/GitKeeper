@@ -275,6 +275,29 @@ def test_setup_errors_follow_the_chosen_language(tmp_path):
     engine.deleteLater()
 
 
+def test_unclosed_quote_error_is_in_every_language():
+    translator = Translator()
+    assert translator.strings["setup.checksUnclosedQuote"] == (
+        "A required check starts with a quote that is not closed."
+    )
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        text = translator.strings["setup.checksUnclosedQuote"]
+        assert text.strip()
+        assert text != "A required check starts with a quote that is not closed.", code
+
+
+def test_unclosed_quote_setup_error_follows_the_chosen_language(tmp_path):
+    translator = Translator()
+    translator.set_language("es")
+    setup = SetupViewModel(tmp_path / "config.toml", translator=translator)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"open')
+    setup.save()
+    assert setup.error == translator.strings["setup.checksUnclosedQuote"]
+
+
 def test_settings_repository_errors_follow_the_chosen_language():
     translator = Translator()
     settings = SettingsViewModel(FakeStore(), make_config(enabled=True), translator=translator)
