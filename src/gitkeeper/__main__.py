@@ -203,6 +203,15 @@ class Composition:
             _log.exception("Could not save why %s stopped", what)
         self._post(f"{what} stopped: {cause}.", problem_id)
 
+    def _report_merges(self, result) -> None:
+        """Post the merges a poll noticed, leaving the view models to the UI thread."""
+        for _, number in result.merged:
+            self._post(merged_line(number))
+        if result.merged:
+            QMetaObject.invokeMethod(
+                self.home, "reloadNextTask", Qt.ConnectionType.QueuedConnection
+            )
+
     def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
         problem_id = 0
         if error is None:
@@ -232,6 +241,8 @@ class Composition:
                 if self._stop.is_set():
                     break
                 result = self.poller.poll_once()
+                if result.changed:
+                    self._report_merges(result)
                 self._report_poll(recorder, result.error)
                 owner = self._owner or self._config.owner
                 line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
