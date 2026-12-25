@@ -411,6 +411,7 @@ _ENGLISH = {
     "setup.checks": 'Required checks (comma separated, "a, b" for a name with a comma)',
     "setup.noChecks": "No required checks (this repository has no CI)",
     "setup.checksRequired": ("Enter at least one required check, or tick “No required checks”."),
+    "setup.checksUnclosedQuote": "A required check starts with a quote that is not closed.",
     "setup.save": "Save and restart",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
@@ -1073,6 +1074,9 @@ _SPANISH = {
     "setup.noChecks": "Sin comprobaciones requeridas (el repositorio no tiene CI)",
     "setup.checksRequired": (
         "Indica al menos una comprobación requerida o marca “Sin comprobaciones requeridas”."
+    ),
+    "setup.checksUnclosedQuote": (
+        "Una comprobación requerida empieza con una comilla que no está cerrada."
     ),
     "setup.save": "Guardar y reiniciar",
     "setup.saveAccessible": "Guardar la primera configuración",
@@ -1745,6 +1749,9 @@ _FRENCH = {
     "setup.checksRequired": (
         "Indiquez au moins une vérification requise ou cochez « Aucune vérification requise »."
     ),
+    "setup.checksUnclosedQuote": (
+        "Une vérification requise commence par un guillemet qui n’est pas fermé."
+    ),
     "setup.save": "Enregistrer et redémarrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
     "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
@@ -2416,6 +2423,9 @@ _GERMAN = {
         "Mindestens einen erforderlichen Check eingeben "
         "oder „Keine erforderlichen Checks“ ankreuzen."
     ),
+    "setup.checksUnclosedQuote": (
+        "Ein erforderlicher Check beginnt mit einem Anführungszeichen, das nicht geschlossen ist."
+    ),
     "setup.save": "Speichern und neu starten",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
     "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
@@ -3031,6 +3041,7 @@ _CHINESE = {
     "setup.checks": '必需的检查（用逗号分隔，含逗号的名称写成 "a, b"）',
     "setup.noChecks": "无必需的检查（此仓库没有 CI）",
     "setup.checksRequired": ("请至少输入一个必需的检查，或勾选“无必需的检查”。"),
+    "setup.checksUnclosedQuote": "必需的检查以未闭合的引号开头。",
     "setup.save": "保存并重启",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
