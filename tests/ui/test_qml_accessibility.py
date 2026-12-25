@@ -1019,26 +1019,19 @@ def test_the_wheel_reaches_home_when_usage_has_many_rows():
         for index in range(12)
     ]
     application, engine, window, *_ = open_home_quota(home_store=store)
-    window.resize(720, 500)
+    window.resize(900, 620)
     QTest.qWait(50)
     page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
-    assert body.property("contentHeight") > body.height()
-    assert page.property("contentY") == 0
+    assert body.property("contentHeight") > body.height() and page.property("interactive") is False
+    progression = [(body.property("contentY"), page.property("contentY"))]
     for _ in range(20):
-        point = body.mapToScene(QPointF(body.width() / 2, 10))
-        event = QWheelEvent(
-            point,
-            window.mapToGlobal(point),
-            QPoint(),
-            QPoint(0, -120),
-            Qt.MouseButton.NoButton,
-            Qt.KeyboardModifier.NoModifier,
-            Qt.ScrollPhase.NoScrollPhase,
-            False,
-        )
-        application.sendEvent(window, event)
+        QTest.wheelEvent(window, body.mapToScene(QPointF(body.width() / 2, 10)), QPoint(0, -120))
         QTest.qWait(20)
-    assert page.property("contentY") > 0
+        progression.append((body.property("contentY"), page.property("contentY")))
+    bodies, homes = zip(*progression, strict=True)
+    assert bodies[0] == 0 < bodies[-1] and bodies == tuple(sorted(bodies))
+    assert bodies[-1] == pytest.approx(body.property("contentHeight") - body.height(), abs=2)
+    assert set(homes) == {0} and page.property("interactive") is False
     engine.deleteLater()
 
 
@@ -1770,6 +1763,17 @@ def card_space(card):
     )
 
 
+def assert_same_card(card, general, qtbot):
+    general.setProperty("visible", True)
+    qtbot.waitUntil(lambda: general.width() > 0)
+    assert card is not None and card.isVisible() and general.isVisible()
+    columns = [c.childItems()[0] for c in (card, general)]
+    assert card.width() == general.width() > 0 and all(c.width() > 0 for c in columns)
+    assert card.property("color").name() == general.property("color").name()
+    assert card.property("radius") == general.property("radius")
+    assert card_space(card) == card_space(general) == (20, 16, 40, 32)
+
+
 @pytest.mark.parametrize("section", SETTINGS_SECTIONS)
 def test_each_settings_section_shows_its_own_cards(section):
     updates = SimpleNamespace(mode="source", version="0.1.7")
@@ -1792,7 +1796,7 @@ def test_each_settings_section_shows_its_own_cards(section):
         ("diagnostics", "diagnosticsKeep"),
     ],
 )
-def test_every_settings_section_stands_on_the_general_card(section, control, tmp_path):
+def test_every_settings_section_stands_on_the_general_card(section, control, tmp_path, qtbot):
     application, engine, window, settings, _ = load_main_window()
     settings._store.path = tmp_path / "relay.sqlite3"
     window.setProperty("panelVisible", True)
@@ -1801,43 +1805,46 @@ def test_every_settings_section_stands_on_the_general_card(section, control, tmp
     application.processEvents()
     general = card_around(window, "settingsLanguage")
     card = card_around(window, control)
-    assert card is not None, section
-    assert card.property("color").name() == general.property("color").name()
-    assert card.property("radius") == general.property("radius")
-    assert card_space(card) == card_space(general)
+    assert_same_card(card, general, qtbot)
     engine.deleteLater()
 
 
-@pytest.mark.parametrize(
-    ("section", "expected"),
-    [
-        ("notifications", ["notify.windows", "notify.limits"]),
-        (
-            "diagnostics",
-            [
-                "diagnosticsKeep",
-                "diagnosticsKeepDays",
-                "diagnosticsOpenFolder",
-                "diagnosticsSettingsExport",
-            ],
-        ),
+FOCUS = {
+    "notifications": [
+        ("notify.windows", "Windows notifications"),
+        ("notify.limits", "Tell me when every model hits its limit"),
     ],
-)
+    "diagnostics": [
+        ("diagnosticsKeep", "Keep model replies and logs"),
+        ("diagnosticsKeepDays", "Keep for"),
+        ("diagnosticsOpenFolder", "Open folder"),
+        ("diagnosticsSettingsExport", "Export"),
+        ("diagnosticsClear", "Clear"),
+    ],
+}
+
+
+@pytest.mark.parametrize("section", FOCUS)
 def test_notification_and_diagnostic_controls_keep_their_names_order_and_focus(
-    section, expected, tmp_path
+    section, tmp_path, qtbot
 ):
+    expected = FOCUS[section]
     application, engine, window, settings, _ = load_main_window()
     settings._store.path = tmp_path / "relay.sqlite3"
     window.setProperty("panelVisible", True)
     window.findChild(QObject, "settingsTabButton").click()
     show_section(window, section)
+    qtbot.waitUntil(lambda: not settings.diagnosticsBusy)
+    assert find_control(window, "diagnosticsNotice").property("activeFocusOnTab") is False
     window.requestActivate()
     find_control(window, "settingsMenu").forceActiveFocus()
     seen = []
     for _ in expected:
         QTest.keyClick(window, Qt.Key_Tab)
         application.processEvents()
-        seen.append(window.activeFocusItem().objectName())
+        focus = window.activeFocusItem()
+        name = QAccessible.queryAccessibleInterface(focus).text(QAccessible.Text.Name)
+        seen.append((focus.objectName(), name))
     assert seen == expected
     engine.deleteLater()
 
