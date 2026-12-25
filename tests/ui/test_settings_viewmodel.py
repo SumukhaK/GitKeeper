@@ -846,6 +846,25 @@ def test_settings_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
     assert saved == []
 
 
+def test_settings_rejects_an_escaped_quote_in_an_unclosed_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    saved = []
+    view_model.repositories_saved.connect(lambda: saved.append(True))
+
+    view_model.addRepository("SumukhaK/Setu-mobile", '"say ""hi')
+    assert view_model.repositoryError == (
+        "A required check starts with a quote that is not closed."
+    )
+    assert path.read_text(encoding="utf-8") == before
+    assert [r["checks"] for r in view_model.repositories] == ["build, test"]
+    assert saved == []
+
+
 def test_setup_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
     path = tmp_path / "config.toml"
     setup = SetupViewModel(path)
@@ -856,6 +875,18 @@ def test_setup_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
     assert setup.error == "A required check starts with a quote that is not closed."
     assert not path.exists()
     assert setup.checks == '"open'
+
+
+def test_setup_rejects_an_escaped_quote_in_an_unclosed_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"say ""hi')
+    setup.save()
+    assert setup.error == "A required check starts with a quote that is not closed."
+    assert not path.exists()
+    assert setup.checks == '"say ""hi'
 
 
 def test_a_quote_inside_a_check_name_is_still_allowed(tmp_path):

@@ -1906,6 +1906,29 @@ def test_a_repository_is_added_edited_and_removed(tmp_path):
     engine.deleteLater()
 
 
+def test_a_repository_with_an_unclosed_quote_keeps_the_typed_checks(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    application, engine, window, settings = open_settings(settings_config=load_config(path))
+    settings._config_path = path
+    show_section(window, "repositories")
+    form = find_control(window, "settingsRepositoryForm")
+    checks = find_control(window, "settingsRepositoryChecksInput")
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
+    checks.setProperty("text", '"say ""hi')
+    click(window, "settingsRepositorySave")
+    message = find_control(window, "settingsRepositoryMessage")
+    assert (form.property("visible"), message.property("text")) == (
+        True,
+        "A required check starts with a quote that is not closed.",
+    )
+    assert checks.property("text") == '"say ""hi'
+    assert path.read_text(encoding="utf-8") == before
+    engine.deleteLater()
+
+
 def test_autopilot_models_section_stays_visible_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
