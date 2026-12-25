@@ -187,12 +187,13 @@ Rectangle {
                         onClicked: root.homeViewModel.setUsagePeriod(parent.today ? "week" : "today")
                     }
                 }
-                Text {
-                    objectName: "usageNote"; text: t["usage.note"]; Layout.fillWidth: true
-                    wrapMode: Text.Wrap; color: theme.dim; font.family: theme.sans
-                    font.pixelSize: 12; Accessible.name: text
-                }
             }
+        }
+
+        Text {
+            objectName: "usageNote"; text: t["usage.note"]; Layout.fillWidth: true
+            wrapMode: Text.Wrap; color: theme.dim; font.family: theme.sans
+            font.pixelSize: 12; Accessible.name: text
         }
 
         RowLayout {
