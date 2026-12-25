@@ -82,7 +82,7 @@ def _check_names(text: str) -> tuple[str, ...]:
         if quoted is not None:
             names.append(quoted.replace('""', '"'))
         else:
-            if plain.startswith('"') and '"' not in plain[1:]:
+            if plain.startswith('"'):
                 raise _checks_unclosed_quote()
             names.append(plain)
     return tuple(name.strip() for name in names if name.strip())
