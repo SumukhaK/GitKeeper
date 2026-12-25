@@ -83,33 +83,25 @@ def test_exe_version_info_names_the_app():
 
 
 def test_version_info_reads_the_version_instead_of_copying_it():
+    text = SPEC.read_text(encoding="utf-8")
     tree = _spec_tree()
-    assert not any(
-        isinstance(node, ast.Constant) and node.value == _project_version()
-        for node in ast.walk(tree)
-    )
-    reads = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "installed_version"
-    ]
-    assert len(reads) == 1
-    assert getattr(reads[0].args[0], "value", None) == "gitkeeper"
-    assigned = next(
-        target.id
-        for node in tree.body
-        if isinstance(node, ast.Assign) and node.value is reads[0]
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    )
+    assert _project_version() not in text
     version = _version_info(tree)
     structs = _string_structs(version)
     assert isinstance(structs["FileVersion"], ast.Name)
     assert isinstance(structs["ProductVersion"], ast.Name)
-    assert structs["FileVersion"].id == assigned
-    assert structs["ProductVersion"].id == assigned
+    assert structs["FileVersion"].id == structs["ProductVersion"].id
+    name = structs["FileVersion"].id
+    statement = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == name for target in node.targets)
+    )
+    expression = ast.fix_missing_locations(ast.Expression(statement.value))
+    assert eval(compile(expression, str(SPEC), "eval"), {"root": ROOT, "tomllib": tomllib}) == (
+        _project_version()
+    )
     fixed = _calls(version, "FixedFileInfo")[0]
     assert isinstance(_keyword(fixed, "filevers"), ast.Name)
     assert isinstance(_keyword(fixed, "prodvers"), ast.Name)

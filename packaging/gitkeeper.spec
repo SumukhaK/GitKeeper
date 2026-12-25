@@ -1,7 +1,22 @@
+import sys
 from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 import PySide6
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo,
+    StringFileInfo,
+    StringStruct,
+    StringTable,
+    VarFileInfo,
+    VarStruct,
+    VSVersionInfo,
+)
 
 root = Path(SPECPATH).parent
 pyside = Path(PySide6.__file__).parent
@@ -15,6 +30,9 @@ assets = root / "src" / "gitkeeper" / "ui" / "assets"
 datas += [(str(picture), "gitkeeper/ui/assets") for picture in assets.glob("*.png")]
 datas += collect_data_files("PySide6", subdir="plugins")
 datas += copy_metadata("gitkeeper")
+
+version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+numbers = tuple(map(int, (version + ".0.0.0").split(".")[:4]))
 
 a = Analysis(
     [str(root / "packaging" / "entry.py")],
@@ -47,6 +65,25 @@ exe = EXE(
     upx=False,
     console=False,
     icon=str(root / "packaging" / "gitkeeper.ico"),
+    version=VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
+        kids=[
+            StringFileInfo(
+                [
+                    StringTable(
+                        "040904B0",
+                        [
+                            StringStruct("FileDescription", "GitKeeper"),
+                            StringStruct("FileVersion", version),
+                            StringStruct("ProductName", "GitKeeper"),
+                            StringStruct("ProductVersion", version),
+                        ],
+                    )
+                ]
+            ),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ],
+    ),
 )
 coll = COLLECT(
     exe,
