@@ -203,7 +203,7 @@ class Composition:
             _log.exception("Could not save why %s stopped", what)
         self._post(f"{what} stopped: {cause}.", problem_id)
 
-    def _report_changes(self, result) -> None:
+    def _report_merges(self, result) -> None:
         """Post the merges a poll noticed, leaving the view models to the UI thread."""
         for _, number in result.merged:
             self._post(merged_line(number))
@@ -230,7 +230,7 @@ class Composition:
             with suppress(OSError):  # Cleaning up must not keep GitKeeper from watching.
                 archive_for(worker_store).prune(datetime.now(timezone.utc))
             self.poller = RelayPoller(
-                self.github, worker_store, self._config, self._clock, self._report_changes
+                self.github, worker_store, self._config, self._clock, self.refresh
             )
             if self._owner:
                 self.poller.set_owner(self._owner)
@@ -241,6 +241,8 @@ class Composition:
                 if self._stop.is_set():
                     break
                 result = self.poller.poll_once()
+                if result.changed:
+                    self._report_merges(result)
                 self._report_poll(recorder, result.error)
                 owner = self._owner or self._config.owner
                 line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
