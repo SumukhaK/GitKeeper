@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, QStandardPaths, QUrl
 from PySide6.QtGui import QAccessible
 from test_diagnostics_page import go
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
-from test_qml_accessibility import click, find_control, show_section
+from test_qml_accessibility import card_around, card_space, click, find_control, show_section
 
 RUN = "20261223T090000-build-issue5-abcdef"
 
@@ -40,6 +40,26 @@ def finish(window):  # noqa: F811
 
 def opened(window, dialog):  # noqa: F811
     return window.findChild(QObject, dialog).property("opened")
+
+
+def test_the_section_stands_on_the_general_card(section):
+    general = card_around(section, "settingsLanguage")
+    card = card_around(section, "diagnosticsKeep")
+    assert card is not None
+    assert (card.property("color").name(), card.property("radius")) == (
+        general.property("color").name(),
+        general.property("radius"),
+    )
+    assert card_space(card) == card_space(general)
+    for name in (
+        "diagnosticsKeep",
+        "diagnosticsKeepDays",
+        "diagnosticsOpenFolder",
+        "diagnosticsSettingsExport",
+        "diagnosticsClear",
+        "diagnosticsNotice",
+    ):
+        assert card_around(section, name) is card
 
 
 def test_the_section_shows_the_choices_and_the_size(section):

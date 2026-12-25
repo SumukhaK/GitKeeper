@@ -32,7 +32,7 @@ from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.relay.state import Phase, PrRecord
-from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
@@ -993,6 +993,57 @@ def test_the_usage_panel_has_one_line_per_meter_and_model():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_the_whole_usage_note_is_read_without_scrolling_at_900_by_620(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    window.resize(900, 620)
+    QTest.qWait(50)
+    body, note = (find_control(window, n) for n in ("quotaBody", "usageNote"))
+    assert body.property("contentY") == 0
+    assert note.isVisible() and not note.property("truncated")
+    assert note.height() == note.property("contentHeight")
+    rect = note.mapRectToScene(note.boundingRect())
+    parent = note.parent()
+    while parent is not None:
+        if parent.property("clip") is True:
+            frame = parent.mapRectToScene(parent.boundingRect())
+            assert frame.contains(rect.topLeft()), (code, parent.objectName())
+            assert frame.contains(rect.bottomRight()), (code, parent.objectName())
+        parent = parent.parent()
+    engine.deleteLater()
+
+
+def test_the_wheel_reaches_home_when_usage_has_many_rows():
+    store = UsageStore()
+    store.usage_since = lambda since: [
+        ModelTotals(f"opencode-go/model{index}", 2, 0, 100, 20, 0, 0, 0, 0.04)
+        for index in range(12)
+    ]
+    application, engine, window, *_ = open_home_quota(home_store=store)
+    window.resize(720, 500)
+    QTest.qWait(50)
+    page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
+    assert body.property("contentHeight") > body.height()
+    assert page.property("contentY") == 0
+    for _ in range(20):
+        point = body.mapToScene(QPointF(body.width() / 2, 10))
+        event = QWheelEvent(
+            point,
+            window.mapToGlobal(point),
+            QPoint(),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        application.sendEvent(window, event)
+        QTest.qWait(20)
+    assert page.property("contentY") > 0
+    engine.deleteLater()
+
+
 def test_a_period_without_runs_offers_the_other_one():
     application, engine, window, *_ = open_home_quota()
     assert find_control(window, "usageEmpty").isVisible() is True
@@ -1700,6 +1751,27 @@ def visible_sections(window):
     return [name for name in names if find_control(window, name).property("visible")]
 
 
+def card_around(window, control_name):
+    """The first card-coloured rounded ancestor of a control, if it has one."""
+    item = find_control(window, control_name)
+    while item is not None:
+        colour = item.property("color")
+        if item.property("radius") == 12 and colour is not None and colour.name() == "#161615":
+            return item
+        item = item.parent()
+    return None
+
+
+def card_space(card):
+    column = card.childItems()[0]
+    return (
+        column.x(),
+        column.y(),
+        card.width() - column.width(),
+        card.property("implicitHeight") - column.property("implicitHeight"),
+    )
+
+
 @pytest.mark.parametrize("section", SETTINGS_SECTIONS)
 def test_each_settings_section_shows_its_own_cards(section):
     updates = SimpleNamespace(mode="source", version="0.1.7")
@@ -1710,6 +1782,67 @@ def test_each_settings_section_shows_its_own_cards(section):
     )
     assert visible_sections(window) == list(SETTINGS_SECTIONS[section])
     assert row.property("current") is True
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("section", "control"),
+    [
+        ("general", "settingsLanguage"),
+        ("repositories", "settingsRepositoryAdd"),
+        ("notifications", "notify.windows"),
+        ("diagnostics", "diagnosticsKeep"),
+    ],
+)
+def test_every_settings_section_stands_on_the_general_card(section, control, tmp_path):
+    application, engine, window, settings, _ = load_main_window()
+    settings._store.path = tmp_path / "relay.sqlite3"
+    window.setProperty("panelVisible", True)
+    window.findChild(QObject, "settingsTabButton").click()
+    show_section(window, section)
+    application.processEvents()
+    general = card_around(window, "settingsLanguage")
+    card = card_around(window, control)
+    assert card is not None, section
+    assert (card.property("color").name(), card.property("radius")) == (
+        general.property("color").name(),
+        general.property("radius"),
+    )
+    assert card_space(card) == card_space(general)
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        ("notifications", ["notify.windows", "notify.limits"]),
+        (
+            "diagnostics",
+            [
+                "diagnosticsKeep",
+                "diagnosticsKeepDays",
+                "diagnosticsOpenFolder",
+                "diagnosticsSettingsExport",
+            ],
+        ),
+    ],
+)
+def test_notification_and_diagnostic_controls_keep_their_names_order_and_focus(
+    section, expected, tmp_path
+):
+    application, engine, window, settings, _ = load_main_window()
+    settings._store.path = tmp_path / "relay.sqlite3"
+    window.setProperty("panelVisible", True)
+    window.findChild(QObject, "settingsTabButton").click()
+    show_section(window, section)
+    window.requestActivate()
+    find_control(window, "settingsMenu").forceActiveFocus()
+    seen = []
+    for _ in expected:
+        QTest.keyClick(window, Qt.Key_Tab)
+        application.processEvents()
+        seen.append(window.activeFocusItem().objectName())
+    assert seen == expected
     engine.deleteLater()
 
 
