@@ -1000,16 +1000,14 @@ def test_the_whole_usage_note_is_read_without_scrolling_at_900_by_620(code):
     window.resize(900, 620)
     QTest.qWait(50)
     body, note = (find_control(window, n) for n in ("quotaBody", "usageNote"))
-    assert body.property("contentY") == 0
-    assert note.isVisible() and not note.property("truncated")
-    assert note.height() == note.property("contentHeight")
+    assert body.property("contentY") == 0 and note.isVisible()
+    assert not note.property("truncated") and note.height() == note.property("contentHeight")
     rect = note.mapRectToScene(note.boundingRect())
     parent = note.parent()
     while parent is not None:
         if parent.property("clip") is True:
             frame = parent.mapRectToScene(parent.boundingRect())
-            assert frame.contains(rect.topLeft()), (code, parent.objectName())
-            assert frame.contains(rect.bottomRight()), (code, parent.objectName())
+            assert frame.contains(rect.topLeft()) and frame.contains(rect.bottomRight())
         parent = parent.parent()
     engine.deleteLater()
 
@@ -1804,10 +1802,8 @@ def test_every_settings_section_stands_on_the_general_card(section, control, tmp
     general = card_around(window, "settingsLanguage")
     card = card_around(window, control)
     assert card is not None, section
-    assert (card.property("color").name(), card.property("radius")) == (
-        general.property("color").name(),
-        general.property("radius"),
-    )
+    assert card.property("color").name() == general.property("color").name()
+    assert card.property("radius") == general.property("radius")
     assert card_space(card) == card_space(general)
     engine.deleteLater()
 

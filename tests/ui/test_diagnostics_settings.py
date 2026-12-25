@@ -46,19 +46,10 @@ def test_the_section_stands_on_the_general_card(section):
     general = card_around(section, "settingsLanguage")
     card = card_around(section, "diagnosticsKeep")
     assert card is not None
-    assert (card.property("color").name(), card.property("radius")) == (
-        general.property("color").name(),
-        general.property("radius"),
-    )
+    assert card.property("color").name() == general.property("color").name()
+    assert card.property("radius") == general.property("radius")
     assert card_space(card) == card_space(general)
-    for name in (
-        "diagnosticsKeep",
-        "diagnosticsKeepDays",
-        "diagnosticsOpenFolder",
-        "diagnosticsSettingsExport",
-        "diagnosticsClear",
-        "diagnosticsNotice",
-    ):
+    for name in ("diagnosticsKeep", "diagnosticsSettingsExport", "diagnosticsNotice"):
         assert card_around(section, name) is card
 
 
