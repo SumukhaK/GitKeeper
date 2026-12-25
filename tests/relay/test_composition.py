@@ -103,9 +103,11 @@ def relay_thread_poller(*results):
 
     class StubPoller:
         polls = []
+        on_change = None
 
         def __init__(self, *args, **kwargs):
             self._on_change = args[-1]
+            StubPoller.on_change = args[-1]
 
         def set_owner(self, owner):
             pass
@@ -133,6 +135,18 @@ def wait_for_polls(app, poller, count):
         app.wake.set()
         QApplication.processEvents()
     assert len(poller.polls) >= count
+
+
+def count_refreshes(monkeypatch, app):
+    counts = []
+    original = app.refresh
+
+    def counted(*args):
+        counts.append(1)
+        return original(*args)
+
+    monkeypatch.setattr(app, "refresh", counted)
+    return counted, counts
 
 
 def test_composition_composes_every_configured_repository(tmp_path):
@@ -1037,6 +1051,64 @@ def test_other_phase_changes_noticed_by_the_relay_loop_add_no_line(relay, monkey
         messages = [entry["message"] for entry in app.home.activity]
 
     assert messages == [*before, "#42 was merged on GitHub"]
+
+
+def test_a_non_merge_relay_change_refreshes_and_adds_no_line(relay, monkeypatch):
+    config, store = relay
+    green = PrRecord(REPO, 19, SHA, Phase.review_needed, 0, 0, None, None)
+    poller = relay_thread_poller(poll_result(changed=(green,)), poll_result())
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        callback, refreshes = count_refreshes(monkeypatch, app)
+        before = [entry["message"] for entry in app.home.activity]
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 3)
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert poller.on_change == callback
+    assert len(refreshes) == len(poller.polls) + 1
+    assert messages == before
+
+
+def test_a_merge_relay_change_refreshes_reports_once_and_looks_up_once(relay, monkeypatch):
+    config, store = relay
+    done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
+    poller = relay_thread_poller(poll_result(changed=(done,), merged=((REPO, 42),)), poll_result())
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        callback, refreshes = count_refreshes(monkeypatch, app)
+        lookups = []
+        monkeypatch.setattr(app.home, "_next_task", lambda: lookups.append(1))
+        before = [entry["message"] for entry in app.home.activity]
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 3)
+        deadline = time.monotonic() + 5
+        while not lookups and time.monotonic() < deadline:
+            QApplication.processEvents()
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert poller.on_change == callback
+    assert len(refreshes) == len(poller.polls) + 1
+    assert messages == [*before, "#42 was merged on GitHub"]
+    assert len(lookups) == 1
 
 
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
