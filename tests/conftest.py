@@ -1,10 +1,15 @@
 import gc
+import os
+import sys
 import threading
 
-import pytest
-from PySide6.QtWidgets import QApplication
+if sys.platform == "win32":
+    os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ["WINDIR"], "Fonts"))
 
-from tests.worker_tracker import WorkerTracker
+import pytest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from tests.worker_tracker import WorkerTracker  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

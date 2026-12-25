@@ -145,6 +145,7 @@ def open_app(monkeypatch, tmp_path, folder) -> tuple[int, list[bool]]:
         opened.append((folder / "gitkeeper.log").is_file())
         return 0
 
+    monkeypatch.setattr(app, "data_dir", lambda: tmp_path)
     monkeypatch.setattr(app, "logs_dir", lambda: folder)
     monkeypatch.setattr(app, "config_path", lambda: tmp_path / "config.toml")
     monkeypatch.setattr(app, "store_path", lambda: tmp_path / "relay.sqlite3")
