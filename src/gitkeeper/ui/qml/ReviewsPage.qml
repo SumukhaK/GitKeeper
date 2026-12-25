@@ -111,6 +111,14 @@ Item {
         else next[root.itemKey(item)] = item.phase
         root.opened = next
     }
+    function statusLine() {
+        if (!reviewsViewModel) return ""
+        var status = reviewsViewModel.autopilotStatus
+        if ((root.onItsWay.number || 0) > 0 && !reviewsViewModel.liveReviewer.kind)
+            status = t["reviews.building"].replace("{n}", root.onItsWay.number)
+        return t["reviews.autopilotState"].replace("{state}",
+            autopilotBar.paused ? t["reviews.statePaused"] : t["reviews.stateOn"]) + " · " + status
+    }
     function chipText(item) {
         if (item.owner === "you") return t["phase." + item.phase]
         if (item.owner === "running")
@@ -147,9 +155,7 @@ Item {
             Text {
                 objectName: "autopilotStatusText"
                 Layout.fillWidth: true
-                text: reviewsViewModel ? t["reviews.autopilotState"].replace("{state}",
-                    autopilotBar.paused ? t["reviews.statePaused"] : t["reviews.stateOn"])
-                    + " · " + reviewsViewModel.autopilotStatus : ""
+                text: root.statusLine()
                 textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
                 color: theme.text; font.pixelSize: 12
             }
