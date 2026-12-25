@@ -175,8 +175,8 @@ def test_a_row_that_a_model_works_on_has_no_more(page, monkeypatch):
     assert find_control(window, "reviewPacket40Button").property("visible") is False
 
 
-def start_build(window, number=894):
-    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu", number, "Pair by QR")
+def start_build(window):
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu", 894, "Pair by QR")
     window._home_view_model.followRun()
     QTest.qWait(50)
 
