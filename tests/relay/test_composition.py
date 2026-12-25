@@ -936,9 +936,7 @@ def test_a_merge_clicked_during_a_poll_is_logged_once_and_stays_done(relay):
 def test_a_merge_noticed_by_the_relay_loop_is_written_once(relay, monkeypatch):
     config, store = relay
     done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
-    poller = relay_thread_poller(
-        poll_result(changed=(done,), merged=((REPO, 42),)), poll_result()
-    )
+    poller = relay_thread_poller(poll_result(changed=(done,), merged=((REPO, 42),)), poll_result())
     with closing(
         compose(
             config,
@@ -961,9 +959,7 @@ def test_a_merge_noticed_by_the_relay_loop_looks_up_the_next_task(relay, monkeyp
     config, store = relay
     looked = threading.Event()
     done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
-    poller = relay_thread_poller(
-        poll_result(changed=(done,), merged=((REPO, 42),)), poll_result()
-    )
+    poller = relay_thread_poller(poll_result(changed=(done,), merged=((REPO, 42),)), poll_result())
     with closing(
         compose(
             config,

@@ -208,7 +208,9 @@ class Composition:
         for _, number in result.merged:
             self._post(merged_line(number))
         if result.merged:
-            QMetaObject.invokeMethod(self.home, "reloadNextTask", Qt.ConnectionType.QueuedConnection)
+            QMetaObject.invokeMethod(
+                self.home, "reloadNextTask", Qt.ConnectionType.QueuedConnection
+            )
 
     def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
         problem_id = 0
