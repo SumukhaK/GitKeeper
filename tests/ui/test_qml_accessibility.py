@@ -254,10 +254,28 @@ def test_the_walk_keeps_its_script_and_kitsune_stays_whole_when_motion_stops():
         for child in roam.findChildren(QObject)
     ]
     assert [duration for duration, _ in script if duration] == [
-        2400, 600, 2000, 600, 1400, 900, 2600, 500, 2600, 1200
+        2400,
+        600,
+        2000,
+        600,
+        1400,
+        900,
+        2600,
+        500,
+        2600,
+        1200,
     ]
     assert [value for _, value in script if value] == [
-        "walk", "sniff", "trot", "sniff", "run", "sit", "walk", "sniff", "trot", "sit"
+        "walk",
+        "sniff",
+        "trot",
+        "sniff",
+        "run",
+        "sit",
+        "walk",
+        "sniff",
+        "trot",
+        "sit",
     ]
 
     settings.set_motion_preference("reduced")
