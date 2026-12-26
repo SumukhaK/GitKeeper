@@ -10,6 +10,7 @@ without any network access.
 from __future__ import annotations
 
 import base64
+import io
 import json
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
@@ -425,6 +426,70 @@ def test_http_status_translation(status, error_type, message):
 
     assert type(info.value) is error_type
     assert str(info.value) == message
+
+
+def _forbidden(headers=None, body=b""):
+    return HTTPError(f"{API}/x?access_token={TOKEN}", 403, "boom", headers or {}, io.BytesIO(body))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _forbidden({"x-ratelimit-remaining": "0"}),
+        _forbidden({"Retry-After": "60"}),
+        _forbidden(body=b'{"message": "You have exceeded a secondary Rate Limit. leak"}'),
+        _http_error(429),
+    ],
+    ids=["nothing-remaining", "retry-after", "body-says-so", "429"],
+)
+def test_a_rate_limit_is_unavailable_and_not_a_sign_in_problem(error):
+    client, opener = _client(error)
+
+    with pytest.raises(GitHubUnavailable) as info:
+        client.list_open_pull_requests(REPOSITORY)
+
+    assert (str(info.value), info.value.cause) == (UNAVAILABLE_MESSAGE, "rate limit")
+    assert info.value.__cause__ is None
+    assert "leak" not in repr(vars(info.value)) and TOKEN not in repr(vars(info.value))
+    assert len(opener.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "cause"),
+    [
+        (_http_error(401), "HTTP 401"),
+        (_http_error(403), "HTTP 403"),
+        (_forbidden({"x-ratelimit-remaining": "12"}, b"Resource not accessible"), "HTTP 403"),
+        (_forbidden(body=b" " * 70_000 + b"rate limit"), "HTTP 403"),
+    ],
+    ids=["401", "403", "403-with-requests-left", "403-text-past-the-read-limit"],
+)
+def test_a_refused_sign_in_keeps_its_status_as_the_cause(error, cause):
+    client, _ = _client(error)
+
+    with pytest.raises(GitHubAuthorizationError) as info:
+        client.list_open_pull_requests(REPOSITORY)
+
+    assert (str(info.value), info.value.cause) == (AUTHORIZATION_MESSAGE, cause)
+
+
+def test_an_unreadable_403_body_is_still_a_refusal():
+    error = _forbidden()
+    error.read = lambda size: (_ for _ in ()).throw(ConnectionResetError("reset"))
+    client, _ = _client(error)
+
+    with pytest.raises(GitHubAuthorizationError) as info:
+        client.list_open_pull_requests(REPOSITORY)
+
+    assert info.value.cause == "HTTP 403"
+
+
+@pytest.mark.parametrize("error_type", [GitHubAuthorizationError, GitHubUnavailable])
+def test_an_error_takes_only_a_cause_from_the_fixed_list(error_type):
+    assert (error_type().cause, error_type("rate limit").cause) == ("", "rate limit")
+    with pytest.raises(ValueError) as info:
+        error_type(f"token {TOKEN}")
+    assert TOKEN not in str(info.value)
 
 
 @pytest.mark.parametrize(

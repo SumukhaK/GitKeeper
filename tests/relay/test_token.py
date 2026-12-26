@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gitkeeper.queue.errors import ErrorCategory, GitHubAuthorizationError
+from gitkeeper.queue.errors import ErrorCategory, GitHubAuthorizationError, GitHubUnavailable
 from gitkeeper.relay.token import (
     GitHubCliMissing,
     connection_status,
@@ -83,15 +83,6 @@ def test_provider_reads_a_fresh_token_for_every_invocation() -> None:
             ),
             id="nonzero-exit",
         ),
-        pytest.param(
-            subprocess.TimeoutExpired(
-                _COMMAND,
-                10,
-                output=_STDOUT_SECRET,
-                stderr=_STDERR_SECRET,
-            ),
-            id="timeout",
-        ),
         pytest.param(_success(""), id="empty-stdout"),
         pytest.param(_success(" \n\t"), id="whitespace-stdout"),
     ],
@@ -111,6 +102,34 @@ def test_provider_raises_redacted_authorization_error_for_every_failure(
     assert _STDERR_SECRET not in repr(error)
     assert error.__cause__ is None
     assert error.__context__ is None
+
+
+def test_a_gh_timeout_is_unavailable_and_leaks_nothing() -> None:
+    timeout = subprocess.TimeoutExpired(_COMMAND, 10, output=_STDOUT_SECRET, stderr=_STDERR_SECRET)
+
+    with pytest.raises(GitHubUnavailable) as raised:
+        gh_token_provider(run=FakeRun([timeout]))()
+
+    error = raised.value
+    assert (str(error), error.cause) == ("GitHub is unavailable.", "gh timed out")
+    assert _STDOUT_SECRET not in repr(vars(error)) and _STDERR_SECRET not in repr(vars(error))
+    assert error.__cause__ is None
+    assert error.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("outcome", "cause"),
+    [
+        (FileNotFoundError("gh"), "gh not found"),
+        (subprocess.CalledProcessError(1, _COMMAND, stderr=_STDERR_SECRET), "gh failed"),
+        (_success(" \n"), "no token"),
+    ],
+)
+def test_a_missing_token_says_which_way_gh_failed(outcome: object, cause: str) -> None:
+    with pytest.raises(GitHubAuthorizationError) as raised:
+        gh_token_provider(run=FakeRun([outcome]))()
+
+    assert raised.value.cause == cause
 
 
 _GH_USER = ["gh", "api", "user", "--jq", ".login"]
