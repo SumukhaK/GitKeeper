@@ -659,36 +659,15 @@ def _packet_for(diff, contents):
 
 def test_pr_909_import_above_the_diffs_first_line_is_in_the_packet():
     path = "tests/test_package_data.py"
-    whole = "\n".join(
-        (
-            "import ast",
-            "import sys",
-            "",
-            "if sys.version_info >= (3, 11):",
-            "    import tomllib",
-            "else:",
-            "    import tomli as tomllib",
-            "",
-            "def test_package_data():",
-            "    assert tomllib.loads('[a]')",
-            "",
-            "def test_spec():",
-            "    assert True",
-        )
+    whole = (
+        "import ast\nimport sys\n\nif sys.version_info >= (3, 11):\n    import tomllib\n"
+        "else:\n    import tomli as tomllib\n\ndef test_package_data():\n"
+        "    assert tomllib.loads('[a]')\n\ndef test_spec():\n    assert True"
     )
-    diff = "\n".join(
-        (
-            f"diff --git a/{path} b/{path}",
-            f"--- a/{path}",
-            f"+++ b/{path}",
-            "@@ -10,2 +10,4 @@ def test_package_data():",
-            "     assert tomllib.loads('[a]')",
-            "+",
-            "+def test_spec():",
-            "+    assert True",
-        )
+    diff = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n" + (
+        "@@ -10,2 +10,4 @@ def test_package_data():\n     assert tomllib.loads('[a]')\n"
+        "+\n+def test_spec():\n+    assert True"
     )
-
     relay, packet = _packet_for(diff, {path: whole})
 
     assert f"### {path}\n```\n{whole}\n```" in packet
@@ -698,34 +677,18 @@ def test_pr_909_import_above_the_diffs_first_line_is_in_the_packet():
 
 def test_pr_912_caller_below_the_changed_function_is_in_the_packet():
     path = "src/gitkeeper/ui/viewmodels/settings.py"
-    whole = "\n".join(
-        (
-            "def _check_names(text: str) -> tuple[str, ...]:",
-            "    if not _closes_quote(text):",
-            "        raise ConfigError('unclosed quote')",
-            "    return tuple(text.split(','))",
-            "",
-            "def _checks_text(names: tuple[str, ...]) -> str:",
-            "    return ', '.join(_check_names(name)[0] for name in names)",
-            "",
-            "def checks():",
-            "    return _checks_text(('Build, \"fast\" tests',))",
-        )
+    whole = (
+        "def _check_names(text: str) -> tuple[str, ...]:\n    if not _closes_quote(text):\n"
+        "        raise ConfigError('unclosed quote')\n    return tuple(text.split(','))\n\n"
+        "def _checks_text(names: tuple[str, ...]) -> str:\n"
+        "    return ', '.join(_check_names(name)[0] for name in names)\n\n"
+        "def checks():\n    return _checks_text(('Build, \"fast\" tests',))"
     )
-    diff = "\n".join(
-        (
-            f"diff --git a/{path} b/{path}",
-            f"--- a/{path}",
-            f"+++ b/{path}",
-            "@@ -1,4 +1,4 @@",
-            " def _check_names(text: str) -> tuple[str, ...]:",
-            "-    return tuple(text.split(','))",
-            "+    if not _closes_quote(text):",
-            "+        raise ConfigError('unclosed quote')",
-            "+    return tuple(text.split(','))",
-        )
+    diff = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n" + (
+        "@@ -1,4 +1,4 @@\n def _check_names(text: str) -> tuple[str, ...]:\n"
+        "-    return tuple(text.split(','))\n+    if not _closes_quote(text):\n"
+        "+        raise ConfigError('unclosed quote')\n+    return tuple(text.split(','))"
     )
-
     relay, packet = _packet_for(diff, {path: whole})
 
     assert f"### {path}\n```\n{whole}\n```" in packet

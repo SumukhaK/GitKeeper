@@ -61,6 +61,58 @@ FOLLOW-UPS:
 Follow-ups do not block. If only follow-ups are left, approve. Do not repeat a follow-up an \
 earlier review already noted."""
 
+_CHANGED_FILES_RULES = """Every file this pull request adds or changes, read whole at the head \
+commit above, not at the branch. Look here before saying that something is missing. When a \
+function now behaves differently or can raise an error, check every use of it shown here. For a \
+file named as not shown, say that you could not check it instead of asking for a change on a \
+guess."""
+
+_NOT_SHOWN_NOTE = "Not shown (too large, not text, or GitHub could not give it at this commit):"
+_DIFF_HEADER = re.compile(r"diff --git a/(.+) b/(.+)")
+
+
+def changed_file_paths(diff: str) -> tuple[str, ...]:
+    """New paths of files the diff adds or changes, in diff order; deleted files left out."""
+    blocks: list[list[str]] = []
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            blocks.append([line])
+        elif blocks:
+            blocks[-1].append(line)
+    paths = []
+    for block in blocks:
+        match = _DIFF_HEADER.fullmatch(block[0])
+        if match and not any(line.startswith("deleted file mode ") for line in block):
+            paths.append(match[2])
+    return tuple(dict.fromkeys(paths))
+
+
+def _not_shown_note(paths: list[str]) -> str:
+    return _NOT_SHOWN_NOTE + "".join(f"\n- `{path}`" for path in paths)
+
+
+def _changed_files_section(
+    files: tuple[tuple[str, str | None], ...], max_file_chars: int, max_section_chars: int
+) -> str:
+    ordered = [entry for entry in files if "tests" not in entry[0].split("/")[:-1]]
+    ordered += [entry for entry in files if "tests" in entry[0].split("/")[:-1]]
+    head = f"## Changed files in full\n{_CHANGED_FILES_RULES}"
+    reserve = len(_not_shown_note([path for path, _ in ordered])) + 2
+    blocks: list[str] = []
+    not_shown: list[str] = []
+    for path, text in ordered:
+        if text is not None and len(text) <= max_file_chars:
+            fence = _fence_for(text)
+            block = f"### {path}\n{fence}\n{text}\n{fence}"
+            if len("\n\n".join([head, *blocks, block])) + reserve <= max_section_chars:
+                blocks.append(block)
+                continue
+        not_shown.append(path)
+    parts = [head, *blocks]
+    if not_shown:
+        parts.append(_not_shown_note(not_shown))
+    return "\n\n".join(parts)
+
 
 def _issue_section(issue: PacketIssue | None) -> str:
     if issue is None:
@@ -150,7 +202,10 @@ def build_review_packet(
     diff: str,
     earlier_reviews: tuple[EarlierReview, ...] = (),
     fix_changes: FixChanges | None = None,
+    changed_files: tuple[tuple[str, str | None], ...] = (),
     max_diff_chars: int = 60_000,
+    max_file_chars: int = 40_000,
+    max_section_chars: int = 80_000,
 ) -> str:
     """Insert or append the review packet without fetching or altering source data.
 
@@ -166,7 +221,8 @@ def build_review_packet(
     diff_text = _diff_block("Diff", shown_diff)
     if truncation_notice is not None:
         diff_text += f"\n{truncation_notice}"
-    sections = [issue_text, pr_text, checks_text, earlier_text, diff_text]
+    files_text = _changed_files_section(changed_files, max_file_chars, max_section_chars)
+    sections = [issue_text, pr_text, checks_text, earlier_text, files_text, diff_text]
     if (
         fix_changes is not None
         and fix_changes.diff.strip()

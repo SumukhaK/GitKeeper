@@ -77,6 +77,9 @@ class FakeGitHub:
         self.diffs.append((base_sha, head_sha))
         return "diff --git a/x b/x\n+x\n"
 
+    def read_file_at(self, repository, path, sha):
+        return "x\n"
+
     def get_pr_comments(self, repository, number):
         return ()
 

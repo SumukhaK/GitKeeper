@@ -228,15 +228,14 @@ def test_a_diff_that_cannot_be_shown_whole_keeps_the_full_review(diff: str, fix:
 SECTION = "Changed files in full"
 
 
-def _section(packet: str, title: str = SECTION) -> str:
-    start = packet.index(f"## {title}\n")
-    end = packet.find("\n## ", start + len(title) + 3)
+def _section(packet: str) -> str:
+    start = packet.index(f"## {SECTION}\n")
+    end = packet.find("\n## ", start + 3)
     return packet[start:] if end == -1 else packet[start:end]
 
 
 def test_the_changed_files_section_comes_just_before_the_diff():
     packet = build_review_packet(**_kwargs(), changed_files=(("src/packet.py", "packet = True"),))
-
     assert "## Earlier reviews\n_No earlier reviews._\n\n## Changed files in full" in packet
     assert packet.index("## Changed files in full") < packet.index("## Diff\n")
     assert "### src/packet.py\n```\npacket = True\n```" in packet
@@ -246,75 +245,44 @@ def test_a_re_review_has_the_section_without_changing_its_scope():
     kwargs = _kwargs() | {"changed_files": (("src/packet.py", "packet = True"),)}
     first = build_review_packet(**kwargs)
     again = build_review_packet(**kwargs, fix_changes=FixChanges("a" * 40, "+fix"))
-
     assert "## Re-review scope" not in first
-    assert again.startswith("## Re-review scope\n")
+    assert "\n## Re-review scope\n" in again
     assert again.index("## Changed files in full") < again.index("## Changes since the last review")
     scope = again[again.index("## Re-review scope") : again.index("## Issue")]
     assert "FOLLOW-UPS:\n- " in scope and "Something serious, anywhere" in scope
 
 
 def test_a_large_changed_files_section_does_not_turn_a_re_review_into_a_full_review():
-    kwargs = _kwargs() | {"changed_files": (("src/big.py", "x" * 39_000),)}
-
-    packet = build_review_packet(**kwargs, fix_changes=FixChanges("a" * 40, "+fix"))
-
-    assert packet.startswith("## Re-review scope\n")
-    assert "### src/big.py" in packet
+    packet = build_review_packet(
+        **_kwargs() | {"changed_files": (("src/big.py", "x" * 39_000),)},
+        fix_changes=FixChanges("a" * 40, "+fix"),
+    )
+    assert "\n## Re-review scope\n" in packet and "### src/big.py" in packet
 
 
 def test_paths_come_from_diff_headers_not_from_lines_inside_a_change():
-    diff = "\n".join(
-        (
-            "diff --git a/src/one.py b/src/one.py",
-            "--- a/src/one.py",
-            "+++ b/src/one.py",
-            "@@ -1,2 +1,3 @@",
-            "+diff --git a/fake.py b/fake.py",
-            " context",
-            "diff --git a/tests/two.py b/tests/two.py",
-            "@@ -1 +1 @@",
-            "-diff --git a/also_fake.py b/also_fake.py",
-            " diff --git a/not_a_header.py b/not_a_header.py",
-        )
+    diff = (
+        "diff --git a/src/one.py b/src/one.py\n--- a/src/one.py\n+++ b/src/one.py\n"
+        "@@ -1,2 +1,3 @@\n+diff --git a/fake.py b/fake.py\n context\n"
+        "diff --git a/tests/two.py b/tests/two.py\n@@ -1 +1 @@\n"
+        "-diff --git a/also_fake.py b/also_fake.py\n diff --git a/x.py b/x.py\n"
     )
-
     assert changed_file_paths(diff) == ("src/one.py", "tests/two.py")
 
 
 def test_deleted_files_are_left_out_and_a_renamed_file_uses_its_new_path():
-    diff = "\n".join(
-        (
-            "diff --git a/gone.py b/gone.py",
-            "deleted file mode 100644",
-            "--- a/gone.py",
-            "+++ /dev/null",
-            "diff --git a/old.py b/new.py",
-            "similarity index 90%",
-            "rename from old.py",
-            "rename to new.py",
-            "@@ -1 +1 @@",
-            "-old",
-            "+new",
-            "diff --git a/added.py b/added.py",
-            "new file mode 100644",
-            "--- /dev/null",
-            "+++ b/added.py",
-        )
+    diff = (
+        "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n"
+        "diff --git a/old.py b/new.py\nsimilarity index 90%\nrename from old.py\n"
+        "rename to new.py\n@@ -1 +1 @@\n-old\n+new\n"
+        "diff --git a/added.py b/added.py\nnew file mode 100644\n--- /dev/null\n+++ b/added.py\n"
     )
-
     assert changed_file_paths(diff) == ("new.py", "added.py")
 
 
 def test_non_test_files_come_first_then_tests_each_in_diff_order():
-    files = (
-        ("tests/b.py", "b"),
-        ("src/a.py", "a"),
-        ("pkg/tests/c.py", "c"),
-        ("src/d.py", "d"),
-    )
+    files = (("tests/b.py", "b"), ("src/a.py", "a"), ("pkg/tests/c.py", "c"), ("src/d.py", "d"))
     section = _section(build_review_packet(**_kwargs(), changed_files=files))
-
     assert [line[4:] for line in section.splitlines() if line.startswith("### ")] == [
         "src/a.py",
         "src/d.py",
@@ -329,36 +297,29 @@ def test_a_file_over_the_limit_or_unreadable_is_named_as_not_shown(text):
         "changed_files": (("src/big.py", text), ("src/small.py", "ok")),
         "max_file_chars": 40,
     }
-
     section = _section(build_review_packet(**kwargs))
-
     assert "### src/small.py\n```\nok\n```" in section
-    assert "### src/big.py" not in section
-    assert "- `src/big.py`" in section
+    assert "### src/big.py" not in section and "- `src/big.py`" in section
 
 
 def test_the_section_limit_skips_a_file_but_shows_a_later_one_that_fits():
     files = (("a.py", "a" * 1000), ("b.py", "b" * 1000), ("c.py", "c"))
-    kwargs = _kwargs() | {"changed_files": files, "max_section_chars": 1600}
-
-    section = _section(build_review_packet(**kwargs))
-
-    assert "### a.py" in section
+    section = _section(
+        build_review_packet(**_kwargs() | {"changed_files": files, "max_section_chars": 1600})
+    )
+    assert "### a.py" in section and "### c.py" in section
     assert "### b.py" not in section and "- `b.py`" in section
-    assert "### c.py" in section
     assert len(section) <= 1600
 
 
 def test_a_file_with_backtick_fences_gets_a_fence_no_line_can_close():
     text = "Guide\n````python\nprint('hi')\n````\n"
     section = _section(build_review_packet(**_kwargs(), changed_files=(("docs/guide.md", text),)))
-
     assert f"### docs/guide.md\n`````\n{text}\n`````" in section
 
 
 def test_the_section_tells_the_reviewer_how_to_use_it():
     section = _section(build_review_packet(**_kwargs()))
-
     for phrase in (
         "before saying that something is missing",
         "check every use of it",

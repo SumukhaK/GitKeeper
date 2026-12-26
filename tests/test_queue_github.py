@@ -972,9 +972,7 @@ def test_read_file_at_reads_the_whole_file_at_the_pinned_head(path, quoted):
     client, opener = _client(_Response(_file_payload(b"import tomllib\n")))
 
     assert client.read_file_at(REPOSITORY, path, HEAD_SHA) == "import tomllib\n"
-    assert opener.calls[0]["url"] == (
-        f"{API}/repos/{REPOSITORY}/contents/{quoted}?ref={HEAD_SHA}"
-    )
+    assert opener.calls[0]["url"] == (f"{API}/repos/{REPOSITORY}/contents/{quoted}?ref={HEAD_SHA}")
 
 
 @pytest.mark.parametrize(
