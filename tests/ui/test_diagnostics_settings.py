@@ -2,6 +2,7 @@
 
 import time
 import zipfile
+from datetime import datetime, timezone
 
 import pytest
 from PySide6.QtCore import QObject, QStandardPaths, QUrl
@@ -10,7 +11,7 @@ from test_diagnostics_page import go
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
 from test_qml_accessibility import assert_same_card, card_around, click, find_control, show_section
 
-RUN = "20261223T090000-build-issue5-abcdef"
+RUN = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-build-issue5-abcdef"
 
 
 @pytest.fixture
