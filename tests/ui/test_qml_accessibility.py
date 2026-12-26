@@ -219,6 +219,7 @@ def test_the_headline_plate_covers_kitsune_from_ears_to_feet(fraction):
 
     assert fox.property("z") < plate.property("z")
     assert plate.property("color").name() == window.property("color").name()
+    assert plate.property("radius") == 0
     assert plate_box.top() <= fox_box.top()
     assert plate_box.bottom() >= fox_box.bottom()
     engine.deleteLater()
