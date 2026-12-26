@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.config import data_dir
 from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.store import RelayStore
@@ -102,6 +103,8 @@ class ProblemRecorder:
         code = otherwise if code == "unknown" else code
         summary = self._text(explain(code).title_key)
         detail = redact("".join(traceback.format_exception(error)) if error else reason)
+        if isinstance(error, QueueError) and error.cause:
+            detail = f"{detail.rstrip()}\nCause: {error.cause}"
         level = logging.WARNING if severity == "warning" else logging.ERROR
         _log.log(level, "%s: %s", source, summary)
         try:

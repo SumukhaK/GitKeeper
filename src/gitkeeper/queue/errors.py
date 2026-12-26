@@ -28,10 +28,25 @@ _ERROR_MESSAGES = {
 }
 
 
+# Fixed words only, so that no text from GitHub or gh can reach an error or a log.
+_CAUSES = frozenset(
+    {
+        "HTTP 401",
+        "HTTP 403",
+        "rate limit",
+        "gh timed out",
+        "gh failed",
+        "gh not found",
+        "no token",
+    }
+)
+
+
 class QueueError(Exception):
     """A typed exception carrying only a fixed operational category."""
 
     category: ErrorCategory
+    cause = ""
 
     def __init__(self, category: ErrorCategory) -> None:
         if not isinstance(category, ErrorCategory):
@@ -54,18 +69,22 @@ class SchemaMismatch(StorageUnavailable):
         QueueError.__init__(self, self.category)
 
 
-class GitHubUnavailable(QueueError):
+class _CausedError(QueueError):
+    """A failure that can say what was behind it, in words from the fixed list."""
+
+    def __init__(self, cause: str = "") -> None:
+        if cause and cause not in _CAUSES:
+            raise ValueError("Queue errors take only a cause from the fixed list.")
+        self.cause = cause
+        super().__init__(self.category)
+
+
+class GitHubUnavailable(_CausedError):
     category = ErrorCategory.github_unavailable
 
-    def __init__(self) -> None:
-        super().__init__(self.category)
 
-
-class GitHubAuthorizationError(QueueError):
+class GitHubAuthorizationError(_CausedError):
     category = ErrorCategory.github_authorization
-
-    def __init__(self) -> None:
-        super().__init__(self.category)
 
 
 class GitHubResponseError(QueueError):
