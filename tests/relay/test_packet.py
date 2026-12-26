@@ -312,6 +312,16 @@ def test_the_section_limit_skips_a_file_but_shows_a_later_one_that_fits():
     assert len(section) <= 1600
 
 
+def test_a_section_limit_near_the_content_size_shows_both_files_without_a_note():
+    files = (("a.py", "a" * 100), ("b.py", "b" * 100))
+    section = _section(
+        build_review_packet(**_kwargs() | {"changed_files": files, "max_section_chars": 650})
+    )
+    assert "### a.py" in section and "### b.py" in section
+    assert "Not shown" not in section
+    assert len(section) <= 650
+
+
 def test_a_file_with_backtick_fences_gets_a_fence_no_line_can_close():
     text = "Guide\n````python\nprint('hi')\n````\n"
     section = _section(build_review_packet(**_kwargs(), changed_files=(("docs/guide.md", text),)))
