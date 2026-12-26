@@ -97,21 +97,25 @@ def _changed_files_section(
     ordered = [entry for entry in files if "tests" not in entry[0].split("/")[:-1]]
     ordered += [entry for entry in files if "tests" in entry[0].split("/")[:-1]]
     head = f"## Changed files in full\n{_CHANGED_FILES_RULES}"
-    reserve = len(_not_shown_note([path for path, _ in ordered])) + 2
-    blocks: list[str] = []
-    not_shown: list[str] = []
+    shown: list[tuple[str, str]] = []
+    omitted: set[str] = set()
+
+    def render() -> str:
+        parts = [head, *(block for _, block in shown)]
+        not_shown = [path for path, _ in ordered if path in omitted]
+        if not_shown:
+            parts.append(_not_shown_note(not_shown))
+        return "\n\n".join(parts)
+
     for path, text in ordered:
-        if text is not None and len(text) <= max_file_chars:
+        if text is None or len(text) > max_file_chars:
+            omitted.add(path)
+        else:
             fence = _fence_for(text)
-            block = f"### {path}\n{fence}\n{text}\n{fence}"
-            if len("\n\n".join([head, *blocks, block])) + reserve <= max_section_chars:
-                blocks.append(block)
-                continue
-        not_shown.append(path)
-    parts = [head, *blocks]
-    if not_shown:
-        parts.append(_not_shown_note(not_shown))
-    return "\n\n".join(parts)
+            shown.append((path, f"### {path}\n{fence}\n{text}\n{fence}"))
+        while shown and len(render()) > max_section_chars:
+            omitted.add(shown.pop()[0])
+    return render()
 
 
 def _issue_section(issue: PacketIssue | None) -> str:
