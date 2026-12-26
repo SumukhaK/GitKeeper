@@ -118,10 +118,9 @@ Flickable {
                     z: 2
                     x: 100
                     width: Math.min(statusStage.width - x, homeStatus.width + 36)
-                    height: 48
+                    height: statusStage.height
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.canvas
-                    radius: theme.radiusSmall
                 }
 
                 Row {
