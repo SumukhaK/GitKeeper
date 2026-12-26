@@ -646,3 +646,70 @@ def test_the_ci_fix_prompt_leaves_out_runner_deprecation_annotations():
 
     assert "- .github:105 579 changed lines; the limit is 400." in prompt
     assert "Node.js" not in prompt
+
+
+def _packet_for(diff, contents):
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.pr.base_sha = BASE
+    relay.get_commit_diff.return_value = diff
+    relay.read_file_at.side_effect = lambda repo, path, sha: contents[path]
+    return relay, actions.review_packet(REPO, 56)
+
+
+def test_pr_909_import_above_the_diffs_first_line_is_in_the_packet():
+    path = "tests/test_package_data.py"
+    whole = (
+        "import ast\nimport sys\n\nif sys.version_info >= (3, 11):\n    import tomllib\n"
+        "else:\n    import tomli as tomllib\n\ndef test_package_data():\n"
+        "    assert tomllib.loads('[a]')\n\ndef test_spec():\n    assert True"
+    )
+    diff = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n" + (
+        "@@ -10,2 +10,4 @@ def test_package_data():\n     assert tomllib.loads('[a]')\n"
+        "+\n+def test_spec():\n+    assert True"
+    )
+    relay, packet = _packet_for(diff, {path: whole})
+
+    assert f"### {path}\n```\n{whole}\n```" in packet
+    assert "import tomli as tomllib" in packet
+    relay.read_file_at.assert_called_once_with(REPO, path, HEAD)
+
+
+def test_pr_912_caller_below_the_changed_function_is_in_the_packet():
+    path = "src/gitkeeper/ui/viewmodels/settings.py"
+    whole = (
+        "def _check_names(text: str) -> tuple[str, ...]:\n    if not _closes_quote(text):\n"
+        "        raise ConfigError('unclosed quote')\n    return tuple(text.split(','))\n\n"
+        "def _checks_text(names: tuple[str, ...]) -> str:\n"
+        "    return ', '.join(_check_names(name)[0] for name in names)\n\n"
+        "def checks():\n    return _checks_text(('Build, \"fast\" tests',))"
+    )
+    diff = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n" + (
+        "@@ -1,4 +1,4 @@\n def _check_names(text: str) -> tuple[str, ...]:\n"
+        "-    return tuple(text.split(','))\n+    if not _closes_quote(text):\n"
+        "+        raise ConfigError('unclosed quote')\n+    return tuple(text.split(','))"
+    )
+    relay, packet = _packet_for(diff, {path: whole})
+
+    assert f"### {path}\n```\n{whole}\n```" in packet
+    assert "def _checks_text(names" in packet
+    relay.read_file_at.assert_called_once_with(REPO, path, HEAD)
+
+
+def test_a_changed_file_github_cannot_give_does_not_stop_the_review():
+    relay, actions = make(required=())
+    relay.pr.configure_mock(number=56, title="Fox", body="", url="", linked_issue=None)
+    relay.get_commit_diff.return_value = (
+        "diff --git a/gone.py b/gone.py\n--- a/gone.py\n+++ b/gone.py\n@@ -1 +1 @@\n+x"
+    )
+    relay.read_file_at.return_value = None
+
+    packet = actions.review_packet(REPO, 56)
+
+    assert "- `gone.py`" in packet and "## Diff" in packet
+    relay.read_file_at.assert_called_once_with(REPO, "gone.py", HEAD)
+
+
+def test_a_re_review_packet_has_the_changed_files_section_too(reviewed):
+    assert "## Changed files in full" in reviewed.first
+    assert "## Changed files in full" in reviewed.actions.review_packet(REPO, 56)

@@ -15,6 +15,7 @@ from gitkeeper.relay.packet import (
     PacketIssue,
     PacketPr,
     build_review_packet,
+    changed_file_paths,
     earlier_asks,
 )
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
@@ -135,14 +136,20 @@ class RelayActions:
             results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         earlier_reviews = self._earlier_reviews(repository, pr_number)
+        diff = self.github.get_commit_diff(repository, pr.base_sha, head_sha)
+        changed_files = tuple(
+            (path, self.github.read_file_at(repository, path, head_sha))
+            for path in changed_file_paths(diff)
+        )
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
             pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
-            diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
+            diff=diff,
             earlier_reviews=earlier_reviews,
             fix_changes=self._fix_changes(record),
+            changed_files=changed_files,
         )
         self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))

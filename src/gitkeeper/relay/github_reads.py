@@ -108,6 +108,28 @@ class GitHubReads:
         except UnicodeDecodeError:
             raise GitHubResponseError() from None
 
+    def read_file_at(self, repository: str, path: str, sha: str) -> str | None:
+        """A whole text file at a commit, or None when GitHub can't give it as text."""
+        if _SHA_PATTERN.fullmatch(sha) is None:
+            return None
+        url = f"{self._repository_url(repository)}/contents/{quote(path, safe='/')}?ref={sha}"
+        try:
+            payload, _ = self._get(url, not_found_is_missing=True)
+        except GitHubResponseError:
+            return None
+        if not isinstance(payload, Mapping) or (payload.get("type"), payload.get("encoding")) != (
+            "file",
+            "base64",
+        ):
+            return None
+        content = payload.get("content")
+        if not isinstance(content, str):
+            return None
+        try:
+            return base64.b64decode("".join(content.split()), validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+
     def adds_to(self, repository: str, base_sha: str, head_sha: str) -> bool:
         """Whether head_sha is base_sha plus new commits, with nothing of base_sha dropped."""
         if any(_SHA_PATTERN.fullmatch(sha) is None for sha in (base_sha, head_sha)):

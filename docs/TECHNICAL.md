@@ -112,6 +112,12 @@ replaced by:
 WORKER PROMPT:
 <that review's whole worker prompt>
 
+## Changed files in full
+<rules that travel with the packet>
+### <path>
+<the file, whole, at the head commit>
+Not shown: <path>
+
 ## Diff
 ```diff
 <unified diff, cut at a line boundary after 60,000 characters>
@@ -123,6 +129,18 @@ The CI section and the PR body's **Verification** section carry the proof; the r
 judges it. GitKeeper never summarises or edits the diff. Each earlier review that carried a
 worker prompt is one numbered **Ask**, even when its prompt holds a list. The diff's fence is
 longer than any backtick run inside it, so the diff can't close it.
+
+**Changed files in full** sits just before the diffs: paths come from the `diff --git` headers of
+the full diff, deleted files are left out, a renamed file uses its new path, and each is read at
+the pinned head through the contents API, not the branch. Non-test files come first, then tests,
+in diff order; a file is shown whole or not at all, with limits of 40,000 characters per file and
+80,000 for the section, and a later file that fits is shown. Files that don't fit, aren't text, or
+that GitHub answers with "not found" or an unreadable answer are named as not shown and never stop
+the review; no sign-in or no connection still stops it. The section carries its own rules (each
+repo has its own `prompts/review.md`): look here before saying something is missing, check every
+use of a function that changed behaviour or can now raise, and for a file not shown say you
+couldn't check it instead of guessing. First reviews and re-reviews both get it; its length never
+changes the re-review scope.
 
 **Re-reviews are narrower.** Recording a verdict saves the reviewed commit in the store. When the
 head has new commits on top of it, the packet starts with a **Re-review scope** section and gets a

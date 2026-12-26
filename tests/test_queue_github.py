@@ -956,6 +956,51 @@ def test_task_candidates_follows_pagination_for_tasks_and_open_prs():
     assert len(opener.calls) == 4
 
 
+def _file_payload(text, *, encoding="base64"):
+    return {
+        "type": "file",
+        "encoding": encoding,
+        "content": base64.b64encode(text).decode("ascii"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "quoted"),
+    [("tests/test_package_data.py", "tests/test_package_data.py"), ("src/a b.py", "src/a%20b.py")],
+)
+def test_read_file_at_reads_the_whole_file_at_the_pinned_head(path, quoted):
+    client, opener = _client(_Response(_file_payload(b"import tomllib\n")))
+
+    assert client.read_file_at(REPOSITORY, path, HEAD_SHA) == "import tomllib\n"
+    assert opener.calls[0]["url"] == (f"{API}/repos/{REPOSITORY}/contents/{quoted}?ref={HEAD_SHA}")
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        _http_error(404),
+        _Response({"type": "file", "encoding": "none", "content": ""}),
+        _Response(_file_payload(b"\xff\xfe\x00")),
+        _Response(b"not json"),
+        _Response({"type": "dir", "encoding": "base64", "content": ""}),
+    ],
+    ids=["not-found", "no-content", "not-text", "unreadable", "not-a-file"],
+)
+def test_read_file_at_returns_none_when_github_cannot_give_the_text(result):
+    client, _ = _client(result)
+    assert client.read_file_at(REPOSITORY, "a.py", HEAD_SHA) is None
+
+
+@pytest.mark.parametrize(
+    ("result", "error"),
+    [(_http_error(401), GitHubAuthorizationError), (_http_error(503), GitHubUnavailable)],
+)
+def test_read_file_at_lets_sign_in_and_connection_failures_stop_the_review(result, error):
+    client, _ = _client(result)
+    with pytest.raises(error):
+        client.read_file_at(REPOSITORY, "a.py", HEAD_SHA)
+
+
 @pytest.mark.parametrize(
     ("method", "payload"),
     [
