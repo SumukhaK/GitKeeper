@@ -3,7 +3,7 @@
 import subprocess
 from collections.abc import Callable
 
-from gitkeeper.queue.errors import GitHubAuthorizationError, QueueError
+from gitkeeper.queue.errors import GitHubAuthorizationError, GitHubUnavailable, QueueError
 from gitkeeper.relay import model_catalog
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -17,6 +17,8 @@ def gh_token_provider(
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> Callable[[], str]:
     def token() -> str:
+        failure = GitHubAuthorizationError("no token")
+        completed = None
         try:
             completed = run(
                 ["gh", "auth", "token"],
@@ -27,10 +29,14 @@ def gh_token_provider(
                 timeout=10,
                 creationflags=_NO_WINDOW,
             )
-        except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            completed = None
+        except FileNotFoundError:
+            failure = GitHubAuthorizationError("gh not found")
+        except subprocess.CalledProcessError:
+            failure = GitHubAuthorizationError("gh failed")
+        except subprocess.TimeoutExpired:
+            failure = GitHubUnavailable("gh timed out")
         if completed is None or not completed.stdout.strip():
-            raise GitHubAuthorizationError()
+            raise failure
         return completed.stdout.strip()
 
     return token

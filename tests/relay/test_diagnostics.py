@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 
 from gitkeeper import __main__ as app
+from gitkeeper.queue.errors import GitHubAuthorizationError
 from gitkeeper.relay import diagnostics, go_key
 from gitkeeper.relay.config import data_dir
 from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, redact, setup_logging
@@ -191,6 +192,22 @@ def test_a_recorded_problem_has_a_code_a_plain_summary_and_a_redacted_traceback(
         assert store.problem(second).code == "worker.no_push"
         assert store.problem(second).detail == "worker_no_progress"
     assert "WARNING diagnostics review: A review reply skipped an earlier ask" in log_text(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("error", "ending"),
+    [
+        (GitHubAuthorizationError("HTTP 401"), "GitHub authorization failed.\nCause: HTTP 401"),
+        (GitHubAuthorizationError(), "GitHub authorization failed.\n"),
+    ],
+    ids=["with a cause", "without"],
+)
+def test_a_saved_problem_ends_with_the_cause_of_the_error(tmp_path, error, ending) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        problem_id = ProblemRecorder(store).record("poll", error, severity="warning")
+        problem = store.problem(problem_id)
+    assert problem.detail.endswith(ending)
+    assert problem.code == "github.auth"
 
 
 def test_a_problem_that_cannot_be_saved_is_logged_and_does_not_raise(tmp_path) -> None:

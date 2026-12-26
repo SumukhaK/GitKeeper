@@ -45,6 +45,7 @@ _REMEMBERED_LIMIT = 256
 _SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _MAX_LOG_BYTES = 1_048_576
 _LOG_CHUNK = 65_536
+_MAX_ERROR_BYTES = 65_536
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
 _CONCLUSIONS = {
@@ -389,7 +390,7 @@ class GitHubRestClient(GitHubReads):
     def _headers(self) -> dict[str, str]:
         token = self._token_provider()
         if not isinstance(token, str) or not token.strip():
-            raise GitHubAuthorizationError()
+            raise GitHubAuthorizationError("no token")
         token = token.strip()
         if any(character.isspace() for character in token):
             raise GitHubAuthorizationError()
@@ -406,16 +407,16 @@ class GitHubRestClient(GitHubReads):
         merge_refused: bool = False,
     ) -> NoReturn:
         code = getattr(error, "code", None)
+        if code == 429 or (code == 403 and _is_rate_limit(error)):
+            raise GitHubUnavailable("rate limit") from None
         if code in (401, 403):
-            raise GitHubAuthorizationError() from None
+            raise GitHubAuthorizationError(f"HTTP {code}") from None
         if code == 404:
             if not_found_is_missing:
                 raise PullRequestNotFound() from None
             raise GitHubResponseError() from None
         if merge_refused and code in (405, 409):
             raise MergeRefused() from None
-        if code == 429:
-            raise GitHubUnavailable() from None
         if isinstance(code, int) and 500 <= code <= 599:
             raise GitHubUnavailable() from None
         raise GitHubResponseError() from None
@@ -470,6 +471,18 @@ def _header(headers: object, name: str) -> str | None:
             if isinstance(key, str) and key.lower() == name.lower() and isinstance(value, str):
                 return value
     return None
+
+
+def _is_rate_limit(error: HTTPError) -> bool:
+    headers = getattr(error, "headers", None)
+    if _header(headers, "x-ratelimit-remaining") == "0" or _header(headers, "retry-after"):
+        return True
+    if error.fp is None:
+        return False
+    try:
+        return b"rate limit" in error.read(_MAX_ERROR_BYTES).lower()
+    except (OSError, HTTPException):
+        return False
 
 
 def _next_link(value: object) -> str | None:
