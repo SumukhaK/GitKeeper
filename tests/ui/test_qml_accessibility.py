@@ -203,6 +203,76 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("fraction", [0, 0.15, 0.35, 0.7, 1.0])
+def test_the_headline_plate_covers_kitsune_from_ears_to_feet(fraction):
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    assert stage.property("roaming") is False
+    fox.setProperty("x", stage.property("foxMax") * fraction)
+    application.processEvents()
+    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
+    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
+
+    assert fox.property("z") < plate.property("z")
+    assert plate.property("color").name() == window.property("color").name()
+    assert plate_box.top() <= fox_box.top()
+    assert plate_box.bottom() >= fox_box.bottom()
+    engine.deleteLater()
+
+
+def test_the_headline_and_state_mark_keep_their_place_in_front_of_kitsune():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    content = find_control(window, "homeStatusContent")
+    mark = find_control(window, "homeStatusDot").parentItem()
+    headline = find_control(window, "homeStatus")
+
+    assert fox.property("z") < plate.property("z") < content.property("z")
+    assert (plate.x(), content.x(), content.x() - plate.x()) == (100, 108, 8)
+    assert plate.width() == min(stage.width() - plate.x(), headline.width() + 36)
+    assert abs(content.y() + content.height() / 2 - stage.height() / 2) <= 1
+    assert (mark.width(), mark.height()) == (12, 12)
+    font = headline.property("font")
+    assert (font.pixelSize(), font.weight()) == (20, 600)
+    engine.deleteLater()
+
+
+def test_the_walk_keeps_its_script_and_kitsune_stays_whole_when_motion_stops():
+    application, engine, window, settings, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    roam = window.findChild(QObject, "homeKitsuneRoam")
+    script = [
+        (child.property("duration"), child.property("value"))
+        for child in roam.findChildren(QObject)
+    ]
+    assert [duration for duration, _ in script if duration] == [
+        2400, 600, 2000, 600, 1400, 900, 2600, 500, 2600, 1200
+    ]
+    assert [value for _, value in script if value] == [
+        "walk", "sniff", "trot", "sniff", "run", "sit", "walk", "sniff", "trot", "sit"
+    ]
+
+    settings.set_motion_preference("reduced")
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
+    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
+    assert stage.property("roaming") is False
+    assert (fox.x(), fox.y(), fox.width(), fox.height()) == (0, 0, 84, 84)
+    assert fox.isVisible() and fox_box.right() <= plate_box.left()
+    engine.deleteLater()
+
+
 @pytest.mark.parametrize(
     ("state", "auth", "text", "tone", "slot"),
     [
