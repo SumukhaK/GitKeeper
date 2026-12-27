@@ -16,6 +16,7 @@ from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
+from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_workspace import seed_bare_remote
 
 REPO = "SumukhaK/GitKeeper"
@@ -104,7 +105,7 @@ def run(store, workspace=None, github=None, runner=None, paused=None, progress=N
         workspace or FakeWorkspace(),
         github or FakeGitHub(),
         config=CONFIG,
-        runner=runner or FakeRunner(RunResult("Implemented.", "none", "")),
+        engine=ArgvEngine(runner or FakeRunner(RunResult("Implemented.", "none", ""))),
         now=NOW,
         paused=paused,
         progress=progress,
@@ -206,7 +207,7 @@ def test_a_stop_between_two_models_names_the_earlier_failure_and_releases_the_cl
         workspace,
         github,
         config=config,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         paused=lambda: paused[0],
     )
@@ -327,7 +328,7 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
         workspace,
         github,
         config=CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         clock=lambda: current[0],
     )

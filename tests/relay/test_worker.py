@@ -11,6 +11,7 @@ from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.worker import run_worker
+from tests.relay.argv_engine import ArgvEngine
 
 NOW = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
 MODEL = "opencode-go/glm-5.3"
@@ -35,7 +36,7 @@ def work(tmp_path, environment, notes, **options):
         [MODEL],
         "do it",
         tmp_path,
-        runner,
+        ArgvEngine(runner),
         AutopilotConfig(),
         NOW,
         notes.append,
@@ -105,7 +106,7 @@ def test_a_limit_is_returned_as_the_failure_naming_the_model(tmp_path):
             [MODEL],
             "do it",
             tmp_path,
-            runner,
+            ArgvEngine(runner),
             AutopilotConfig(),
             NOW,
             lambda _: None,
@@ -122,7 +123,8 @@ def test_a_missing_model_rests_and_the_next_one_is_tried(tmp_path):
     with closing(RelayStore(tmp_path / "relay.db")) as store:
         model, output, _failure = run_worker(
             store, "o/r", 7, ["go/gone", MODEL], "do it", tmp_path,
-            lambda argv, **kwargs: results.pop(0), AutopilotConfig(), NOW, lambda _: None,
+            ArgvEngine(lambda argv, **kwargs: results.pop(0)),
+            AutopilotConfig(), NOW, lambda _: None,
             environment=lambda: {"GH_TOKEN": "github_pat_worker"},
         )  # fmt: skip
         assert (model, output) == (MODEL, "done")
@@ -141,7 +143,7 @@ def test_a_limit_never_reads_its_message_or_reset_from_the_models_own_text(tmp_p
             [MODEL],
             "do it",
             tmp_path,
-            lambda argv, **kwargs: RunResult(text, "limit", ""),
+            ArgvEngine(lambda argv, **kwargs: RunResult(text, "limit", "")),
             autopilot,
             NOW,
             lambda _: None,
@@ -172,7 +174,7 @@ def test_a_limit_hit_mid_run_rests_and_records_usage_from_the_end_time(tmp_path)
             [MODEL],
             "do it",
             tmp_path,
-            runner,
+            ArgvEngine(runner),
             AutopilotConfig(),
             NOW,
             lambda _: None,
@@ -215,7 +217,7 @@ def test_an_interrupted_run_starts_no_other_model_and_keeps_the_earlier_failure(
             models,
             "do it",
             tmp_path,
-            lambda argv, **kwargs: results.pop(0),
+            ArgvEngine(lambda argv, **kwargs: results.pop(0)),
             AutopilotConfig(),
             NOW,
             lambda _: None,
@@ -240,7 +242,7 @@ def test_a_pause_between_models_keeps_the_earlier_failure(tmp_path):
             [MODEL, "opencode-go/kimi-k3.1"],
             "do it",
             tmp_path,
-            lambda argv, **kwargs: RunResult("", "other", "timeout"),
+            ArgvEngine(lambda argv, **kwargs: RunResult("", "other", "timeout")),
             AutopilotConfig(),
             NOW,
             lambda _: None,

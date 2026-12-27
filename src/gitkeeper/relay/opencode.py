@@ -521,6 +521,7 @@ class OpenCodeEngine:
             argv,
             timeout_s=request.timeout_s,
             limit_patterns=request.limit_patterns,
+            env=request.env,
             on_step=on_step,
         )
         return replace(result, argv=tuple(argv))

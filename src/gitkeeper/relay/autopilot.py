@@ -15,8 +15,8 @@ from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.engine import Engine, RunResult
-from gitkeeper.relay.opencode import OpenCodeEngine, run_opencode
+from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.state import Phase, PrRecord, infra_rerun_due
 from gitkeeper.relay.workspace import WorkspaceError
 
@@ -54,7 +54,6 @@ class Autopilot:
         github,
         config: Config,
         *,
-        runner: Callable[..., RunResult] = run_opencode,
         engine: Engine | None = None,
         review: Callable[..., str] = review_once,
         fix: Callable[..., str] = fix_once,
@@ -71,7 +70,6 @@ class Autopilot:
         self.github = github
         self.config = config
         self.runtime = runtime
-        self.runner = runner
         self.engine = engine or OpenCodeEngine()
         self.review = review
         self.fix = fix
@@ -247,6 +245,7 @@ class Autopilot:
     def _run(self, record: PrRecord, kind: str, now: datetime) -> str:
         common = {
             "config": self.config,
+            "engine": self.engine,
             "now": now,
             "progress": self._progress,
             "problems": self._problems,
@@ -261,7 +260,6 @@ class Autopilot:
                     self.store,
                     repository,
                     number,
-                    engine=self.engine,
                     folder_root=self.review_root,
                     **common,
                 )
@@ -273,7 +271,6 @@ class Autopilot:
                     self.github,
                     repository,
                     number,
-                    runner=self.runner,
                     on_push=self._on_push,
                     **common,
                 )

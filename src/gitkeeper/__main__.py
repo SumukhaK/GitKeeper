@@ -35,7 +35,7 @@ from gitkeeper.relay.config import (
 from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
 from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.go_key import GoKey
-from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
+from gitkeeper.relay.opencode import OpenCodeEngine, allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
 from gitkeeper.relay.queue_order import effective_order, merge
 from gitkeeper.relay.run_archive import archive_for
@@ -333,6 +333,7 @@ def _builder_starter(
                 Workspace(),
                 github,
                 config=config,
+                engine=OpenCodeEngine(),
                 now=datetime.now(timezone.utc),
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
@@ -369,6 +370,7 @@ def _autopilot_factory(
             Workspace(),
             github,
             config,
+            engine=OpenCodeEngine(),
             runtime=runtime,
             progress=progress,
             clock=lambda: datetime.now(timezone.utc),

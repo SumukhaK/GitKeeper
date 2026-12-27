@@ -22,6 +22,7 @@ from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
+from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_opencode import in_thread
 
 REPO = "SumukhaK/Setu-mobile"
@@ -138,7 +139,7 @@ def run(env, runner, config=CONFIG, on_push=None, now=NOW):
         REPO,
         18,
         config=config,
-        runner=runner or run_opencode,
+        engine=ArgvEngine(runner or run_opencode),
         now=now,
         **({} if on_push is None else {"on_push": on_push}),
     )
@@ -157,7 +158,7 @@ def pilot(env, runner):
         env.workspace,
         env.github,
         CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         review=review,
         fix=fix_once,
         wake=threading.Event(),
@@ -422,7 +423,7 @@ def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(en
         REPO,
         18,
         config=CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         clock=lambda: current[0],
     )

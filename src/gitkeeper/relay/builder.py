@@ -11,7 +11,8 @@ from functools import partial
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
+from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import builder_addendum
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.worker import run_worker
@@ -77,14 +78,6 @@ def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
     )
 
 
-def _live_runner(runner, repo, num, title):
-    def run_model(argv, **kwargs):
-        live_steps.begin_run("builder", "build", argv[argv.index("-m") + 1], repo, num, title)
-        return runner(argv, on_step=partial(live_steps.step, "builder"), **kwargs)
-
-    return run_model
-
-
 def _resumes_key(task: NextTask) -> str:
     return f"builder_resumes/{task.repository}#{task.number}"
 
@@ -113,7 +106,7 @@ def build_once(
     github,
     *,
     config: Config,
-    runner: Callable[..., RunResult] = run_opencode,
+    engine: Engine | None = None,
     now: datetime,
     progress: Callable[[str], None] | None = None,
     paused: Callable[[], bool] | None = None,
@@ -144,7 +137,6 @@ def build_once(
     try:
         worktree, base_sha, resumed = _open_folder(store, workspace, task, base, notify, now)
         message = f"{task.prompt}\n\n{builder_addendum(branch, base, resumed=resumed)}"
-        run_model = _live_runner(runner, repository, number, task.title)
         model, output, failure = run_worker(
             store,
             repository,
@@ -152,7 +144,7 @@ def build_once(
             models,
             message,
             worktree,
-            run_model,
+            engine or OpenCodeEngine(),
             config.autopilot,
             now,
             notify,
@@ -162,6 +154,10 @@ def build_once(
             paused=paused,
             clock=tick,
             problems=problems,
+            on_model=lambda model: live_steps.begin_run(
+                "builder", "build", model, repository, number, task.title
+            ),
+            on_step=partial(live_steps.step, "builder"),
         )
         at = tick()
         if model is None:
