@@ -132,8 +132,10 @@ longer than any backtick run inside it, so the diff can't close it.
 
 **Changed files in full** sits just before the diffs: paths come from the `diff --git` headers of
 the full diff, deleted files are left out, a renamed file uses its new path, and each is read at
-the pinned head through the contents API, not the branch. Non-test files come first, then tests,
-in diff order; a file is shown whole or not at all, with limits of 40,000 characters per file and
+the pinned head through the contents API, not the branch. A name that git writes in quotes is turned
+back into the real one; one that isn't UTF-8 or has a line break stays as git writes it and is named
+as not shown. Code comes first, then files in a `tests` folder, then documents (`.md`, `.rst`,
+`.txt`), each in diff order; a file is shown whole or not at all, with limits of 40,000 characters per file and
 80,000 for the section, and a later file that fits is shown. Files that don't fit, aren't text, or
 that GitHub answers with "not found" or an unreadable answer are named as not shown and never stop
 the review; no sign-in or no connection still stops it. The section carries its own rules (each

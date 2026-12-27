@@ -10,6 +10,7 @@ from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt, is_runner_notice
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.packet import (
+    GIT_QUOTED,
     EarlierReview,
     FixChanges,
     PacketIssue,
@@ -138,7 +139,12 @@ class RelayActions:
         earlier_reviews = self._earlier_reviews(repository, pr_number)
         diff = self.github.get_commit_diff(repository, pr.base_sha, head_sha)
         changed_files = tuple(
-            (path, self.github.read_file_at(repository, path, head_sha))
+            (
+                path,
+                None
+                if path.startswith(GIT_QUOTED)
+                else self.github.read_file_at(repository, path, head_sha),
+            )
             for path in changed_file_paths(diff)
         )
         packet = build_review_packet(

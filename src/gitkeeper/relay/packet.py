@@ -68,11 +68,25 @@ file named as not shown, say that you could not check it instead of asking for a
 guess."""
 
 _NOT_SHOWN_NOTE = "Not shown (too large, not text, or GitHub could not give it at this commit):"
-_DIFF_HEADER = re.compile(r"diff --git a/(.+) b/(.+)")
+# Git puts a name in quotes when it holds a quote, a backslash or a non-English letter.
+_DIFF_HEADER = re.compile(r'diff --git (?:a/[^"]+|"a/.+") (?:b/([^"]+)|("b/.+"))')
+GIT_QUOTED = '"b/'
+
+
+def _real_name(quoted: str) -> str:
+    """The path in git's quoted form; that form itself if it isn't UTF-8 or has a line break."""
+    try:
+        name = quoted.encode().decode("unicode_escape").encode("latin-1").decode()[3:-1]
+    except UnicodeError:
+        return quoted
+    return name if name.splitlines() == [name] else quoted
 
 
 def changed_file_paths(diff: str) -> tuple[str, ...]:
-    """New paths of files the diff adds or changes, in diff order; deleted files left out."""
+    """New paths of files the diff adds or changes, in diff order; deleted files left out.
+
+    A path that can't be read keeps git's quoted form and starts with GIT_QUOTED.
+    """
     blocks: list[list[str]] = []
     for line in diff.splitlines():
         if line.startswith("diff --git "):
@@ -83,7 +97,7 @@ def changed_file_paths(diff: str) -> tuple[str, ...]:
     for block in blocks:
         match = _DIFF_HEADER.fullmatch(block[0])
         if match and not any(line.startswith("deleted file mode ") for line in block):
-            paths.append(match[2])
+            paths.append(match[1] or _real_name(match[2]))
     return tuple(dict.fromkeys(paths))
 
 
@@ -91,11 +105,17 @@ def _not_shown_note(paths: list[str]) -> str:
     return _NOT_SHOWN_NOTE + "".join(f"\n- `{path}`" for path in paths)
 
 
+def _reading_order(path: str) -> int:
+    """Code, then tests, then documents: what the reviewer needs most gets the space."""
+    if "tests" in path.split("/")[:-1]:
+        return 1
+    return 2 if path.lower().endswith((".md", ".rst", ".txt")) else 0
+
+
 def _changed_files_section(
     files: tuple[tuple[str, str | None], ...], max_file_chars: int, max_section_chars: int
 ) -> str:
-    ordered = [entry for entry in files if "tests" not in entry[0].split("/")[:-1]]
-    ordered += [entry for entry in files if "tests" in entry[0].split("/")[:-1]]
+    ordered = sorted(files, key=lambda entry: _reading_order(entry[0]))
     head = f"## Changed files in full\n{_CHANGED_FILES_RULES}"
     shown: list[tuple[str, str]] = []
     omitted: set[str] = set()
