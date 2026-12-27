@@ -12,6 +12,7 @@ from shutil import which
 from gitkeeper.relay import ladder, process
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine, Run, RunResult
+from gitkeeper.relay.engines import engine_for
 from gitkeeper.relay.opencode import INTERRUPTED
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.worker_token import worker_environment
@@ -115,15 +116,16 @@ def run_worker(
         tried.add(candidate)
         notify(f"#{number}: {action} with {ladder.short_name(candidate)}")
         on_model(candidate)
+        runs_on, model = engine_for(candidate, engine)
         request = Run(
-            model=candidate,
+            model=model,
             message=message,
             directory=Path(worktree),
             timeout_s=autopilot.fix_timeout_s,
-            limit_patterns=autopilot.limit_patterns,
+            limit_patterns=(*autopilot.limit_patterns, *runs_on.extra_limit_patterns),
             env=env,
         )
-        result = engine.run(request, on_step)
+        result = runs_on.run(request, on_step)
         started, at = at, tick()
         record_run(store, kind, repository, number, candidate, result.argv, result, started, at)
         if result.error_kind == INTERRUPTED:

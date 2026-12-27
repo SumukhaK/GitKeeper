@@ -504,6 +504,7 @@ class OpenCodeEngine:
 
     name = "opencode"
     label = "OpenCode"
+    extra_limit_patterns: tuple[str, ...] = ()
 
     def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
         if request.read_only:
