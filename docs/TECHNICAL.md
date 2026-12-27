@@ -403,7 +403,9 @@ and CI attempts, so Start runs the same review or fix again.
 
 ### OpenCode runs
 
-`relay/opencode.py` builds and runs one command, with an injected `run` for tests:
+`relay/engine.py` describes a model run as a `Run` (model, message, folder, files, read-only or not)
+and a tool that can do it as an `Engine`. `OpenCodeEngine` in `relay/opencode.py`, the only one so
+far, turns a `Run` into one command, with an injected `run` for tests:
 
 ```
 opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--auto] -f <file> "<message>"
