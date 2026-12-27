@@ -659,6 +659,54 @@ def test_a_usage_limit_ends_the_run_at_once():
     )
 
 
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_run_process_stops_on_the_rule_it_is_given_and_only_then():
+    argv = _prints("one\nplease stop", then="import time; time.sleep(4); print('ended')")
+
+    stopped = run_process(argv, timeout=30, stop_when=lambda line: "please stop" in line)
+    left_alone = run_process(_prints(_GO_LIMIT, then="print('ended')"), timeout=30)
+
+    assert "please stop" in stopped.stderr and "ended" not in stopped.stdout
+    assert left_alone.stdout == "ended\n"
+
+
+def test_run_process_sends_the_input_and_closes_stdin():
+    prompt = "Line one\n\u201cLine two\u201d\n" * 20_000
+    code = (
+        "import sys; text = sys.stdin.buffer.read().decode('utf-8'); "
+        "print(text.count('\\n'), text.count('\\u201c'))"
+    )
+
+    result = run_process([sys.executable, "-c", code], timeout=30, input=prompt)
+
+    assert result.stdout.split() == ["40000", "20000"]
+
+
+def test_a_command_that_ignores_its_input_still_gives_its_result():
+    result = run_process([sys.executable, "-c", "print('done')"], timeout=30, input="x" * 500_000)
+
+    assert (result.returncode, result.stdout) == (0, "done\n")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_a_command_that_never_reads_its_input_still_times_out():
+    argv = [sys.executable, "-c", "import time; time.sleep(60)"]
+    started = time.monotonic()
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process(argv, timeout=2, input="x" * 500_000)
+
+    assert time.monotonic() - started < 20
+
+
+def test_the_run_types_live_in_the_engine_module():
+    from gitkeeper.relay import engine, opencode
+
+    assert opencode.RunResult is engine.RunResult and opencode.RunUsage is engine.RunUsage
+    run = engine.Run(model="p/m", message="Hi", directory=Path("work"))
+    assert (run.files, run.read_only, run.timeout_s, run.limit_patterns) == ((), False, 900, ())
+
+
 def test_log_lines_and_the_title_models_errors_are_not_the_runs_error():
     reply = json.dumps({"type": "text", "part": {"text": "done"}})
     argv = _prints(f"{_INFO}\n{_TITLE_LIMIT}", then=f"print({reply!r})")
