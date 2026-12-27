@@ -834,3 +834,83 @@ def test_a_timed_out_run_keeps_what_it_printed_before_it_was_killed(monkeypatch)
     result = run_opencode(["opencode", "run"], timeout_s=5)
     assert result == RunResult("", "other", "timeout")
     assert (result.stdout, result.stderr) == ("half an answer\n", "slow model\n")
+
+
+def _engine_run(monkeypatch, **request):
+    """Run the engine with a fake OpenCode; return its result, the argv and the other options."""
+    from gitkeeper.relay import opencode
+    from gitkeeper.relay.engine import Run
+
+    calls = []
+
+    def fake(argv, **options):
+        calls.append((argv, options))
+        options["on_step"]("Thinking")
+        return RunResult("done", "none", "")
+
+    monkeypatch.setattr(opencode, "run_opencode", fake)
+    steps = []
+    result = opencode.OpenCodeEngine().run(Run(model="p/m", message="Hi", **request), steps.append)
+    assert steps == ["Thinking"]
+    ((argv, options),) = calls
+    assert result == RunResult("done", "none", "") and result.argv == tuple(argv)
+    return argv, options
+
+
+def test_the_engine_reviews_with_todays_command_and_read_only_agent(monkeypatch, tmp_path):
+    packet = str(tmp_path / "packet.md")
+
+    argv, options = _engine_run(
+        monkeypatch,
+        directory=tmp_path,
+        files=(packet,),
+        read_only=True,
+        timeout_s=7,
+        limit_patterns=("429",),
+    )
+
+    start = ["opencode", "run", "-m", "p/m", "--format", "json", "--pure", "--print-logs"]
+    agent = ["--agent", "gitkeeper-review"]
+    assert argv == [*start, "--dir", str(tmp_path), *agent, "Hi", "-f", packet]
+    assert (options["timeout_s"], options["limit_patterns"]) == (7, ("429",))
+    assert json.loads((tmp_path / "opencode.json").read_text(encoding="utf-8")) == {
+        "$schema": "https://opencode.ai/config.json",
+        "agent": {
+            "gitkeeper-review": {
+                "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
+                "mode": "primary",
+                "permission": {
+                    "edit": "deny",
+                    "bash": "deny",
+                    "task": "deny",
+                    "webfetch": "deny",
+                    "websearch": "deny",
+                    "skill": "deny",
+                    "external_directory": "deny",
+                    "read": "allow",
+                    "glob": "allow",
+                    "grep": "allow",
+                },
+            }
+        },
+    }
+
+
+def test_the_engine_works_with_todays_command_and_writes_no_agent(monkeypatch, tmp_path):
+    argv, _options = _engine_run(monkeypatch, directory=tmp_path)
+
+    start = ["opencode", "run", "-m", "p/m", "--format", "json", "--pure", "--print-logs"]
+    assert argv == [*start, "--dir", str(tmp_path), "--auto", "Hi"]
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(("installed", "problem"), [("1.19.6", ""), ("2.0.0", "found 2.0.0")])
+def test_the_engine_says_why_the_installed_opencode_cannot_run(monkeypatch, installed, problem):
+    from gitkeeper.relay import opencode
+
+    monkeypatch.setattr(opencode, "run_process", FakeRun(result=completed(installed)))
+    engine = opencode.OpenCodeEngine()
+
+    assert (engine.name, engine.label) == ("opencode", "OpenCode")
+    error = engine.version_error()
+    assert problem in error and bool(error) == bool(problem)

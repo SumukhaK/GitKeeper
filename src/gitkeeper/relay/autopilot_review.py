@@ -13,7 +13,14 @@ from tempfile import TemporaryDirectory
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv, run_opencode
+from gitkeeper.relay.opencode import (
+    AGENT,
+    INTERRUPTED,
+    RunResult,
+    build_argv,
+    review_agent_config,
+    run_opencode,
+)
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.verdict import (
@@ -23,25 +30,7 @@ from gitkeeper.relay.verdict import (
 )
 from gitkeeper.relay.worker import error_line
 
-AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
-_DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
-_ALLOW = ("read", "glob", "grep")
-
-
-def review_agent_config() -> dict:
-    permission = dict.fromkeys(_DENY, "deny")
-    permission.update(dict.fromkeys(_ALLOW, "allow"))
-    return {
-        "$schema": "https://opencode.ai/config.json",
-        "agent": {
-            AGENT: {
-                "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
-                "mode": "primary",
-                "permission": permission,
-            }
-        },
-    }
 
 
 def review_once(
