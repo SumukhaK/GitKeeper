@@ -1,0 +1,57 @@
+"""What GitKeeper asks of a coding tool that runs a model, and what it gets back."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class RunUsage:
+    """Tokens and estimated cost the engine reported for one run."""
+
+    input: int
+    output: int
+    reasoning: int
+    cache_read: int
+    cache_write: int
+    cost: float | None
+
+
+@dataclass(frozen=True)
+class RunResult:
+    text: str
+    error_kind: str
+    raw_error: str
+    usage: RunUsage | None = None
+    # What the CLI printed, for the run archive only; often long.
+    stdout: str = field(default="", compare=False, repr=False)
+    stderr: str = field(default="", compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class Run:
+    """One model run, in words that fit every engine."""
+
+    model: str
+    message: str
+    directory: Path
+    files: tuple[str, ...] = ()
+    read_only: bool = False
+    timeout_s: int = 900
+    limit_patterns: tuple[str, ...] = ()
+
+
+class Engine(Protocol):
+    """A coding tool that can run a model."""
+
+    name: str
+    label: str
+
+    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult: ...
+
+    def version_error(self) -> str:
+        """Why the installed tool cannot run, or an empty string."""
+        ...

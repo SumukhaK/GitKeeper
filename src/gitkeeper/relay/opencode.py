@@ -11,12 +11,13 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.engine import RunResult, RunUsage
 from gitkeeper.relay.live_steps import step_text
 from gitkeeper.relay.process import NO_WINDOW, UTF8
 
@@ -63,30 +64,7 @@ def _resolve_executable(command: str) -> str:
     return resolved
 
 
-@dataclass(frozen=True)
-class RunUsage:
-    """Tokens and estimated cost the engine reported for one run."""
-
-    input: int
-    output: int
-    reasoning: int
-    cache_read: int
-    cache_write: int
-    cost: float | None
-
-
 INTERRUPTED = "interrupted"  # the owner pressed Stop; not a failure of the model
-
-
-@dataclass(frozen=True)
-class RunResult:
-    text: str
-    error_kind: str
-    raw_error: str
-    usage: RunUsage | None = None
-    # What the CLI printed, for the run archive only; often long.
-    stdout: str = field(default="", compare=False, repr=False)
-    stderr: str = field(default="", compare=False, repr=False)
 
 
 def build_argv(
@@ -341,6 +319,18 @@ def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
         _safe(on_step, text, warned)
 
 
+def _send_input(process: subprocess.Popen[str], text: str | None) -> None:
+    """Write the input and close it, on a thread: a command that never reads it must time out."""
+    if text is None:
+        return
+
+    def write() -> None:
+        with contextlib.suppress(OSError), process.stdin as stdin:  # It may end without reading.
+            stdin.write(text)
+
+    threading.Thread(target=write, name="gitkeeper-stdin", daemon=True).start()
+
+
 def _end_timed_out(process, readers) -> None:
     """Kill the run, then give its readers a moment to take in what it had printed."""
     _kill_tree(process)
@@ -357,9 +347,11 @@ def run_process(
     env: Mapping[str, str] | None = None,
     on_line: Callable[[str], None] | None = None,
     cut: threading.Event | None = None,
+    input: str | None = None,
+    stop_when: Callable[[str], bool] | None = None,
     **_: Any,
 ) -> subprocess.CompletedProcess[str]:
-    """Run one CLI command; end it early once its log says the plan is used up."""
+    """Run one CLI command; end it early once stop_when accepts a line of its stderr."""
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
@@ -367,6 +359,7 @@ def run_process(
         _refuse_if_ended(cut)
         process = subprocess.Popen(
             command,
+            stdin=None if input is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -385,7 +378,7 @@ def run_process(
         with log:
             for line in log:
                 errors.append(line)
-                if _waits_for_reset(line):
+                if stop_when is not None and stop_when(line):
                     _kill_tree(process)
 
     def read_output() -> None:
@@ -398,6 +391,7 @@ def run_process(
     out_reader = threading.Thread(target=read_output, name="gitkeeper-opencode-out", daemon=True)
     log_reader.start()
     out_reader.start()
+    _send_input(process, input)
     try:
         process.wait(timeout=timeout)
         for reader in (out_reader, log_reader):
@@ -431,7 +425,7 @@ def run_opencode(
         cut = threading.Event()
         _runs.add(cut)
     try:
-        execute = partial(run_process, cut=cut) if run is None else run
+        execute = partial(run_process, cut=cut, stop_when=_waits_for_reset) if run is None else run
         result = _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
     except _CutOff:
         result = RunResult("", INTERRUPTED, "")
