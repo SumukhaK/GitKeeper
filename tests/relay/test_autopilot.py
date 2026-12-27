@@ -20,6 +20,7 @@ from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
+from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_autopilot_review import APPROVE, OPUS, FakeRunner, ok
 from tests.relay.test_autopilot_review import FakeGitHub as ReviewGitHub
 from tests.relay.test_workspace import forgotten_pr_folder
@@ -199,7 +200,7 @@ def test_awaiting_verdict_runs_the_production_review_callable(store, tmp_path):
         workspace=SimpleNamespace(pull_requests=lambda: []),
         github=github,
         config=config(review_models=(OPUS,)),
-        runner=runner,
+        engine=ArgvEngine(runner),
         review=review_once,
         fix=recorder("fix", []),
         review_root=tmp_path / "review",

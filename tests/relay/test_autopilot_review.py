@@ -10,9 +10,11 @@ import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.engine import Run
 from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
@@ -22,6 +24,7 @@ from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
+from tests.relay.argv_engine import ArgvEngine
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -141,7 +144,7 @@ def run(env, runner, config=CONFIG, now=NOW):
         REPO,
         18,
         config=config,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=now,
         folder_root=env.root,
     )
@@ -182,6 +185,54 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     assert "Review it." in runner.files["packet.md"]
     assert autopilot_review_addendum() in argv
     assert argv.index(autopilot_review_addendum()) < argv.index("-f")
+
+
+def test_a_review_runs_on_any_engine_and_shows_its_steps(env, monkeypatch):
+    requests, steps = [], []
+    monkeypatch.setattr(live_steps, "step", lambda slot, text: steps.append((slot, text)))
+
+    class OtherEngine:
+        name, label = "other", "Other"
+
+        def run(self, request, on_step=None):
+            requests.append(request)
+            on_step("Reading")
+            assert "Review it." in (request.directory / "packet.md").read_text(encoding="utf-8")
+            return ok(APPROVE)
+
+    status = review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        engine=OtherEngine(),
+        now=NOW,
+        folder_root=env.root,
+    )
+
+    assert status == "approved by claude-opus-5-5"
+    folder = requests[0].directory
+    assert requests == [
+        Run(
+            model=OPUS,
+            message=autopilot_review_addendum(),
+            directory=folder,
+            files=(str(folder / "packet.md"),),
+            read_only=True,
+            timeout_s=CONFIG.autopilot.review_timeout_s,
+            limit_patterns=CONFIG.autopilot.limit_patterns,
+        )
+    ]
+    assert steps == [("reviewer", "Reading")]
+
+
+def test_the_archive_keeps_the_command_of_a_review(env):
+    run(env, FakeRunner(ok(APPROVE)))
+
+    ((run_id, _reply),) = saved_runs(env.store)
+    argv = json.loads(archive_for(env.store).read(run_id, "meta.json"))["argv"]
+    assert argv[:2] == ["opencode", "run"] and argv[argv.index("-f") - 1] == "<prompt>"
 
 
 def test_opencode_json_denies_everything_but_read_glob_grep(env):
@@ -548,7 +599,7 @@ def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
         REPO,
         18,
         config=CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         folder_root=env.root,
         clock=lambda: current[0],
