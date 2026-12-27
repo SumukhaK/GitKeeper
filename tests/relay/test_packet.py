@@ -314,7 +314,15 @@ def test_a_long_document_does_not_push_out_code():
 
 
 def test_code_comes_first_then_tests_then_documents_each_in_diff_order():
-    paths = "README.md tests/b.py docs/x.TXT src/a.py pkg/tests/c.md docs/y.rst src/d.py".split()
+    paths = [
+        "README.md",
+        "tests/b.py",
+        "docs/x.TXT",
+        "src/a.py",
+        "pkg/tests/c.md",
+        "docs/y.rst",
+        "src/d.py",
+    ]
     files = tuple((path, "x") for path in paths)
     section = _section(build_review_packet(**_kwargs(), changed_files=files))
     assert [line[4:] for line in section.splitlines() if line.startswith("### ")] == [
