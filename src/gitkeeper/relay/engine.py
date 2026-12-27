@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -43,6 +43,7 @@ class Run:
     read_only: bool = False
     timeout_s: int = 900
     limit_patterns: tuple[str, ...] = ()
+    env: Mapping[str, str] | None = field(default=None, repr=False)  # May hold a token.
 
 
 class Engine(Protocol):

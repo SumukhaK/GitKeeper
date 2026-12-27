@@ -10,7 +10,8 @@ from functools import partial
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
+from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.worker import run_worker
@@ -99,7 +100,7 @@ def _fix_once(
     number: int,
     *,
     config: Config,
-    runner: Callable[..., RunResult] = run_opencode,
+    engine: Engine | None = None,
     now: datetime,
     progress: Callable[[str], None] | None = None,
     clock: Callable[[], datetime] | None = None,
@@ -127,11 +128,6 @@ def _fix_once(
     store.record_event(repository, number, "fix_start", pr.head_sha, at=now)
     kind = "fix_ci" if record.phase is Phase.ci_failed else "fix"
 
-    def run_model(argv, **kwargs):
-        m = argv[argv.index("-m") + 1]
-        live_steps.begin_run("reviewer", kind, m, repository, number, record.title)
-        return runner(argv, on_step=lambda text: live_steps.step("reviewer", text), **kwargs)
-
     model, output, failure = run_worker(
         store,
         repository,
@@ -139,13 +135,17 @@ def _fix_once(
         models,
         message,
         worktree,
-        run_model,
+        engine or OpenCodeEngine(),
         autopilot,
         now,
         notify,
         output_kind="fix_output",
         clock=tick,
         problems=problems,
+        on_model=lambda model: live_steps.begin_run(
+            "reviewer", kind, model, repository, number, record.title
+        ),
+        on_step=partial(live_steps.step, "reviewer"),
     )
     at = tick()
 

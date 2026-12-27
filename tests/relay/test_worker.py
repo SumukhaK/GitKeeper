@@ -123,7 +123,8 @@ def test_a_missing_model_rests_and_the_next_one_is_tried(tmp_path):
     with closing(RelayStore(tmp_path / "relay.db")) as store:
         model, output, _failure = run_worker(
             store, "o/r", 7, ["go/gone", MODEL], "do it", tmp_path,
-            ArgvEngine(lambda argv, **kwargs: results.pop(0)), AutopilotConfig(), NOW, lambda _: None,
+            ArgvEngine(lambda argv, **kwargs: results.pop(0)),
+            AutopilotConfig(), NOW, lambda _: None,
             environment=lambda: {"GH_TOKEN": "github_pat_worker"},
         )  # fmt: skip
         assert (model, output) == (MODEL, "done")
