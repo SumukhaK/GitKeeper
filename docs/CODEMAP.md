@@ -20,6 +20,7 @@
 - `src/gitkeeper/relay/credentials.py`: Read and write secrets in Windows Credential Manager with ctypes (no new dependency). `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
 - `src/gitkeeper/relay/diagnostics.py`: The local log file: rotating, and free of secrets (ADR 0005). `def logs_dir`, `def add_secret`, `def redact`, `def log_excerpt`, `class ProblemRecorder`, `def setup_logging`
 - `src/gitkeeper/relay/engine.py`: What GitKeeper asks of a coding tool that runs a model, and what it gets back. `class RunUsage`, `class RunResult`, `class Run`, `class Engine`
+- `src/gitkeeper/relay/engines.py`: The engines GitKeeper knows, and which one a model-list entry names (ADR 0004). `def split`, `def engine_for`, `def label`
 - `src/gitkeeper/relay/explain.py`: Name every failure GitKeeper knows with a code, its texts and at most one action. `class Explanation`, `def explain`, `def classify`
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class TaskCandidate`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`

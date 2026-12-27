@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
 from gitkeeper.relay.config import Config, ConfigError, validate_models
+from gitkeeper.relay.engines import split
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
@@ -138,7 +139,7 @@ def save_ladders(
 
 
 def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
-    missing = [model for model in models if model not in catalog.models]
+    missing = [m for m in models if not _names_engine(m) and m not in catalog.models]
     if missing:
         raise ConfigError(
             f"{field} has {missing[0]}, which is not in your model list. Sign in to its "
@@ -151,13 +152,13 @@ def unavailable(models: Sequence[str], catalog: Catalog) -> tuple[str, ...]:
     if catalog.error:
         return ()
     return tuple(
-        model for model in models if not _other_engine(model) and model not in catalog.models
+        model for model in models if not _names_engine(model) and model not in catalog.models
     )
 
 
-def _other_engine(model: str) -> bool:
-    engine, colon, _ = model.partition(":")
-    return bool(colon) and "/" not in engine
+def _names_engine(entry: str) -> bool:
+    """Whether the entry is `engine:model`; OpenCode's catalog says nothing about those."""
+    return split(entry)[1] != entry
 
 
 def model_notices(

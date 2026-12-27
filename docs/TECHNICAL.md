@@ -500,7 +500,8 @@ limit_patterns = ["rate limit", "quota", "429", "insufficient", "usage limit",
 
 **Every default model is on the OpenCode Go provider (`opencode-go/…`)**, so it bills to the
 owner's Go subscription. Any provider OpenCode is signed in to works in a ladder (ADR 0004);
-a model ID is `provider/model`, and the model part may hold more slashes. The `opencode/…` provider is pay-per-token OpenCode credits. With an
+a model ID is `provider/model`, and the model part may hold more slashes. `<engine>:<model>` names
+another engine from `relay/engines.py`; only registered ones are accepted. The `opencode/…` provider is pay-per-token OpenCode credits. With an
 empty balance it answers `402 Insufficient balance … OpenCode Go covers only requests to the
 OpenCode Go provider` (recorded 2026-12-02), which matches `insufficient`/`402`, so such a
 model just rests. Claude Opus/Sonnet/Fable are not on Go, so they are not in the defaults.
