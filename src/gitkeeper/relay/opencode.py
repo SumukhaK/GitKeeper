@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
-from gitkeeper.relay.engine import RunResult, RunUsage
+from gitkeeper.relay.engine import Run, RunResult, RunUsage
 from gitkeeper.relay.live_steps import step_text
 from gitkeeper.relay.process import NO_WINDOW, UTF8
 
@@ -30,6 +30,9 @@ _STATUS_AFTER = r"(?![\w./-])"
 _LOGGED_ERROR = re.compile(r' error(?:\.error)?="((?:[^"\\]|\\.)*)"')
 # The event OpenCode prints when only its log knows the reason.
 _SEE_LOG = "Unexpected server error."
+AGENT = "gitkeeper-review"
+_DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
+_ALLOW = ("read", "glob", "grep")
 
 
 def version_error(text: str) -> str:
@@ -65,6 +68,21 @@ def _resolve_executable(command: str) -> str:
 
 
 INTERRUPTED = "interrupted"  # the owner pressed Stop; not a failure of the model
+
+
+def review_agent_config() -> dict:
+    permission = dict.fromkeys(_DENY, "deny")
+    permission.update(dict.fromkeys(_ALLOW, "allow"))
+    return {
+        "$schema": "https://opencode.ai/config.json",
+        "agent": {
+            AGENT: {
+                "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
+                "mode": "primary",
+                "permission": permission,
+            }
+        },
+    }
 
 
 def build_argv(
@@ -479,3 +497,33 @@ def installed_version_error(
     if completed.returncode != 0:
         return version_error("")
     return version_error(_coerce_text(completed.stdout))
+
+
+class OpenCodeEngine:
+    """Runs a model with the OpenCode CLI."""
+
+    name = "opencode"
+    label = "OpenCode"
+
+    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
+        if request.read_only:
+            config = json.dumps(review_agent_config(), indent=2)
+            (request.directory / "opencode.json").write_text(config, encoding="utf-8")
+        argv = build_argv(
+            request.model,
+            request.message,
+            directory=str(request.directory),
+            files=request.files,
+            agent=AGENT if request.read_only else None,
+            auto=not request.read_only,
+        )
+        result = run_opencode(
+            argv,
+            timeout_s=request.timeout_s,
+            limit_patterns=request.limit_patterns,
+            on_step=on_step,
+        )
+        return replace(result, argv=tuple(argv))
+
+    def version_error(self) -> str:
+        return installed_version_error(run_process, timeout_s=_VERSION_TIMEOUT_S)

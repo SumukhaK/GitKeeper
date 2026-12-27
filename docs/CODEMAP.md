@@ -12,7 +12,7 @@
 - `src/gitkeeper/relay/actions.py`: Relay-layer owner actions shared by manual and autopilot callers. `class RelayActions`
 - `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def off_status`, `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: One autopilot fix run: run the worker ladder on a worktree and check for a new head. `def fix_once`
-- `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_agent_config`, `def review_once`
+- `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_once`
 - `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def end_cut_off_build`, `def build_once`
 - `src/gitkeeper/relay/cadence.py`: How long the relay waits before its next poll. `def next_delay`
 - `src/gitkeeper/relay/ci_log.py`: Read a failed CI job log: infrastructure signatures and the lines a worker needs. `def is_runner_notice`, `def infra_signature`, `def failure_excerpt`
@@ -28,7 +28,7 @@
 - `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def short_name`, `def waiting`, `def on_result`, `def is_paused`, `def set_paused`, `def is_on`, `def set_on`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def all_unavailable`, `def reset_ladders`
 - `src/gitkeeper/relay/live_steps.py`: What each running role last did, for the Home cards. `def step_text`, `class LiveStep`, `def begin`, `def begin_run`, `def step`, `def end`, `def current`
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
-- `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `def build_argv`, `def parse_events`, `def stop_all`, `def interrupt_runs`, `def allow_runs`, `def run_process`, `def run_opencode`, `def installed_version_error`
+- `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `def review_agent_config`, `def build_argv`, `def parse_events`, `def stop_all`, `def interrupt_runs`, `def allow_runs`, `def run_process`, `def run_opencode`, `def installed_version_error`, `class OpenCodeEngine`
 - `src/gitkeeper/relay/packet.py`: Build a deterministic review packet from already-fetched GitHub data. `class PacketPr`, `class PacketIssue`, `class EarlierReview`, `class FixChanges`, `def changed_file_paths`, `def earlier_asks`, `def build_review_packet`
 - `src/gitkeeper/relay/poller.py`: The GitHub poll loop: read pull requests and checks, advance each record, set the next delay. `class PollResult`, `def poll_error_line`, `def ignored_line`, `def merged_line`, `class RelayPoller`
 - `src/gitkeeper/relay/process.py`: Subprocess launches: no console window, and text read as UTF-8. `def run`

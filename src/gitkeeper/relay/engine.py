@@ -26,9 +26,10 @@ class RunResult:
     error_kind: str
     raw_error: str
     usage: RunUsage | None = None
-    # What the CLI printed, for the run archive only; often long.
+    # The command and what it printed, for the run archive only; often long.
     stdout: str = field(default="", compare=False, repr=False)
     stderr: str = field(default="", compare=False, repr=False)
+    argv: tuple[str, ...] = field(default=(), compare=False, repr=False)
 
 
 @dataclass(frozen=True)
