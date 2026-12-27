@@ -1,8 +1,10 @@
 import json
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from gitkeeper.relay import engines
 from gitkeeper.relay.config import AutopilotConfig, Config, ConfigError
 from gitkeeper.relay.ladder import (
     all_unavailable,
@@ -23,7 +25,7 @@ from gitkeeper.relay.ladder import (
     worker_models,
 )
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
 from gitkeeper.relay.store import RelayStore
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
@@ -212,6 +214,27 @@ def test_has_saved_ladders_reports_whether_a_valid_pair_is_saved(tmp_path) -> No
 
 ANTHROPIC = "anthropic/claude-sonnet-4-5"
 ROUTER = "openrouter/anthropic/claude-sonnet-4.5"
+
+
+def test_a_list_with_another_engine_is_saved_without_asking_opencodes_catalog(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setitem(engines.REGISTRY, "sarvam-code", OpenCodeEngine)
+    sarvam = "sarvam-code:sarvam-105b"
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        save_ladders(store, (sarvam, KIMI), (KIMI, sarvam), Catalog((KIMI,)))
+        assert review_models(LADDER_CONFIG, store) == (sarvam, KIMI)
+        assert worker_models(LADDER_CONFIG, store) == (KIMI, sarvam)
+
+        with pytest.raises(ConfigError, match="not in your model list"):
+            save_ladders(store, (sarvam, "opencode-go/gone"), (KIMI,), Catalog((KIMI,)))
+
+
+def test_an_unregistered_engine_cannot_be_saved(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        with pytest.raises(ConfigError):
+            save_ladders(store, ("codex:gpt-5-codex",), (KIMI,), Catalog((KIMI,)))
+        assert not has_saved_ladders(store)
 
 
 def test_unavailable_lists_entries_missing_from_the_catalog_in_ladder_order() -> None:

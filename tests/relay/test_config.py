@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from gitkeeper.relay import engines
 from gitkeeper.relay.config import (
     EXAMPLE,
     ConfigError,
@@ -14,6 +15,7 @@ from gitkeeper.relay.config import (
     store_path,
     validate_models,
 )
+from gitkeeper.relay.opencode import OpenCodeEngine
 
 REPO = "SumukhaK/Setu-mobile"
 OWNER = "SumukhaK"
@@ -285,10 +287,37 @@ def test_autopilot_rejects_invalid_settings(tmp_path, text, message):
         ("", False),
         (" leading/space", False),
         ("trailing/space ", False),
+        ("ollama/llama3:8b", True),
     ],
 )
 def test_a_model_id_is_a_provider_and_a_non_empty_rest(name, valid):
     assert is_model_id(name) is valid
+
+
+@pytest.mark.parametrize(
+    "name, valid",
+    [
+        ("sarvam-code:sarvam-105b", True),
+        ("sarvam-code:org/model:latest", True),
+        ("opencode:opencode-go/glm-5.3", True),
+        ("sarvam-code:", False),
+        ("sarvam-code:two words", False),
+        ("sarvam-code: sarvam-105b", False),
+        (":sarvam-105b", False),
+        ("codex:gpt-5-codex", False),
+        ("codex:openai/gpt-5-codex", False),
+    ],
+)
+def test_a_prefixed_model_needs_a_registered_engine_and_a_name_without_spaces(
+    monkeypatch, name, valid
+):
+    monkeypatch.setitem(engines.REGISTRY, "sarvam-code", OpenCodeEngine)
+    assert is_model_id(name) is valid
+
+
+def test_claude_fable_stays_refused_behind_an_engine():
+    with pytest.raises(ConfigError):
+        validate_models("review_models", ["opencode:opencode-go/claude-fable-x"])
 
 
 def test_autopilot_accepts_multi_slash_model_ids(tmp_path):
