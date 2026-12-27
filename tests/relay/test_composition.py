@@ -270,7 +270,7 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         now,
         progress=None,
         paused=None,
-        runner=None,
+        engine=None,
         clock=None,
         problems=None,
     ):

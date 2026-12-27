@@ -1,3 +1,4 @@
+import ast
 import io
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import gitkeeper
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import (
     RunResult,
@@ -914,3 +916,25 @@ def test_the_engine_says_why_the_installed_opencode_cannot_run(monkeypatch, inst
     assert (engine.name, engine.label) == ("opencode", "OpenCode")
     error = engine.version_error()
     assert problem in error and bool(error) == bool(problem)
+
+
+def test_only_the_opencode_module_starts_opencode():
+    source = Path(gitkeeper.__file__).parent
+    users = {
+        path.name
+        for path in source.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        for name in ("id", "attr", "name")
+        if getattr(node, name, None) in ("build_argv", "run_opencode")
+    }
+    assert users == {"opencode.py"}
+
+
+def test_a_run_passes_its_environment_on_and_never_shows_it(monkeypatch, tmp_path):
+    from gitkeeper.relay.engine import Run
+
+    env = {"GH_TOKEN": "secret"}
+    _argv, options = _engine_run(monkeypatch, directory=tmp_path, env=env)
+
+    assert options["env"] == env
+    assert "secret" not in repr(Run("p/m", "Hi", tmp_path, env=env))
