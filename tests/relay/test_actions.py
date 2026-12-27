@@ -710,6 +710,21 @@ def test_a_changed_file_github_cannot_give_does_not_stop_the_review():
     relay.read_file_at.assert_called_once_with(REPO, "gone.py", HEAD)
 
 
+def test_a_changed_file_with_a_non_english_name_is_read_at_its_real_name():
+    diff = 'diff --git "a/caf\\303\\251.py" "b/caf\\303\\251.py"\n@@ -1 +1 @@\n+x'
+    relay, packet = _packet_for(diff, {"café.py": "whole = True"})
+
+    assert "### café.py\n```\nwhole = True\n```" in packet
+    relay.read_file_at.assert_called_once_with(REPO, "café.py", HEAD)
+
+
+def test_a_name_that_is_not_utf_8_is_named_without_asking_github():
+    relay, packet = _packet_for('diff --git "a/caf\\351.py" "b/caf\\351.py"\n+x', {})
+
+    assert '- `"b/caf\\351.py"`' in packet
+    relay.read_file_at.assert_not_called()
+
+
 def test_a_re_review_packet_has_the_changed_files_section_too(reviewed):
     assert "## Changed files in full" in reviewed.first
     assert "## Changed files in full" in reviewed.actions.review_packet(REPO, 56)

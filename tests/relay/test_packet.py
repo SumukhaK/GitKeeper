@@ -280,14 +280,51 @@ def test_deleted_files_are_left_out_and_a_renamed_file_uses_its_new_path():
     assert changed_file_paths(diff) == ("new.py", "added.py")
 
 
-def test_non_test_files_come_first_then_tests_each_in_diff_order():
-    files = (("tests/b.py", "b"), ("src/a.py", "a"), ("pkg/tests/c.py", "c"), ("src/d.py", "d"))
+@pytest.mark.parametrize(
+    ("header", "path"),
+    [
+        (r'"a/caf\303\251.py" "b/caf\303\251.py"', "café.py"),
+        (r'a/old.py "b/na\303\257ve b/x.py"', "naïve b/x.py"),
+        (r'"a/caf\303\251.py" b/new name.py', "new name.py"),
+        (r'"a/say \"hi\" \\303.py" "b/say \"hi\" \\303.py"', r'say "hi" \303.py'),
+        (r'"a/caf\351.py" "b/caf\351.py"', r'"b/caf\351.py"'),
+        (r'"a/x\n## Diff.py" "b/x\n## Diff.py"', r'"b/x\n## Diff.py"'),
+    ],
+    ids=["non-english", "renamed-to", "renamed-from", "escapes", "not-utf-8", "line-break"],
+)
+def test_a_name_that_git_quotes_becomes_the_real_name_when_it_can(header, path):
+    diff = f"diff --git {header}\nindex 1..2 100644\n@@ -1 +1 @@\n+x\n"
+    assert changed_file_paths(diff) == (path,)
+
+
+def test_an_added_file_with_a_quoted_name_is_listed_and_a_deleted_one_is_not():
+    name = r"caf\303\251.py"
+    header = f'diff --git "a/{name}" "b/{name}"\n'
+    assert changed_file_paths(header + "new file mode 100644\n") == ("café.py",)
+    assert changed_file_paths(header + "deleted file mode 100644\n") == ()
+
+
+def test_a_long_document_does_not_push_out_code():
+    files = (("docs/long.md", "d" * 1000), ("src/a.py", "a" * 1000))
+    section = _section(
+        build_review_packet(**_kwargs() | {"changed_files": files, "max_section_chars": 1600})
+    )
+    assert "### src/a.py" in section
+    assert "### docs/long.md" not in section and "- `docs/long.md`" in section
+
+
+def test_code_comes_first_then_tests_then_documents_each_in_diff_order():
+    paths = "README.md tests/b.py docs/x.TXT src/a.py pkg/tests/c.md docs/y.rst src/d.py".split()
+    files = tuple((path, "x") for path in paths)
     section = _section(build_review_packet(**_kwargs(), changed_files=files))
     assert [line[4:] for line in section.splitlines() if line.startswith("### ")] == [
         "src/a.py",
         "src/d.py",
         "tests/b.py",
-        "pkg/tests/c.py",
+        "pkg/tests/c.md",
+        "README.md",
+        "docs/x.TXT",
+        "docs/y.rst",
     ]
 
 
