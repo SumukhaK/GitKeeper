@@ -51,6 +51,7 @@ class Engine(Protocol):
 
     name: str
     label: str
+    extra_limit_patterns: tuple[str, ...]  # Joined with the config's for runs on this engine.
 
     def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult: ...
 

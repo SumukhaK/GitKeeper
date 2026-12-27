@@ -6,9 +6,9 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
 from gitkeeper.relay.config import Config, ConfigError, validate_models
-from gitkeeper.relay.engines import split
+from gitkeeper.relay.engines import REGISTRY, label, split
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
 from gitkeeper.relay.store import RelayStore
 
 PICK_MODELS = "waiting: pick models in Settings"
@@ -48,7 +48,11 @@ def next_model(models: Sequence[str], resting: Mapping[str, datetime], now: date
 
 
 def short_name(model: str) -> str:
-    return model.split("/", 1)[-1]
+    """The model as the owner reads it, with its engine when that is not OpenCode."""
+    engine, name = split(model)
+    if engine == OpenCodeEngine.name:
+        return name.split("/", 1)[-1]
+    return f"{name} ({label(model)})" if engine in REGISTRY else model
 
 
 def waiting(role: str, store: RelayStore, models: Sequence[str], now: datetime) -> str:

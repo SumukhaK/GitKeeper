@@ -11,7 +11,7 @@ from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.worker import run_worker
-from tests.relay.argv_engine import ArgvEngine
+from tests.relay.argv_engine import ArgvEngine, OtherEngine
 
 NOW = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
 MODEL = "opencode-go/glm-5.3"
@@ -308,3 +308,56 @@ def test_a_failed_index_is_logged_and_the_worker_still_runs(tmp_path, monkeypatc
     (model, _, _), _ = work(tmp_path, lambda: {}, notes)
     assert model == MODEL
     assert any("cgrep could not index" in note for note in notes)
+
+
+SARVAM = "sarvam-code:sarvam-105b"
+
+
+def test_a_limit_on_the_first_engine_falls_back_to_the_next_entrys_engine(tmp_path, monkeypatch):
+    sarvam = OtherEngine(RunResult("", "limit", "credits are used up")).register(monkeypatch)
+    runner, notes = Runner(), []
+    autopilot = AutopilotConfig()
+
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        outcome = run_worker(
+            store,
+            "o/r",
+            7,
+            [SARVAM, MODEL],
+            "do it",
+            tmp_path,
+            ArgvEngine(runner),
+            autopilot,
+            NOW,
+            notes.append,
+            environment=lambda: {},
+        )
+        resting = list(store.resting_models(NOW))
+        last = store.last_model("o/r", 7)
+
+    assert outcome == (MODEL, "done", "")
+    assert [request.model for request in sarvam.requests] == ["sarvam-105b"]
+    assert (resting, last) == ([SARVAM], MODEL)
+    assert notes[-2:] == ["#7: fixing with sarvam-105b (Sarvam Code)", "#7: fixing with glm-5.3"]
+    assert sarvam.requests[0].limit_patterns == (*autopilot.limit_patterns, "credits are used up")
+    assert runner.kwargs[0]["limit_patterns"] == autopilot.limit_patterns
+
+
+def test_the_entry_that_finished_is_remembered_with_its_engine(tmp_path, monkeypatch):
+    OtherEngine(RunResult("done", "none", "")).register(monkeypatch)
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        store.rest_model(MODEL, NOW + timedelta(hours=1))
+        model, _, _ = run_worker(
+            store,
+            "o/r",
+            7,
+            [MODEL, SARVAM],
+            "do it",
+            tmp_path,
+            ArgvEngine(Runner()),
+            AutopilotConfig(),
+            NOW,
+            lambda _: None,
+            environment=lambda: {},
+        )
+        assert model == store.last_model("o/r", 7) == SARVAM

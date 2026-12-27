@@ -13,6 +13,7 @@ from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine, Run, RunResult
+from gitkeeper.relay.engines import engine_for
 from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
@@ -147,16 +148,17 @@ class _Review:
         repo, num = self.repository, self.number
         live_steps.begin_run("reviewer", "review", model, repo, num, record.title)
         started = self.tick()
+        engine, engine_model = engine_for(model, self.engine)
         request = Run(
-            model=model,
+            model=engine_model,
             message=message,
             directory=self.folder,
             files=(str(self.folder / "packet.md"),),
             read_only=True,
             timeout_s=self.autopilot.review_timeout_s,
-            limit_patterns=self.autopilot.limit_patterns,
+            limit_patterns=(*self.autopilot.limit_patterns, *engine.extra_limit_patterns),
         )
-        result = self.engine.run(request, lambda text: live_steps.step("reviewer", text))
+        result = engine.run(request, lambda text: live_steps.step("reviewer", text))
         at = self.tick()
         record_run(self.store, "review", repo, num, model, result.argv, result, started, at)
         if result.error_kind == INTERRUPTED:

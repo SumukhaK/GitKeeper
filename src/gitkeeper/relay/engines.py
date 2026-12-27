@@ -19,9 +19,14 @@ def split(entry: str) -> tuple[str, str]:
     return OpenCodeEngine.name, entry
 
 
-def engine_for(entry: str) -> tuple[Engine, str]:
-    """The engine that runs this entry, and the model's name there."""
+def engine_for(entry: str, plain: Engine | None = None) -> tuple[Engine, str]:
+    """The engine that runs this entry, and the model's name there.
+
+    An entry without a prefix runs on `plain` when that is given.
+    """
     name, model = split(entry)
+    if plain is not None and model == entry:
+        return plain, model
     if name not in REGISTRY:
         raise ConfigError(f"Unknown engine '{name}' in {entry}.")
     return REGISTRY[name](), model

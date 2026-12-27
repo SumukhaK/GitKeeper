@@ -358,7 +358,7 @@ class ReviewsViewModel(QObject):
                     if record.phase in (state.Phase.changes_requested, state.Phase.ci_failed)
                     else ""
                 ),
-                "last_model": store.last_model(record.repository, record.number).split("/", 1)[-1],
+                "last_model": ladder.short_name(store.last_model(record.repository, record.number)),
                 "owner": "",
                 "ownerLine": "",
                 "problem": 0,
