@@ -6,6 +6,7 @@ from gitkeeper.relay.prompts import (
     CiFailure,
     asked_points,
     autopilot_push_addendum,
+    autopilot_review_addendum,
     builder_addendum,
     changes_prompt,
     ci_fix_prompt,
@@ -297,6 +298,12 @@ def test_ci_fix_prompt_rejects_missing_failure_fields(
 ) -> None:
     with pytest.raises(ValueError):
         CiFailure(check_name, annotations, summary)
+
+
+def test_autopilot_review_addendum_says_where_the_packet_is() -> None:
+    text = autopilot_review_addendum()
+    assert "The review packet is packet.md in your working folder" in text
+    assert "attached" not in text
 
 
 def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
