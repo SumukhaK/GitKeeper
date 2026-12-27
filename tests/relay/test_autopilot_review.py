@@ -24,7 +24,7 @@ from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
-from tests.relay.argv_engine import ArgvEngine
+from tests.relay.argv_engine import ArgvEngine, OtherEngine
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -191,8 +191,8 @@ def test_a_review_runs_on_any_engine_and_shows_its_steps(env, monkeypatch):
     requests, steps = [], []
     monkeypatch.setattr(live_steps, "step", lambda slot, text: steps.append((slot, text)))
 
-    class OtherEngine:
-        name, label = "other", "Other"
+    class StepEngine:
+        name, label, extra_limit_patterns = "other", "Other", ()
 
         def run(self, request, on_step=None):
             requests.append(request)
@@ -206,7 +206,7 @@ def test_a_review_runs_on_any_engine_and_shows_its_steps(env, monkeypatch):
         REPO,
         18,
         config=CONFIG,
-        engine=OtherEngine(),
+        engine=StepEngine(),
         now=NOW,
         folder_root=env.root,
     )
@@ -733,3 +733,25 @@ def test_a_good_review_closes_every_problem_of_its_pr_only(env):
 def test_all_review_models_reaching_a_limit_is_a_problem(env):
     run(env, FakeRunner(LIMIT, LIMIT))
     assert problems(env.store) == [("review.models_resting", "warning", 18, True)]
+
+
+def test_a_mixed_list_reviews_on_each_entrys_engine_and_rests_them_apart(env, monkeypatch):
+    sarvam_model = "sarvam-code:sarvam-105b"
+    sarvam = OtherEngine(LIMIT, ok(APPROVE)).register(monkeypatch)
+    mixed = replace(CONFIG.autopilot, review_models=(sarvam_model, OPUS))
+    config = replace(CONFIG, autopilot=mixed)
+    opencode = FakeRunner(LIMIT)
+
+    status = run(env, opencode, config)
+
+    assert "resting until" in status
+    argv = opencode.calls[0]
+    assert argv[argv.index("-m") + 1] == OPUS
+    assert set(env.store.resting_models(NOW)) == {sarvam_model, OPUS}
+    assert sarvam.requests[0].model == "sarvam-105b"
+    assert sarvam.requests[0].limit_patterns[-1] == "credits are used up"
+
+    later = NOW + timedelta(hours=2)
+    assert run(env, opencode, config, later) == "approved by sarvam-105b (Sarvam Code)"
+    assert env.github.comments[0].startswith(f"GitKeeper autopilot review · {sarvam_model} · ")
+    assert [row[3] for row in usage_rows(env.store)] == [sarvam_model, OPUS, sarvam_model]

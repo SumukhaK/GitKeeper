@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from gitkeeper.relay import opencode
+from gitkeeper.relay import engines, opencode
 
 
 class ArgvEngine(opencode.OpenCodeEngine):
@@ -14,3 +14,23 @@ class ArgvEngine(opencode.OpenCodeEngine):
     def run(self, request, on_step=None):
         with patch.object(opencode, "run_opencode", self.runner):
             return super().run(request, on_step)
+
+
+class OtherEngine:
+    """A second engine, called Sarvam Code, that gives the results it was made with."""
+
+    name = "sarvam-code"
+    label = "Sarvam Code"
+    extra_limit_patterns = ("credits are used up",)
+
+    def __init__(self, *results):
+        self.results = list(results)
+        self.requests = []
+
+    def run(self, request, on_step=None):
+        self.requests.append(request)
+        return self.results.pop(0)
+
+    def register(self, monkeypatch):
+        monkeypatch.setitem(engines.REGISTRY, self.name, lambda: self)
+        return self
