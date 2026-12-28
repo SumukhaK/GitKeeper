@@ -402,6 +402,30 @@ def test_a_review_change_during_a_closed_pr_update_is_not_overwritten():
     assert store.get(REPO, 42).phase is Phase.done
 
 
+def test_a_review_change_during_a_reopen_is_not_overwritten():
+    first = record(phase=Phase.done)
+    concurrent = replace(first, phase=Phase.changes_requested)
+    store = FakeStore(first)
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    github.details[(REPO, 42)] = details()
+    read_checks = github.get_check_state
+
+    def get_check_state(repository, number, head_sha, required_check_ids):
+        result = read_checks(repository, number, head_sha, required_check_ids)
+        store.put(concurrent)
+        return result
+
+    github.get_check_state = get_check_state
+    instance = poller(github, store)[0]
+
+    result = instance.poll_once()
+
+    assert store.get(REPO, 42) == concurrent
+    assert result.changed == ()
+    assert store.puts == [concurrent]
+
+
 def test_details_are_read_only_for_a_done_record_on_the_open_list():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot(1), snapshot(2)]
