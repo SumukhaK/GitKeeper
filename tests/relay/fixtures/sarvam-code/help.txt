@@ -1,0 +1,255 @@
+$ sarvam-code --help
+Sarvam Code CLI
+
+If no subcommand is specified, options will be forwarded to the interactive CLI.
+
+Usage: sarvam-code [OPTIONS] [PROMPT]
+       sarvam-code [OPTIONS] <COMMAND> [ARGS]
+
+Commands:
+  exec           Run Sarvam Code non-interactively [alias: e]
+  login          Manage login
+  logout         Remove stored authentication credentials
+  org            Select or list the organization/workspace the session acts as
+  mcp            Manage external MCP servers for Sarvam Code
+  memory         Manage durable project and user memory
+  workflow       Inspect workflows: `workflow viz <name>` opens one in the browser
+  app-server     [experimental] Run the app server or related tooling
+  acp            [experimental] Run as an ACP (Agent Client Protocol) agent over stdio, so editors
+                 like Zed and VS Code can drive the CLI from their agent panel
+  completion     Generate shell completion scripts
+  licenses       Print third-party license notices for the components in this binary
+  sandbox        Run commands within a Sarvam Code-provided sandbox
+  debug          Debugging tools
+  resume         Resume a previous interactive session (picker by default; use --last to continue
+                 the most recent)
+  fork           Fork a previous interactive session (picker by default; use --last to fork the most
+                 recent)
+  import         Import recent Claude Code, Cursor, Codex, or OpenCode sessions so they can be
+                 resumed here
+  evidence       Find accepted task completions and historical file reads in local rollouts
+  prune          Delete session rollouts not touched within a duration, and purge their sqlite index
+                 rows
+  exec-server    [EXPERIMENTAL] Run the standalone exec-server service
+  gateway-relay  Run a scoped loopback relay to the Sarvam gateway for a sandboxed candidate: the
+                 relay holds the operator's login, the candidate gets only the scoped URL from the
+                 ready file
+  help           Print this message or the help of the given subcommand(s)
+
+Arguments:
+  [PROMPT]
+          Optional user prompt to start the session
+
+Options:
+  -c, --config <key=value>
+          Override a configuration value that would otherwise be loaded from
+          `~/.sarvam/config.toml`. Use a dotted path (`foo.bar.baz`) to override nested values. The
+          `value` portion is parsed as TOML. If it fails to parse as TOML, the raw string is used as
+          a literal.
+
+          Examples: - `-c model="glm-5.2"` - `-c 'sandbox_permissions=["disk-full-read-access"]'` -
+          `-c shell_environment_policy.inherit=all`
+
+  -i, --image <FILE>...
+          Optional image(s) to attach to the initial prompt
+
+  -m, --model <MODEL>
+          Model the agent should use
+
+  -p, --profile <CONFIG_PROFILE>
+          Configuration profile from config.toml to specify default options
+
+  -s, --sandbox <SANDBOX_MODE>
+          Select the sandbox policy to use when executing model-generated shell commands
+
+          [possible values: read-only, workspace-write, danger-full-access]
+
+      --permission-mode <PERMISSION_MODE>
+          Select how actions requiring permission approval are handled
+
+          Possible values:
+          - ask:  Ask the user when an action requires approval
+          - auto: Have the guardian review actions that require approval
+          - yolo: Bypass permission approvals and use full access, subject to managed limits
+
+  -C, --cd <DIR>
+          Tell the agent to use the specified directory as its working root
+
+      --add-dir <DIR>
+          Additional directories that should be writable alongside the primary workspace
+
+      --update
+          Update Sarvam Code in place: resolve the download base URL (the gateway's /v1/update-url,
+          or SARVAM_CODE_UPDATE_BASE_URL to override), download the install script it serves, run it
+          to replace the current binary, then exit
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+$ sarvam-code --version
+cli 0.69.1
+$ sarvam-code login --help
+Manage login
+
+Usage: sarvam-code login [OPTIONS] [COMMAND]
+
+Commands:
+  status  Show login status
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -c, --config <key=value>
+          Override a configuration value that would otherwise be loaded from
+          `~/.sarvam/config.toml`. Use a dotted path (`foo.bar.baz`) to override nested values. The
+          `value` portion is parsed as TOML. If it fails to parse as TOML, the raw string is used as
+          a literal.
+
+          Examples: - `-c model="glm-5.2"` - `-c 'sandbox_permissions=["disk-full-read-access"]'` -
+          `-c shell_environment_policy.inherit=all`
+
+      --with-api-key
+          Read a gateway API key from stdin (e.g. `printenv SARVAM_API_KEY | sarvam-code login
+          --with-api-key`)
+
+      --kratos-base-url <KRATOS_BASE_URL>
+          Kratos public base URL for browser sign-in (defaults to the `[cluster]` table)
+
+      --org-service-base-url <ORG_SERVICE_BASE_URL>
+          org-service base URL the v2 JWT is minted against (defaults to the `[cluster]` table)
+
+      --provider <PROVIDER>
+          Kratos OIDC provider id to sign in with in a browser (e.g. `google`, `microsoft`,
+          `apple`). Skips the sign-in menu
+
+  -h, --help
+          Print help (see a summary with '-h')
+$ sarvam-code exec --help
+Run Sarvam Code non-interactively
+
+Usage: sarvam-code exec [OPTIONS] [PROMPT]
+       sarvam-code exec [OPTIONS] <COMMAND> [ARGS]
+
+Commands:
+  resume  Resume a previous session by id or pick the most recent with --last
+  help    Print this message or the help of the given subcommand(s)
+
+Arguments:
+  [PROMPT]
+          Initial instructions for the agent. If not provided as an argument (or if `-` is used),
+          instructions are read from stdin. If stdin is piped and a prompt is also provided, stdin
+          is appended as a `<stdin>` block
+
+Options:
+  -c, --config <key=value>
+          Override a configuration value that would otherwise be loaded from
+          `~/.sarvam/config.toml`. Use a dotted path (`foo.bar.baz`) to override nested values. The
+          `value` portion is parsed as TOML. If it fails to parse as TOML, the raw string is used as
+          a literal.
+
+          Examples: - `-c model="glm-5.2"` - `-c 'sandbox_permissions=["disk-full-read-access"]'` -
+          `-c shell_environment_policy.inherit=all`
+
+      --time-limit <TIME_LIMIT>
+          Advisory wall-clock allocation for this invocation, for example 8h
+
+  -i, --image <FILE>...
+          Optional image(s) to attach to the initial prompt
+
+  -m, --model <MODEL>
+          Model the agent should use
+
+  -p, --profile <CONFIG_PROFILE>
+          Configuration profile from config.toml to specify default options
+
+  -s, --sandbox <SANDBOX_MODE>
+          Select the sandbox policy to use when executing model-generated shell commands
+
+          [possible values: read-only, workspace-write, danger-full-access]
+
+      --permission-mode <PERMISSION_MODE>
+          Select how actions requiring permission approval are handled
+
+          Possible values:
+          - ask:  Ask the user when an action requires approval
+          - auto: Have the guardian review actions that require approval
+          - yolo: Bypass permission approvals and use full access, subject to managed limits
+
+  -C, --cd <DIR>
+          Tell the agent to use the specified directory as its working root
+
+      --add-dir <DIR>
+          Additional directories that should be writable alongside the primary workspace
+
+      --skip-git-repo-check
+          Allow running Sarvam Code outside a Git repository
+
+      --ephemeral
+          Run without persisting session files to disk
+
+      --ignore-user-config
+          Do not load `$SARVAM_HOME/config.toml`; auth still uses `SARVAM_HOME`
+
+      --ignore-rules
+          Do not load user or project execpolicy `.rules` files
+
+      --output-schema <FILE>
+          Path to a JSON Schema file describing the model's final response shape
+
+      --color <COLOR>
+          Specifies color settings for use in the output
+
+          [default: auto]
+          [possible values: always, never, auto]
+
+      --json
+          Print events to stdout as JSONL
+
+  -o, --output-last-message <FILE>
+          Specifies file where the last message from the agent should be written
+
+      --log-file <FILE>
+          Write the debug log to this file instead of the default `<log_dir>/sarvam-code-exec.log`.
+          Give concurrent runs distinct paths so their logs do not interleave in the shared default
+          file. Honors `RUST_LOG`
+
+      --workflow <NAME>
+          Run the workflow NAME unattended and print its outputs as JSON. Its input comes from
+          `--input-file`, then `--input`, then PROMPT, which fills the workflow's single required
+          input when that is not already set. Exits 3 when the outputs' verdict is FAIL, 1 when the
+          run is refused or fails (2 is a usage error)
+
+      --input <KEY=VALUE>
+          With `--workflow`: set the input KEY to VALUE, read as JSON when it parses (`3`, `true`,
+          `["a"]`) and as a string otherwise. Repeatable; overrides the same key from `--input-file`
+
+      --input-file <FILE>
+          With `--workflow`: a JSON file holding the input object, applied before `--input`
+
+      --workflow-args <FILE>
+          With `--workflow`, JSON args (input and model overrides) from FILE
+
+      --workflow-model <MODEL>
+          With `--workflow`, override the workflow's model
+
+      --workflow-effort <EFFORT>
+          With `--workflow`, override the workflow's reasoning effort
+
+      --node-model <ID=VALUE>
+          With `--workflow`, override a node model (repeatable, ID=VALUE)
+
+      --node-effort <ID=VALUE>
+          With `--workflow`, override a node reasoning effort (repeatable, ID=VALUE)
+
+      --route-workflow
+          Before the first turn, ask the model once whether one of the session's workflows should
+          carry PROMPT, and run the one it chooses as `--workflow` would; otherwise run PROMPT as a
+          turn. Turns on `[workflows] route_exec` for this run. Applies to a plain prompt only (no
+          `--workflow`, `--output-schema`, images or `resume`)
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
