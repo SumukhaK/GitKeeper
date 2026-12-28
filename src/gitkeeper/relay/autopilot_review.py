@@ -182,13 +182,16 @@ class _Review:
         )
         engine.prepare(request)
         before = _fingerprint(self.folder)
-        result = engine.run(request, lambda text: live_steps.step("reviewer", text))
-        at = self.tick()
-        record_run(self.store, "review", repo, num, model, result.argv, result, started, at)
-        changed = _changed_paths(before, _fingerprint(self.folder))
-        if changed:
+        try:
+            result = engine.run(request, lambda text: live_steps.step("reviewer", text))
+        finally:
+            at = self.tick()
+            changed = _changed_paths(before, _fingerprint(self.folder))
             paths = ", ".join(changed)
-            self.store.record_event(repo, num, "review_tampered", paths, at=at)
+            if changed:
+                self.store.record_event(repo, num, "review_tampered", paths, at=at)
+        record_run(self.store, "review", repo, num, model, result.argv, result, started, at)
+        if changed:
             if self.give_back(f"{ladder.short_name(model)} tampered", paths):
                 return _CallOutcome(status=f"blocked: review_failing ({paths})")
             return _CallOutcome(status=f"review tampered: {paths}")
