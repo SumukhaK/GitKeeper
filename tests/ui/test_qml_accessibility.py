@@ -1965,6 +1965,7 @@ def open_settings(**kwargs):
     application, engine, window, settings_view_model, _ = load_main_window(**kwargs)
     window.findChild(QObject, "foxPetButton").click()
     window.findChild(QObject, "settingsTabButton").click()
+    settings_view_model.engines_thread.join(5)  # Its answer brings the rows of the Engines card.
     application.processEvents()
     return application, engine, window, settings_view_model
 
