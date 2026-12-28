@@ -14,8 +14,12 @@ def recorded(name):
     return (RECORDINGS / name).read_text(encoding="utf-8")
 
 
+def event(kind, **item):
+    return json.dumps({"type": kind, "item": item}, ensure_ascii=False)
+
+
 def message(text):
-    return json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}})
+    return event("item.completed", type="agent_message", text=text)
 
 
 def test_a_recorded_review_gives_its_text_and_token_numbers():
@@ -72,3 +76,14 @@ def test_a_run_without_a_message_says_so(stdout):
     result = parse(stdout, "", 0, ())
     assert (result.text, result.error_kind, result.usage) == ("", "other", None)
     assert result.raw_error
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\u2029", "\u0085"])
+def test_a_line_separator_inside_an_event_hides_nothing(character):
+    kept = f"One{character}two. VERDICT: APPROVE"
+    result = parse(message(kept), "", 0, ())
+    assert (result.text, result.error_kind) == (kept, "none")
+    for kind in ("item.started", "item.completed"):
+        call = event(kind, type="mcp_tool_call", server="x", arguments={"text": kept})
+        result = parse(f"{call}\r\n{message(kept)}\n", "", 0, ())
+        assert (result.text, result.error_kind) == ("", "limit")
