@@ -117,7 +117,8 @@ you press **Start**.
 
 ### Path A: OpenCode (the default)
 
-1. Install [OpenCode](https://opencode.ai/docs/) 1.x.
+1. Install [OpenCode 1.x](https://opencode.ai/v1/docs/) with `npm install -g opencode-ai@1`. GitKeeper doesn't work
+   with OpenCode 2 yet, so `opencode --version` must show a version that starts with 1.
 2. Run `opencode auth login` and pick your provider: Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
    OpenCode Go or any other it offers. Run it again for a second provider.
 3. In Settings → **Models**, press **Refresh models**. The models of every provider you signed in to appear.
@@ -125,7 +126,7 @@ you press **Start**.
    press **Save**.
 
 **Local models** (Ollama, LM Studio, llama.cpp) work through an OpenCode
-[custom provider](https://opencode.ai/docs/providers). A model that builds or fixes must be reliable at calling
+[custom provider](https://opencode.ai/v1/docs/providers/). A model that builds or fixes must be reliable at calling
 tools, because it edits files and runs commands. Many small local models aren't; try one on a small task first.
 
 **Sarvam's API** works the same way:
@@ -159,7 +160,7 @@ GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
 2. In Settings → **Models**, press **Check again** in the **Engines** card. Sarvam Code should say that it's
    installed.
 3. In the **Review** list, press **Add model**, choose **Sarvam Code** and type the model's name.
-   `sarvam-code debug models` in Ubuntu lists the names.
+   With a wrong name, **Test** fails and shows the names that Sarvam Code offers.
 4. Press **Test**. GitKeeper asks the model for a short reply and checks that it can't write a file. Then add it to
    the Review list and press **Save**.
 
