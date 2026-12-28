@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
 
@@ -14,7 +15,7 @@ from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine
 from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, unreviewed
 from gitkeeper.relay.worker import run_worker
 
 NO_PUSH_REST_MINUTES = 10
@@ -65,10 +66,24 @@ def _checks_waiting(actions, github, record) -> str:
 
 
 def _without_a_push(
-    actions, store, github, record, model: str, output: str, at: datetime, report
+    actions,
+    store,
+    github,
+    record,
+    before,
+    after,
+    model: str,
+    output: str,
+    at: datetime,
+    report,
+    wake_poller,
 ) -> str:
-    """Record a run that pushed nothing; block the PR when another try can't help."""
+    """Handle a run that pushed nothing; a better description earns the next review."""
     repository, number = record.repository, record.number
+    if record.phase is Phase.changes_requested and after.body != before.body:
+        store.put(unreviewed(replace(record, phase=Phase.awaiting_verdict, reviewed_sha=None)))
+        wake_poller()
+        return f"description updated by {ladder.short_name(model)}"
     if output:
         store.record_event(
             repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
@@ -202,10 +217,10 @@ def _fix_once(
             return "blocked: worker_no_progress"
         return ladder.waiting("worker", store, models, at)
 
-    new_head = github.get_pr_details(repository, number).head_sha
-    if new_head != pr.head_sha:
+    after = github.get_pr_details(repository, number)
+    if after.head_sha != pr.head_sha:
         github.post_pr_comment(
-            repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
+            repository, number, f"GitKeeper autopilot fix · {model} · pushed · {after.head_sha}"
         )
         problems.settle(repository, number)
         wake_poller()
@@ -215,4 +230,6 @@ def _fix_once(
     if waiting:
         wake_poller()
         return waiting
-    return _without_a_push(actions, store, github, record, model, output, at, report)
+    return _without_a_push(
+        actions, store, github, record, pr, after, model, output, at, report, wake_poller
+    )

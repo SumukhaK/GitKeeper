@@ -20,7 +20,7 @@ from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_opencode
 from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
+from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance, verdict_recorded
 from gitkeeper.relay.store import RelayStore
 from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_opencode import in_thread
@@ -36,6 +36,7 @@ FLASH, PRO = "opencode-go/deepseek-v4.1-flash", "opencode-go/deepseek-v4-pro"
 class FakeGitHub:
     def __init__(self):
         self.head = HEAD
+        self.body = "Body"
         self.comments = []
         self.checks = (CheckConclusion.failure,)
         self.check_calls = []
@@ -44,7 +45,7 @@ class FakeGitHub:
         return PrDetails(
             number,
             "AT-06 hosting screen",
-            "Body",
+            self.body,
             f"https://x/{number}",
             self.head,
             BRANCH,
@@ -875,3 +876,106 @@ def test_a_no_model_run_rereads_the_checks_before_finalizing(env, checks, status
         assert woken == ["wake"]
     assert env.github.comments == []
     assert env.store.get(REPO, 18).phase is Phase.ci_failed
+
+
+def improved_description(env):
+    def improved():
+        env.github.body = "Body with the missing verification."
+        return ok("Improved the description.")
+
+    return improved
+
+
+def test_a_description_only_fix_gets_the_next_review(env):
+    runner = FakeRunner(improved_description(env))
+    autopilot, reviews = pilot(env, runner)
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.review_needed
+    assert record.head_sha == HEAD
+    assert record.review_rounds == 1
+    assert record.reviewed_sha is None
+    assert autopilot.wake.is_set()
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+    assert no_push_events(env) == []
+
+    assert autopilot.step(NOW) == "#18: done"
+    assert reviews == [18]
+    assert len(runner.calls) == 1
+
+
+def test_a_comment_alone_keeps_todays_no_push_behaviour(env):
+    def commented():
+        env.github.post_pr_comment(REPO, 18, "A reply, but no new description.")
+        return ok("Replied on the PR.")
+
+    woken = []
+    status = run(env, FakeRunner(commented), on_push=lambda: woken.append("wake"))
+
+    assert status == NO_PUSH_LINE
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.changes_requested
+    assert record.review_rounds == 1
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+    assert env.github.comments[0] == "A reply, but no new description."
+    assert "failed · no push" in env.github.comments[-1]
+    assert no_push_events(env) == [f"{HEAD} changes_requested"]
+    assert woken == []
+
+
+def test_a_description_change_on_a_failed_checks_fix_keeps_todays_behaviour(env):
+    ci_failed(env)
+    woken = []
+
+    status = run(env, FakeRunner(improved_description(env)), on_push=lambda: woken.append("wake"))
+
+    assert status == NO_PUSH_LINE
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.ci_failed
+    assert record.review_rounds == 0
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nImproved the description."
+    ]
+    assert no_push_events(env) == [f"{HEAD} ci_failed"]
+    assert woken == []
+
+
+def test_a_description_only_fix_keeps_the_review_round_limit(env):
+    env.store.put(replace(env.store.get(REPO, 18), review_rounds=2))
+    autopilot, _ = pilot(env, FakeRunner(improved_description(env)))
+
+    def review(*args, **kwargs):
+        awaiting = replace(env.store.get(REPO, 18), phase=Phase.awaiting_verdict)
+        env.store.put(verdict_recorded(awaiting, approved=False))
+        return "changes requested"
+
+    autopilot.review = review
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    assert autopilot.step(NOW) == "#18: changes requested"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.blocked
+    assert record.blocked_reason == "review_rounds_exhausted"
+
+
+def test_a_description_only_fix_drops_the_verdict_of_the_reviewed_head(env):
+    awaiting = replace(env.store.get(REPO, 18), phase=Phase.awaiting_verdict)
+    reviewed = replace(verdict_recorded(awaiting, approved=False), reviewed_sha=HEAD)
+    env.store.put(reviewed)
+    autopilot, reviews = pilot(env, FakeRunner(improved_description(env)))
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.review_needed
+    assert record.head_sha == HEAD
+    assert record.reviewed_sha is None
+    assert record.review_rounds == reviewed.review_rounds
+
+    env.store.put(advance(record, PrFacts(HEAD, True, False, False, "passed")))
+
+    assert autopilot.step(NOW) == "#18: done"
+    assert reviews == [18]
+    assert env.store.get(REPO, 18).review_rounds == reviewed.review_rounds
