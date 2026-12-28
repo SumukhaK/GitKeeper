@@ -18,7 +18,6 @@ ColumnLayout {
         Layout.preferredWidth: 1  // Equal shares.
         Layout.alignment: Qt.AlignTop
         catalog: root.catalog
-        role: ladder
         settingsViewModel: root.settingsViewModel
         onAddWanted: (opener) => {
             addModelSheet.role = ladder

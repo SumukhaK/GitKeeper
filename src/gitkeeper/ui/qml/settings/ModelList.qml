@@ -13,7 +13,6 @@ Rectangle {
     property var rows: []
     property var catalog: []
     property var settingsViewModel: null
-    property string role: ""
     readonly property bool canAdd: root.catalog.length > 0
         || (root.settingsViewModel ? root.settingsViewModel.engines.some(
             function (e) { return e.name !== "opencode" }) : false)

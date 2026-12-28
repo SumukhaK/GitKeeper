@@ -16,10 +16,10 @@ GkDialog {
     }
     property string engine: "opencode"; property string picked: ""
     readonly property var chosen: rows.find(function (e) { return e.name === root.engine }) || rows[0]
-    readonly property bool passed: engine !== "opencode" && test.state === "passed"
-        && test.entry === engine + ":" + name.text && test.role === role
+    readonly property bool currentTest: engine !== "opencode" && test.entry === engine + ":" + name.text.trim() && test.role === role
+    readonly property bool passed: currentTest && test.state === "passed"
     readonly property var checks: {
-        var ok = test.state === "passed"; var tampered = test.state === "failed" && test.kind === "tampered"
+        var ok = passed; var tampered = currentTest && test.state === "failed" && test.kind === "tampered"
         var all = [{ text: t["settings.addModel.replies"], mark: ok || tampered ? "✓" : "" }]
         if (role === "review") all.push({ text: t["settings.addModel.reviewWrite"], mark: ok ? "✓" : tampered ? "✗" : "" })
         all.push({ text: t["settings.addModel.testedWith"].replace("{label}", chosen.label).replace("{version}", test.version || chosen.version), mark: ok ? "✓" : "" }); return all
@@ -46,7 +46,7 @@ GkDialog {
         GkComboBox {
             id: catalog; objectName: "addModelSheetCatalog"; Layout.fillWidth: true
             visible: root.engine === "opencode"; implicitContentWidthPolicy: ComboBox.WidestText
-            model: root.catalog; displayText: t["settings.addModel"]
+            model: root.catalog; displayText: root.picked || t["settings.addModel"]
             Accessible.name: t["settings.addModel.name"] + ": " + displayText
             onActivated: root.picked = currentText
         }
@@ -61,7 +61,7 @@ GkDialog {
             onClicked: root.settingsViewModel.testModel(root.engine, name.text.trim(), root.role)
         }
         Repeater {
-            model: root.checks
+            model: root.currentTest ? root.checks : []
             RowLayout {
                 required property var modelData; required property int index
                 objectName: "addModelSheetCheck" + index
@@ -75,7 +75,7 @@ GkDialog {
             }
         }
         Label { objectName: "addModelSheetError"; Layout.fillWidth: true
-            visible: root.test.state === "failed"; text: root.test.error || root.chosen.error
+            visible: root.currentTest && root.test.state === "failed"; text: root.test.error
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             color: theme.fail; font.family: theme.sans; font.pixelSize: theme.fontCaption
             Accessible.name: text }
