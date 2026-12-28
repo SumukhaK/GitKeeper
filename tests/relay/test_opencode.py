@@ -20,6 +20,7 @@ from gitkeeper.relay.opencode import (
     build_argv,
     interrupt_runs,
     parse_events,
+    review_agent_config,
     run_opencode,
     run_process,
     stop_all,
@@ -859,6 +860,23 @@ def _engine_run(monkeypatch, **request):
     return argv, options
 
 
+def test_the_review_permission_table_denies_all_before_allowing_only_reads():
+    permission = review_agent_config()["agent"]["gitkeeper-review"]["permission"]
+    assert list(permission.items()) == [
+        ("*", "deny"),
+        ("edit", "deny"),
+        ("bash", "deny"),
+        ("task", "deny"),
+        ("webfetch", "deny"),
+        ("websearch", "deny"),
+        ("skill", "deny"),
+        ("external_directory", "deny"),
+        ("read", "allow"),
+        ("glob", "allow"),
+        ("grep", "allow"),
+    ]
+
+
 def test_the_engine_reviews_with_todays_command_and_read_only_agent(monkeypatch, tmp_path):
     packet = str(tmp_path / "packet.md")
 
@@ -882,6 +900,7 @@ def test_the_engine_reviews_with_todays_command_and_read_only_agent(monkeypatch,
                 "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
                 "mode": "primary",
                 "permission": {
+                    "*": "deny",
                     "edit": "deny",
                     "bash": "deny",
                     "task": "deny",
