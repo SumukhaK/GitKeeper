@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,6 +26,27 @@ from gitkeeper.relay.verdict import (
 from gitkeeper.relay.worker import error_line
 
 MAX_FAILURES = 3
+
+
+def _fingerprint(folder: Path) -> dict[str, tuple[int, str]]:
+    """Relative path, size and SHA-256 of every file in the packet folder."""
+    files = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file():
+            data = path.read_bytes()
+            files[path.relative_to(folder).as_posix()] = (
+                len(data),
+                hashlib.sha256(data).hexdigest(),
+            )
+    return files
+
+
+def _changed_paths(
+    before: dict[str, tuple[int, str]], after: dict[str, tuple[int, str]]
+) -> tuple[str, ...]:
+    return tuple(
+        sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+    )
 
 
 def review_once(
@@ -158,9 +180,18 @@ class _Review:
             timeout_s=self.autopilot.review_timeout_s,
             limit_patterns=(*self.autopilot.limit_patterns, *engine.extra_limit_patterns),
         )
+        engine.prepare(request)
+        before = _fingerprint(self.folder)
         result = engine.run(request, lambda text: live_steps.step("reviewer", text))
         at = self.tick()
         record_run(self.store, "review", repo, num, model, result.argv, result, started, at)
+        changed = _changed_paths(before, _fingerprint(self.folder))
+        if changed:
+            paths = ", ".join(changed)
+            self.store.record_event(repo, num, "review_tampered", paths, at=at)
+            if self.give_back(f"{ladder.short_name(model)} tampered", paths):
+                return _CallOutcome(status=f"blocked: review_failing ({paths})")
+            return _CallOutcome(status=f"review tampered: {paths}")
         if result.error_kind == INTERRUPTED:
             self.actions.review_failed(self.repository, self.number, "stopped by the owner")
             return _CallOutcome(status="review stopped")

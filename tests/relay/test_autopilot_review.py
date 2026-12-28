@@ -806,7 +806,7 @@ def review_with(env, engine):
 def tamper_details(store):
     with closing(sqlite3.connect(store.path)) as db:
         rows = db.execute("SELECT detail FROM events WHERE kind = 'review_tampered' ORDER BY rowid")
-    return [detail for (detail,) in rows]
+        return [detail for (detail,) in rows]
 
 
 def test_a_review_that_writes_a_file_is_thrown_away_and_records_review_tampered(env):
