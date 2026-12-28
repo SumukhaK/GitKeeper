@@ -27,6 +27,16 @@ class EngineStatus:
     installed: bool
     version: str
     error: str
+    outdated: bool = False
+
+    @property
+    def state(self) -> str:
+        """missing, ready, update or repair; never decided from the error text."""
+        if not self.installed:
+            return "missing"
+        if not self.error:
+            return "ready"
+        return "update" if self.outdated else "repair"
 
 
 @dataclass(frozen=True)

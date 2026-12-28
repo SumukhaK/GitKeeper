@@ -3,7 +3,7 @@
 import json
 import re
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from gitkeeper.relay.config import Config, ConfigError, validate_models
 from gitkeeper.relay.engines import REGISTRY, label, split
@@ -196,6 +196,46 @@ def saved_catalog(store: RelayStore) -> Catalog | None:
     if not isinstance(value, list) or not all(isinstance(model, str) for model in value):
         return None
     return Catalog(tuple(value))
+
+
+_TESTED_FIELDS = ("entry", "role", "engine_version", "tested_at", "ok")
+
+
+def save_tested_model(store, entry, role, version, ok, now=None) -> None:
+    """Keep one record per entry and role; a new test replaces the old one."""
+    records = [r for r in tested_models(store) if (r["entry"], r["role"]) != (entry, role)]
+    records.append(
+        {
+            "entry": entry,
+            "role": role,
+            "engine_version": version,
+            "tested_at": (now or datetime.now(timezone.utc)).isoformat(),
+            "ok": bool(ok),
+        }
+    )
+    store.set_setting("tested_models", json.dumps(records))
+
+
+def tested_models(store: RelayStore) -> list[dict]:
+    """The saved test records; a corrupt or unexpected value saves none of them."""
+    try:
+        value = json.loads(store.get_setting("tested_models", ""))
+    except ValueError:
+        return []
+    if not isinstance(value, list) or not all(
+        isinstance(r, dict) and all(field in r for field in _TESTED_FIELDS) for r in value
+    ):
+        return []
+    return value
+
+
+def tested_entries(store: RelayStore, version: str, role: str | None = None) -> set[str]:
+    """The different entries that passed on the installed version, for one or both roles."""
+    return {
+        r["entry"]
+        for r in tested_models(store)
+        if r["ok"] and r["engine_version"] == version and (role is None or r["role"] == role)
+    }
 
 
 def all_unavailable(models: Sequence[str], store: RelayStore) -> bool:

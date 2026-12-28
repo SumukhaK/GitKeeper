@@ -18,11 +18,18 @@ from gitkeeper.relay.ladder import (
     review_models,
     save_catalog,
     save_ladders,
+    save_tested_model,
     saved_catalog,
     set_on,
     set_paused,
     unavailable,
     worker_models,
+)
+from gitkeeper.relay.ladder import (
+    tested_entries as entries_tested,
+)
+from gitkeeper.relay.ladder import (
+    tested_models as records_tested,
 )
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
@@ -275,6 +282,26 @@ def test_all_unavailable_needs_a_saved_catalog_and_every_entry_missing(tmp_path)
         assert all_unavailable((KIMI,), store) is False
     finally:
         store.close()
+
+
+TYPED = "sarvam-code:sarvam-105b"
+
+
+def test_tested_models_keep_one_record_per_entry_and_role(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        save_tested_model(store, TYPED, "review", "2.3.4", True, NOW)
+        save_tested_model(store, TYPED, "worker", "2.3.4", False, NOW)
+        save_tested_model(store, TYPED, "review", "2.4.0", False, NOW)
+        records = records_tested(store)
+        assert [(r["entry"], r["role"]) for r in records] == [(TYPED, "worker"), (TYPED, "review")]
+        assert records[1]["engine_version"] == "2.4.0"
+        assert records[1]["tested_at"] == NOW.isoformat()
+        store.set_setting("tested_models", "not json")
+        assert (records_tested(store), entries_tested(store, "2.4.0")) == ([], set())
+        store.set_setting("tested_models", "")
+        for entry, ok in ((TYPED, True), ("sarvam-code:failed", False)):
+            save_tested_model(store, entry, "review", "2.3.4", ok, NOW)
+        assert entries_tested(store, "2.3.4", "review") == {TYPED}
 
 
 def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:

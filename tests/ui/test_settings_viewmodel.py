@@ -16,9 +16,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubAuthorizationError
-from gitkeeper.relay.config import EXAMPLE, load_config
+from gitkeeper.relay import engines, ladder
+from gitkeeper.relay.config import EXAMPLE, ConfigError, load_config
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.engine import EngineStatus
 from gitkeeper.relay.go_key import GO_KEY_TARGET
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app
@@ -1109,3 +1112,162 @@ def test_export_and_clear_run_off_the_ui_thread_and_say_how_it_went(diagnostics,
     assert (view_model.diagnosticsState, view_model.diagnosticsError) == ("cleared", "")
     assert view_model.diagnosticsUsed == 0
     assert store.open_problem_count() == 0
+
+
+TYPED = "sarvam-code:sarvam-105b"
+UI_THREAD = threading.current_thread().name
+
+
+def stub_engine(detected, calls):
+    def detect():
+        calls.append(("detect", threading.current_thread().name))
+        return detected["value"]
+
+    return SimpleNamespace(name="sarvam-code", label="Sarvam Code", install_url="", detect=detect)
+
+
+@pytest.fixture
+def typed_engine(monkeypatch):
+    if QApplication.instance() is None:
+        QApplication([])
+    statuses = {
+        "opencode": EngineStatus(True, "1.0.7", ""),
+        "sarvam-code": EngineStatus(True, "2.3.4", ""),
+    }
+    detected, calls, store = {"value": statuses["sarvam-code"]}, [], FakeStore()
+    monkeypatch.setattr(
+        engines,
+        "REGISTRY",
+        {"opencode": OpenCodeEngine, "sarvam-code": lambda: stub_engine(detected, calls)},
+    )
+
+    def detect_all():
+        calls.append(("detect_all", threading.current_thread().name))
+        return dict(statuses)
+
+    def test_model(entry, role):
+        calls.append((("test_model", entry, role), threading.current_thread().name))
+        return engines.TestResult(True, "none", "")
+
+    monkeypatch.setattr(engines, "detect_all", detect_all)
+    monkeypatch.setattr(engines, "test_model", test_model)
+    return SimpleNamespace(statuses=statuses, detected=detected, calls=calls, store=store)
+
+
+@pytest.fixture
+def ready(typed_engine):
+    vm = SettingsViewModel(typed_engine.store, make_config(), run=fake_run())
+    vm.ctx = typed_engine
+    vm.refreshEngines()
+    finish_engines(vm)
+    return vm
+
+
+def finish_engines(view_model):
+    view_model.engines_thread.join(5)
+    QTest.qWait(1)
+
+
+def run_test(view_model, role="review"):
+    view_model.testModel("sarvam-code", "sarvam-105b", role)
+    view_model.test_thread.join(5)
+    QTest.qWait(1)
+
+
+def test_engines_are_empty_until_refresh_and_detection_runs_off_the_ui_thread(typed_engine):
+    vm = SettingsViewModel(typed_engine.store, make_config(), run=fake_run())
+    assert (vm.engines, vm.testState["state"]) == ([], "idle")
+    vm.refreshEngines()
+    finish_engines(vm)
+    assert [tuple(r.values()) for r in vm.engines] == [
+        ("opencode", "OpenCode", True, "1.0.7", "ready", "", "https://opencode.ai/docs/", 0),
+        ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", 0),
+    ]
+    assert [(c[0], c[1] != UI_THREAD) for c in typed_engine.calls] == [("detect_all", True)]
+
+    load_catalog(vm)
+    assert [r["models"] for r in vm.engines] == [3, 0]
+    ladder.save_tested_model(typed_engine.store, TYPED, "review", "2.3.4", True)
+    assert [r["models"] for r in vm.engines] == [3, 1]
+
+
+def test_the_test_and_detection_run_off_the_ui_thread_and_a_second_call_does_nothing(
+    ready, monkeypatch
+):
+    calls = ready.ctx.calls
+    started, release = threading.Event(), threading.Event()
+
+    def slow_test(entry, role):
+        calls.append((("test_model", entry, role), threading.current_thread().name))
+        started.set()
+        release.wait(3)
+        return engines.TestResult(True, "none", "")
+
+    monkeypatch.setattr(engines, "test_model", slow_test)
+    ready.testModel("sarvam-code", "sarvam-105b", "review")
+    assert started.wait(2)
+    assert tuple(ready.testState.values())[:3] == ("testing", TYPED, "review")
+    ready.testModel("opencode", "other", "worker")
+    release.set()
+    ready.test_thread.join(5)
+    QTest.qWait(1)
+    assert [c[0] for c in calls][-2:] == ["detect", ("test_model", TYPED, "review")]
+    assert all(name != UI_THREAD for _, name in calls)
+    assert tuple(ready.testState.values()) == ("passed", TYPED, "review", "2.3.4", "none", "")
+
+
+def test_a_detection_error_fails_the_test_and_updates_the_row(ready):
+    ready.ctx.detected["value"] = EngineStatus(True, "2.3.5", "Sarvam Code is unreadable.")
+    run_test(ready)
+    assert ready.testState["error"] == "Sarvam Code is unreadable."
+    assert ready.engines[1]["version"] == "2.3.5"
+
+
+@pytest.mark.parametrize("problem", [OSError("disk gone"), ConfigError("bad entry")])
+def test_an_exception_in_the_thread_ends_as_failed(ready, monkeypatch, problem):
+    def broken(entry, role):
+        raise problem
+
+    monkeypatch.setattr(engines, "test_model", broken)
+    run_test(ready)
+    assert ready.testState["state"] == "failed"
+    assert ready.testState["error"] == str(problem)
+    assert ready.test_thread is None
+
+
+def test_add_tested_model_is_refused_before_a_test(ready):
+    ready.addModel("review", TYPED)
+    ready.addTestedModel("review")
+    assert ready.unsavedChanges == 0
+
+
+def test_add_tested_model_is_refused_after_a_failed_test(ready, monkeypatch):
+    monkeypatch.setattr(engines, "test_model", lambda e, r: engines.TestResult(False, "limit", ""))
+    run_test(ready)
+    ready.addTestedModel("review")
+    assert ready.unsavedChanges == 0
+
+
+def test_add_tested_model_is_refused_for_the_other_role(ready):
+    run_test(ready, "review")
+    ready.addTestedModel("worker")
+    assert ready.unsavedChanges == 0
+
+
+def test_add_tested_model_is_refused_after_the_engines_version_changed(ready):
+    run_test(ready)
+    ready.ctx.statuses["sarvam-code"] = EngineStatus(True, "2.4.0", "")
+    ready.refreshEngines()
+    finish_engines(ready)
+    ready.addTestedModel("review")
+    assert ready.unsavedChanges == 0
+
+
+def test_a_passed_typed_model_is_added_and_saved_as_its_entry(ready):
+    load_catalog(ready)
+    run_test(ready)
+    ready.addTestedModel("review")
+    assert ready.reviewModels[-1]["id"] == TYPED
+    ready.save()
+    saved = json.loads(ready.ctx.store.settings["autopilot_ladders"])
+    assert saved["review"] == [GO_KIMI, GO_DEEP, TYPED]
