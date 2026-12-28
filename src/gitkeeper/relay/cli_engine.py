@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from gitkeeper.relay.engine import Run, RunResult
-from gitkeeper.relay.opencode import run_process
+from gitkeeper.relay.opencode import _safe, run_model, run_process
 
 _STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
 _STATUS_AFTER = r"(?![\w./-])"
@@ -60,24 +62,41 @@ class CliEngine:
     def stop_when(self, line: str) -> bool:
         return False
 
+    def step(self, line: str) -> str:
+        """Turn an output line into a live step, or an empty string."""
+        return ""
+
     def prepare(self, request: Run) -> None:
         return None
 
     def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
+        return run_model(partial(self._run, request, on_step))
+
+    def _run(
+        self, request: Run, on_step: Callable[[str], None] | None, cut: threading.Event
+    ) -> RunResult:
         argv = self.argv(request)
+        warned = [False]
+
+        def send_step(line: str) -> None:
+            if text := self.step(line):
+                _safe(on_step, text, warned)
+
         try:
             done = run_process(
                 argv,
                 input=request.message,
                 timeout=request.timeout_s,
                 env=request.env,
+                cut=cut,
+                on_line=send_step if on_step is not None else None,
                 stop_when=self.stop_when,
             )
         except subprocess.TimeoutExpired:
             return RunResult("", "other", "timeout")
         result = self.parse(done.stdout, done.stderr, done.returncode, request.limit_patterns)
         result = replace(result, stdout=done.stdout, stderr=done.stderr, argv=tuple(argv))
-        if result.error_kind != "other":
+        if result.error_kind != "other" or cut.is_set():
             return result
         unsupported = self.version_error()
         return replace(result, text="", raw_error=unsupported) if unsupported else result

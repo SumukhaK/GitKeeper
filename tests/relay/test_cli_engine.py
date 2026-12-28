@@ -72,12 +72,13 @@ def test_a_fake_engine_sends_the_prompt_on_stdin_and_not_in_argv(real_process):
     result = engine.run(request, lambda text: None)
 
     ((argv, options),) = real_process
-    assert options == {
-        "input": PROMPT,
-        "timeout": 7,
-        "env": request.env,
-        "stop_when": engine.stop_when,
-    }
+    assert set(options) == {"input", "timeout", "env", "cut", "on_line", "stop_when"}
+    assert options["input"] == PROMPT
+    assert options["timeout"] == 7
+    assert options["env"] == request.env
+    assert isinstance(options["cut"], threading.Event)
+    assert callable(options["on_line"])
+    assert options["stop_when"] == engine.stop_when
     assert PROMPT not in argv
     assert not any("Line one" in item for item in argv)
     assert result.text == PROMPT
@@ -198,14 +199,19 @@ def test_stop_ends_a_cli_engine_run_at_once(monkeypatch):
             ]
 
     ready = threading.Event()
+    calls = []
 
     def start(argv, **kwargs):
+        calls.append(argv)
         kwargs["on_line"] = lambda line: "ready" in line and ready.set()
         return opencode.run_process(argv, **kwargs)
 
     monkeypatch.setattr(cli_engine, "run_process", start)
     outcomes = []
-    work = lambda: outcomes.append(Sleeping().run(Run("m/1", PROMPT, Path("."), timeout_s=5)))
+
+    def work():
+        outcomes.append(Sleeping().run(Run("m/1", PROMPT, Path("."), timeout_s=5)))
+
     thread = threading.Thread(target=work, daemon=True)
     started = time.monotonic()
     thread.start()
@@ -215,6 +221,7 @@ def test_stop_ends_a_cli_engine_run_at_once(monkeypatch):
     thread.join(10)
 
     assert outcomes == [RunResult("", "interrupted", "")]
+    assert len(calls) == 1
     assert time.monotonic() - started < 5
 
 
