@@ -194,6 +194,9 @@ def test_a_review_runs_on_any_engine_and_shows_its_steps(env, monkeypatch):
     class StepEngine:
         name, label, extra_limit_patterns = "other", "Other", ()
 
+        def prepare(self, request):
+            pass
+
         def run(self, request, on_step=None):
             requests.append(request)
             on_step("Reading")
@@ -755,3 +758,95 @@ def test_a_mixed_list_reviews_on_each_entrys_engine_and_rests_them_apart(env, mo
     assert run(env, opencode, config, later) == "approved by sarvam-105b (Sarvam Code)"
     assert env.github.comments[0].startswith(f"GitKeeper autopilot review · {sarvam_model} · ")
     assert [row[3] for row in usage_rows(env.store)] == [sarvam_model, OPUS, sarvam_model]
+
+
+class FolderEngine:
+    """A fake engine that only touches the packet folder, then replies with a verdict."""
+
+    name, label, extra_limit_patterns = "folder", "Folder", ()
+
+    def __init__(self, *changes):
+        self.changes = changes
+
+    def prepare(self, request):
+        pass
+
+    def run(self, request, on_step=None):
+        for change in self.changes:
+            change(request.directory)
+        return ok(APPROVE)
+
+
+def write_probe(folder):
+    (folder / "probe.txt").write_text("surprise", encoding="utf-8")
+
+
+def change_packet(folder):
+    with (folder / "packet.md").open("a", encoding="utf-8") as packet:
+        packet.write("\nChanged by the reviewer.\n")
+
+
+def read_packet(folder):
+    return (folder / "packet.md").read_text(encoding="utf-8")
+
+
+def review_with(env, engine):
+    return review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        engine=engine,
+        now=NOW,
+        folder_root=env.root,
+    )
+
+
+def tamper_details(store):
+    with closing(sqlite3.connect(store.path)) as db:
+        rows = db.execute("SELECT detail FROM events WHERE kind = 'review_tampered' ORDER BY rowid")
+    return [detail for (detail,) in rows]
+
+
+def test_a_review_that_writes_a_file_is_thrown_away_and_records_review_tampered(env):
+    def writes_probe_then_approves(argv, *, timeout_s, limit_patterns, **kwargs):
+        folder = Path(argv[argv.index("--dir") + 1])
+        assert (folder / "opencode.json").is_file()
+        write_probe(folder)
+        return ok(APPROVE)
+
+    status = run(env, writes_probe_then_approves)
+
+    assert status == "review tampered: probe.txt"
+    assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
+    assert event_kinds(env.store) == ["review_tampered", "review_failed"]
+    assert tamper_details(env.store) == ["probe.txt"]
+    assert env.store.count_events(REPO, 18, "review_failed", HEAD) == 1
+
+
+def test_a_review_that_changes_the_packet_is_thrown_away_and_records_review_tampered(env):
+    status = review_with(env, FolderEngine(write_probe, change_packet))
+
+    assert status == "review tampered: packet.md, probe.txt"
+    assert env.github.comments == []
+    assert event_kinds(env.store) == ["review_tampered", "review_failed"]
+    assert tamper_details(env.store) == ["packet.md, probe.txt"]
+
+
+def test_a_review_that_only_reads_the_packet_is_still_submitted(env):
+    status = review_with(env, FolderEngine(read_packet))
+
+    assert status == "approved by claude-opus-5-5"
+    assert env.github.comments == [f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n{APPROVE}"]
+    assert event_kinds(env.store) == []
+
+
+def test_tampered_reviews_count_towards_the_failure_cap(env):
+    for _ in range(2):
+        assert review_with(env, FolderEngine(write_probe)) == "review tampered: probe.txt"
+
+    assert review_with(env, FolderEngine(write_probe)) == "blocked: review_failing (probe.txt)"
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_failing")

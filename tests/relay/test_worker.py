@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.engine import Run
 from gitkeeper.relay.opencode import RunResult
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.worker import run_worker
@@ -54,6 +55,43 @@ def test_the_worker_runs_with_the_worker_environment(tmp_path):
     assert runner.kwargs[0]["env"]["GH_TOKEN"] == "github_pat_worker"
     assert env == {"GH_TOKEN": "github_pat_worker"}
     assert not any("own GitHub login" in note for note in notes)
+
+
+def test_the_worker_environment_reaches_the_run_request(tmp_path):
+    requests = []
+
+    class CapturingEngine:
+        name, label, extra_limit_patterns = "capture", "Capture", ()
+
+        def run(self, request, on_step=None):
+            requests.append(request)
+            return RunResult("done", "none", "")
+
+    store = RelayStore(tmp_path / "relay.db")
+    run_worker(
+        store,
+        "o/r",
+        7,
+        [MODEL],
+        "do it",
+        tmp_path,
+        CapturingEngine(),
+        AutopilotConfig(),
+        NOW,
+        lambda _: None,
+        environment=lambda: {"GH_TOKEN": "github_pat_worker"},
+    )
+
+    assert requests[0].env == {"GH_TOKEN": "github_pat_worker", "PIP_REQUIRE_VIRTUALENV": "1"}
+    assert requests[0].read_only is False
+
+
+def test_a_read_only_run_with_the_worker_token_is_refused_before_anything_starts(tmp_path):
+    with pytest.raises(ValueError, match="read-only"):
+        Run(MODEL, "do it", tmp_path, read_only=True, env={"GH_TOKEN": "github_pat_worker"})
+
+    assert Run(MODEL, "do it", tmp_path, read_only=True, env={"PATH": "x"}).env == {"PATH": "x"}
+    assert Run(MODEL, "do it", tmp_path, env={"GH_TOKEN": "github_pat_worker"}).read_only is False
 
 
 def test_without_a_worker_token_the_log_says_workers_use_the_owner_login(tmp_path):
