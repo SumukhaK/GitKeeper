@@ -3,12 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ".."
 
-// Which GitHub and OpenCode accounts are signed in, and whose pull requests are watched.
+// Which GitHub account is signed in, and OpenCode when a list uses it, and whose pull requests are watched.
 ColumnLayout {
     id: root
     objectName: "settingsConnections"
     property var settingsViewModel: null
     readonly property var t: i18n.strings
+    readonly property bool usesOpencode: settingsViewModel?.connections.opencode !== ""
     spacing: 6
     Theme { id: theme }
 
@@ -18,7 +19,8 @@ ColumnLayout {
     }
     Label {
         objectName: "settingsGithubStatus"; Accessible.name: text; color: theme.muted; font.family: theme.mono; font.pixelSize: 10
-        text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "") + "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "")
+        text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "")
+            + (root.usesOpencode ? "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "") : "")
     }
     Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
         text: t["settings.configOwner"].replace("{owner}", root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
@@ -50,7 +52,7 @@ ColumnLayout {
     }
     Label { objectName: "settingsSignInNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
         visible: text !== ""; text: root.settingsViewModel?.signInNotice ?? ""; color: theme.pass }
-    Label { objectName: "settingsProvidersHint"; text: t["settings.providersHint"]
+    Label { objectName: "settingsProvidersHint"; visible: root.usesOpencode; text: t["settings.providersHint"]
         textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
         Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
 }

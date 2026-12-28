@@ -42,7 +42,7 @@ from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next, worker_prompt
-from gitkeeper.relay.token import connection_status, gh_token_provider
+from gitkeeper.relay.token import gh_token_provider, status_reader
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
@@ -431,6 +431,7 @@ def compose(
         resume_runtime=lambda: home.resume(),
         translator=translator,
         follow_account=True,
+        connection_check=status_reader(config, database),
         go_key=go_key,
     )
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
@@ -456,7 +457,7 @@ def compose(
         autopilot_on=autopilot_on,
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
-        connection_check=connection_status,
+        connection_check=status_reader(config, database),
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
         ladders=ladders,

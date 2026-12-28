@@ -26,7 +26,7 @@ _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
 
 _MAX_ENTRIES = 200
-AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+_OPENCODE_ONLY = [{"login_hint": "opencode auth login"}]
 _METER_KEYS = {
     "rolling": "quota.plan5h",
     "weekly": "quota.planWeek",
@@ -131,6 +131,12 @@ _MODEL_NOTICES = {
     "no_worker": ("WARN", "None of your worker models are available. Pick models in Settings."),
     "skipped": ("INFO", "Skipped, not signed in: {models}"),
 }
+
+
+def auth_commands(status: dict) -> str:
+    """What signs in to GitHub and to each used engine; OpenCode's until a check named them."""
+    hints = [engine["login_hint"] for engine in status.get("engines", _OPENCODE_ONLY)]
+    return "\n".join(["gh auth login", "gh auth setup-git", *hints])
 
 
 def default_open_terminal(commands: str) -> str:
@@ -320,7 +326,7 @@ class HomeViewModel(QObject):
     mainAction = Property(str, lambda self: self._main_action(), notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
-    authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
+    authCommands = Property(str, lambda self: auth_commands(self._status_map), notify=changed)
     # The pose looks for English words, so that it is the same in every language.
     mascotPose = Property(
         str,
@@ -881,7 +887,7 @@ class HomeViewModel(QObject):
             if self._connection_check is None:
                 return {}, self._auth_check()
             return dict(self._connection_check()), ""
-        except (OSError, QueueError, ValueError) as error:
+        except (OSError, QueueError, ValueError, sqlite3.Error) as error:
             return {}, str(error)
 
     def _apply_connection(self, status: dict, error: str) -> str:
@@ -923,7 +929,27 @@ class HomeViewModel(QObject):
         return error
 
     def _sign_in_check(self) -> str:
-        return self._apply_connection(*self._check_connection())
+        status, error = self._check_connection()
+        return self._apply_connection(status, error) or self._not_ready(status)
+
+    def _not_ready(self, status: dict) -> str:
+        """Why GitHub or a used engine cannot run; a status without engines says nothing."""
+        if "engines" not in status:
+            return ""
+        if status["github"] != "signed in":
+            return status.get("github_error") or status["github"]
+        problems = []
+        for engine in status["engines"]:
+            problem = ""
+            if not engine["installed"]:
+                problem = self.translate("settings.engineMissing")
+            elif engine["name"] == "opencode" and status["opencode"] != "signed in":
+                problem = status.get("opencode_error") or self.translate(
+                    "home.engineNoModels"
+                ).format(command=engine["login_hint"])
+            if problem:
+                problems.append(f"{engine['label']}: {problem}")
+        return " · ".join(problems)
 
     @Slot()
     def checkAuth(self) -> None:
@@ -940,7 +966,11 @@ class HomeViewModel(QObject):
 
     def _finish_check_auth(self, error: str) -> None:
         if not self._apply_sign_in(error):
-            self.append("OK", "GitHub and OpenCode are signed in.")
+            message = "GitHub and OpenCode are signed in."
+            if engines := self._status_map.get("engines"):
+                names = ", ".join(engine["label"] for engine in engines)
+                message = self.translate("home.enginesReady").format(engines=names)
+            self.append("OK", message)
             self._append_model_notices()
         self.changed.emit()
 
@@ -952,10 +982,13 @@ class HomeViewModel(QObject):
             review, worker = self._ladders(self._store)
         except sqlite3.Error:
             return
-        if catalog is None:
-            return
-        for code, models in ladder.model_notices(review, worker, catalog):
+        engines = self._status_map.get("engines", [])
+        blocked = {engine["name"] for engine in engines if engine["state"] != "ready"}
+        catalog = catalog or model_catalog.Catalog((), "not read yet")
+        for code, models in ladder.model_notices(review, worker, catalog, blocked):
             level, text = _MODEL_NOTICES[code]
+            if engines and code == "skipped":
+                text = self.translate("settings.skippedModels")
             self.append(level, text.format(models=", ".join(models)))
 
     @Slot()
@@ -1014,7 +1047,7 @@ class HomeViewModel(QObject):
     def openTerminal(self) -> None:
         opener = self._open_terminal or default_open_terminal
         try:
-            notice = opener(AUTH_COMMANDS)
+            notice = opener(auth_commands(self._status_map))
         except OSError as error:
             notice = f"Could not open a terminal: {error}"
         self.append("INFO", notice)

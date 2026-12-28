@@ -159,7 +159,8 @@ def test_account_and_sign_out_parse_the_cli_without_echoing_output() -> None:
         assert _STDERR_SECRET not in str(raised.value)
 
 
-def test_status_keeps_the_cli_account_and_opencode_errors_apart() -> None:
+def test_status_keeps_the_cli_account_and_opencode_errors_apart(monkeypatch) -> None:
+    monkeypatch.setattr(OpenCodeEngine, "detect", lambda _self: EngineStatus(True, "1.0.7", ""))
     ok = connection_status(account=lambda: "Octo-Dev", catalog=lambda: _CATALOG)
     assert (ok["github"], ok["account"]) == ("signed in", "Octo-Dev")
 
