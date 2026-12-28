@@ -190,7 +190,7 @@ def test_opencode_detect_reads_its_own_version(monkeypatch, text, status, state)
 
     assert OpenCodeEngine().detect() == status
     assert OpenCodeEngine().detect().state == state
-    assert OpenCodeEngine.install_url == "https://opencode.ai/docs/"
+    assert OpenCodeEngine.install_url == "https://opencode.ai/v1/docs/"
     assert calls[0][0] == ["opencode", "--version"]
 
 
