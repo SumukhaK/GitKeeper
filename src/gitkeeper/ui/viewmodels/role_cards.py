@@ -196,7 +196,7 @@ def _your_turn(translate, data, now, first) -> dict | None:
     if ready := _pick(data, Phase.ready_to_merge):
         model = data.approved_by.get((ready.repository, ready.number), "")
         approved = _text(translate, "reviewer.approved", n=ready.review_rounds + 1)
-        values = dict(edge="needsYou", primary=translate("reviewer.merge"))
+        values = dict(edge="ready", primary=translate("reviewer.merge"))
         values["model"] = short_name(model) if model in data.review else ""
         line = " · ".join(filter(None, (ready.title, approved)))
         return _pr_card(translate, ready, "ready", "reviewer.ready", line, **values)

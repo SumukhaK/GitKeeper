@@ -21,7 +21,7 @@ Flickable {
     readonly property string mood: {
         var moods = [builder.mood, reviewer.mood]
         if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
-        return ["working", "problem", "needsYou", "waiting"].find(mood => moods.includes(mood)) ?? "none"
+        return ["working", "problem", "needsYou", "ready", "waiting"].find(mood => moods.includes(mood)) ?? "none"
     }
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()

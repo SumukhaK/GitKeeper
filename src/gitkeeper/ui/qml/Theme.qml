@@ -17,10 +17,12 @@ QtObject {
     readonly property color matcha: "#9DBB86"
     readonly property color kincha: "#D2AE5B"
     readonly property color beni: "#EC7B70"
+    readonly property color tokiwa: "#2ED573"
     readonly property color working: matcha
     readonly property color needsYou: shu
     readonly property color waiting: kincha
     readonly property color problem: beni
+    readonly property color ready: tokiwa
     readonly property color workingEdge: "#4C5C40"
     readonly property var repoHues: ["#8DA6DB", "#B3A5DC", "#78BFC0", "#E0A7B0"]
 

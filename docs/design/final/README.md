@@ -35,8 +35,9 @@ are examples.
    moves under More.
 7. **Details and Why? open one sheet:** what happened, what you can do, then Error, Model output and Log.
 8. **Settings has five sections:** Models, Repositories, Notifications, General, Diagnostics.
-9. **One meaning per colour:** matcha is working or passed, shu needs you, kincha is waiting, beni is a
-   problem. The tokens are in #527.
+9. **One meaning per colour:** matcha is working or passed, tokiwa (#2ED573) is ready to merge, shu is a
+   button or a question that waits for the owner, kincha is waiting, beni is a problem. The tokens are in
+   #527.
 10. **The cards and review rows have a thin edge** that shows their state. Other panels have no outline.
 11. **The Autopilot switch is left alone.** The owner plans to remove it. Start and Stop on Home are the
     control.

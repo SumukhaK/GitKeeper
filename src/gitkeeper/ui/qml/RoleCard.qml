@@ -20,7 +20,8 @@ Item {
         : ["waiting", "waitingCi", "resting"].includes(card.state) ? "waiting" : "none"
     readonly property color edgeColor: working ? theme.workingEdge
         : edge === "needsYou" ? theme.needsYou
-        : edge === "problem" ? theme.problem : theme.hairline
+        : edge === "problem" ? theme.problem
+        : edge === "ready" ? theme.ready : theme.hairline
     readonly property string accessibleLabel:
         [roleName, card.model, card.headline, card.line].filter(Boolean).join(", ")
 
@@ -146,7 +147,7 @@ Item {
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredHeight: 32
                 text: root.card.primary || ""; tone: "primary"
-                fill: root.edge === "needsYou" ? theme.needsYou : theme.ink
+                fill: root.edge === "needsYou" || root.edge === "ready" ? theme.needsYou : theme.ink
                 Accessible.name: text
                 onClicked: root.primaryClicked()
             }
