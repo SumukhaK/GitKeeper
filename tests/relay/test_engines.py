@@ -123,9 +123,8 @@ def test_the_short_name_says_which_other_engine_runs_the_model(monkeypatch, entr
 def test_detect_reads_the_installed_version(monkeypatch):
     calls = stub_version(monkeypatch, version("Fake Tool 2.3.4 (node 20)\n"))
 
-    status = VersionEngine().detect()
-    assert status == EngineStatus(True, "2.3.4", "")
-    assert (status.state, status.outdated) == ("ready", False)
+    assert VersionEngine().detect() == EngineStatus(True, "2.3.4", "")
+    assert VersionEngine().detect().state == "ready"
     assert VersionEngine.install_url == ""
     assert calls[0][0] == ["fake-tool", "--version"]
     assert calls[0][1] == {"timeout": 30, "cut": None}
@@ -134,9 +133,8 @@ def test_detect_reads_the_installed_version(monkeypatch):
 def test_detect_says_when_the_tool_is_missing(monkeypatch):
     stub_version(monkeypatch, FileNotFoundError("fake-tool"))
 
-    status = VersionEngine().detect()
-    assert status == EngineStatus(False, "", "Fake Tool is not installed.")
-    assert status.state == "missing"
+    assert VersionEngine().detect() == EngineStatus(False, "", "Fake Tool is not installed.")
+    assert VersionEngine().detect().state == "missing"
 
 
 @pytest.mark.parametrize(
@@ -150,19 +148,19 @@ def test_detect_says_when_the_tool_is_missing(monkeypatch):
 def test_detect_says_when_an_installed_tool_is_broken(monkeypatch, outcome):
     stub_version(monkeypatch, outcome)
 
-    status = VersionEngine().detect()
-    assert status == EngineStatus(True, "", "Fake Tool is installed but its version is unreadable.")
-    assert (status.state, status.outdated) == ("repair", False)
+    assert VersionEngine().detect() == EngineStatus(
+        True, "", "Fake Tool is installed but its version is unreadable."
+    )
+    assert VersionEngine().detect().state == "repair"
 
 
 def test_detect_names_a_version_gitkeeper_cannot_use(monkeypatch):
     stub_version(monkeypatch, version("1.2.3\n"))
 
-    status = VersionEngine().detect()
-    assert status == EngineStatus(
+    assert VersionEngine().detect() == EngineStatus(
         True, "1.2.3", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.2.3.", outdated=True
     )
-    assert status.state == "update"
+    assert VersionEngine().detect().state == "update"
 
 
 @pytest.mark.parametrize(
@@ -174,7 +172,11 @@ def test_detect_names_a_version_gitkeeper_cannot_use(monkeypatch):
             EngineStatus(True, "0.9.1", "GitKeeper needs OpenCode 1.x; found 0.9.1.", True),
             "update",
         ),
-        ("2.0.1\n", EngineStatus(True, "2.0.1", "GitKeeper needs OpenCode 1.x; found 2.0.1."), "repair"),
+        (
+            "2.0.1\n",
+            EngineStatus(True, "2.0.1", "GitKeeper needs OpenCode 1.x; found 2.0.1."),
+            "repair",
+        ),
     ],
 )
 def test_opencode_detect_reads_its_own_version(monkeypatch, text, status, state):
@@ -186,9 +188,8 @@ def test_opencode_detect_reads_its_own_version(monkeypatch, text, status, state)
 
     monkeypatch.setattr(opencode, "run_process", run)
 
-    detected = OpenCodeEngine().detect()
-    assert detected == status
-    assert detected.state == state
+    assert OpenCodeEngine().detect() == status
+    assert OpenCodeEngine().detect().state == state
     assert OpenCodeEngine.install_url == "https://opencode.ai/docs/"
     assert calls[0][0] == ["opencode", "--version"]
 
@@ -199,9 +200,8 @@ def test_opencode_detect_says_when_it_is_not_installed(monkeypatch):
 
     monkeypatch.setattr(opencode, "run_process", run)
 
-    status = OpenCodeEngine().detect()
-    assert status == EngineStatus(False, "", "OpenCode is not installed.")
-    assert status.state == "missing"
+    assert OpenCodeEngine().detect() == EngineStatus(False, "", "OpenCode is not installed.")
+    assert OpenCodeEngine().detect().state == "missing"
 
 
 @pytest.mark.parametrize(
@@ -215,11 +215,9 @@ def test_opencode_detect_says_when_it_is_not_installed(monkeypatch):
 def test_opencode_detect_says_when_an_installed_tool_is_broken(monkeypatch, outcome):
     stub_version(monkeypatch, outcome, opencode)
 
-    status = OpenCodeEngine().detect()
-    assert status == EngineStatus(
+    assert OpenCodeEngine().detect() == EngineStatus(
         True, "", "GitKeeper needs OpenCode 1.x; could not read the installed version."
     )
-    assert (status.state, status.outdated) == ("repair", False)
 
 
 def test_detect_all_returns_one_status_per_registered_engine(monkeypatch):

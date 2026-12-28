@@ -50,6 +50,7 @@ class CliEngine:
     min_version: tuple[int, ...] = ()
     extra_limit_patterns: tuple[str, ...] = ()
     login_hint = ""
+    install_url = ""
 
     def argv(self, request: Run) -> list[str]:
         raise NotImplementedError
@@ -121,7 +122,10 @@ class CliEngine:
         if tuple(map(int, found.groups())) < self.min_version:
             minimum = ".".join(str(part) for part in self.min_version)
             return EngineStatus(
-                True, version, f"GitKeeper needs {self.label} {minimum} or later; found {version}."
+                True,
+                version,
+                f"GitKeeper needs {self.label} {minimum} or later; found {version}.",
+                outdated=True,
             )
         return EngineStatus(True, version, "")
 

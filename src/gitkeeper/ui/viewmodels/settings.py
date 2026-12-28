@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, run_archive
+from gitkeeper.relay import engines, ladder, model_catalog, run_archive
 from gitkeeper.relay.config import (
     ConfigError,
     create_config,
@@ -25,6 +25,7 @@ from gitkeeper.relay.config import (
     config_path as default_config_path,
 )
 from gitkeeper.relay.diagnostics import logs_dir
+from gitkeeper.relay.engine import EngineStatus
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
@@ -139,6 +140,8 @@ class SettingsViewModel(QObject):
     _update_checked = Signal(object)
     _update_applied = Signal(object)
     _diagnostics_done = Signal(str, str, int)
+    _engines_detected = Signal(object)
+    _test_done = Signal(object, object)
 
     def __init__(
         self,
@@ -251,6 +254,13 @@ class SettingsViewModel(QObject):
         self._diagnostics_state = self._diagnostics_error = ""
         self.diagnostics_thread: threading.Thread | None = None
         self._diagnostics_done.connect(self._finish_diagnostics)
+        self._engine_statuses: dict[str, EngineStatus] = {}
+        self.engines_thread: threading.Thread | None = None
+        self._engines_detected.connect(self._apply_engines)
+        self.test_thread: threading.Thread | None = None
+        self._test_state = dict.fromkeys(("state", "entry", "role", "version", "kind", "error"), "")
+        self._test_state["state"] = "idle"
+        self._test_done.connect(self._finish_test)
 
     @Property(str, notify=changed)
     def motion_preference(self) -> str:
@@ -259,6 +269,8 @@ class SettingsViewModel(QObject):
     reviewModels = Property("QVariantList", lambda self: self._rows(self._review), notify=changed)
     workerModels = Property("QVariantList", lambda self: self._rows(self._worker), notify=changed)
     catalogModels = Property("QVariantList", lambda self: list(self._catalog), notify=changed)
+    engines = Property("QVariantList", lambda self: self._engine_rows(), notify=changed)
+    testState = Property("QVariantMap", lambda self: dict(self._test_state), notify=changed)
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
     modelNotices = Property("QVariantList", lambda self: self._model_notices(), notify=changed)
     unsavedChanges = Property(
@@ -550,6 +562,11 @@ class SettingsViewModel(QObject):
 
     @Slot(str, str)
     def addModel(self, ladder_name: str, model: str) -> None:
+        if engines.split(model)[0] != "opencode":
+            return
+        self._append_model(ladder_name, model)
+
+    def _append_model(self, ladder_name: str, model: str) -> None:
         target = self._ladder(ladder_name)
         if target is None:
             return
@@ -703,6 +720,101 @@ class SettingsViewModel(QObject):
         if self._store is not None:
             ladder.save_catalog(self._store, model_catalog.Catalog(tuple(models), error))
         self.changed.emit()
+
+    def _engine_rows(self) -> list[dict]:
+        rows = []
+        for name, status in self._engine_statuses.items():
+            engine = engines.REGISTRY[name]()
+            tested = ladder.tested_entries(self._store, status.version) if self._store else set()
+            count = (
+                len(self._catalog)
+                if name == "opencode"
+                else sum(engines.split(entry)[0] == name for entry in tested)
+            )
+            rows.append(
+                {
+                    "name": name,
+                    "label": engine.label,
+                    "installed": status.installed,
+                    "version": status.version,
+                    "state": status.state,
+                    "error": status.error,
+                    "installUrl": engine.install_url,
+                    "models": count,
+                }
+            )
+        return rows
+
+    @Slot()
+    def refreshEngines(self) -> None:
+        if self.engines_thread is not None:
+            return
+
+        def work():
+            try:
+                self._engines_detected.emit(engines.detect_all())
+            except (OSError, ConfigError):
+                self._engines_detected.emit({})
+
+        self.engines_thread = threading.Thread(target=work, name="gitkeeper-engines", daemon=True)
+        self.engines_thread.start()
+
+    @Slot(object)
+    def _apply_engines(self, statuses) -> None:
+        self.engines_thread = None
+        self._engine_statuses = dict(statuses)
+        self.changed.emit()
+
+    @Slot(str, str, str)
+    def testModel(self, engine: str, model: str, role: str) -> None:
+        if self.test_thread is not None:
+            return
+        entry = f"{engine}:{model}"
+        self._test_state = dict.fromkeys(("state", "entry", "role", "version", "kind", "error"), "")
+        self._test_state.update(state="testing", entry=entry, role=role)
+        self.test_thread = threading.Thread(
+            target=self._work_test, args=(entry, role), name="gitkeeper-model-test", daemon=True
+        )
+        self.test_thread.start()
+        self.changed.emit()
+
+    def _work_test(self, entry: str, role: str) -> None:
+        status = None
+        try:
+            status = engines.engine_for(entry)[0].detect()
+            result = (
+                engines.TestResult(False, "other", status.error)
+                if status.error
+                else engines.test_model(entry, role)
+            )
+        except (OSError, ConfigError) as error:
+            result = engines.TestResult(False, "other", str(error))
+        self._test_done.emit(status, result)
+
+    @Slot(object, object)
+    def _finish_test(self, status, result) -> None:
+        self.test_thread = None
+        state = self._test_state
+        version = status.version if status is not None else ""
+        state["state"] = "passed" if result.passed else "failed"
+        state["version"], state["kind"], state["error"] = version, result.error_kind, result.error
+        name, _ = engines.split(state["entry"])
+        if status is not None and name in self._engine_statuses:
+            self._engine_statuses[name] = replace(self._engine_statuses[name], version=version)
+        if self._store is not None:
+            store = self._store
+            ladder.save_tested_model(store, state["entry"], state["role"], version, result.passed)
+        self.changed.emit()
+
+    @Slot(str)
+    def addTestedModel(self, role: str) -> None:
+        entry = self._test_state["entry"]
+        if not entry or self._store is None:
+            return
+        status = self._engine_statuses.get(engines.split(entry)[0])
+        if status is None or entry not in ladder.tested_entries(self._store, status.version, role):
+            return
+        self._append_model(role, entry)
 
     @Slot()
     def checkForUpdates(self) -> None:

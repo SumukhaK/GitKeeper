@@ -494,6 +494,7 @@ class OpenCodeEngine:
     name = "opencode"
     label = "OpenCode"
     extra_limit_patterns: tuple[str, ...] = ()
+    install_url = "https://opencode.ai/docs/"
 
     def prepare(self, request: Run) -> None:
         if request.read_only:
@@ -533,6 +534,10 @@ class OpenCodeEngine:
         if done.returncode != 0:
             return EngineStatus(True, "", unreadable)
         text = _coerce_text(done.stdout).strip()
+        found = _VERSION.fullmatch(text)
         return EngineStatus(
-            True, text.lstrip("v") if _VERSION.fullmatch(text) else "", version_error(text)
+            True,
+            text.lstrip("v") if found else "",
+            version_error(text),
+            bool(found) and int(found.group(1)) < 1,
         )

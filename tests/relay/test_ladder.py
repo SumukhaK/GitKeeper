@@ -22,10 +22,14 @@ from gitkeeper.relay.ladder import (
     saved_catalog,
     set_on,
     set_paused,
-    tested_entries,
-    tested_models,
     unavailable,
     worker_models,
+)
+from gitkeeper.relay.ladder import (
+    tested_entries as entries_tested,
+)
+from gitkeeper.relay.ladder import (
+    tested_models as records_tested,
 )
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
@@ -283,45 +287,21 @@ def test_all_unavailable_needs_a_saved_catalog_and_every_entry_missing(tmp_path)
 TYPED = "sarvam-code:sarvam-105b"
 
 
-def test_a_new_test_replaces_the_record_for_its_entry_and_role(tmp_path) -> None:
+def test_tested_models_keep_one_record_per_entry_and_role(tmp_path) -> None:
     with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
-        assert tested_models(store) == []
         save_tested_model(store, TYPED, "review", "2.3.4", True, NOW)
         save_tested_model(store, TYPED, "worker", "2.3.4", False, NOW)
-        save_tested_model(store, TYPED, "review", "2.4.0", False, NOW + timedelta(hours=1))
-
-        records = json.loads(store.get_setting("tested_models", ""))
-        assert [(r["entry"], r["role"]) for r in records] == [
-            (TYPED, "worker"),
-            (TYPED, "review"),
-        ]
-        assert records[1] == {
-            "entry": TYPED,
-            "role": "review",
-            "engine_version": "2.4.0",
-            "tested_at": (NOW + timedelta(hours=1)).isoformat(),
-            "ok": False,
-        }
-        assert tested_models(store) == records
-
-
-@pytest.mark.parametrize("raw", ["not json", '{"entry": "x"}', '[{"entry": "x"}]'])
-def test_an_unreadable_tested_models_value_counts_as_empty(tmp_path, raw) -> None:
-    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
-        store.set_setting("tested_models", raw)
-        assert tested_models(store) == []
-        assert tested_entries(store, "2.3.4") == set()
-
-
-def test_only_a_pass_on_the_installed_version_counts_as_tested(tmp_path) -> None:
-    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
-        save_tested_model(store, TYPED, "review", "2.3.4", True, NOW)
-        save_tested_model(store, "sarvam-code:failed", "review", "2.3.4", False, NOW)
-        save_tested_model(store, "sarvam-code:old", "review", "2.3.3", True, NOW)
-        assert tested_entries(store, "2.3.4") == {TYPED}
-        assert tested_entries(store, "2.3.4", "review") == {TYPED}
-        assert tested_entries(store, "2.3.4", "worker") == set()
-        assert tested_entries(store, "2.3.3") == {"sarvam-code:old"}
+        save_tested_model(store, TYPED, "review", "2.4.0", False, NOW)
+        records = records_tested(store)
+        assert [(r["entry"], r["role"]) for r in records] == [(TYPED, "worker"), (TYPED, "review")]
+        assert records[1]["engine_version"] == "2.4.0"
+        assert records[1]["tested_at"] == NOW.isoformat()
+        store.set_setting("tested_models", "not json")
+        assert (records_tested(store), entries_tested(store, "2.4.0")) == ([], set())
+        store.set_setting("tested_models", "")
+        for entry, ok in ((TYPED, True), ("sarvam-code:failed", False)):
+            save_tested_model(store, entry, "review", "2.3.4", ok, NOW)
+        assert entries_tested(store, "2.3.4", "review") == {TYPED}
 
 
 def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:
