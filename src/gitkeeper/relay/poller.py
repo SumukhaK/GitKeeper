@@ -267,9 +267,7 @@ class RelayPoller:
             if old == item:
                 latest[key] = old
                 continue
-            # A merge or close can land while this pass is reading GitHub. Keep the stored
-            # done record unless this pass saw with get_pr_details that the PR was reopened.
-            if old is not None and old.phase is Phase.done and key not in reopened:
+            if old is not None and old != previous.get(key) and key not in reopened:
                 latest[key] = old
                 continue
             activity = True
