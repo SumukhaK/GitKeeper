@@ -147,7 +147,9 @@ def test_an_other_failure_checks_the_version(monkeypatch, installed, shown):
         [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())", "m/1"],
         ["fake-tool", "--version"],
     ]
-    assert calls[1][1] == {"timeout": 30}
+    assert set(calls[1][1]) == {"timeout", "cut"}
+    assert calls[1][1]["timeout"] == 30
+    assert calls[1][1]["cut"] is calls[0][1]["cut"]
 
 
 def test_a_successful_run_does_not_check_the_version(monkeypatch):
@@ -186,6 +188,7 @@ def test_version_error_reads_the_first_version(monkeypatch, installed, expected)
 
     assert FakeEngine().version_error() == expected
     assert calls[0][0] == ["fake-tool", "--version"]
+    assert calls[0][1] == {"timeout": 30, "cut": None}
 
 
 @pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
@@ -223,6 +226,43 @@ def test_stop_ends_a_cli_engine_run_at_once(monkeypatch):
     assert outcomes == [RunResult("", "interrupted", "")]
     assert len(calls) == 1
     assert time.monotonic() - started < 5
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_stop_ends_the_version_check_at_once(monkeypatch):
+    class Failing(FakeEngine):
+        def argv(self, request):
+            return [sys.executable, "-c", "import sys; sys.exit(1)"]
+
+    version_started = threading.Event()
+    calls = []
+
+    def start(argv, **kwargs):
+        calls.append(argv)
+        if "--version" in argv:
+            kwargs["on_line"] = lambda line: "ready" in line and version_started.set()
+            argv = [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(60)"]
+        return opencode.run_process(argv, **kwargs)
+
+    monkeypatch.setattr(cli_engine, "run_process", start)
+    monkeypatch.setattr(cli_engine, "_VERSION_TIMEOUT_S", 8)
+    outcomes = []
+
+    def work():
+        outcomes.append(Failing().run(Run("m/1", PROMPT, Path("."))))
+
+    thread = threading.Thread(target=work, daemon=True)
+    started = time.monotonic()
+    thread.start()
+    assert version_started.wait(5)
+
+    opencode.interrupt_runs()
+    thread.join(10)
+
+    assert outcomes == [RunResult("", "interrupted", "")]
+    assert len(calls) == 2
+    assert calls[1] == ["fake-tool", "--version"]
+    assert time.monotonic() - started < 8
 
 
 def test_after_stop_a_new_cli_engine_run_does_not_start(monkeypatch):
