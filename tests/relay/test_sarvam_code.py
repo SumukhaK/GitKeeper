@@ -121,6 +121,12 @@ def test_too_little_memory_gives_the_next_model_its_turn(monkeypatch, memory, re
     assert reason in result.raw_error
 
 
+def test_closing_during_the_memory_check_is_not_a_usage_limit(monkeypatch):
+    stub_process(monkeypatch, InterruptedError("GitKeeper is closing."))
+    with pytest.raises(InterruptedError):
+        SarvamCodeEngine().run(review())
+
+
 @pytest.mark.parametrize(
     "output",
     [
