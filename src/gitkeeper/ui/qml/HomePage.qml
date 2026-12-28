@@ -216,7 +216,7 @@ Flickable {
                 property string accessibleLabel: t["home.signInCommands"]
                 Accessible.name: accessibleLabel
                 readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
-                Layout.fillWidth: true; Layout.preferredHeight: 64
+                Layout.fillWidth: true; Layout.preferredHeight: Math.max(64, implicitHeight)
                 color: theme.text; font.family: theme.mono; font.pixelSize: 12
                 background: Rectangle { color: theme.inset; radius: theme.radiusSmall }
             }

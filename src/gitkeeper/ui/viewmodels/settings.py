@@ -31,7 +31,7 @@ from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.relay.usage import tracks_go
-from gitkeeper.ui.viewmodels.home import AUTH_COMMANDS, default_open_terminal
+from gitkeeper.ui.viewmodels.home import auth_commands, default_open_terminal
 from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
@@ -606,7 +606,7 @@ class SettingsViewModel(QObject):
     def _check_connections(self) -> tuple[dict, str]:
         try:
             return dict(self._connection_check()), ""
-        except (OSError, QueueError, ValueError) as error:
+        except (OSError, QueueError, ValueError, sqlite3.Error) as error:
             return {}, str(error)
 
     def _apply_connections(self, status, error: str) -> None:
@@ -661,7 +661,8 @@ class SettingsViewModel(QObject):
     @Slot()
     def signIn(self) -> None:
         try:
-            self._sign_in_notice = (self._open_terminal or default_open_terminal)(AUTH_COMMANDS)
+            opener = self._open_terminal or default_open_terminal
+            self._sign_in_notice = opener(auth_commands(self._connections))
         except OSError as error:
             self._sign_in_notice = f"Could not open a terminal: {error}"
         self.changed.emit()

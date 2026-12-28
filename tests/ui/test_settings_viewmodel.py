@@ -639,14 +639,21 @@ def test_connections_status_and_sign_in_are_injected():
     view_model.signIn()
     assert view_model.connections["account"] == "SumukhaK" and "gh auth login" in opened[0]
 
-    def missing():
-        raise OSError("gh missing")
+    status["engines"] = [{"login_hint": "sarvam-code login"}]
+    view_model.refreshConnections()
+    view_model.signIn()
+    assert opened[1] == "gh auth login\ngh auth setup-git\nsarvam-code login"
 
-    failing = SettingsViewModel(
-        FakeStore(), make_config(), connection_check=missing, connections_async=False
-    )
-    failing.refreshConnections()
-    assert "gh missing" in failing.connectionsError
+    for error in (OSError("gh missing"), sqlite3.OperationalError("gh missing")):
+
+        def missing(error=error):
+            raise error
+
+        failing = SettingsViewModel(
+            FakeStore(), make_config(), connection_check=missing, connections_async=False
+        )
+        failing.refreshConnections()
+        assert "gh missing" in failing.connectionsError
 
 
 def test_connections_follow_the_signed_in_account(tmp_path):

@@ -9,6 +9,7 @@ ColumnLayout {
     property var settingsViewModel: null
     readonly property var t: i18n.strings
     readonly property var catalog: settingsViewModel?.catalogModels ?? []
+    readonly property bool usesOpencode: settingsViewModel?.connections.opencode !== ""
     spacing: theme.space16
     Theme { id: theme }
 
@@ -82,7 +83,7 @@ ColumnLayout {
         }
         Label {
             objectName: "settingsCatalogError"
-            visible: root.settingsViewModel && root.settingsViewModel.catalogError !== ""
+            visible: root.usesOpencode && root.settingsViewModel && root.settingsViewModel.catalogError !== ""
             text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
                 + t["settings.catalogHint"]
             textFormat: Text.PlainText
@@ -95,6 +96,7 @@ ColumnLayout {
         spacing: theme.space12
         Label {
             objectName: "settingsProviders"
+            visible: root.usesOpencode
             Layout.fillWidth: true
             text: t["settings.providers"].replace("{providers}",
                 root.settingsViewModel?.providers || t["settings.providersNone"])
