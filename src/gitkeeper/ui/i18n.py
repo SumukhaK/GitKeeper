@@ -268,7 +268,7 @@ _ENGLISH = {
     "settings.modelBack": "Back {time}",
     "settings.noReviewModels": "None of your review models are available. Pick models below.",
     "settings.noWorkerModels": "None of your worker models are available. Pick models below.",
-    "settings.skippedModels": "Skipped, not signed in: {models}",
+    "settings.skippedModels": "Skipped, not available: {models}",
     "settings.notInPlan": "not in your model list",
     "settings.moveUpNamed": "Move {name} up",
     "settings.moveDownNamed": "Move {name} down",
@@ -937,7 +937,7 @@ _SPANISH = {
     "settings.noWorkerModels": (
         "Ninguno de tus modelos de trabajo está disponible. Elige modelos abajo."
     ),
-    "settings.skippedModels": "Omitidos, sin sesión iniciada: {models}",
+    "settings.skippedModels": "Omitidos, no disponibles: {models}",
     "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUpNamed": "Subir {name}",
     "settings.moveDownNamed": "Bajar {name}",
@@ -1628,7 +1628,7 @@ _FRENCH = {
     "settings.noWorkerModels": (
         "Aucun de vos modèles de travail n'est disponible. Choisissez des modèles ci-dessous."
     ),
-    "settings.skippedModels": "Ignorés, non connectés : {models}",
+    "settings.skippedModels": "Ignorés, non disponibles : {models}",
     "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUpNamed": "Monter {name}",
     "settings.moveDownNamed": "Descendre {name}",
@@ -2322,7 +2322,7 @@ _GERMAN = {
     "settings.modelBack": "Zurück {time}",
     "settings.noReviewModels": "Keines deiner Review-Modelle ist verfügbar. Wähle unten Modelle.",
     "settings.noWorkerModels": "Keines deiner Worker-Modelle ist verfügbar. Wähle unten Modelle.",
-    "settings.skippedModels": "Übersprungen, nicht angemeldet: {models}",
+    "settings.skippedModels": "Übersprungen, nicht verfügbar: {models}",
     "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUpNamed": "{name} nach oben",
     "settings.moveDownNamed": "{name} nach unten",
@@ -2996,7 +2996,7 @@ _CHINESE = {
     "settings.modelBack": "{time} 恢复",
     "settings.noReviewModels": "你的审查模型都不可用。请在下方选择模型。",
     "settings.noWorkerModels": "你的工作模型都不可用。请在下方选择模型。",
-    "settings.skippedModels": "已跳过，未登录：{models}",
+    "settings.skippedModels": "已跳过，不可用：{models}",
     "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUpNamed": "上移 {name}",
     "settings.moveDownNamed": "下移 {name}",

@@ -2197,7 +2197,7 @@ def test_settings_names_a_ladder_with_no_available_model():
         "None of your review models are available. Pick models below."
     )
     assert find_control(window, "settingsModelNotice1").property("text") == (
-        "Skipped, not signed in: gone/worker"
+        "Skipped, not available: gone/worker"
     )
     engine.deleteLater()
 

@@ -18,8 +18,10 @@ Rectangle {
             function (e) { return e.name !== "opencode" }) : false)
     readonly property var t: i18n.strings
     readonly property var stateKeys: ({ ready: "settings.modelReady", resting: "settings.modelBack",
-        missing: "settings.notInPlan" })
-    readonly property var stateInks: ({ ready: theme.matcha, resting: theme.kincha, missing: theme.beni })
+        missing: "settings.notInPlan", engine_missing: "settings.engineMissing",
+        engine_update: "settings.engineUpdate", engine_repair: "settings.engineRepair" })
+    readonly property var stateInks: ({ ready: theme.matcha, resting: theme.kincha, missing: theme.beni,
+        engine_missing: theme.beni, engine_update: theme.kincha, engine_repair: theme.kincha })
     signal addWanted(Item opener)
     signal moveWanted(int index, int delta)
     signal removeWanted(int index)
@@ -86,15 +88,17 @@ Rectangle {
                         objectName: root.name + "Name" + row.index
                         Layout.fillWidth: true
                         readonly property string accessibleLabel: (row.index + 1) + ". " + text
-                        text: row.modelData.id
+                            + ", " + row.modelData.engine + ", " + stateTag.text
+                        text: row.modelData.model
                         textFormat: Text.PlainText; elide: Text.ElideMiddle
                         color: theme.ink; font.family: theme.mono; font.pixelSize: 13
                         Accessible.name: accessibleLabel
                     }
                     RowLayout {
                         spacing: theme.space8
-                        Tag { text: "OpenCode" }
+                        Tag { objectName: root.name + "Engine" + row.index; text: row.modelData.engine }
                         Tag {
+                            id: stateTag
                             objectName: root.name + "State" + row.index
                             Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth)
                             wrapMode: Text.Wrap
