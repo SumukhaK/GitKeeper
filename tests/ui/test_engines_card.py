@@ -1,5 +1,6 @@
 """The Engines card in Settings: one state, one line and at most one button per engine."""
 
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -156,3 +157,41 @@ def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
     monkeypatch.setattr(engines, "detect_all", lambda: calls.append(1) or {})
     click(window, "settingsCheckEngines")
     qtbot.waitUntil(lambda: bool(calls), timeout=5000)
+
+
+BACK = datetime.now(timezone.utc) + timedelta(hours=3)
+
+
+@pytest.mark.parametrize("detected", [True, False])
+@pytest.mark.parametrize(
+    ("entry", "model", "engine", "state", "before"),
+    [
+        ("OpenCode Go/model1", "model1", "OpenCode", "Ready", "Ready"),
+        ("OpenCode Go/model2", "model2", "OpenCode", f"Back {BACK.astimezone():%H:%M}", None),
+        ("OpenCode Go/gone", "gone", "OpenCode", "not in your model list", None),
+        ("sarvam-code:sarvam-105b", "sarvam-105b", "Sarvam Code", "Ready", "Ready"),
+        ("codex:some/model", "some/model", "Codex CLI", "Not installed", "Ready"),
+        ("claude-code:one", "one", "Claude Code", "Needs update", "Ready"),
+        ("gemini:one", "one", "Gemini CLI", "Requires repair", "Ready"),
+    ],
+)
+def test_a_list_row_shows_model_engine_and_state(
+    card, entry, model, engine, state, before, detected
+):
+    application, _, window, settings = card
+    settings._review = [entry]
+    settings._resting = {"OpenCode Go/model2": BACK, "codex:some/model": BACK} if detected else {}
+    if model == "model2":
+        settings._resting = {entry: BACK}
+    if not detected:
+        settings._engine_statuses = {}
+        state = before or state
+    settings.changed.emit()
+    application.processEvents()
+    name = find_control(window, "settingsReviewName0")
+    assert name.property("text") == model
+    assert name.property("accessibleLabel") == f"1. {model}, {engine}, {state}"
+    assert find_control(window, "settingsReviewEngine0").property("text") == engine
+    assert find_control(window, "settingsReviewState0").property("text") == state
+    remove = find_control(window, "settingsReviewRemove0").property("accessibleLabel")
+    assert entry in remove

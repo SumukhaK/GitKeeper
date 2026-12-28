@@ -2001,7 +2001,7 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         assert find_control(window, object_name).property("text") == "Add model"
     assert find_control(window, "settingsReviewState0").property("text") == "Ready"
     name = find_control(window, "settingsReviewName1").property("accessibleLabel")
-    assert name == f"2. {GO_DEEP}"
+    assert name == f"2. {GO_DEEP.split('/')[1]}, OpenCode, Ready"
     engine.deleteLater()
 
 

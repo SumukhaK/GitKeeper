@@ -335,3 +335,16 @@ def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:
     assert model_notices((ANTHROPIC,), (KIMI,), catalog) == [("no_worker", (KIMI,))]
     assert model_notices((ANTHROPIC,), (FLASH,), catalog) == []
     assert model_notices((KIMI,), (PRO,), Catalog((), "timeout")) == []
+
+
+@pytest.mark.parametrize("catalog", [Catalog((FLASH,)), Catalog((), "timeout")])
+def test_model_notices_name_the_entries_of_an_engine_that_cannot_run(catalog) -> None:
+    blocked = {"sarvam-code"}
+    assert unavailable((TYPED, FLASH), catalog) == ()
+    assert unavailable((TYPED, FLASH), catalog, blocked) == (TYPED,)
+    assert model_notices((TYPED, FLASH), (FLASH,), catalog, blocked) == [("skipped", (TYPED,))]
+    assert model_notices((TYPED,), (TYPED,), catalog, blocked) == [
+        ("no_review", (TYPED,)),
+        ("no_worker", (TYPED,)),
+    ]
+    assert unavailable((TYPED, FLASH), catalog, {"opencode"}) == (FLASH,)
