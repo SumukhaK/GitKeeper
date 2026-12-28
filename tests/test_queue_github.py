@@ -561,7 +561,7 @@ def test_missing_required_check_stays_unknown():
     assert [result.check_id for result in state.results] == [REQUIRED[0]]
 
 
-def test_duplicate_current_head_results_stay_unknown():
+def test_duplicate_current_head_results_keep_only_the_newest():
     client, _ = _client(
         _Response(
             _check_page(
@@ -573,7 +573,55 @@ def test_duplicate_current_head_results_stay_unknown():
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
-    assert len(state.results) == 2
+    assert [(result.check_run_id, result.conclusion) for result in state.results] == [
+        ("902", CheckConclusion.success)
+    ]
+
+
+def test_an_older_failure_followed_by_a_newer_pass_is_a_pass():
+    client, _ = _client(
+        _Response(
+            _check_page(
+                _check_run(REQUIRED[0], run_id=901, conclusion="failure"),
+                _check_run(REQUIRED[0], run_id=903, conclusion="success"),
+                _check_run(REQUIRED[0], run_id=902, conclusion="failure"),
+            )
+        )
+    )
+
+    state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
+
+    assert [
+        (result.check_id, result.check_run_id, result.conclusion) for result in state.results
+    ] == [(REQUIRED[0], "903", CheckConclusion.success)]
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "expected", "suite"),
+    [
+        ("failure", CheckConclusion.failure, None),
+        (None, CheckConclusion.action_required, {"id": SUITE_ID, "conclusion": "neutral"}),
+    ],
+    ids=["newer-failure", "newer-run-still-going"],
+)
+def test_an_older_pass_does_not_hide_a_newer_run(conclusion, expected, suite):
+    responses = [
+        _Response(
+            _check_page(
+                _check_run(REQUIRED[0], run_id=901, conclusion="success"),
+                _check_run(REQUIRED[0], run_id=902, conclusion=conclusion),
+            )
+        )
+    ]
+    if suite is not None:
+        responses.append(_Response(suite))
+    client, _ = _client(*responses)
+
+    state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
+
+    assert [(result.check_run_id, result.conclusion) for result in state.results] == [
+        ("902", expected)
+    ]
 
 
 def test_stale_check_evidence_is_not_success():

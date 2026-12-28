@@ -37,6 +37,8 @@ class FakeGitHub:
     def __init__(self):
         self.head = HEAD
         self.comments = []
+        self.checks = (CheckConclusion.failure,)
+        self.check_calls = []
 
     def get_pr_details(self, repository, number):
         return PrDetails(
@@ -55,7 +57,11 @@ class FakeGitHub:
         )
 
     def get_check_state(self, repository, number, head_sha, required):
-        results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.failure) for c in required)
+        self.check_calls.append(head_sha)
+        results = tuple(
+            CheckResult(c, str(index + 1), head_sha, conclusion)
+            for index, (c, conclusion) in enumerate(zip(required, self.checks))
+        )
         return CheckState(head_sha, tuple(required), results)
 
     def get_check_annotations(self, repository, check_run_id):
@@ -658,3 +664,89 @@ def test_a_pr_blocked_after_a_fix_without_a_push_is_a_problem(env, last):
     run(env, FakeRunner(ok(last)))
     assert env.store.get(REPO, 18).phase is Phase.blocked
     assert problems(env) == [("worker.no_push", "stopped", 18, True)]
+
+
+def ci_failed(env):
+    env.store.put(PrRecord(REPO, 18, HEAD, Phase.ci_failed, 0, 1, None, None))
+
+
+def no_push_events(env):
+    return [detail for _, kind, detail in events(env) if kind == "fix_no_push"]
+
+
+def test_checks_that_passed_without_a_push_are_not_a_failed_fix(env):
+    ci_failed(env)
+    calls = []
+
+    def repaired():
+        env.github.checks = (CheckConclusion.success,)
+        return ok("Repaired the PR description.")
+
+    status = run(env, FakeRunner(repaired), on_push=lambda: calls.append("wake"))
+
+    assert status == "waiting for GitKeeper to read the passing checks"
+    assert calls == ["wake"]
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+    assert no_push_events(env) == []
+    assert env.store.get(REPO, 18).phase is Phase.ci_failed
+    assert env.github.check_calls.count(HEAD) >= 2
+    assert env.github.check_calls[-1] == HEAD
+
+
+@pytest.mark.parametrize(
+    ("checks", "status"),
+    [
+        ((CheckConclusion.success,), "waiting for GitKeeper to read the passing checks"),
+        ((CheckConclusion.action_required,), "waiting for the checks to finish"),
+    ],
+    ids=["checks-passed", "checks-running"],
+)
+def test_no_fix_starts_while_the_record_still_says_the_checks_failed(env, checks, status):
+    ci_failed(env)
+    env.github.checks = checks
+    calls = []
+    runner = FakeRunner()
+
+    assert run(env, runner, on_push=lambda: calls.append("wake")) == status
+
+    assert runner.calls == []
+    assert env.workspace.calls == []
+    assert env.github.comments == []
+    assert no_push_events(env) == []
+    assert env.store.resting_models(NOW) == {}
+    assert calls == ["wake"]
+
+
+def test_checks_still_running_after_a_no_push_run_wait_for_them(env):
+    ci_failed(env)
+
+    def still_running():
+        env.github.checks = (CheckConclusion.action_required,)
+        return ok("Repaired the PR description.")
+
+    runner = FakeRunner(still_running, ok("Should not run."))
+
+    assert run(env, runner) == "waiting for the checks to finish"
+
+    assert len(runner.calls) == 1
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+    assert no_push_events(env) == []
+
+
+@pytest.mark.parametrize("phase", [Phase.ci_failed, Phase.changes_requested])
+def test_a_no_push_run_with_checks_still_failing_keeps_todays_behaviour(env, phase):
+    env.store.put(PrRecord(REPO, 18, HEAD, phase, 1, 1, None, None))
+
+    assert run(env, FakeRunner(ok("Nothing pushed."))) == "no push by deepseek-v4.1-flash"
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nNothing pushed."
+    ]
+    assert no_push_events(env) == [f"{HEAD} {phase.value}"]
+    assert env.store.get(REPO, 18).phase is phase
+
+    assert run(env, FakeRunner(ok("Still nothing."))) == "blocked: worker_no_progress"
+    assert env.store.get(REPO, 18).blocked_reason == "worker_no_progress"
+    assert len(no_push_events(env)) == 2
