@@ -101,27 +101,33 @@ class CliEngine:
         unsupported = self.version_error(cut=cut)
         return replace(result, text="", raw_error=unsupported) if unsupported else result
 
-    def _version_status(self, cut: threading.Event | None = None) -> EngineStatus:
+    def _version_status(
+        self, cut: threading.Event | None = None, broken: EngineStatus | None = None
+    ) -> EngineStatus:
         missing = EngineStatus(False, "", f"{self.label} is not installed.")
+        unreadable = broken or missing
         try:
             done = run_process([self.executable, "--version"], timeout=_VERSION_TIMEOUT_S, cut=cut)
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError:
             return missing
+        except subprocess.TimeoutExpired:
+            return unreadable
         if done.returncode != 0:
-            return missing
+            return unreadable
         found = _VERSION.search(done.stdout)
         if found is None:
-            return missing
+            return unreadable
         version = found.group(0)
         if tuple(map(int, found.groups())) < self.min_version:
             minimum = ".".join(str(part) for part in self.min_version)
             return EngineStatus(
-                False, version, f"GitKeeper needs {self.label} {minimum} or later; found {version}."
+                True, version, f"GitKeeper needs {self.label} {minimum} or later; found {version}."
             )
         return EngineStatus(True, version, "")
 
     def detect(self) -> EngineStatus:
-        return self._version_status()
+        broken = EngineStatus(True, "", f"{self.label} is installed but its version is unreadable.")
+        return self._version_status(broken=broken)
 
     def version_error(self, cut: threading.Event | None = None) -> str:
         """Why the installed tool cannot run, or an empty string."""

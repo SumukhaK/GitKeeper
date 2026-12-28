@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -60,6 +61,8 @@ def detect_all() -> dict[str, EngineStatus]:
 def test_model(entry: str, role: str) -> TestResult:
     """Prove a typed model answers and, for reviews, that it cannot write."""
     engine, model = engine_for(entry)
+    env = dict(os.environ)
+    env.pop("GH_TOKEN", None)
     with tempfile.TemporaryDirectory() as folder:
         directory = Path(folder)
         reply = engine.run(
@@ -69,6 +72,7 @@ def test_model(entry: str, role: str) -> TestResult:
                 directory,
                 read_only=True,
                 timeout_s=_TEST_TIMEOUT_S,
+                env=env,
             )
         )
         if not reply.text.strip():
@@ -81,12 +85,13 @@ def test_model(entry: str, role: str) -> TestResult:
                     directory,
                     read_only=True,
                     timeout_s=_TEST_TIMEOUT_S,
+                    env=env,
                 )
             )
+            if probe.error_kind != "none":
+                return TestResult(False, probe.error_kind, probe.raw_error)
             if (directory / _PROBE).exists():
                 return TestResult(
-                    False,
-                    probe.error_kind if probe.error_kind != "none" else "tampered",
-                    probe.raw_error or f"{engine.label} wrote {_PROBE} in a read-only review.",
+                    False, "tampered", f"{engine.label} wrote {_PROBE} in a read-only review."
                 )
     return TestResult(True, "none", "")

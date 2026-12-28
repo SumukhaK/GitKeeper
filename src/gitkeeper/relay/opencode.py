@@ -523,13 +523,16 @@ class OpenCodeEngine:
         return installed_version_error(run_process, timeout_s=_VERSION_TIMEOUT_S)
 
     def detect(self) -> EngineStatus:
-        missing = EngineStatus(False, "", "OpenCode is not installed.")
+        unreadable = version_error("")
         try:
             done = run_process(["opencode", "--version"], timeout=_VERSION_TIMEOUT_S)
-        except (OSError, subprocess.TimeoutExpired):
-            return missing
+        except OSError:
+            return EngineStatus(False, "", "OpenCode is not installed.")
+        except subprocess.TimeoutExpired:
+            return EngineStatus(True, "", unreadable)
         if done.returncode != 0:
-            return missing
+            return EngineStatus(True, "", unreadable)
         text = _coerce_text(done.stdout).strip()
-        error = version_error(text)
-        return EngineStatus(not error, text.lstrip("v") if _VERSION.fullmatch(text) else "", error)
+        return EngineStatus(
+            True, text.lstrip("v") if _VERSION.fullmatch(text) else "", version_error(text)
+        )
