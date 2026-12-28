@@ -5,11 +5,12 @@ import QtQuick
 Item {
     id: root
     property string name: ""
-    property string mood: "none"  // working, needsYou, problem, waiting or none
+    property string mood: "none"  // working, needsYou, problem, ready, waiting or none
     readonly property bool working: mood === "working"
-    readonly property bool filled: mood === "needsYou" || mood === "problem"
+    readonly property bool filled: mood === "needsYou" || mood === "problem" || mood === "ready"
     readonly property color tint: mood === "needsYou" ? theme.needsYou
-        : mood === "problem" ? theme.problem : mood === "waiting" ? theme.waiting : theme.controlLine
+        : mood === "problem" ? theme.problem : mood === "ready" ? theme.ready
+        : mood === "waiting" ? theme.waiting : theme.controlLine
     property bool motionEnabled: true
     implicitWidth: 18; implicitHeight: 18
     Theme { id: theme }

@@ -54,7 +54,7 @@ MERGE = EMPTY | dict(
     number=606,
     headline="#606 is ready to merge",
     line="Clearer headline on Home · approved in round 1",
-    edge="needsYou",
+    edge="ready",
     primary="Review and merge",
 )
 IDLE = EMPTY | dict(model="step-5", headline="No open PRs", line="Reviews start when CI passes")
@@ -130,6 +130,7 @@ def rgba(color):
     [
         ("working", "building", "#4C5C40", None),
         ("needsYou", "ready", "#E4633F", "#E4633F"),
+        ("ready", "ready", "#2ED573", "#2ED573"),
         ("problem", "blocked", "#EC7B70", "#EC7B70"),
         ("none", "waiting", "#2A2927", "#D2AE5B"),
         ("none", "waitingCi", "#2A2927", "#D2AE5B"),
@@ -152,8 +153,16 @@ def test_the_edge_and_the_mark_follow_the_state(show, edge, state, border, dot):
         assert (mark.property("color").alpha() > 0) is (edge != "none")
     assert rgba(part(root, "Edge").property("color")) == rgba("#161615")
     assert rgba(part(root, "Chip").property("color")) == rgba("#262624")
-    face = "#E4633F" if edge == "needsYou" else "#ECE7DC"
+    face = "#E4633F" if edge in ("needsYou", "ready") else "#ECE7DC"
     assert rgba(part(root, "Primary").property("fill")) == rgba(face)
+
+
+def test_a_ready_card_is_green_with_an_orange_button(show):
+    _, root = show("Reviewer", MERGE)
+    assert rgba(QQmlProperty(part(root, "Edge"), "border.color").read()) == rgba("#2ED573")
+    assert rgba(part(root, "Dot").property("color")) == rgba("#2ED573")
+    assert part(root, "Dot").property("color").alpha() > 0
+    assert rgba(part(root, "Primary").property("fill")) == rgba("#E4633F")
 
 
 def test_the_ring_stands_still_with_reduced_motion(show):

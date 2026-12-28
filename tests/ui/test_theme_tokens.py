@@ -23,6 +23,7 @@ COLOURS = {
     "matcha": "#9dbb86",
     "kincha": "#d2ae5b",
     "beni": "#ec7b70",
+    "tokiwa": "#2ed573",
     "workingEdge": "#4c5c40",
     "accent": "#ff6b2c",
 }
@@ -41,6 +42,7 @@ ALIASES = {
     "needsYou": "shu",
     "waiting": "kincha",
     "problem": "beni",
+    "ready": "tokiwa",
     "inset": "canvas",
     "hairlineSoft": "s3",
     "buttonLine": "hairline",
@@ -133,6 +135,7 @@ def test_a_font_token_is_the_wanted_family_only_where_it_is_installed(
     "token, least",
     [
         *((name, 4.5) for name in ("ink", "ink2", "ink3", "shu", "matcha", "kincha", "beni")),
+        ("tokiwa", 4.5),
         ("controlLine", 3.0),
     ],
 )

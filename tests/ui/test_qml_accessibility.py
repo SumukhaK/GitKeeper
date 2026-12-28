@@ -335,15 +335,18 @@ def test_no_text_on_home_is_smaller_than_12_px():
 
 
 @pytest.mark.parametrize(
-    ("cards", "state", "color"),
+    ("cards", "state", "color", "filled"),
     [
-        (("needsYou", "problem"), "working", "#ec7b70"),
-        (("none", "needsYou"), "working", "#e4633f"),
-        (("none", "none"), "auth_needed", "#ec7b70"),
-        (("none", "none"), "paused", "#6a665e"),
+        (("needsYou", "problem"), "working", "#ec7b70", True),
+        (("none", "needsYou"), "working", "#e4633f", True),
+        (("ready", "problem"), "working", "#ec7b70", True),
+        (("needsYou", "ready"), "working", "#e4633f", True),
+        (("none", "ready"), "working", "#2ed573", True),
+        (("none", "none"), "auth_needed", "#ec7b70", True),
+        (("none", "none"), "paused", "#6a665e", False),
     ],
 )
-def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color):
+def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color, filled):
     application, engine, window, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
     home = window._home_view_model
@@ -352,6 +355,7 @@ def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color):
     home.changed.emit()
     mark = find_control(window, "homeStatusDot").parentItem()
     assert mark.property("tint").name() == color
+    assert mark.property("filled") is filled
     engine.deleteLater()
 
 
@@ -2582,7 +2586,7 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"working": "#4c5c40", "shu": "#e4633f", "fail": "#ec7b70", "hairline": "#2a2927"}
+OWNER_EDGE = {"working": "#4c5c40", "tokiwa": "#2ed573", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
@@ -2716,7 +2720,7 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     ("phase", "words", "button", "edge"),
     [
         (Phase.review_needed, "review needed", "reviewStart56Button", "hairline"),
-        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "shu"),
+        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "tokiwa"),
         (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
     ],
 )
@@ -2728,6 +2732,17 @@ def test_you_cards_name_their_state_and_keep_their_button_and_edge(phase, words,
     assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE[edge])
     more = find_control(window, "reviewMore56Button").property("visible")
     assert more is (phase is Phase.review_needed)
+
+
+def test_a_ready_pr_is_green_and_keeps_its_orange_button():
+    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+
+    assert find_control(window, "reviewsItem56").property("edge") == QColor("#2ed573")
+    mark = find_control(window, "reviewsMark56Dot")
+    assert mark.property("color").name() == "#2ed573"
+    assert mark.property("color").alpha() > 0
+    assert find_control(window, "reviewsSteps56").property("mark").name() == "#2ed573"
+    assert find_control(window, "reviewMerge56Button").property("fill").name() == "#e4633f"
 
 
 def test_you_card_line_and_accessible_name_name_the_owner():
