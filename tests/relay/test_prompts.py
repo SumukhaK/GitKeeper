@@ -320,11 +320,13 @@ def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
 def test_autopilot_push_addendum_sends_the_description_from_a_file() -> None:
     text = autopilot_push_addendum("feature/x")
 
+    assert "run only the tests your change touches" in text
+    assert "Run the full test suite and the linters once, at the end." in text
+    assert "Write the pull request's description and your reply to files" in text
     assert "`gh pr edit <number> --body-file <file>`" in text
     assert "`gh pr comment <number> --body-file <file>`" in text
-    assert "`gh pr view <number> --json body`" in text
+    assert "Read the description back once with `gh pr view <number> --json body`." in text
     assert "Never pass `@path` as the text" in text
-    assert "linters once, at the end" in text
 
 
 @pytest.mark.parametrize("branch", ["", "   ", None])
