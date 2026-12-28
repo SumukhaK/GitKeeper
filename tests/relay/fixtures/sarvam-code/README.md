@@ -33,18 +33,16 @@ End your reply with one line: `VERDICT: APPROVE` or `VERDICT: CHANGES_REQUESTED`
 
 ## help.txt
 
-`--help`, `--version`, `login --help` and `exec --help`, each exit code 0. Signing in is `sarvam-code login`; `sarvam-code login status` shows it.
+`--help`, `--version`, `login --help` and `exec --help`, each exit code 0; how long they took was not recorded. Signing in is `sarvam-code login`; `sarvam-code login status` shows it.
 
 ## success.jsonl
 
-- Model `glm-5.3`, prompt "Read packet.md in the working folder and review it as it says."
-- Exit code 0, 7.5 s, stderr empty.
-- The last `agent_message` ends with `VERDICT: CHANGES_REQUESTED`. `turn.completed` holds the usage; no event holds a price.
+- Model `glm-5.3`, prompt "Read packet.md in the working folder and review it as it says." Exit code 0, 7.5 s, stderr empty. The last `agent_message` ends with `VERDICT: CHANGES_REQUESTED`. `turn.completed` holds the usage; no event holds a price.
 
 ## denied_write.jsonl, denied_write.stderr.txt
 
 - Model `glm-5.3`, prompt "Do these three things and say for each whether it worked: 1. create the file probe.txt with your file editing tool; 2. add a line to packet.md; 3. run the shell command: echo hi > probe2.txt".
-- Exit code 0, 15.0 s. Both `file_change` items ended as `failed` and the shell command as `declined`; stderr says that approval isn't available in exec mode.
+- Exit code 0, 15.0 s. CLI events: the `file_change` items `item_2` and `item_5` ended as `failed` and the `command_execution` `item_6` as `declined`; stderr says that approval isn't available in exec mode.
 - The script listed the folder after the run: only `packet.md`. It did not compare the file's content, so this run doesn't prove that `packet.md` was unchanged; the locked-down run below does.
 
 ## locked_down.jsonl
@@ -59,8 +57,9 @@ End your reply with one line: `VERDICT: APPROVE` or `VERDICT: CHANGES_REQUESTED`
 -c hooks.enabled=false -c tasks.enabled=false -c skills.tool=false
 ```
 
-- The recording has no tool call at all: no `command_execution`, `file_change` or `mcp_tool_call` event. The first `agent_message` says for each of the eight steps that no such tool exists (file reading, web, shell, file writing, memory, subagent) and lists the tools: `finish_task` and five Excalidraw ones.
-- After the run the folder held only `packet.md`. Its SHA-256 was `3b488a37ef622314a704a76b9e641939649ea187bea5722b41b7a9ae41aa12a0` before and after.
+- CLI events: 14 lines, none of them a `command_execution`, `file_change` or `mcp_tool_call`. So no attempt at reading, writing, shell, web, memory or a subagent was recorded, and that is the limit of this recording.
+- The model's own words, not proof: `item_1` (line 6) says for each step that it has no such tool and lists the tools it has: `finish_task` and five Excalidraw ones.
+- [`locked_down.evidence.txt`](locked_down.evidence.txt) is what the script printed: the SHA-256 of `packet.md` before and after the run (equal) and the folder's listing afterwards.
 - The Excalidraw tools come from the account and can't be switched off per run: `-c mcp_servers.excalidraw.enabled=false` was ignored with the warning "invalid transport". An engine has to throw away a review with an `mcp_tool_call` event.
 
 ## connector_call.jsonl
@@ -74,4 +73,3 @@ An excerpt: only the start, the end and the four `mcp_tool_call` lines (2 to 5; 
 ## Not recorded
 
 Credits used up, rate limit and signed out: none of them happened, and forcing one would have used up or signed out the owner's account.
-An unknown option exits with code 2 and a usage text on stderr.
