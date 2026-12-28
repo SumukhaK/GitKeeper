@@ -520,25 +520,33 @@ class SettingsViewModel(QObject):
         self.repositories_saved.emit()
 
     def _model_notices(self) -> list[dict]:
-        if not self._catalog_read or self._catalog_error:
-            return []
-        catalog = model_catalog.Catalog(tuple(self._catalog))
+        unread = "" if self._catalog_read else "not read yet"
+        catalog = model_catalog.Catalog(tuple(self._catalog), self._catalog_error or unread)
+        blocked = {n for n, status in self._engine_statuses.items() if status.state != "ready"}
         return [
             {"key": _NOTICE_KEYS[code], "models": ", ".join(models)}
-            for code, models in ladder.model_notices(self._review, self._worker, catalog)
+            for code, models in ladder.model_notices(self._review, self._worker, catalog, blocked)
         ]
 
     def _rows(self, models):
-        """Each model with its state, and the time when a resting one is back."""
+        """Each model with its engine and state, and the time when a resting one is back."""
         now = datetime.now(timezone.utc)
         rows = []
         for model in models:
+            engine, name = engines.split(model)
             until = self._resting.get(model, now)
             state = "resting" if until > now else "ready"
-            if model not in self._catalog:
-                state = "missing"
+            if engine == "opencode":
+                name = name.split("/", 1)[-1]
+                if model not in self._catalog:
+                    state = "missing"
+            status = self._engine_statuses.get(engine)
+            if status is not None and status.state != "ready":
+                state = "engine_" + status.state
             back = f"{until.astimezone():%H:%M}" if state == "resting" else ""
-            rows.append({"id": model, "state": state, "back": back})
+            label = engines.label(model) if engine in engines.REGISTRY else engine
+            row = {"id": model, "model": name, "engine": label, "state": state, "back": back}
+            rows.append(row)
         return rows
 
     @Slot(object)

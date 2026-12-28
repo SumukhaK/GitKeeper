@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 
 from gitkeeper.relay.config import Config, ConfigError, validate_models
@@ -151,12 +151,15 @@ def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
         )
 
 
-def unavailable(models: Sequence[str], catalog: Catalog) -> tuple[str, ...]:
-    """OpenCode entries missing from the catalog; a failed read makes none unavailable."""
-    if catalog.error:
-        return ()
+def unavailable(
+    models: Sequence[str], catalog: Catalog, blocked: Collection[str] = ()
+) -> tuple[str, ...]:
+    """Entries of a `blocked` engine, and OpenCode ones missing from a catalog that was read."""
     return tuple(
-        model for model in models if not _names_engine(model) and model not in catalog.models
+        model
+        for model in models
+        if split(model)[0] in blocked
+        or not (catalog.error or _names_engine(model) or model in catalog.models)
     )
 
 
@@ -166,13 +169,16 @@ def _names_engine(entry: str) -> bool:
 
 
 def model_notices(
-    review: Sequence[str], worker: Sequence[str], catalog: Catalog
+    review: Sequence[str],
+    worker: Sequence[str],
+    catalog: Catalog,
+    blocked: Collection[str] = (),
 ) -> list[tuple[str, tuple[str, ...]]]:
     """`no_review` / `no_worker` for a ladder with nothing to run, then the `skipped` rest."""
     notices: list[tuple[str, tuple[str, ...]]] = []
     skipped: list[str] = []
     for role, models in (("review", review), ("worker", worker)):
-        missing = unavailable(models, catalog)
+        missing = unavailable(models, catalog, blocked)
         if missing and len(missing) == len(models):
             notices.append((f"no_{role}", missing))
         else:

@@ -1283,3 +1283,26 @@ def test_a_passed_typed_model_is_added_and_saved_as_its_entry(ready):
     ready.save()
     saved = json.loads(ready.ctx.store.settings["autopilot_ladders"])
     assert saved["review"] == [GO_KIMI, GO_DEEP, TYPED]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        EngineStatus(False, "", "Sarvam Code is not installed."),
+        EngineStatus(True, "0.1.0", "too old", outdated=True),
+        EngineStatus(True, "", "unreadable"),
+    ],
+)
+@pytest.mark.parametrize("load", [None, load_catalog])
+def test_an_engine_that_cannot_run_has_a_notice_also_without_a_catalog(ready, status, load):
+    ready._review, ready._worker = [TYPED], [TYPED, GO_GLM]
+    if load:
+        load(ready)
+    assert ready.modelNotices == []
+    ready.ctx.statuses["sarvam-code"] = status
+    ready.refreshEngines()
+    finish_engines(ready)
+    assert ready.modelNotices == [
+        {"key": "settings.noReviewModels", "models": TYPED},
+        {"key": "settings.skippedModels", "models": TYPED},
+    ]
