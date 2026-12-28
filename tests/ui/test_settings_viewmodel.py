@@ -1187,7 +1187,7 @@ def test_engines_are_empty_until_refresh_and_detection_runs_off_the_ui_thread(ty
     vm.refreshEngines()
     finish_engines(vm)
     assert [tuple(r.values()) for r in vm.engines] == [
-        ("opencode", "OpenCode", True, "1.0.7", "ready", "", "https://opencode.ai/docs/", 0),
+        ("opencode", "OpenCode", True, "1.0.7", "ready", "", "https://opencode.ai/v1/docs/", 0),
         ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", 0),
     ]
     assert [(c[0], c[1] != UI_THREAD) for c in typed_engine.calls] == [("detect_all", True)]
