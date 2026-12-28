@@ -11,7 +11,7 @@ from dataclasses import replace
 from functools import partial
 from typing import Any
 
-from gitkeeper.relay.engine import Run, RunResult
+from gitkeeper.relay.engine import EngineStatus, Run, RunResult
 from gitkeeper.relay.opencode import _safe, run_model, run_process
 
 _STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
@@ -101,9 +101,8 @@ class CliEngine:
         unsupported = self.version_error(cut=cut)
         return replace(result, text="", raw_error=unsupported) if unsupported else result
 
-    def version_error(self, cut: threading.Event | None = None) -> str:
-        """Why the installed tool cannot run, or an empty string."""
-        missing = f"{self.label} is not installed."
+    def _version_status(self, cut: threading.Event | None = None) -> EngineStatus:
+        missing = EngineStatus(False, "", f"{self.label} is not installed.")
         try:
             done = run_process([self.executable, "--version"], timeout=_VERSION_TIMEOUT_S, cut=cut)
         except (OSError, subprocess.TimeoutExpired):
@@ -113,7 +112,17 @@ class CliEngine:
         found = _VERSION.search(done.stdout)
         if found is None:
             return missing
+        version = found.group(0)
         if tuple(map(int, found.groups())) < self.min_version:
             minimum = ".".join(str(part) for part in self.min_version)
-            return f"GitKeeper needs {self.label} {minimum} or later; found {found.group(0)}."
-        return ""
+            return EngineStatus(
+                False, version, f"GitKeeper needs {self.label} {minimum} or later; found {version}."
+            )
+        return EngineStatus(True, version, "")
+
+    def detect(self) -> EngineStatus:
+        return self._version_status()
+
+    def version_error(self, cut: threading.Event | None = None) -> str:
+        """Why the installed tool cannot run, or an empty string."""
+        return self._version_status(cut).error

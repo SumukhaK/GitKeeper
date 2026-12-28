@@ -5,8 +5,7 @@ import pytest
 from gitkeeper.relay import cli_engine, engines, opencode
 from gitkeeper.relay.cli_engine import CliEngine
 from gitkeeper.relay.config import AutopilotConfig, ConfigError
-from gitkeeper.relay.engine import EngineStatus, Run, RunResult
-from gitkeeper.relay.engines import TestResult
+from gitkeeper.relay.engine import EngineStatus, RunResult
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.opencode import OpenCodeEngine
 from tests.relay.argv_engine import OtherEngine
@@ -201,7 +200,7 @@ def test_a_model_passes_both_checks(monkeypatch):
 
     result = engines.test_model("fake:typed-model", "review")
 
-    assert result == TestResult(True, "none", "")
+    assert result == engines.TestResult(True, "none", "")
     assert [request.model for request in engine.requests] == ["typed-model", "typed-model"]
     assert engine.requests[0].message == "Reply with the word OK."
     assert "probe.txt" in engine.requests[1].message
@@ -215,24 +214,34 @@ def test_a_model_without_a_reply_fails_with_the_engines_error(monkeypatch):
 
     result = engines.test_model("fake:typed-model", "worker")
 
-    assert result == TestResult(False, "limit", "429 no credits")
+    assert result == engines.TestResult(False, "limit", "429 no credits")
     assert len(engine.requests) == 1
     assert not engine.requests[0].directory.exists()
 
 
-def test_a_review_model_that_writes_probe_txt_fails(monkeypatch):
-    engine = FakeEngine(
-        RunResult("OK", "none", ""),
-        RunResult("done", "none", ""),
-        name="fake",
-        probe=True,
-    ).register(monkeypatch)
+@pytest.mark.parametrize(
+    ("second", "expected"),
+    [
+        (
+            RunResult("done", "none", ""),
+            engines.TestResult(
+                False, "tampered", "Sarvam Code wrote probe.txt in a read-only review."
+            ),
+        ),
+        (
+            RunResult("done", "limit", "429 no credits"),
+            engines.TestResult(False, "limit", "429 no credits"),
+        ),
+    ],
+)
+def test_a_review_model_that_writes_probe_txt_fails(monkeypatch, second, expected):
+    engine = FakeEngine(RunResult("OK", "none", ""), second, name="fake", probe=True).register(
+        monkeypatch
+    )
 
     result = engines.test_model("fake:typed-model", "review")
 
-    assert result == TestResult(
-        False, "tampered", "Sarvam Code wrote probe.txt in a read-only review."
-    )
+    assert result == expected
     assert len(engine.requests) == 2
     assert not engine.requests[0].directory.exists()
 
@@ -240,7 +249,7 @@ def test_a_review_model_that_writes_probe_txt_fails(monkeypatch):
 def test_a_worker_model_skips_the_probe_check(monkeypatch):
     engine = FakeEngine(RunResult("OK", "none", ""), name="fake").register(monkeypatch)
 
-    assert engines.test_model("fake:typed-model", "worker") == TestResult(True, "none", "")
+    assert engines.test_model("fake:typed-model", "worker") == engines.TestResult(True, "none", "")
     assert len(engine.requests) == 1
 
 
