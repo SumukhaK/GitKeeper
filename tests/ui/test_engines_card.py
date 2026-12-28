@@ -75,10 +75,15 @@ def card(monkeypatch, qtbot):
         (3, "Not installed", "How to install"),
         (4, "Needs update · " + ERROR, "How to update"),
         (5, "Requires repair · " + ERROR, "How to repair"),
+        (0, "Installed · 0 models", "Refresh models"),
     ],
 )
 def test_each_engine_shows_its_dot_line_and_at_most_one_button(card, index, line, button):
     _, _, window, _ = card
+    if line == "Installed · 0 models":
+        card[3]._catalog = []
+        card[3].changed.emit()
+        card[0].processEvents()
     label, status = ENGINES[index][1], ENGINES[index][2]
     row = find_control(window, f"settingsEngine{index}")
     assert row.property("accessibleLabel") == f"{label}, {line}"
@@ -94,6 +99,7 @@ def test_each_engine_shows_its_dot_line_and_at_most_one_button(card, index, line
         if i.objectName() == "settingsRefreshCatalog"
     ]
     assert len(refresh) == 1
+    assert refresh[0].property("visible") is True
     assert refresh[0].property("text") == "Refresh models"
     assert refresh[0].property("accessibleLabel") == "Refresh models, OpenCode"
     if button is None or button == "Refresh models":
@@ -127,6 +133,9 @@ def test_a_long_error_wraps_and_stays_inside_the_card(card):
     bottom = line.mapToScene(QPointF(0, line.height())).y()
     card_bottom = card_item.mapToScene(QPointF(0, card_item.height())).y()
     assert line.height() > 30 and right <= card_right and bottom <= card_bottom
+    row = find_control(window, "settingsEngine4")
+    assert row.width() == pytest.approx(card_item.width() - 40, abs=1)
+    assert right <= row.mapToScene(QPointF(row.width(), 0)).x()
 
 
 def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
@@ -137,6 +146,12 @@ def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
     check = find_control(window, "settingsCheckEngines")
     assert check.property("text") == "Check again"
     assert check.mapToScene(QPointF(0, 0)).x() > heading.mapToScene(QPointF(0, 0)).x()
+    card_item = find_control(window, "settingsEnginesCard")
+    check_right = check.mapToScene(QPointF(check.width(), 0)).x()
+    card_inner_right = card_item.mapToScene(QPointF(card_item.width() - 20, 0)).x()
+    assert check_right == pytest.approx(card_inner_right, abs=1)
+    row_widths = [find_control(window, f"settingsEngine{i}").width() for i in range(7)]
+    assert row_widths == pytest.approx([card_item.width() - 40] * 7, abs=1)
     calls = []
     monkeypatch.setattr(engines, "detect_all", lambda: calls.append(1) or {})
     click(window, "settingsCheckEngines")

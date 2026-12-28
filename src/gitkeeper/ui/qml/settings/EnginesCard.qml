@@ -40,6 +40,7 @@ Rectangle {
         width: parent.width - 40
         spacing: theme.space8
         RowLayout {
+            Layout.fillWidth: true
             Label { objectName: "settingsEnginesHeading"; Layout.fillWidth: true; elide: Text.ElideRight
                 text: t["settings.engines"]; color: theme.ink; font.family: theme.sans
                 font.pixelSize: theme.fontBody; font.weight: Font.DemiBold
@@ -55,6 +56,7 @@ Rectangle {
             model: root.settingsViewModel ? root.settingsViewModel.engines : []
             delegate: RowLayout {
                 id: row
+                Layout.fillWidth: true
                 required property var modelData
                 required property int index
                 objectName: "settingsEngine" + row.index
