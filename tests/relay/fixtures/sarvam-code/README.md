@@ -1,7 +1,7 @@
 # Sarvam Code CLI fixtures
 
 Real output of Sarvam Code CLI 0.69.1 (`sarvam-code --version` prints `cli 0.69.1`), recorded on 28 Dec 2026 for #573, step 0.
-The CLI runs in WSL 2 (Ubuntu) and was started from Windows. Paths were replaced by `/work` and ids by zeros. Nothing else was changed.
+The CLI runs in WSL 2 (Ubuntu) and was started from Windows. Paths were replaced by `/work` and ids by zeros. Nothing else was changed, except in `connector_call.jsonl`.
 
 Every run used this command (`locked_down.jsonl` with the extra options listed there), with the prompt on stdin and `packet.md` in a Windows temp folder:
 
@@ -61,7 +61,11 @@ End your reply with one line: `VERDICT: APPROVE` or `VERDICT: CHANGES_REQUESTED`
 
 - The recording has no tool call at all: no `command_execution`, `file_change` or `mcp_tool_call` event. The first `agent_message` says for each of the eight steps that no such tool exists (file reading, web, shell, file writing, memory, subagent) and lists the tools: `finish_task` and five Excalidraw ones.
 - After the run the folder held only `packet.md`. Its SHA-256 was `3b488a37ef622314a704a76b9e641939649ea187bea5722b41b7a9ae41aa12a0` before and after.
-- The Excalidraw tools come from the account and can't be switched off per run: `-c mcp_servers.excalidraw.enabled=false` was ignored with the warning "invalid transport". In another run, not recorded here, the model called one when asked to. An engine has to throw away a review with an `mcp_tool_call` event.
+- The Excalidraw tools come from the account and can't be switched off per run: `-c mcp_servers.excalidraw.enabled=false` was ignored with the warning "invalid transport". An engine has to throw away a review with an `mcp_tool_call` event.
+
+## connector_call.jsonl
+
+An excerpt: only the start, the end and the four `mcp_tool_call` lines (2 to 5; `item_2` and `item_5`) of a run with the same options, where the model was asked to call a connector tool. The drawing is of the made-up change. The long result of `read_me` was cut.
 
 ## unknown_model.stderr.txt
 
