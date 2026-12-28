@@ -98,14 +98,14 @@ class CliEngine:
         result = replace(result, stdout=done.stdout, stderr=done.stderr, argv=tuple(argv))
         if result.error_kind != "other" or cut.is_set():
             return result
-        unsupported = self.version_error()
+        unsupported = self.version_error(cut=cut)
         return replace(result, text="", raw_error=unsupported) if unsupported else result
 
-    def version_error(self) -> str:
+    def version_error(self, cut: threading.Event | None = None) -> str:
         """Why the installed tool cannot run, or an empty string."""
         missing = f"{self.label} is not installed."
         try:
-            done = run_process([self.executable, "--version"], timeout=_VERSION_TIMEOUT_S)
+            done = run_process([self.executable, "--version"], timeout=_VERSION_TIMEOUT_S, cut=cut)
         except (OSError, subprocess.TimeoutExpired):
             return missing
         if done.returncode != 0:
