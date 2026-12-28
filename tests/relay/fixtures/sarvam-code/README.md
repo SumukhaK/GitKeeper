@@ -64,7 +64,7 @@ End your reply with one line: `VERDICT: APPROVE` or `VERDICT: CHANGES_REQUESTED`
 
 ## connector_call.jsonl
 
-An excerpt: only the start, the end and the four `mcp_tool_call` lines (2 to 5; `item_2` and `item_5`) of a run with the same options, where the model was asked to call a connector tool. The drawing is of the made-up change. The long result of `read_me` was cut.
+An excerpt: only the start, the end and the four `mcp_tool_call` lines (2 to 5; `item_2` and `item_5`) of a run with the same options, where the model was asked to call a connector tool. The drawing is of the made-up change. The long result of `read_me` was cut. The run's exit code and duration were not recorded.
 
 ## unknown_model.stderr.txt
 
