@@ -189,6 +189,10 @@ def _fix_once(
     if model is None:
         if failure:
             return _no_result(store, repository, number, failure, at)
+        waiting = _checks_waiting(actions, github, record)
+        if waiting:
+            wake_poller()
+            return waiting
         detail = f"{pr.head_sha} {record.phase.value}"
         blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)
