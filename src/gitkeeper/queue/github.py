@@ -162,11 +162,15 @@ class GitHubRestClient(GitHubReads):
         sha = _requested_sha(head_sha)
         required = _required_check_ids(required_check_ids)
         runs = self._check_runs(owner, name, sha)
+        newest: dict[str, _CheckRun] = {}
+        for run in runs:
+            if run.name in required and (
+                run.name not in newest or run.run_id > newest[run.name].run_id
+            ):
+                newest[run.name] = run
         suites: dict[int, str | None] = {}
         results: list[CheckResult] = []
-        for run in runs:
-            if run.name not in required:
-                continue
+        for run in newest.values():
             if run.head_sha != sha:
                 conclusion = CheckConclusion.stale
             else:

@@ -60,7 +60,7 @@ class FakeGitHub:
         self.check_calls.append(head_sha)
         results = tuple(
             CheckResult(c, str(index + 1), head_sha, conclusion)
-            for index, (c, conclusion) in enumerate(zip(required, self.checks))
+            for index, (c, conclusion) in enumerate(zip(required, self.checks, strict=False))
         )
         return CheckState(head_sha, tuple(required), results)
 
@@ -705,17 +705,15 @@ def test_checks_that_passed_without_a_push_are_not_a_failed_fix(env):
 def test_no_fix_starts_while_the_record_still_says_the_checks_failed(env, checks, status):
     ci_failed(env)
     env.github.checks = checks
-    calls = []
     runner = FakeRunner()
 
-    assert run(env, runner, on_push=lambda: calls.append("wake")) == status
+    assert run(env, runner) == status
 
     assert runner.calls == []
     assert env.workspace.calls == []
     assert env.github.comments == []
     assert no_push_events(env) == []
     assert env.store.resting_models(NOW) == {}
-    assert calls == ["wake"]
 
 
 def test_checks_still_running_after_a_no_push_run_wait_for_them(env):

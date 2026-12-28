@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
 
+from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
@@ -38,6 +39,34 @@ def _size_cap(output: str) -> str:
 def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
     """True when this head and phase already had a run without a push since the last Reset."""
     return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
+
+
+def _checks_outcome(actions, github, repository: str, number: int, head_sha: str) -> str:
+    """passed, failed or pending: what the required checks say about one commit now."""
+    required = tuple(actions.required_checks[repository])
+    state = github.get_check_state(repository, number, head_sha, required)
+    conclusions = [result.conclusion for result in state.results]
+    if len(conclusions) == len(required) and all(
+        conclusion is CheckConclusion.success for conclusion in conclusions
+    ):
+        return "passed"
+    if CheckConclusion.failure in conclusions:
+        return "failed"
+    return "pending"
+
+
+def _waiting_for_checks(outcome: str) -> str:
+    if outcome == "passed":
+        return "waiting for GitKeeper to read the passing checks"
+    return "waiting for the checks to finish"
+
+
+def _checks_waiting(actions, github, record) -> str:
+    """The waiting line when a failing-check fix is no longer needed, "" when it is."""
+    if record.phase is not Phase.ci_failed:
+        return ""
+    outcome = _checks_outcome(actions, github, record.repository, record.number, record.head_sha)
+    return "" if outcome == "failed" else _waiting_for_checks(outcome)
 
 
 def _without_a_push(
@@ -117,6 +146,9 @@ def _fix_once(
         return ladder.waiting("worker", store, models, now)
 
     record = store.get(repository, number)
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        return waiting
     prompt = _prompt(actions, record)
     pr = github.get_pr_details(repository, number)
     if pr.head_sha != record.head_sha:
@@ -180,4 +212,8 @@ def _fix_once(
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"
 
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        wake_poller()
+        return waiting
     return _without_a_push(actions, store, github, record, model, output, at, report)
