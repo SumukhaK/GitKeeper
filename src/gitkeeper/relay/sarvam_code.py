@@ -106,5 +106,5 @@ class SarvamCodeEngine(CliEngine):
 
 
 def _wsl_path(folder: Path) -> str:
-    path = PureWindowsPath(folder)
+    path = PureWindowsPath(str(folder))  # Python 3.10 on Linux loses the root of a Path.
     return f"/mnt/{path.drive[0].lower()}{path.as_posix()[2:]}"
