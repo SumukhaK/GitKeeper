@@ -23,9 +23,9 @@ The judgement stays with the reviewer and with me.
 ## Autopilot (decided 2026-12-01)
 
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
-loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involved:
+loop itself through a coding tool on my PC, OpenCode by default, and no Claude app or Claude CLI is involved:
 
-- **Models: any provider OpenCode is signed in to** (decided 2026-12-10, ADR 0004). My own
+- **Models: any provider OpenCode is signed in to, and for reviews Sarvam Code** (ADR 0004). My own
   defaults stay on my OpenCode Go plan (`opencode-go/…`), so nothing is billed per token;
   someone else can pick models from Anthropic, OpenAI, OpenRouter, a local server and so on.
 - **Review:** the first available model of the review list I set in Settings. Fable is never used.
@@ -182,15 +182,16 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
-## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B upcoming)
+## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B in v0.2.0)
 
 GitKeeper works with the model accounts people already have, not only the OpenCode Go plan.
 Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
 a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
 GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
 for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
-keys. Upcoming (Phase B): Claude Code, Codex CLI and Gemini CLI as engines too. Design:
-[ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in [`TRACKER.md`](TRACKER.md).
+keys. Phase B lets each model run on its own coding tool: Sarvam Code reviews beside OpenCode, and GitKeeper
+checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
+[ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO18 in [`TRACKER.md`](TRACKER.md).
 
 ## Future: GitKeeper GitHub App (not scheduled, noted 2026-12-10)
 

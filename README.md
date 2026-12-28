@@ -97,13 +97,89 @@ The plan can change. The issues behind each version are in the
 
 The first launch opens a setup screen for your GitHub owner, first repository and required
 checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories**
-adds or removes watched projects, and Settings → **Models** shows GitHub CLI and OpenCode
-sign-in status with a **Sign in** action for Windows Terminal.
+adds or removes watched projects, and Settings → **Models** shows whether GitHub CLI and OpenCode
+are signed in, with a **Sign in** action for Windows Terminal. OpenCode is listed only when one of your
+models runs on it.
 
 **Home** is the landing tab. The nine-tailed kitsune follows the current stage, the Builder and Reviewer
 cards show the work in progress, the activity log shows what GitKeeper is doing, and Start/Stop
 control the runtime without a restart. Start checks authentication first; Stop ends the running
 model and starts nothing new. The Reviews tab keeps the per-PR detail.
+
+## Choose your models
+
+GitKeeper has no models of its own. It starts a coding tool on your PC, an **engine**, and that tool uses the
+accounts you signed in to. Settings → **Models** has two lists, **Build and fix** and **Review**. GitKeeper starts at
+the top of a list, and the next model takes over when one reaches its limit.
+
+The lists GitKeeper starts with are for the OpenCode Go plan. With any other account, replace those models before
+you press **Start**.
+
+### Path A: OpenCode (the default)
+
+1. Install [OpenCode](https://opencode.ai/docs/) 1.x.
+2. Run `opencode auth login` and pick your provider: Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
+   OpenCode Go or any other it offers. Run it again for a second provider.
+3. In Settings → **Models**, press **Refresh models**. The models of every provider you signed in to appear.
+4. Press **Add model** in each list, **Remove** the models you can't use, put the rest in order with ↑ and ↓, and
+   press **Save**.
+
+**Local models** (Ollama, LM Studio, llama.cpp) work through an OpenCode
+[custom provider](https://opencode.ai/docs/providers). A model that builds or fixes must be reliable at calling
+tools, because it edits files and runs commands. Many small local models aren't; try one on a small task first.
+
+**Sarvam's API** works the same way:
+
+1. Run `opencode auth login`, choose **Other**, enter `sarvam` as the provider ID and paste your Sarvam API key.
+   The key goes into OpenCode only, never into GitKeeper.
+2. Add the provider to OpenCode's own config, `~/.config/opencode/opencode.json`:
+
+   ```json
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "provider": {
+       "sarvam": {
+         "npm": "@ai-sdk/openai-compatible",
+         "name": "Sarvam",
+         "options": { "baseURL": "https://api.sarvam.ai/v2" },
+         "models": { "sarvam-105b": { "name": "Sarvam 105B" } }
+       }
+     }
+   }
+   ```
+
+3. Press **Refresh models** in Settings and add `sarvam/sarvam-105b`.
+
+### Path B: another engine, Sarvam Code
+
+Sarvam Code is Sarvam's own coding tool. It can only **review** for now, so keep it out of the **Build and fix** list.
+GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+
+1. Install Sarvam Code 0.69.1 or later inside Ubuntu, and sign in there with `sarvam-code login`.
+2. In Settings → **Models**, press **Check again** in the **Engines** card. Sarvam Code should say that it's
+   installed.
+3. In the **Review** list, press **Add model**, choose **Sarvam Code** and type the model's name.
+   `sarvam-code debug models` in Ubuntu lists the names.
+4. Press **Test**. GitKeeper asks the model for a short reply and checks that it can't write a file. Then add it to
+   the Review list and press **Save**.
+
+A review needs 600 MB of free memory inside WSL. With less, GitKeeper goes on to the next model.
+
+Codex CLI, Claude Code and Gemini CLI are planned as engines for later.
+
+### What GitKeeper keeps, and what it never does
+
+- **It stores no provider keys.** Every engine uses its own sign-in. The one key you can save is the optional
+  OpenCode Go key, which shows that plan's limits on Home. It lives in Windows Credential Manager.
+- **A reviewer changes no files.** Each engine runs reviews read-only, and GitKeeper checks it: it compares
+  the review folder before and after, and throws the review away if a file changed.
+- **It never merges.** Only you do.
+
+### What the usage card on Home means
+
+The **Usage** card counts only runs that GitKeeper started, per model. Tokens are what the engine reported. The cost
+is the engine's own estimate, not a bill, and it can be $0 on a subscription. It says `n/a` when an engine reports
+no cost, as Sarvam Code does: Sarvam's Indus credits are counted in your Sarvam account.
 
 ## Languages
 

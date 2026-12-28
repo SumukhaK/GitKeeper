@@ -401,11 +401,30 @@ kills the process tree on its own thread. The run returns `interrupted`, which c
 no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
 and CI attempts, so Start runs the same review or fix again.
 
+### Engines
+
+An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-own-provider.md), Part 2).
+
+- **`Run` and `Engine`** (`relay/engine.py`). A `Run` holds the model, message, folder, files, read-only flag, timeout,
+  limit patterns and environment; a read-only run refuses a `GH_TOKEN`. An `Engine` turns it into a `RunResult`,
+  and `detect()` gives an `EngineStatus` whose state is `ready`, `missing`, `update` or `repair`.
+- **`CliEngine`** (`relay/cli_engine.py`) is the base for a tool that takes its prompt on stdin. A subclass gives the
+  command and reads the output; the base handles steps, Stop, the timeout and the version check.
+- **Registry** (`relay/engines.py`). `REGISTRY` maps a name to its engine: `opencode` and `sarvam-code`. A list entry
+  `<engine>:<model>` runs on that engine, and one without a prefix on OpenCode. A colon after a slash belongs to
+  the model (`ollama/llama3:8b`). `used()` names the engines of both lists; Home and Settings check only those.
+- **Tested models.** Only OpenCode has a catalog. Any other model name is typed and tested: `test_model` asks for a
+  short reply and, for reviews, for a file it must not be able to write. The store's `tested_models` setting keeps the
+  result with the engine's version, and Settings adds only a model that passed on the installed version.
+- **Packet check.** `relay/autopilot_review.py` takes a fingerprint of the review folder before and after every review,
+  on every engine, and throws the review away when a file changed.
+- **Sarvam Code** (`relay/sarvam_code.py`) reviews only. It starts through `wsl.exe` under a memory cap of 600 MB, with
+  every tool switched off and the packet in the prompt. `relay/codex_events.py` reads its output, and drops a
+  review that called one of the account's connected servers.
+
 ### OpenCode runs
 
-`relay/engine.py` describes a model run as a `Run` (model, message, folder, files, read-only or not)
-and a tool that can do it as an `Engine`. `OpenCodeEngine` in `relay/opencode.py`, the only one so
-far, turns a `Run` into one command, with an injected `run` for tests:
+`OpenCodeEngine` in `relay/opencode.py` turns a `Run` into one command, with an injected `run` for tests:
 
 ```
 opencode run -m <model> --format json --pure --dir <dir> [--agent <agent>] [--auto] -f <file> "<message>"
@@ -501,7 +520,7 @@ limit_patterns = ["rate limit", "quota", "429", "insufficient", "usage limit",
 **Every default model is on the OpenCode Go provider (`opencode-go/…`)**, so it bills to the
 owner's Go subscription. Any provider OpenCode is signed in to works in a ladder (ADR 0004);
 a model ID is `provider/model`, and the model part may hold more slashes. `<engine>:<model>` names
-another engine from `relay/engines.py`; only registered ones are accepted. The `opencode/…` provider is pay-per-token OpenCode credits. With an
+another registered engine (see Engines). The `opencode/…` provider is pay-per-token OpenCode credits. With an
 empty balance it answers `402 Insufficient balance … OpenCode Go covers only requests to the
 OpenCode Go provider` (recorded 2026-12-02), which matches `insufficient`/`402`, so such a
 model just rests. Claude Opus/Sonnet/Fable are not on Go, so they are not in the defaults.
@@ -521,8 +540,8 @@ or off; it is stored, so it survives a restart.
 
 ### Model settings (A11, A12)
 
-The owner picks both ladders on the **Settings** page, from the models of every provider
-OpenCode is signed in to; `config.toml` only supplies the defaults.
+The owner picks both ladders on the **Settings** page, from the models of every provider OpenCode is
+signed in to and from tested models of other engines; `config.toml` only supplies the defaults.
 
 - **Catalog.** `relay/model_catalog.py` runs `opencode models` (30 s timeout, injected `run`)
   and returns every valid model ID in CLI order; `Catalog.providers()` lists the distinct
@@ -530,22 +549,22 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
   model is dropped. A failed run (for example the CLI isn't logged in) returns no models plus
   the error text, and the page says so; the saved ladders keep working.
 - **Saved ladders.** Saving writes `review_models` / `worker_models` as JSON lists into the
-  store's `settings` table. It accepts only models in the current catalog, plus the config's
-  own rules (non-empty, no duplicates, no Fable). `config.toml` is never rewritten:
+  store's `settings` table. An OpenCode model must be in the current catalog; other engines' models were
+  tested when they were added. The config's own rules hold too (non-empty, no duplicates, no Fable). `config.toml` is never rewritten:
   rewriting would lose the owner's comments and layout. **Reset to config file** deletes
   both settings.
 - **Effective ladders.** `ladder.review_models(config, store)` and
   `ladder.worker_models(config, store)` return the saved list, else the config's. The review
   and fix runs call these instead of reading `config.autopilot` directly, so a change takes
   effect at the next autopilot step without a restart.
-- **Page.** Two ordered lists, Review and Fixes, with Move up, Move down and Remove on each
-  row. An **Add model** picker lists every model `opencode models` returns for the signed-in
-  providers (with Refresh), then **Save** and **Reset to config file**. A label says where the
-  lists come from ("config.toml" or "set in the app"). If a list (for example from
-  `config.toml`) holds a model that isn't in that list, that row says "not in your model list"
-  in text, and a notice above the ladders says when a whole ladder has no available model.
-  A read-only line names the providers OpenCode is signed in to. Every control has an
-  accessible name.
+- **Page.** An **Engines** card with the state of every engine, then two ordered lists, Build and fix and
+  Review, with Move up, Move down and Remove on each row, and **Save** and **Reset to config file**.
+  **Add model** opens a sheet: OpenCode's models from the catalog, or a typed name with **Test** for
+  another engine. Each row shows the model, its engine and one state: the engine's own when it can't run, "not in
+  your model list" (OpenCode only), "Back HH:MM" or "Ready". A label says where the lists come from
+  ("config.toml" or "set in the app"), and a notice above them says when a whole ladder has no
+  available model. What is only about OpenCode is hidden when no list uses it. Every control has
+  an accessible name.
 - **Go key.** The optional OpenCode Go usage key sits under an **OpenCode Go** heading and is
   shown only when a ladder holds an `opencode-go/` model or a key is saved
   (`usage.tracks_go`). GitKeeper asks for no other provider key. The key is a generic
@@ -557,7 +576,7 @@ OpenCode is signed in to; `config.toml` only supplies the defaults.
 ### Home usage
 
 Home's **GitKeeper usage** card lists each model that ran, with its runs, rate-limited runs,
-tokens (cached tokens in a tooltip), estimated cost ("n/a" when unknown) and "resting until
+tokens (cached tokens in a tooltip), the engine's estimated cost ("n/a" when it reports none, as Sarvam Code) and "resting until
 HH:MM", for **Today** or **Last 7 days**, from `store.usage_since`. It counts only runs
 GitKeeper started. The **OpenCode Go plan** box (5-hour, weekly and monthly meters,
 `relay/usage.py`) sits above those rows. It is shown, and opencode.ai is asked, only when
@@ -629,7 +648,7 @@ and the folder stays as it is.
 13. **Bring your own provider, Phase A** (2026-12-10, [ADR 0004](adr/0004-bring-your-own-provider.md)).
     Every provider OpenCode is signed in to is accepted, not only `opencode-go/`. GitKeeper
     records its own runs' tokens and cost for any provider; the Go meters and key show only
-    for Go users. Other agent CLIs (Phase B) come through an engine seam later.
+    for Go users. Other agent CLIs (Phase B) come through the engine seam (§15, Engines).
 14. **Problem details stay local** (proposed 2026-12-18, shipped in v0.1.8, [ADR 0005](adr/0005-local-diagnostics.md)).
     Every failure becomes a stored Problem with a plain explanation and a next step, opened
     from a Details link beside the one-line status. Logs and model replies are kept on the

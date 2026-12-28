@@ -1,7 +1,7 @@
 # 4. Bring your own model provider for review, fix and build runs
 
 **Status:** Part 1 (Phase A) Accepted and built (2026-12-10, #405–#408, #420); Part 2 (Phase B)
-Proposed (#409–#415). Work: issues #405–#415 and #420 (BYO1–BYO11, BYO4b).
+Accepted (#409–#415). Work: issues #405–#415 and #420 (BYO1–BYO11, BYO4b).
 Design discussion: #375.
 
 ## Context
