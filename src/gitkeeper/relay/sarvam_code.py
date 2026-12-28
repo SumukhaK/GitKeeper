@@ -101,6 +101,8 @@ class SarvamCodeEngine(CliEngine):
             )
             memory = next(line for line in done.stdout.splitlines() if line.startswith("Mem:"))
             return int(memory.split()[6]) if done.returncode == 0 else None
+        except InterruptedError:
+            raise  # GitKeeper is closing, which says nothing about the model.
         except (OSError, subprocess.TimeoutExpired, StopIteration, IndexError, ValueError):
             return None
 
