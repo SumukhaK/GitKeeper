@@ -1,5 +1,8 @@
+import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -182,6 +185,78 @@ def test_version_error_reads_the_first_version(monkeypatch, installed, expected)
 
     assert FakeEngine().version_error() == expected
     assert calls[0][0] == ["fake-tool", "--version"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_stop_ends_a_cli_engine_run_at_once(monkeypatch):
+    class Sleeping(FakeEngine):
+        def argv(self, request):
+            return [
+                sys.executable,
+                "-c",
+                "import time; print('ready', flush=True); time.sleep(60)",
+            ]
+
+    ready = threading.Event()
+
+    def start(argv, **kwargs):
+        kwargs["on_line"] = lambda line: "ready" in line and ready.set()
+        return opencode.run_process(argv, **kwargs)
+
+    monkeypatch.setattr(cli_engine, "run_process", start)
+    outcomes = []
+    work = lambda: outcomes.append(Sleeping().run(Run("m/1", PROMPT, Path("."), timeout_s=5)))
+    thread = threading.Thread(target=work, daemon=True)
+    started = time.monotonic()
+    thread.start()
+    assert ready.wait(5)
+
+    opencode.interrupt_runs()
+    thread.join(10)
+
+    assert outcomes == [RunResult("", "interrupted", "")]
+    assert time.monotonic() - started < 5
+
+
+def test_after_stop_a_new_cli_engine_run_does_not_start(monkeypatch):
+    calls = stub_process(monkeypatch)
+
+    opencode.interrupt_runs()
+    result = FakeEngine().run(Run("m/1", PROMPT, Path(".")))
+
+    assert result == RunResult("", "interrupted", "")
+    assert calls == []
+
+
+def test_run_registration_is_shared_with_opencode(monkeypatch):
+    calls = []
+
+    def record(execute):
+        calls.append(execute)
+        return RunResult("shared", "none", "")
+
+    assert cli_engine.run_model is opencode.run_model
+    monkeypatch.setattr(cli_engine, "run_model", record)
+    monkeypatch.setattr(opencode, "run_model", record)
+
+    assert FakeEngine().run(Run("m/1", PROMPT, Path("."))).text == "shared"
+    assert opencode.run_opencode(["opencode", "run"], timeout_s=5).text == "shared"
+    assert len(calls) == 2
+
+
+def test_a_subclass_turns_an_output_line_into_a_live_step(monkeypatch):
+    class Stepping(FakeEngine):
+        def step(self, line):
+            return "Reading " + line.strip() if line.startswith("file:") else ""
+
+    calls = stub_process(monkeypatch, completed("done\n"))
+    steps = []
+    Stepping().run(Run("m/1", PROMPT, Path(".")), steps.append)
+
+    on_line = calls[0][1]["on_line"]
+    on_line("file: x.txt\n")
+    on_line("nothing\n")
+    assert steps == ["Reading file: x.txt"]
 
 
 def test_opencode_still_parses_through_the_shared_helpers():
