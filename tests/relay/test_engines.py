@@ -338,3 +338,16 @@ def test_the_temp_folder_is_removed_in_every_case(monkeypatch, results, role, pr
     assert engines.test_model("fake:typed-model", role).passed is passed
     assert engine.requests
     assert all(not request.directory.exists() for request in engine.requests)
+
+
+@pytest.mark.parametrize(
+    ("review", "worker", "names"),
+    [
+        (("go/a",), ("go/b", "opencode:go/c"), ("opencode",)),
+        (("sarvam-code:a", "sarvam-code:b"), ("sarvam-code:a",), ("sarvam-code",)),
+        (("sarvam-code:a", "go/a"), ("codex:x", "go/b"), ("sarvam-code", "opencode", "codex")),
+        ((), (), ()),
+    ],
+)
+def test_used_names_each_engine_of_both_lists_once_in_order(review, worker, names):
+    assert engines.used(review, worker) == names

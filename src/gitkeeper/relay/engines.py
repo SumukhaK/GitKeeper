@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,6 +51,11 @@ def engine_for(entry: str, plain: Engine | None = None) -> tuple[Engine, str]:
 def label(entry: str) -> str:
     """The name of the entry's engine as the owner reads it."""
     return engine_for(entry)[0].label
+
+
+def used(review: Sequence[str], worker: Sequence[str]) -> tuple[str, ...]:
+    """The engines both model lists name, review first, each once."""
+    return tuple(dict.fromkeys(split(entry)[0] for entry in (*review, *worker)))
 
 
 def detect_all() -> dict[str, EngineStatus]:

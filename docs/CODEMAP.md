@@ -22,7 +22,7 @@
 - `src/gitkeeper/relay/credentials.py`: Read and write secrets in Windows Credential Manager with ctypes (no new dependency). `class CredentialStoreUnavailable`, `class WindowsCredentialBackend`, `def default_backend`, `def decode_secret`, `def read_secret`, `def write_secret`, `def delete_secret`
 - `src/gitkeeper/relay/diagnostics.py`: The local log file: rotating, and free of secrets (ADR 0005). `def logs_dir`, `def add_secret`, `def redact`, `def log_excerpt`, `class ProblemRecorder`, `def setup_logging`
 - `src/gitkeeper/relay/engine.py`: What GitKeeper asks of a coding tool that runs a model, and what it gets back. `class RunUsage`, `class EngineStatus`, `class RunResult`, `class Run`, `class Engine`
-- `src/gitkeeper/relay/engines.py`: The engines GitKeeper knows, and which one a model-list entry names (ADR 0004). `class TestResult`, `def split`, `def engine_for`, `def label`, `def detect_all`, `def test_model`
+- `src/gitkeeper/relay/engines.py`: The engines GitKeeper knows, and which one a model-list entry names (ADR 0004). `class TestResult`, `def split`, `def engine_for`, `def label`, `def used`, `def detect_all`, `def test_model`
 - `src/gitkeeper/relay/explain.py`: Name every failure GitKeeper knows with a code, its texts and at most one action. `class Explanation`, `def explain`, `def classify`
 - `src/gitkeeper/relay/github_reads.py`: Strict response mappings for the synchronous relay GitHub reads. `class PrDetails`, `class IssueDetails`, `class TaskCandidate`, `class GitHubReads`, `def pr_details`, `def linked_issues`, `def annotation_text`
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
@@ -42,7 +42,7 @@
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelRun`, `class ModelTotals`, `class Problem`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `def worker_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
-- `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`
+- `src/gitkeeper/relay/token.py`: Acquire GitHub identity and tokens from the local GitHub CLI. `class GitHubCliMissing`, `def gh_token_provider`, `def gh_account`, `def gh_sign_out`, `def connection_status`, `def status_reader`
 - `src/gitkeeper/relay/update_check.py`: Check a source checkout or packaged build for updates. `class UpdateStatus`, `class UpdateResult`, `class UpdateChecker`
 - `src/gitkeeper/relay/usage.py`: OpenCode Go plan quota, with a cache and injected I/O. `class HttpResponse`, `class Meter`, `class UsageSnapshot`, `def parse_official`, `def parse_server`, `class UsageProvider`, `def tracks_go`
 - `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Verdict`, `class VerdictError`, `def parse_follow_up_asks`, `def parse_verdict`, `def parse_earlier_review`, `def reviewer_name`, `def count_changes_requested`

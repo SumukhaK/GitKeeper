@@ -1,16 +1,22 @@
 import subprocess
+from contextlib import closing
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import pytest
 
 from gitkeeper.queue.errors import ErrorCategory, GitHubAuthorizationError, GitHubUnavailable
+from gitkeeper.relay import engines, ladder, model_catalog
+from gitkeeper.relay.engine import EngineStatus
+from gitkeeper.relay.opencode import OpenCodeEngine
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import (
     GitHubCliMissing,
     connection_status,
     gh_account,
     gh_sign_out,
     gh_token_provider,
+    status_reader,
 )
 
 _COMMAND = ["gh", "auth", "token"]
@@ -169,3 +175,71 @@ def test_status_keeps_the_cli_account_and_opencode_errors_apart() -> None:
     )
     bad = connection_status(account=expired, catalog=lambda: _CATALOG)
     assert "expired" in bad["github_error"] and bad["account"] == ""
+
+
+def missing_catalog():
+    raise FileNotFoundError("opencode")
+
+
+@pytest.fixture
+def two_engines(monkeypatch):
+    """OpenCode is not on this PC and Sarvam Code is; no real tool or CLI is started."""
+
+    class Missing(OpenCodeEngine):
+        def detect(self):
+            return EngineStatus(False, "", "OpenCode is not installed.")
+
+    sarvam = SimpleNamespace(
+        label="Sarvam Code",
+        login_hint="sarvam-code login",
+        detect=lambda: EngineStatus(True, "0.69.1", ""),
+    )
+    monkeypatch.setattr(engines, "REGISTRY", {"opencode": Missing, "sarvam-code": lambda: sarvam})
+    monkeypatch.setattr("gitkeeper.relay.token.gh_account", lambda: "Octo-Dev")
+
+
+SARVAM_ROW = {
+    "name": "sarvam-code",
+    "label": "Sarvam Code",
+    "installed": True,
+    "version": "0.69.1",
+    "state": "ready",
+    "error": "",
+    "login_hint": "sarvam-code login",
+}
+OPENCODE_ROW = {
+    "name": "opencode",
+    "label": "OpenCode",
+    "installed": False,
+    "version": "",
+    "state": "missing",
+    "error": "OpenCode is not installed.",
+    "login_hint": "opencode auth login",
+}
+
+
+def test_a_list_without_opencode_never_asks_opencode(two_engines) -> None:
+    asked = []
+    status = connection_status(catalog=lambda: asked.append(1), used=("sarvam-code",))
+    assert (status["opencode"], status["opencode_error"]) == ("", "")
+    assert status["engines"] == [SARVAM_ROW] and asked == []
+
+
+def test_a_mixed_list_names_the_missing_opencode(two_engines) -> None:
+    status = connection_status(catalog=missing_catalog, used=("sarvam-code", "opencode"))
+    assert (status["opencode"], status["opencode_error"]) == (
+        "not signed in",
+        "OpenCode is not installed.",
+    )
+    assert status["engines"] == [SARVAM_ROW, OPENCODE_ROW]
+
+
+def test_the_status_reader_follows_a_list_saved_later(two_engines, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(model_catalog, "list_models", missing_catalog)
+    models = SimpleNamespace(review_models=("sarvam-code:a",), worker_models=("sarvam-code:b",))
+    database = tmp_path / "relay.sqlite3"
+    read = status_reader(SimpleNamespace(autopilot=models), database)
+    assert [engine["name"] for engine in read()["engines"]] == ["sarvam-code"]
+    with closing(RelayStore(database)) as store:
+        ladder.save_ladders(store, ("sarvam-code:a",), ("go/x",), model_catalog.Catalog(("go/x",)))
+    assert [engine["name"] for engine in read()["engines"]] == ["sarvam-code", "opencode"]
