@@ -15,7 +15,7 @@ from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine
 from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, unreviewed
 from gitkeeper.relay.worker import run_worker
 
 NO_PUSH_REST_MINUTES = 10
@@ -81,7 +81,7 @@ def _without_a_push(
     """Handle a run that pushed nothing; a better description earns the next review."""
     repository, number = record.repository, record.number
     if record.phase is Phase.changes_requested and after.body != before.body:
-        store.put(replace(record, phase=Phase.review_needed, blocked_reason=None))
+        store.put(unreviewed(replace(record, phase=Phase.awaiting_verdict, reviewed_sha=None)))
         wake_poller()
         return f"description updated by {ladder.short_name(model)}"
     if output:

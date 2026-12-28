@@ -959,3 +959,23 @@ def test_a_description_only_fix_keeps_the_review_round_limit(env):
     record = env.store.get(REPO, 18)
     assert record.phase is Phase.blocked
     assert record.blocked_reason == "review_rounds_exhausted"
+
+
+def test_a_description_only_fix_drops_the_verdict_of_the_reviewed_head(env):
+    awaiting = replace(env.store.get(REPO, 18), phase=Phase.awaiting_verdict)
+    reviewed = replace(verdict_recorded(awaiting, approved=False), reviewed_sha=HEAD)
+    env.store.put(reviewed)
+    autopilot, reviews = pilot(env, FakeRunner(improved_description(env)))
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.review_needed
+    assert record.head_sha == HEAD
+    assert record.reviewed_sha is None
+    assert record.review_rounds == reviewed.review_rounds
+
+    env.store.put(advance(record, PrFacts(HEAD, True, False, False, "passed")))
+
+    assert autopilot.step(NOW) == "#18: done"
+    assert reviews == [18]
+    assert env.store.get(REPO, 18).review_rounds == reviewed.review_rounds
