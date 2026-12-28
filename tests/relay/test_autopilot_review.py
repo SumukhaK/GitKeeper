@@ -777,6 +777,19 @@ class FolderEngine:
         return ok(APPROVE)
 
 
+class ExplodingEngine:
+    """A fake engine that writes into the packet folder, then dies."""
+
+    name, label, extra_limit_patterns = "exploding", "Exploding", ()
+
+    def prepare(self, request):
+        pass
+
+    def run(self, request, on_step=None):
+        write_probe(request.directory)
+        raise RuntimeError("engine exploded")
+
+
 def write_probe(folder):
     (folder / "probe.txt").write_text("surprise", encoding="utf-8")
 
@@ -833,6 +846,17 @@ def test_a_review_that_changes_the_packet_is_thrown_away_and_records_review_tamp
     assert env.github.comments == []
     assert event_kinds(env.store) == ["review_tampered", "review_failed"]
     assert tamper_details(env.store) == ["packet.md, probe.txt"]
+
+
+def test_a_review_that_writes_a_file_then_raises_still_records_review_tampered(env):
+    with pytest.raises(RuntimeError, match="engine exploded"):
+        review_with(env, ExplodingEngine())
+
+    assert env.github.comments == []
+    assert tamper_details(env.store) == ["probe.txt"]
+    assert event_kinds(env.store) == ["review_tampered", "review_failed"]
+    assert env.store.count_events(REPO, 18, "review_failed", HEAD) == 1
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
 
 
 def test_a_review_that_only_reads_the_packet_is_still_submitted(env):
