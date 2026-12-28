@@ -13,7 +13,10 @@ Item {
     property var settingsViewModel: null
     property bool active: false
     readonly property var t: i18n.strings
-    onActiveChanged: if (active && root.settingsViewModel) root.settingsViewModel.refreshConnections()
+    onActiveChanged: if (active && root.settingsViewModel) {
+        root.settingsViewModel.refreshConnections()
+        root.settingsViewModel.refreshEngines()
+    }
 
     Theme { id: theme }
 

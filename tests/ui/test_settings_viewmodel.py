@@ -1223,6 +1223,18 @@ def test_a_detection_error_fails_the_test_and_updates_the_row(ready):
     assert ready.engines[1]["version"] == "2.3.5"
 
 
+def test_a_passed_test_shows_everything_the_fresh_detection_said(ready):
+    ready.ctx.statuses["sarvam-code"] = EngineStatus(True, "2.3.4", "Sarvam Code is unreadable.")
+    ready.refreshEngines()
+    finish_engines(ready)
+    assert ready.engines[1]["state"] == "repair"
+
+    ready.ctx.detected["value"] = EngineStatus(True, "2.3.5", "")
+    run_test(ready)
+    row = ready.engines[1]
+    assert (row["state"], row["version"], row["error"]) == ("ready", "2.3.5", "")
+
+
 @pytest.mark.parametrize("problem", [OSError("disk gone"), ConfigError("bad entry")])
 def test_an_exception_in_the_thread_ends_as_failed(ready, monkeypatch, problem):
     def broken(entry, role):

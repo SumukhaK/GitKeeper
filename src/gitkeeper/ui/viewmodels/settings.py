@@ -800,7 +800,7 @@ class SettingsViewModel(QObject):
         state["version"], state["kind"], state["error"] = version, result.error_kind, result.error
         name, _ = engines.split(state["entry"])
         if status is not None and name in self._engine_statuses:
-            self._engine_statuses[name] = replace(self._engine_statuses[name], version=version)
+            self._engine_statuses[name] = status
         if self._store is not None:
             store = self._store
             ladder.save_tested_model(store, state["entry"], state["role"], version, result.passed)

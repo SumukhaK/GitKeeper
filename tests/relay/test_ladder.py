@@ -304,6 +304,28 @@ def test_tested_models_keep_one_record_per_entry_and_role(tmp_path) -> None:
         assert entries_tested(store, "2.3.4", "review") == {TYPED}
 
 
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"ok": "false"},
+        {"entry": [TYPED]},
+        {"role": "watcher"},
+    ],
+)
+def test_tested_models_reject_a_wrong_type_or_role(wrong, tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        record = {
+            "entry": TYPED,
+            "role": "review",
+            "engine_version": "2.3.4",
+            "tested_at": NOW.isoformat(),
+            "ok": True,
+        }
+        record.update(wrong)
+        store.set_setting("tested_models", json.dumps([record]))
+        assert (records_tested(store), entries_tested(store, "2.3.4")) == ([], set())
+
+
 def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:
     catalog = Catalog((ANTHROPIC, FLASH))
     assert model_notices((KIMI, PRO), (FLASH, ROUTER), catalog) == [
