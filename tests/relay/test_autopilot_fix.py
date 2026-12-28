@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
-from gitkeeper.relay import live_steps
+from gitkeeper.relay import live_steps, poller
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
@@ -748,3 +748,95 @@ def test_a_no_push_run_with_checks_still_failing_keeps_todays_behaviour(env, pha
     assert run(env, FakeRunner(ok("Still nothing."))) == "blocked: worker_no_progress"
     assert env.store.get(REPO, 18).blocked_reason == "worker_no_progress"
     assert len(no_push_events(env)) == 2
+
+
+C = CheckConclusion
+ONE = ("Android CI",)
+TWO = ("Android CI", "PR rules")
+PASSED_LINE = "waiting for GitKeeper to read the passing checks"
+RUNNING_LINE = "waiting for the checks to finish"
+NO_PUSH_LINE = "no push by deepseek-v4.1-flash"
+
+CHECK_CASES = [
+    (ONE, (C.success,), "passed", PASSED_LINE),
+    (ONE, (C.failure,), "failed", ""),
+    (ONE, (C.cancelled,), "infra", ""),
+    (ONE, (C.timed_out,), "infra", ""),
+    (ONE, (C.startup_failure,), "infra", ""),
+    (ONE, (C.neutral,), "pending", RUNNING_LINE),
+    (ONE, (C.skipped,), "pending", RUNNING_LINE),
+    (ONE, (C.action_required,), "pending", RUNNING_LINE),
+    (ONE, (C.stale,), "pending", RUNNING_LINE),
+    (TWO, (C.success, C.failure), "failed", ""),
+    (TWO, (C.failure, C.success), "failed", ""),
+    (TWO, (C.success, C.cancelled), "infra", ""),
+    (TWO, (C.success, C.action_required), "pending", RUNNING_LINE),
+    (TWO, (C.neutral, C.skipped), "pending", RUNNING_LINE),
+    (TWO, (C.success,), "pending", RUNNING_LINE),
+]
+
+
+def poller_outcome(env, required):
+    state = env.github.get_check_state(REPO, 18, HEAD, required)
+    return poller._check_outcome(state)
+
+
+@pytest.mark.parametrize(("required", "checks", "outcome", "waiting"), CHECK_CASES)
+def test_the_fix_gate_agrees_with_the_poller_for_every_conclusion(
+    env, required, checks, outcome, waiting
+):
+    ci_failed(env)
+    env.actions.required_checks[REPO] = required
+    env.github.checks = checks
+
+    assert poller_outcome(env, required) == outcome
+    assert run(env, FakeRunner(ok("Nothing pushed."))) == (waiting or NO_PUSH_LINE)
+
+    if waiting:
+        assert env.github.comments == []
+        assert env.store.resting_models(NOW) == {}
+        assert no_push_events(env) == []
+        assert env.workspace.calls == []
+    else:
+        assert env.github.comments == [
+            f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nNothing pushed."
+        ]
+        assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+        assert no_push_events(env) == [f"{HEAD} ci_failed"]
+    assert env.store.get(REPO, 18).phase is Phase.ci_failed
+
+
+@pytest.mark.parametrize(("required", "checks", "outcome", "waiting"), CHECK_CASES)
+def test_the_no_push_gate_agrees_with_the_poller_for_every_conclusion(
+    env, required, checks, outcome, waiting
+):
+    ci_failed(env)
+    env.actions.required_checks[REPO] = required
+    assert poller_outcome(env, required) == "failed"
+    woken = []
+
+    def repaired():
+        env.github.checks = checks
+        return ok("Repaired the PR description.")
+
+    runner = FakeRunner(repaired)
+    assert run(env, runner, on_push=lambda: woken.append("wake")) == (waiting or NO_PUSH_LINE)
+    assert len(runner.calls) == 1
+
+    if waiting:
+        assert woken == ["wake"]
+        assert env.github.comments == []
+        assert env.store.resting_models(NOW) == {}
+        assert no_push_events(env) == []
+    else:
+        assert woken == []
+        assert env.github.comments == [
+            f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nRepaired the PR description."
+        ]
+        assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+        assert no_push_events(env) == [f"{HEAD} ci_failed"]
+
+    second = FakeRunner(ok("Still nothing."))
+    assert run(env, second) == (waiting or "blocked: worker_no_progress")
+    assert len(second.calls) == (0 if waiting else 1)
+    assert env.store.get(REPO, 18).blocked_reason == (None if waiting else "worker_no_progress")
