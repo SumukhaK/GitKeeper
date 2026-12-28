@@ -148,9 +148,11 @@ def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
     assert check.property("text") == "Check again"
     assert check.mapToScene(QPointF(0, 0)).x() > heading.mapToScene(QPointF(0, 0)).x()
     card_item = find_control(window, "settingsEnginesCard")
-    check_right = check.mapToScene(QPointF(check.width(), 0)).x()
     card_inner_right = card_item.mapToScene(QPointF(card_item.width() - 20, 0)).x()
-    assert check_right == pytest.approx(card_inner_right, abs=1)
+    for name in ("settingsCheckEngines", "settingsRefreshCatalog", "settingsEngineHowTo3"):
+        button = next(i for i in visual_children(window.contentItem()) if i.objectName() == name)
+        right = button.mapToScene(QPointF(button.width(), 0)).x()
+        assert right == pytest.approx(card_inner_right, abs=1), name
     row_widths = [find_control(window, f"settingsEngine{i}").width() for i in range(7)]
     assert row_widths == pytest.approx([card_item.width() - 40] * 7, abs=1)
     calls = []
