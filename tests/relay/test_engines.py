@@ -94,8 +94,8 @@ def test_every_model_in_the_default_lists_is_a_plain_opencode_entry():
 @pytest.mark.parametrize("ask", [engines.engine_for, engines.label])
 def test_an_unknown_engine_is_named_in_the_error(ask):
     with pytest.raises(ConfigError) as error:
-        ask("sarvam-code:sarvam-105b")
-    assert str(error.value) == "Unknown engine 'sarvam-code' in sarvam-code:sarvam-105b."
+        ask("nope:sarvam-105b")
+    assert str(error.value) == "Unknown engine 'nope' in nope:sarvam-105b."
 
 
 def test_a_plain_entry_runs_on_the_engine_the_caller_holds():
@@ -127,7 +127,7 @@ def test_detect_reads_the_installed_version(monkeypatch):
     assert VersionEngine().detect().state == "ready"
     assert VersionEngine.install_url == ""
     assert calls[0][0] == ["fake-tool", "--version"]
-    assert calls[0][1] == {"timeout": 30, "cut": None}
+    assert calls[0][1] == {"timeout": 30, "cut": None, "env": None}
 
 
 def test_detect_says_when_the_tool_is_missing(monkeypatch):

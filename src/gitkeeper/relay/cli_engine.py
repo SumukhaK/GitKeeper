@@ -6,7 +6,7 @@ import json
 import re
 import subprocess
 import threading
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from typing import Any
@@ -51,6 +51,7 @@ class CliEngine:
     extra_limit_patterns: tuple[str, ...] = ()
     login_hint = ""
     install_url = ""
+    failed_start_means_missing = False  # For a tool that another program starts.
 
     def argv(self, request: Run) -> list[str]:
         raise NotImplementedError
@@ -59,6 +60,13 @@ class CliEngine:
         self, stdout: str, stderr: str, exit_code: int, limit_patterns: Sequence[str]
     ) -> RunResult:
         raise NotImplementedError
+
+    def version_argv(self) -> list[str]:
+        return [self.executable, "--version"]
+
+    def environment(self, env: Mapping[str, str] | None) -> Mapping[str, str] | None:
+        """What every process of this engine gets; None is GitKeeper's own environment."""
+        return env
 
     def stop_when(self, line: str) -> bool:
         return False
@@ -88,7 +96,7 @@ class CliEngine:
                 argv,
                 input=request.message,
                 timeout=request.timeout_s,
-                env=request.env,
+                env=self.environment(request.env),
                 cut=cut,
                 on_line=send_step if on_step is not None else None,
                 stop_when=self.stop_when,
@@ -108,13 +116,18 @@ class CliEngine:
         missing = EngineStatus(False, "", f"{self.label} is not installed.")
         unreadable = broken or missing
         try:
-            done = run_process([self.executable, "--version"], timeout=_VERSION_TIMEOUT_S, cut=cut)
+            done = run_process(
+                self.version_argv(),
+                timeout=_VERSION_TIMEOUT_S,
+                cut=cut,
+                env=self.environment(None),
+            )
         except OSError:
             return missing
         except subprocess.TimeoutExpired:
             return unreadable
         if done.returncode != 0:
-            return unreadable
+            return missing if self.failed_start_means_missing else unreadable
         found = _VERSION.search(done.stdout)
         if found is None:
             return unreadable

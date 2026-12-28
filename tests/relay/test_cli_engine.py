@@ -147,7 +147,7 @@ def test_an_other_failure_checks_the_version(monkeypatch, installed, shown):
         [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())", "m/1"],
         ["fake-tool", "--version"],
     ]
-    assert set(calls[1][1]) == {"timeout", "cut"}
+    assert set(calls[1][1]) == {"timeout", "cut", "env"}
     assert calls[1][1]["timeout"] == 30
     assert calls[1][1]["cut"] is calls[0][1]["cut"]
 
@@ -188,7 +188,7 @@ def test_version_error_reads_the_first_version(monkeypatch, installed, expected)
 
     assert FakeEngine().version_error() == expected
     assert calls[0][0] == ["fake-tool", "--version"]
-    assert calls[0][1] == {"timeout": 30, "cut": None}
+    assert calls[0][1] == {"timeout": 30, "cut": None, "env": None}
 
 
 @pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
