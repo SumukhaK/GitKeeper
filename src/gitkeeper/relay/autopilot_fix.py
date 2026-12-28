@@ -7,8 +7,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
 
-from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.relay import ladder, live_steps
+from gitkeeper.relay.check_outcome import check_outcome
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine
@@ -42,17 +42,10 @@ def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
 
 
 def _checks_outcome(actions, github, repository: str, number: int, head_sha: str) -> str:
-    """passed, failed or pending: what the required checks say about one commit now."""
+    """The poller's outcome for the required checks of one commit now."""
     required = tuple(actions.required_checks[repository])
     state = github.get_check_state(repository, number, head_sha, required)
-    conclusions = [result.conclusion for result in state.results]
-    if len(conclusions) == len(required) and all(
-        conclusion is CheckConclusion.success for conclusion in conclusions
-    ):
-        return "passed"
-    if CheckConclusion.failure in conclusions:
-        return "failed"
-    return "pending"
+    return check_outcome(state)
 
 
 def _waiting_for_checks(outcome: str) -> str:
@@ -66,7 +59,9 @@ def _checks_waiting(actions, github, record) -> str:
     if record.phase is not Phase.ci_failed:
         return ""
     outcome = _checks_outcome(actions, github, record.repository, record.number, record.head_sha)
-    return "" if outcome == "failed" else _waiting_for_checks(outcome)
+    if outcome not in ("passed", "pending"):
+        return ""
+    return _waiting_for_checks(outcome)
 
 
 def _without_a_push(
