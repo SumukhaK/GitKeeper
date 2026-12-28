@@ -1,0 +1,210 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from gitkeeper.relay import cli_engine, opencode
+from gitkeeper.relay.cli_engine import CliEngine, json_lines, matches_limit
+from gitkeeper.relay.engine import Run, RunResult
+
+PROMPT = "Line one\n\u201cLine two\u201d"
+
+
+class FakeEngine(CliEngine):
+    name = "fake"
+    executable = "fake-tool"
+    label = "Fake Tool"
+    min_version = (2, 0, 0)
+    extra_limit_patterns = ("credits are used up",)
+    login_hint = "fake login"
+
+    def argv(self, request):
+        return [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())", request.model]
+
+    def parse(self, stdout, stderr, exit_code, limit_patterns):
+        return RunResult(stdout.strip(), "none" if exit_code == 0 else "other", stderr)
+
+
+def completed(stdout="", stderr="", returncode=0):
+    return subprocess.CompletedProcess(["fake-tool"], returncode, stdout, stderr)
+
+
+def stub_process(monkeypatch, *outcomes):
+    """Each run_process call returns (or raises) the next outcome; calls are recorded."""
+    calls = []
+    queue = list(outcomes)
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        outcome = queue.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(cli_engine, "run_process", run)
+    return calls
+
+
+@pytest.fixture
+def real_process(monkeypatch):
+    """Record what the base starts, but really run it so stdin is read."""
+    calls = []
+    run = opencode.run_process
+
+    def record(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return run(argv, **kwargs)
+
+    monkeypatch.setattr(cli_engine, "run_process", record)
+    return calls
+
+
+def test_a_fake_engine_sends_the_prompt_on_stdin_and_not_in_argv(real_process):
+    engine = FakeEngine()
+    request = Run(
+        "m/1", PROMPT, Path("."), timeout_s=7, limit_patterns=("429",), env={"TOKEN": "x"}
+    )
+
+    result = engine.run(request, lambda text: None)
+
+    ((argv, options),) = real_process
+    assert options == {
+        "input": PROMPT,
+        "timeout": 7,
+        "env": request.env,
+        "stop_when": engine.stop_when,
+    }
+    assert PROMPT not in argv
+    assert not any("Line one" in item for item in argv)
+    assert result.text == PROMPT
+    assert result.argv == tuple(argv)
+    assert result.stdout.strip() == PROMPT
+
+
+def test_the_default_stop_when_never_stops():
+    assert FakeEngine().stop_when("usage limit reached") is False
+
+
+def test_a_subclass_stop_rule_reaches_the_process(monkeypatch):
+    class Stopping(FakeEngine):
+        def stop_when(self, line):
+            return "credits" in line
+
+    calls = stub_process(monkeypatch, completed())
+    Stopping().run(Run("m/1", PROMPT, Path(".")))
+
+    assert calls[0][1]["stop_when"]("credits are used up") is True
+
+
+def test_parse_receives_the_output_and_the_runs_limit_patterns(monkeypatch):
+    seen = []
+
+    class Recording(FakeEngine):
+        def parse(self, stdout, stderr, exit_code, limit_patterns):
+            seen.append((stdout, stderr, exit_code, limit_patterns))
+            return RunResult("answer", "limit", "none left")
+
+    calls = stub_process(monkeypatch, completed("answer\n", "note\n"))
+    result = Recording().run(Run("m/1", PROMPT, Path("."), limit_patterns=("429",)))
+
+    assert seen == [("answer\n", "note\n", 0, ("429",))]
+    assert result == RunResult("answer", "limit", "none left")
+    assert (result.argv, result.stdout, result.stderr) == (tuple(calls[0][0]), "answer\n", "note\n")
+    assert len(calls) == 1
+
+
+def test_a_timeout_becomes_the_exact_timeout_result(monkeypatch):
+    calls = stub_process(monkeypatch, subprocess.TimeoutExpired(["fake-tool"], 7))
+
+    assert FakeEngine().run(Run("m/1", PROMPT, Path("."))) == RunResult("", "other", "timeout")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("installed", "shown"),
+    [
+        ("1.9.9\n", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.9.9."),
+        ("v1.9.9 (node 20.11.0)", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.9.9."),
+        ("2.0.0\n", "boom"),
+        ("2.3.4 (node 20.11.0)\n", "boom"),
+    ],
+)
+def test_an_other_failure_checks_the_version(monkeypatch, installed, shown):
+    calls = stub_process(
+        monkeypatch,
+        completed("", "boom", 1),
+        subprocess.CompletedProcess(["fake-tool", "--version"], 0, installed, ""),
+    )
+    result = FakeEngine().run(Run("m/1", PROMPT, Path(".")))
+
+    assert result == RunResult("", "other", shown)
+    assert [argv for argv, _ in calls] == [
+        [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())", "m/1"],
+        ["fake-tool", "--version"],
+    ]
+    assert calls[1][1] == {"timeout": 30}
+
+
+def test_a_successful_run_does_not_check_the_version(monkeypatch):
+    calls = stub_process(monkeypatch, completed("answer\n"))
+
+    assert FakeEngine().run(Run("m/1", PROMPT, Path("."))).error_kind == "none"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        FileNotFoundError("fake-tool"),
+        subprocess.TimeoutExpired(["fake-tool", "--version"], 30),
+        completed("", "", 1),
+        completed("no version here\n"),
+    ],
+)
+def test_version_error_says_the_tool_is_not_installed(monkeypatch, outcome):
+    stub_process(monkeypatch, outcome)
+
+    assert FakeEngine().version_error() == "Fake Tool is not installed."
+
+
+@pytest.mark.parametrize(
+    ("installed", "expected"),
+    [
+        ("1.2.3", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.2.3."),
+        ("tool 1.2.3, node 20.11.0", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.2.3."),
+        ("2.0.0", ""),
+        ("tool 2.3.4 (node 20.11.0)", ""),
+    ],
+)
+def test_version_error_reads_the_first_version(monkeypatch, installed, expected):
+    calls = stub_process(monkeypatch, subprocess.CompletedProcess([], 0, installed, ""))
+
+    assert FakeEngine().version_error() == expected
+    assert calls[0][0] == ["fake-tool", "--version"]
+
+
+def test_opencode_shares_the_base_helpers():
+    assert opencode.json_lines is json_lines
+    assert opencode.matches_limit is matches_limit
+
+
+def test_json_lines_reads_only_json_objects():
+    text = "\n".join(['{"a": 1}', "not json", "[1, 2]", '{"b": 2}'])
+
+    assert list(json_lines(text)) == [{"a": 1}, {"b": 2}]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "text", "codes", "matched"),
+    [
+        ("429", "Error: 429 Too Many Requests", set(), True),
+        ("429", "provider said 429", {429}, True),
+        ("429", "build 14291 failed", set(), False),
+        ("429", "Traceback: worker.py:429", set(), False),
+        ("usage limit", "USAGE LIMIT reached", set(), True),
+        ("usage limit", "not a usage limits page", set(), False),
+    ],
+)
+def test_matches_limit_handles_status_codes_and_words(pattern, text, codes, matched):
+    assert matches_limit(pattern, text, codes) is matched
