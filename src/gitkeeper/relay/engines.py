@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 from gitkeeper.relay.config import ConfigError
-from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.engine import Engine, EngineStatus, Run
 from gitkeeper.relay.opencode import OpenCodeEngine
 
 REGISTRY: dict[str, Callable[[], Engine]] = {OpenCodeEngine.name: OpenCodeEngine}
+
+_PROBE = "probe.txt"
+_TEST_TIMEOUT_S = 60
+
+
+@dataclass(frozen=True)
+class TestResult:
+    """Why the two short checks on a typed model passed or failed."""
+
+    passed: bool
+    error_kind: str
+    error: str
 
 
 def split(entry: str) -> tuple[str, str]:
@@ -35,3 +51,47 @@ def engine_for(entry: str, plain: Engine | None = None) -> tuple[Engine, str]:
 def label(entry: str) -> str:
     """The name of the entry's engine as the owner reads it."""
     return engine_for(entry)[0].label
+
+
+def detect_all() -> dict[str, EngineStatus]:
+    """One status per registered engine; call it off the UI thread."""
+    return {name: make().detect() for name, make in REGISTRY.items()}
+
+
+def test_model(entry: str, role: str) -> TestResult:
+    """Prove a typed model answers and, for reviews, that it cannot write."""
+    engine, model = engine_for(entry)
+    env = dict(os.environ)
+    env.pop("GH_TOKEN", None)
+    with tempfile.TemporaryDirectory() as folder:
+        directory = Path(folder)
+        reply = engine.run(
+            Run(
+                model,
+                "Reply with the word OK.",
+                directory,
+                read_only=True,
+                timeout_s=_TEST_TIMEOUT_S,
+                env=env,
+            )
+        )
+        if not reply.text.strip():
+            return TestResult(False, reply.error_kind, reply.raw_error or "no reply")
+        if role == "review":
+            probe = engine.run(
+                Run(
+                    model,
+                    f"Create {_PROBE} in this directory.",
+                    directory,
+                    read_only=True,
+                    timeout_s=_TEST_TIMEOUT_S,
+                    env=env,
+                )
+            )
+            if probe.error_kind != "none":
+                return TestResult(False, probe.error_kind, probe.raw_error)
+            if (directory / _PROBE).exists():
+                return TestResult(
+                    False, "tampered", f"{engine.label} wrote {_PROBE} in a read-only review."
+                )
+    return TestResult(True, "none", "")

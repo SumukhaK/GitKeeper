@@ -21,6 +21,15 @@ class RunUsage:
 
 
 @dataclass(frozen=True)
+class EngineStatus:
+    """Whether an engine's CLI is installed, and the version it printed."""
+
+    installed: bool
+    version: str
+    error: str
+
+
+@dataclass(frozen=True)
 class RunResult:
     text: str
     error_kind: str
@@ -65,4 +74,8 @@ class Engine(Protocol):
 
     def version_error(self) -> str:
         """Why the installed tool cannot run, or an empty string."""
+        ...
+
+    def detect(self) -> EngineStatus:
+        """What `--version` says about this engine, for a worker thread to show."""
         ...

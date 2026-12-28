@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from gitkeeper.relay.config import AutopilotConfig
-from gitkeeper.relay.engine import Run, RunResult, RunUsage
+from gitkeeper.relay.engine import EngineStatus, Run, RunResult, RunUsage
 from gitkeeper.relay.live_steps import step_text
 from gitkeeper.relay.process import NO_WINDOW, UTF8
 
@@ -521,3 +521,18 @@ class OpenCodeEngine:
 
     def version_error(self) -> str:
         return installed_version_error(run_process, timeout_s=_VERSION_TIMEOUT_S)
+
+    def detect(self) -> EngineStatus:
+        unreadable = version_error("")
+        try:
+            done = run_process(["opencode", "--version"], timeout=_VERSION_TIMEOUT_S)
+        except OSError:
+            return EngineStatus(False, "", "OpenCode is not installed.")
+        except subprocess.TimeoutExpired:
+            return EngineStatus(True, "", unreadable)
+        if done.returncode != 0:
+            return EngineStatus(True, "", unreadable)
+        text = _coerce_text(done.stdout).strip()
+        return EngineStatus(
+            True, text.lstrip("v") if _VERSION.fullmatch(text) else "", version_error(text)
+        )
