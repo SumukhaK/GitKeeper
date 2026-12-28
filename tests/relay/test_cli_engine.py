@@ -1,5 +1,8 @@
+import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -69,12 +72,13 @@ def test_a_fake_engine_sends_the_prompt_on_stdin_and_not_in_argv(real_process):
     result = engine.run(request, lambda text: None)
 
     ((argv, options),) = real_process
-    assert options == {
-        "input": PROMPT,
-        "timeout": 7,
-        "env": request.env,
-        "stop_when": engine.stop_when,
-    }
+    assert set(options) == {"input", "timeout", "env", "cut", "on_line", "stop_when"}
+    assert options["input"] == PROMPT
+    assert options["timeout"] == 7
+    assert options["env"] == request.env
+    assert isinstance(options["cut"], threading.Event)
+    assert callable(options["on_line"])
+    assert options["stop_when"] == engine.stop_when
     assert PROMPT not in argv
     assert not any("Line one" in item for item in argv)
     assert result.text == PROMPT
@@ -143,7 +147,9 @@ def test_an_other_failure_checks_the_version(monkeypatch, installed, shown):
         [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())", "m/1"],
         ["fake-tool", "--version"],
     ]
-    assert calls[1][1] == {"timeout": 30}
+    assert set(calls[1][1]) == {"timeout", "cut"}
+    assert calls[1][1]["timeout"] == 30
+    assert calls[1][1]["cut"] is calls[0][1]["cut"]
 
 
 def test_a_successful_run_does_not_check_the_version(monkeypatch):
@@ -182,6 +188,122 @@ def test_version_error_reads_the_first_version(monkeypatch, installed, expected)
 
     assert FakeEngine().version_error() == expected
     assert calls[0][0] == ["fake-tool", "--version"]
+    assert calls[0][1] == {"timeout": 30, "cut": None}
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_stop_ends_a_cli_engine_run_at_once(monkeypatch):
+    class Sleeping(FakeEngine):
+        def argv(self, request):
+            return [
+                sys.executable,
+                "-c",
+                "import time; print('ready', flush=True); time.sleep(60)",
+            ]
+
+    ready = threading.Event()
+    calls = []
+
+    def start(argv, **kwargs):
+        calls.append(argv)
+        kwargs["on_line"] = lambda line: "ready" in line and ready.set()
+        return opencode.run_process(argv, **kwargs)
+
+    monkeypatch.setattr(cli_engine, "run_process", start)
+    outcomes = []
+
+    def work():
+        outcomes.append(Sleeping().run(Run("m/1", PROMPT, Path("."), timeout_s=5)))
+
+    thread = threading.Thread(target=work, daemon=True)
+    started = time.monotonic()
+    thread.start()
+    assert ready.wait(5)
+
+    opencode.interrupt_runs()
+    thread.join(10)
+
+    assert outcomes == [RunResult("", "interrupted", "")]
+    assert len(calls) == 1
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_stop_ends_the_version_check_at_once(monkeypatch):
+    class Failing(FakeEngine):
+        def argv(self, request):
+            return [sys.executable, "-c", "import sys; sys.exit(1)"]
+
+    version_started = threading.Event()
+    calls = []
+
+    def start(argv, **kwargs):
+        calls.append(argv)
+        if "--version" in argv:
+            kwargs["on_line"] = lambda line: "ready" in line and version_started.set()
+            argv = [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(60)"]
+        return opencode.run_process(argv, **kwargs)
+
+    monkeypatch.setattr(cli_engine, "run_process", start)
+    monkeypatch.setattr(cli_engine, "_VERSION_TIMEOUT_S", 8)
+    outcomes = []
+
+    def work():
+        outcomes.append(Failing().run(Run("m/1", PROMPT, Path("."))))
+
+    thread = threading.Thread(target=work, daemon=True)
+    started = time.monotonic()
+    thread.start()
+    assert version_started.wait(5)
+
+    opencode.interrupt_runs()
+    thread.join(10)
+
+    assert outcomes == [RunResult("", "interrupted", "")]
+    assert len(calls) == 2
+    assert calls[1] == ["fake-tool", "--version"]
+    assert time.monotonic() - started < 8
+
+
+def test_after_stop_a_new_cli_engine_run_does_not_start(monkeypatch):
+    calls = stub_process(monkeypatch)
+
+    opencode.interrupt_runs()
+    result = FakeEngine().run(Run("m/1", PROMPT, Path(".")))
+
+    assert result == RunResult("", "interrupted", "")
+    assert calls == []
+
+
+def test_run_registration_is_shared_with_opencode(monkeypatch):
+    calls = []
+
+    def record(execute):
+        calls.append(execute)
+        return RunResult("shared", "none", "")
+
+    assert cli_engine.run_model is opencode.run_model
+    monkeypatch.setattr(cli_engine, "run_model", record)
+    monkeypatch.setattr(opencode, "run_model", record)
+
+    assert FakeEngine().run(Run("m/1", PROMPT, Path("."))).text == "shared"
+    assert opencode.run_opencode(["opencode", "run"], timeout_s=5).text == "shared"
+    assert len(calls) == 2
+
+
+def test_a_subclass_turns_an_output_line_into_a_live_step(monkeypatch):
+    class Stepping(FakeEngine):
+        def step(self, line):
+            return "Reading " + line.strip() if line.startswith("file:") else ""
+
+    calls = stub_process(monkeypatch, completed("done\n"))
+    steps = []
+    Stepping().run(Run("m/1", PROMPT, Path(".")), steps.append)
+
+    on_line = calls[0][1]["on_line"]
+    on_line("file: x.txt\n")
+    on_line("nothing\n")
+    assert steps == ["Reading file: x.txt"]
 
 
 def test_opencode_still_parses_through_the_shared_helpers():

@@ -407,6 +407,25 @@ def run_process(
     return subprocess.CompletedProcess(argv, process.returncode, "".join(lines), "".join(errors))
 
 
+def run_model(execute: Callable[[threading.Event], RunResult]) -> RunResult:
+    """Register one model run so Stop can end it, and pass it the event that marks it cut off."""
+    with _live_lock:
+        if _stopped.is_set():
+            return RunResult("", INTERRUPTED, "")
+        cut = threading.Event()
+        _runs.add(cut)
+    try:
+        result = execute(cut)
+    except _CutOff:
+        result = RunResult("", INTERRUPTED, "")
+    finally:
+        with _live_lock:
+            _runs.discard(cut)
+    if cut.is_set():
+        return replace(result, text="", error_kind=INTERRUPTED, raw_error="")
+    return result
+
+
 def run_opencode(
     argv: Sequence[str],
     *,
@@ -417,22 +436,12 @@ def run_opencode(
     on_step: Callable[[str], None] | None = None,
 ) -> RunResult:
     """Run one model. Stop ends it as `interrupted`, whatever it had printed by then."""
-    with _live_lock:
-        if _stopped.is_set():
-            return RunResult("", INTERRUPTED, "")
-        cut = threading.Event()
-        _runs.add(cut)
-    try:
+
+    def model(cut: threading.Event) -> RunResult:
         execute = partial(run_process, cut=cut, stop_when=_waits_for_reset) if run is None else run
-        result = _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
-    except _CutOff:
-        result = RunResult("", INTERRUPTED, "")
-    finally:
-        with _live_lock:
-            _runs.discard(cut)
-    if cut.is_set():
-        return replace(result, text="", error_kind=INTERRUPTED, raw_error="")
-    return result
+        return _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
+
+    return run_model(model)
 
 
 def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunResult:
