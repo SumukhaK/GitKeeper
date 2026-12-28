@@ -12,11 +12,24 @@ RECORDINGS = Path(__file__).parent / "fixtures" / "sarvam-code"
 WSL = ["wsl.exe", "-d", "Ubuntu", "--cd", "/", "--exec"]
 START = [*WSL, "systemd-run", "--user", "--scope", "--quiet"]
 START += ["-p", "MemoryMax=600M", "-p", "MemorySwapMax=200M", "sarvam-code"]
-OPTIONS = """tools.allow=["finish_task"] tools.file_write=false tools.tool_search=false
-tools.analyse_image=false tools.view_image=false tools.web_search=false web.enabled=false
-shell.enabled=false agents.enabled=false workflows.enabled=false memories.enabled=false
-mcp.connector_tools=false rlm.enabled=false hooks.enabled=false tasks.enabled=false
-skills.tool=false""".split()
+OPTIONS = [
+    'tools.allow=["finish_task"]',
+    "tools.file_write=false",
+    "tools.tool_search=false",
+    "tools.analyse_image=false",
+    "tools.view_image=false",
+    "tools.web_search=false",
+    "web.enabled=false",
+    "shell.enabled=false",
+    "agents.enabled=false",
+    "workflows.enabled=false",
+    "memories.enabled=false",
+    "mcp.connector_tools=false",
+    "rlm.enabled=false",
+    "hooks.enabled=false",
+    "tasks.enabled=false",
+    "skills.tool=false",
+]
 FREE = """\
                total        used        free      shared  buff/cache   available
 Mem:            3915        2807         310           3         1018         {}
@@ -50,7 +63,7 @@ def test_the_exact_command_of_a_review(monkeypatch):
     assert result.text.endswith("VERDICT: CHANGES_REQUESTED")
 
 
-def test_a_review_is_read_only(monkeypatch):
+def test_a_review_is_read_only():
     argv = SarvamCodeEngine().argv(review())
     assert argv[argv.index("-s") + 1] == "read-only"
     assert {"tools.file_write=false", "shell.enabled=false", OPTIONS[0]} <= set(argv)
@@ -72,15 +85,13 @@ def test_the_prompt_holds_the_message_and_the_packet(monkeypatch, tmp_path):
     assert calls[1][1]["input"] == "Review it.\n\nPacket \u201cone\u201d"
 
 
-@pytest.mark.parametrize("env", [None, {"PATH": "p", "GH_TOKEN": "t", "WSLENV": "GH_TOKEN"}])
+@pytest.mark.parametrize("env", [None, {"PATH": "p", "WSLENV": "GH_TOKEN"}])
 def test_no_process_gets_the_github_token(monkeypatch, env):
     monkeypatch.setenv("PATH", "p")
     monkeypatch.setenv("GH_TOKEN", "t")
     monkeypatch.setenv("WSLENV", "GH_TOKEN")
     calls = stub_process(monkeypatch, free(), completed(), completed("cli 0.69.1"))
-    request = review()
-    object.__setattr__(request, "env", env)  # Run itself refuses a review with the token.
-    SarvamCodeEngine().run(request)
+    SarvamCodeEngine().run(review(env=env))
     assert len(calls) == 3  # The memory, the review and, as it said nothing, the version.
     for _, options in calls:
         assert options["env"]["PATH"] == "p"

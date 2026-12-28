@@ -147,7 +147,7 @@ def test_an_other_failure_checks_the_version(monkeypatch, installed, shown):
         [sys.executable, "-c", "import sys; print(sys.stdin.read().strip())", "m/1"],
         ["fake-tool", "--version"],
     ]
-    assert set(calls[1][1]) == {"timeout", "cut"}
+    assert set(calls[1][1]) == {"timeout", "cut", "env"}
     assert calls[1][1]["timeout"] == 30
     assert calls[1][1]["cut"] is calls[0][1]["cut"]
 

@@ -11,8 +11,12 @@ from pathlib import Path
 from gitkeeper.relay.config import ConfigError
 from gitkeeper.relay.engine import Engine, EngineStatus, Run
 from gitkeeper.relay.opencode import OpenCodeEngine
+from gitkeeper.relay.sarvam_code import SarvamCodeEngine
 
-REGISTRY: dict[str, Callable[[], Engine]] = {OpenCodeEngine.name: OpenCodeEngine}
+REGISTRY: dict[str, Callable[[], Engine]] = {
+    OpenCodeEngine.name: OpenCodeEngine,
+    SarvamCodeEngine.name: SarvamCodeEngine,
+}
 
 _PROBE = "probe.txt"
 _TEST_TIMEOUT_S = 60
