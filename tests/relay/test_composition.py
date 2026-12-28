@@ -1462,7 +1462,10 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         assert app.reviews._actions.review_status == {REPO}
 
 
-def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot, monkeypatch):
+    signed_in = {"github": "signed in", "account": "", "opencode": ""}
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", lambda *_: lambda: signed_in)
+
     def phases(app):
         return [record.phase for record in app.home._data.active]
 
