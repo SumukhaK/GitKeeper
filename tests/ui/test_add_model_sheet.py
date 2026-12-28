@@ -83,15 +83,15 @@ def test_the_add_button_opens_the_sheet_for_its_ladder(sheet, role, title, add):
     assert fc(window, "addModelSheetAdd").property("enabled") is False
     picker = fc(window, "addModelSheetCatalog")
     assert picker.property("visible") is True and picker.property("model") == settings.catalogModels
+    assert picker.property("displayText") == "Add model"
     assert fc(window, "addModelSheetName").property("visible") is False
     assert fc(window, "addModelSheetTest").property("visible") is False
-    if role == "worker":
-        assert (
-            fc(window, "addModelSheetCheckText1").property("text") == "Tested with OpenCode 1.0.7"
-        )
+    assert fc(window, "addModelSheetCheck0") is None
+    assert fc(window, "addModelSheetError").property("visible") is False
     picker.setProperty("currentIndex", 2)
     picker.activated.emit(2)
     application.processEvents()
+    assert picker.property("displayText") == GO_DEEP
     assert fc(window, "addModelSheetAdd").property("enabled") is True
     click(window, "addModelSheetAdd")
     target = settings.reviewModels if role == "review" else settings.workerModels
@@ -157,29 +157,36 @@ def test_typing_a_name_runs_the_test_for_this_role(sheet, qtbot, monkeypatch):
     ],
 )
 def test_check_rows_show_what_the_test_proved(sheet, qtbot, result, expected, error):
-    _, window, _, holder, _ = sheet
+    application, window, _, holder, _ = sheet
     open_sheet(sheet)
     click(window, "addModelSheetEngine1")
     holder["value"] = result
-    fc(window, "addModelSheetName").setProperty("text", "sarvam-105b")
+    field = fc(window, "addModelSheetName")
+    field.setProperty("text", "sarvam-105b")
     run_test(sheet, qtbot)
     assert [fc(window, f"addModelSheetCheck{i}").property("mark") for i in range(3)] == expected
     assert fc(window, "addModelSheetCheckText2").property("text") == "Tested with Sarvam Code 2.3.4"
     label = fc(window, "addModelSheetError")
     assert label.property("visible") is error
     assert not error or label.property("text") == result.error
+    field.setProperty("text", "sarvam-105c")
+    application.processEvents()
+    assert fc(window, "addModelSheetCheck0") is None and label.property("visible") is False
+    field.setProperty("text", "sarvam-105b")
+    click(window, "addModelSheetEngine0")
+    assert fc(window, "addModelSheetCheck0") is None and label.property("visible") is False
 
 
 def test_add_is_disabled_before_a_test_after_a_failure_and_after_an_edit(sheet, qtbot):
-    application, window, settings, holder, _ = sheet
+    application, window, settings, holder, calls = sheet
     dialog = open_sheet(sheet)
     click(window, "addModelSheetEngine1")
     field, add = fc(window, "addModelSheetName"), fc(window, "addModelSheetAdd")
-    field.setProperty("text", "sarvam-105b")
+    field.setProperty("text", "  sarvam-105b  ")
     assert add.property("enabled") is False
     holder["value"] = engines.TestResult(False, "limit", "rate limited")
     run_test(sheet, qtbot)
-    assert add.property("enabled") is False
+    assert add.property("enabled") is False and calls[-1] == (ENTRY, "review")
     holder["value"] = engines.TestResult(True, "none", "")
     run_test(sheet, qtbot)
     assert add.property("enabled") is True
