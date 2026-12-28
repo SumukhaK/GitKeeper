@@ -158,4 +158,7 @@ def test_the_version_is_read_inside_wsl(monkeypatch, outcome, status, state):
     assert (type(engine), model, found.state) == (SarvamCodeEngine, "glm-5.3", state)
     assert calls[0][0] == [*START, "--version"]
     assert status is None or found == status
-    assert (engine.label, engine.login_hint) == ("Sarvam Code", "sarvam-code login")
+    assert (engine.label, engine.login_hint) == (
+        "Sarvam Code",
+        "wsl -d Ubuntu --exec sarvam-code login",
+    )
