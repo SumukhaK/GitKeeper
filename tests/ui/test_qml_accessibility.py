@@ -2050,6 +2050,21 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("opencode", ["", "not signed in"])
+def test_settings_speaks_of_opencode_only_when_a_list_uses_it(opencode):
+    status = dict(connection_status(), opencode=opencode, engines=[])
+    status["opencode_error"] = "OpenCode is not installed." if opencode else ""
+    application, engine, window, _ = open_settings(
+        connection_check=lambda: status, catalog_error="no opencode"
+    )
+    lines = find_control(window, "settingsGithubStatus").property("text").splitlines()
+    assert len(lines) == (2 if opencode else 1)
+    for name in ("OpencodeError", "ProvidersHint", "Providers", "CatalogError"):
+        shown = find_control(window, "settings" + name).property("visible")
+        assert shown is bool(opencode), name
+    engine.deleteLater()
+
+
 def test_repositories_section_lists_and_names_its_controls():
     application, engine, window, _ = open_settings()
     show_section(window, "repositories")
