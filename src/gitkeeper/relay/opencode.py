@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -24,8 +24,6 @@ from gitkeeper.relay.process import NO_WINDOW, UTF8
 _CMD_TARGET = re.compile(r'"([^"]*%dp0%[^"]*\.exe)"', re.IGNORECASE)
 _VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
 _VERSION_TIMEOUT_S = 30
-_STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
-_STATUS_AFTER = r"(?![\w./-])"
 # OpenCode logs a failure as error="…" or error.error="…"; a cause="…" after it repeats the stack.
 _LOGGED_ERROR = re.compile(r' error(?:\.error)?="((?:[^"\\]|\\.)*)"')
 # The event OpenCode prints when only its log knows the reason.
@@ -116,16 +114,6 @@ def build_argv(
     return argv
 
 
-def _json_objects(lines: str) -> Iterable[dict[str, Any]]:
-    for line in lines.splitlines():
-        try:
-            value = json.loads(line)
-        except (ValueError, TypeError):
-            continue
-        if isinstance(value, dict):
-            yield value
-
-
 def _error_messages(event: dict[str, Any]) -> list[str]:
     error = event.get("error")
     if not isinstance(error, dict):
@@ -149,17 +137,6 @@ def _status_code(event: dict[str, Any]) -> int | None:
     data = error.get("data") if isinstance(error, dict) else None
     value = data.get("statusCode") if isinstance(data, dict) else None
     return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-def _matches_limit(pattern: str, error_text: str, status_codes: set[int]) -> bool:
-    """A status pattern matches a structured code or a standalone number; words match whole."""
-    if pattern.isdigit():
-        if int(pattern) in status_codes:
-            return True
-        regex = _STATUS_BEFORE + re.escape(pattern) + _STATUS_AFTER
-    else:
-        regex = r"(?<!\w)" + re.escape(pattern) + r"(?!\w)"
-    return re.search(regex, error_text, re.IGNORECASE) is not None
 
 
 def _coerce_text(value: object) -> str:
@@ -225,6 +202,8 @@ def parse_events(
     exit_code: int,
     limit_patterns: Sequence[str],
 ) -> RunResult:
+    from gitkeeper.relay.cli_engine import json_lines, matches_limit
+
     logged, stderr = _own_errors(stderr, whole=True), _own_errors(stderr)
     text = ""
     messages: list[str] = []
@@ -232,7 +211,7 @@ def parse_events(
     failed = exit_code != 0
     steps: list[dict[str, Any]] = []
 
-    for event in _json_objects(stdout):
+    for event in json_lines(stdout):
         kind = event.get("type")
         if kind == "text":
             part = event.get("part")
@@ -254,7 +233,7 @@ def parse_events(
     if stderr and any(message.startswith(_SEE_LOG) for message in messages):
         messages = []
     error_text = "\n".join([stderr, *messages] if stderr else messages)
-    if any(_matches_limit(pattern, evidence, status_codes) for pattern in limit_patterns):
+    if any(matches_limit(pattern, evidence, status_codes) for pattern in limit_patterns):
         return RunResult(text, "limit", error_text, usage)
     return RunResult(text, "other", error_text, usage)
 

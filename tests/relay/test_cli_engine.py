@@ -184,9 +184,11 @@ def test_version_error_reads_the_first_version(monkeypatch, installed, expected)
     assert calls[0][0] == ["fake-tool", "--version"]
 
 
-def test_opencode_shares_the_base_helpers():
-    assert opencode.json_lines is json_lines
-    assert opencode.matches_limit is matches_limit
+def test_opencode_still_parses_through_the_shared_helpers():
+    event = '{"type":"text","part":{"text":"PONG"}}'
+    assert opencode.parse_events(event, "", 0, ()) == RunResult("PONG", "none", "")
+    limited = opencode.parse_events("", "RATE LIMIT exceeded", 1, ("rate limit",))
+    assert limited.error_kind == "limit"
 
 
 def test_json_lines_reads_only_json_objects():
