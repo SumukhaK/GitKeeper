@@ -60,6 +60,9 @@ class CliEngine:
     def stop_when(self, line: str) -> bool:
         return False
 
+    def prepare(self, request: Run) -> None:
+        return None
+
     def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
         argv = self.argv(request)
         try:

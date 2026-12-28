@@ -27,6 +27,9 @@ class OtherEngine:
         self.results = list(results)
         self.requests = []
 
+    def prepare(self, request):
+        pass
+
     def run(self, request, on_step=None):
         self.requests.append(request)
         return self.results.pop(0)

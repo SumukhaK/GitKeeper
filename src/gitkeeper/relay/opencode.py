@@ -485,10 +485,13 @@ class OpenCodeEngine:
     label = "OpenCode"
     extra_limit_patterns: tuple[str, ...] = ()
 
-    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
+    def prepare(self, request: Run) -> None:
         if request.read_only:
             config = json.dumps(review_agent_config(), indent=2)
             (request.directory / "opencode.json").write_text(config, encoding="utf-8")
+
+    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
+        self.prepare(request)
         argv = build_argv(
             request.model,
             request.message,

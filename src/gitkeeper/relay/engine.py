@@ -45,6 +45,10 @@ class Run:
     limit_patterns: tuple[str, ...] = ()
     env: Mapping[str, str] | None = field(default=None, repr=False)  # May hold a token.
 
+    def __post_init__(self) -> None:
+        if self.read_only and self.env and "GH_TOKEN" in self.env:
+            raise ValueError("A read-only run must not receive the worker token.")
+
 
 class Engine(Protocol):
     """A coding tool that can run a model."""
@@ -52,6 +56,10 @@ class Engine(Protocol):
     name: str
     label: str
     extra_limit_patterns: tuple[str, ...]  # Joined with the config's for runs on this engine.
+
+    def prepare(self, request: Run) -> None:
+        """Write this engine's own config, before a review folder is fingerprinted."""
+        ...
 
     def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult: ...
 
