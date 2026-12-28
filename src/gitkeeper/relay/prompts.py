@@ -111,8 +111,13 @@ def ci_fix_prompt(
         f"This is CI-fix attempt {attempt} of {max_attempts}.\n\n"
         f"Fix the failing checks below:\n\n{failure_text}\n\n"
         "First reproduce the failure with a test, then make the least fix that passes it. "
-        "Run the full test suite and linters. Update the PR's Verification section with "
-        "fresh proof, push to the same branch, and reply on the PR point by point. "
+        "While you work, run only the tests your change touches; run the full test suite and "
+        "linters once, at the end. Update the PR's Verification section with fresh proof, push "
+        "to the same branch, and reply on the PR point by point. Write the description and the "
+        f"reply to files and send them with `gh pr edit {pr_number} --body-file <file>` and "
+        f"`gh pr comment {pr_number} --body-file <file>`. Read the description back once with "
+        f"`gh pr view {pr_number} --json body`. Never pass `@path` as the text: GitHub stores it "
+        "as is. "
         "Do not create a new branch or PR. **Stop.**"
     )
 

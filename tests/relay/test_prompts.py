@@ -212,6 +212,30 @@ def test_ci_fix_prompt_lists_failures_with_annotations_and_summaries() -> None:
     assert prompt.rstrip().endswith("**Stop.**")
 
 
+def test_both_fix_prompts_send_the_description_from_a_file() -> None:
+    changes = changes_prompt(
+        (PROMPTS / "changes.md").read_text(encoding="utf-8"),
+        pr_number=59,
+        branch="feature/r6",
+        worker_prompt="1. Fix it.",
+    )
+    ci_fix = ci_fix_prompt(
+        pr_number=59,
+        branch="feature/r6",
+        failures=(CiFailure("PR rules", (), "The Verification section is empty."),),
+        attempt=1,
+        max_attempts=3,
+    )
+
+    for prompt in (changes, ci_fix):
+        text = " ".join(prompt.split())
+        assert "`gh pr edit 59 --body-file <file>`" in text
+        assert "`gh pr comment 59 --body-file <file>`" in text
+        assert "`gh pr view 59 --json body`" in text
+        assert "Never pass `@path` as the text" in text
+        assert "linters once, at the end" in text
+
+
 def test_ci_fix_prompt_caps_each_check_at_twenty_annotations() -> None:
     annotations = tuple(f"annotation {number}" for number in range(25))
 
