@@ -21,7 +21,7 @@ _VERSION_TIMEOUT_S = 30
 
 
 def json_lines(text: str) -> Iterable[dict[str, Any]]:
-    for line in text.splitlines():
+    for line in text.split("\n"):  # splitlines() also cuts at U+2028, which JSON may hold.
         try:
             value = json.loads(line)
         except (ValueError, TypeError):
