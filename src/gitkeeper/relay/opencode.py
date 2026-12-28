@@ -69,7 +69,8 @@ INTERRUPTED = "interrupted"  # the owner pressed Stop; not a failure of the mode
 
 
 def review_agent_config() -> dict:
-    permission = dict.fromkeys(_DENY, "deny")
+    permission = {"*": "deny"}
+    permission.update(dict.fromkeys(_DENY, "deny"))
     permission.update(dict.fromkeys(_ALLOW, "allow"))
     return {
         "$schema": "https://opencode.ai/config.json",
