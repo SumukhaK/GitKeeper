@@ -243,7 +243,20 @@ def test_opencode_json_denies_everything_but_read_glob_grep(env):
     run(env, runner)
     config = json.loads(runner.files["opencode.json"])
     permission = config["agent"]["gitkeeper-review"]["permission"]
-    for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
+    assert list(permission) == [
+        "*",
+        "edit",
+        "bash",
+        "task",
+        "webfetch",
+        "websearch",
+        "skill",
+        "external_directory",
+        "read",
+        "glob",
+        "grep",
+    ]
+    for denied in list(permission)[:-3]:
         assert permission[denied] == "deny"
     for allowed in ("read", "glob", "grep"):
         assert permission[allowed] == "allow"
