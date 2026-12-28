@@ -177,9 +177,9 @@ class RelayPoller:
 
     def _open_updates(
         self, pulls: dict[str, list[PullRequestSnapshot]]
-    ) -> tuple[list[PrRecord], set[tuple[str, int]]]:
+    ) -> tuple[list[PrRecord], dict[tuple[str, int], PrRecord]]:
         updates: list[PrRecord] = []
-        reopened: set[tuple[str, int]] = set()
+        baselines: dict[tuple[str, int], PrRecord] = {}
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
             eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
@@ -194,7 +194,7 @@ class RelayPoller:
                     details = self._github.get_pr_details(repo, pr.pr_number)
                     if details.is_merged or not details.is_open:
                         continue
-                    reopened.add((repo, pr.pr_number))
+                    baselines[(repo, pr.pr_number)] = current
                 outcome, missing = "passed", ()
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
@@ -219,7 +219,7 @@ class RelayPoller:
                     rounds,
                 )
                 updates.append(advance(current, facts))
-        return updates, reopened
+        return updates, baselines
 
     def _closed_updates(
         self,
@@ -248,7 +248,7 @@ class RelayPoller:
                 for repo in self._config.repositories
             }
             seen = {(repo, pr.pr_number) for repo, items in pulls.items() for pr in items}
-            updates, reopened = self._open_updates(pulls)
+            updates, baselines = self._open_updates(pulls)
             closed, merged = self._closed_updates(previous, seen)
             updates.extend(closed)
         except QueueError as error:
@@ -260,14 +260,15 @@ class RelayPoller:
 
         changed: list[PrRecord] = []
         activity, self._hurried = self._hurried, False
-        latest = dict(previous)
+        baseline = previous | baselines
+        latest = dict(baseline)
         for item in updates:
             key = (item.repository, item.number)
             old = self._store.get(item.repository, item.number)
             if old == item:
                 latest[key] = old
                 continue
-            if old is not None and old != previous.get(key) and key not in reopened:
+            if old is not None and old != baseline.get(key):
                 latest[key] = old
                 continue
             activity = True
