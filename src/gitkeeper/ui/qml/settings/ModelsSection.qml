@@ -18,7 +18,12 @@ ColumnLayout {
         Layout.preferredWidth: 1  // Equal shares.
         Layout.alignment: Qt.AlignTop
         catalog: root.catalog
-        onAddWanted: (model) => root.settingsViewModel.addModel(ladder, model)
+        settingsViewModel: root.settingsViewModel
+        onAddWanted: (opener) => {
+            addModelSheet.role = ladder
+            addModelSheet.opener = opener
+            addModelSheet.open()
+        }
         onMoveWanted: (index, delta) => root.settingsViewModel.moveModel(ladder, index, delta)
         onRemoveWanted: (index) => root.settingsViewModel.removeModel(ladder, index)
     }
@@ -115,5 +120,10 @@ ColumnLayout {
     GoKeyCard {
         Layout.fillWidth: true
         settingsViewModel: root.settingsViewModel
+    }
+    AddModelSheet {
+        id: addModelSheet
+        settingsViewModel: root.settingsViewModel
+        catalog: root.catalog
     }
 }

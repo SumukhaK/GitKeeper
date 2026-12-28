@@ -1793,7 +1793,7 @@ def test_settings_dropdown_rows_stay_readable_on_the_dark_popup():
 def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
     application, engine, window, _ = open_settings()
 
-    for object_name in ("settingsMotionPreference", "settingsReviewAdd", "settingsWorkerAdd"):
+    for object_name in ("settingsMotionPreference",):
         combo = window.findChild(QObject, object_name)
         assert combo is not None, object_name
         background = combo.property("background")
@@ -1998,7 +1998,7 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
-        assert find_control(window, object_name).property("displayText") == "Add model"
+        assert find_control(window, object_name).property("text") == "Add model"
     assert find_control(window, "settingsReviewState0").property("text") == "Ready"
     name = find_control(window, "settingsReviewName1").property("accessibleLabel")
     assert name == f"2. {GO_DEEP}"
@@ -2206,9 +2206,11 @@ def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
-        picker = find_control(window, object_name)
+        assert find_control(window, object_name).property("accessibleLabel"), object_name
+        click(window, object_name)
+        picker = find_control(window, "addModelSheetCatalog")
         assert picker.property("model") == [GO_KIMI, GO_GLM, GO_DEEP], object_name
-        assert picker.property("accessibleLabel"), object_name
+        click(window, "addModelSheetClose")
     engine.deleteLater()
 
 
@@ -2245,9 +2247,11 @@ def test_the_build_list_works_like_the_review_list():
     assert models() == [GO_KIMI, GO_GLM]
     click(window, "settingsWorkerRemove0")
     assert models() == [GO_GLM]
-    picker = find_control(window, "settingsWorkerAdd")
+    click(window, "settingsWorkerAdd")
+    picker = find_control(window, "addModelSheetCatalog")
     picker.setProperty("currentIndex", 2)
     picker.activated.emit(2)
+    click(window, "addModelSheetAdd")
     assert models() == [GO_GLM, GO_DEEP]
     engine.deleteLater()
 
@@ -2447,11 +2451,13 @@ def test_add_model_pickers_fit_the_widest_model_name():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
-        picker = find_control(window, object_name)
+        click(window, object_name)
+        picker = find_control(window, "addModelSheetCatalog")
         names = picker.property("model")
         assert names, object_name
         widest = max(QFontMetricsF(picker.property("font")).horizontalAdvance(n) for n in names)
         assert picker.property("implicitWidth") >= widest, object_name
+        click(window, "addModelSheetClose")
     engine.deleteLater()
 
 

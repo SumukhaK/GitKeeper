@@ -12,11 +12,15 @@ Rectangle {
     property string hint
     property var rows: []
     property var catalog: []
+    property var settingsViewModel: null
+    readonly property bool canAdd: root.catalog.length > 0
+        || (root.settingsViewModel ? root.settingsViewModel.engines.some(
+            function (e) { return e.name !== "opencode" }) : false)
     readonly property var t: i18n.strings
     readonly property var stateKeys: ({ ready: "settings.modelReady", resting: "settings.modelBack",
         missing: "settings.notInPlan" })
     readonly property var stateInks: ({ ready: theme.matcha, resting: theme.kincha, missing: theme.beni })
-    signal addWanted(string model)
+    signal addWanted(Item opener)
     signal moveWanted(int index, int delta)
     signal removeWanted(int index)
 
@@ -47,15 +51,14 @@ Rectangle {
                 font.pixelSize: theme.fontBody; font.weight: Font.DemiBold
                 Accessible.role: Accessible.Heading; Accessible.name: text
             }
-            GkComboBox {
+            GkButton {
+                id: addButton
                 objectName: root.name + "Add"
-                implicitContentWidthPolicy: ComboBox.WidestText
-                readonly property string accessibleLabel: root.title + ": " + displayText
-                visible: root.catalog.length > 0
-                model: root.catalog
-                displayText: t["settings.addModel"]
+                text: t["settings.addModel"]; compact: true
+                visible: root.canAdd
+                readonly property string accessibleLabel: root.title + ": " + text
                 Accessible.name: accessibleLabel
-                onActivated: root.addWanted(currentText)
+                onClicked: root.addWanted(addButton)
             }
         }
         Label {
