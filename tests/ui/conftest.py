@@ -29,3 +29,9 @@ def credentials(monkeypatch):
     memory = MemoryCredentials()
     monkeypatch.setattr("gitkeeper.relay.go_key.default_backend", lambda: memory)
     return memory
+
+
+@pytest.fixture(autouse=True)
+def fake_detection(monkeypatch):
+    """No UI test starts a real coding tool; a test can override this with its own engines."""
+    monkeypatch.setattr("gitkeeper.relay.engines.detect_all", lambda: {})

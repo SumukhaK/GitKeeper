@@ -1,0 +1,145 @@
+"""The Engines card in Settings: one state, one line and at most one button per engine."""
+
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import QObject, QPointF, QUrl, Slot
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtTest import QTest
+
+from gitkeeper.relay import engines, ladder
+from gitkeeper.relay.engine import EngineStatus
+from test_qml_accessibility import click, find_control, open_settings
+
+HINT = "The coding tools on this PC. Each uses its own sign-in, and GitKeeper never stores their keys."
+ERROR = (
+    "The installed CLI cannot be read: its configuration is damaged, its version command "
+    "times out after a long wait, and its sign-in file is missing. Install it again to "
+    "repair the problem before GitKeeper can run a model on it."
+)
+INSTALL = "https://example.test/"
+DOTS = {"ready": "#9dbb86", "missing": "#8a857b", "update": "#d2ae5b", "repair": "#d2ae5b"}
+
+ENGINES = (
+    ("opencode", "OpenCode", EngineStatus(True, "1.0.7", ""), INSTALL + "opencode"),
+    ("sarvam-code", "Sarvam Code", EngineStatus(True, "2.3.4", ""), ""),
+    ("other", "Other CLI", EngineStatus(True, "2.3.4", ""), ""),
+    ("codex", "Codex CLI", EngineStatus(False, "", ""), INSTALL + "codex"),
+    ("claude-code", "Claude Code", EngineStatus(True, "1.0.0", ERROR, True), INSTALL + "claude"),
+    ("gemini", "Gemini CLI", EngineStatus(True, "1.0.0", ERROR), INSTALL + "gemini"),
+    ("unlisted", "Unlisted CLI", EngineStatus(True, "1.0.0", ERROR), ""),
+)
+
+
+def fake_engine(label, url):
+    return lambda: SimpleNamespace(label=label, install_url=url)
+
+
+class UrlCatcher(QObject):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    @Slot(QUrl)
+    def open(self, url):
+        self.urls.append(url.toString())
+
+
+@pytest.fixture
+def card(monkeypatch, qtbot):
+    statuses = {name: status for name, _, status, _ in ENGINES}
+    monkeypatch.setattr(
+        engines,
+        "REGISTRY",
+        {name: fake_engine(label, url) for name, label, _, url in ENGINES},
+    )
+    monkeypatch.setattr(engines, "detect_all", lambda: dict(statuses))
+    application, engine, window, settings = open_settings()
+    settings._catalog = [f"OpenCode Go/model{n}" for n in range(41)]
+    for entry in ("sarvam-code:a", "other:a", "other:b"):
+        ladder.save_tested_model(settings._store, entry, "review", "2.3.4", True)
+    settings.changed.emit()
+    qtbot.waitUntil(lambda: find_control(window, "settingsEngine6") is not None, timeout=5000)
+    QTest.qWait(20)
+    yield application, engine, window, settings
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("index", "line", "button"),
+    [
+        (0, "Signed in to OpenCode Go · 41 models", "Refresh models"),
+        (1, "Installed · 1 tested model", None),
+        (2, "Installed · 2 tested models", None),
+        (3, "Not installed", "How to install"),
+        (4, "Needs update · " + ERROR, "How to update"),
+        (5, "Requires repair · " + ERROR, "How to repair"),
+    ],
+)
+def test_each_engine_shows_its_dot_line_and_at_most_one_button(card, index, line, button):
+    _, _, window, _ = card
+    label, status = ENGINES[index][1], ENGINES[index][2]
+    row = find_control(window, f"settingsEngine{index}")
+    assert row.property("accessibleLabel") == f"{label}, {line}"
+    assert find_control(window, f"settingsEngineLine{index}").property("text") == line
+    assert find_control(window, f"settingsEngineDot{index}").property("color").name() == DOTS[
+        status.state
+    ]
+    how = find_control(window, f"settingsEngineHowTo{index}")
+    refresh = window.findChildren(QObject, "settingsRefreshCatalog")
+    assert len(refresh) == 1
+    assert refresh[0].property("text") == "Refresh models"
+    assert refresh[0].property("accessibleLabel") == "Refresh models, OpenCode"
+    if button is None or button == "Refresh models":
+        assert not how.property("visible")
+    else:
+        assert how.property("visible") is True
+        assert how.property("text") == button
+        assert how.property("accessibleLabel") == f"{button}, {label}"
+
+
+def test_the_how_to_buttons_open_the_install_urls(card):
+    _, _, window, _ = card
+    catcher = UrlCatcher()
+    QDesktopServices.setUrlHandler("https", catcher, "open")
+    try:
+        for index in (3, 4, 5):
+            click(window, f"settingsEngineHowTo{index}")
+    finally:
+        QDesktopServices.unsetUrlHandler("https")
+    assert catcher.urls == [ENGINES[index][3] for index in (3, 4, 5)]
+    assert not find_control(window, "settingsEngineHowTo1").property("visible")
+    assert not find_control(window, "settingsEngineHowTo6").property("visible")
+
+
+def test_a_long_error_wraps_and_stays_inside_the_card(card):
+    _, _, window, _ = card
+    card_item = find_control(window, "settingsEnginesCard")
+    line = find_control(window, "settingsEngineLine4")
+    assert line.height() > 30
+    assert line.mapToScene(QPointF(line.width(), 0)).x() <= card_item.mapToScene(
+        QPointF(card_item.width(), 0)
+    ).x()
+    assert line.mapToScene(QPointF(0, line.height())).y() <= card_item.mapToScene(
+        QPointF(0, card_item.height())
+    ).y()
+
+
+def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
+    _, _, window, settings = card
+    heading = find_control(window, "settingsEnginesHeading")
+    assert heading.property("text") == "Engines"
+    assert find_control(window, "settingsEnginesHint").property("text") == HINT
+    check = find_control(window, "settingsCheckEngines")
+    assert check.property("text") == "Check again"
+    assert check.mapToScene(QPointF(0, 0)).x() > heading.mapToScene(QPointF(0, 0)).x()
+    calls = []
+
+    def detect_all():
+        calls.append(1)
+        return {}
+
+    monkeypatch.setattr(engines, "detect_all", detect_all)
+    click(window, "settingsCheckEngines")
+    qtbot.waitUntil(lambda: calls, timeout=5000)
+    settings.engines_thread.join(5)

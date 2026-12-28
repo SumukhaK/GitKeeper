@@ -93,6 +93,32 @@ def test_every_language_defines_and_translates_every_english_string(code):
     assert code == "en" or translator.strings["app.tagline"] != ENGLISH_TAGLINE
 
 
+ENGINE_KEYS = (
+    "settings.engines",
+    "settings.enginesHint",
+    "settings.engineMissing",
+    "settings.engineUpdate",
+    "settings.engineRepair",
+    "settings.engineSignedIn",
+    "settings.engineModels",
+    "settings.engineTestedOne",
+    "settings.engineTestedMany",
+    "settings.engineHowInstall",
+    "settings.engineHowUpdate",
+    "settings.engineHowRepair",
+)
+
+
+@pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
+def test_every_engine_card_string_is_in_the_chosen_language(code):
+    translator = Translator()
+    translator.set_language(code)
+    english = Translator().strings
+    for key in ENGINE_KEYS:
+        assert translator.strings[key].strip()
+        assert code == "en" or translator.strings[key] != english[key], key
+
+
 @pytest.mark.parametrize(("saved", "expected"), [("fr", "fr"), ("xx", "en")])
 def test_the_saved_language_is_restored_at_startup(saved, expected):
     store = FakeStore()
