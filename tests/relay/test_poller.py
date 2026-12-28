@@ -342,6 +342,66 @@ def test_a_merge_during_a_poll_keeps_the_pr_done_and_is_not_logged_twice():
     assert later.merged == ()
 
 
+@pytest.mark.parametrize(
+    ("before", "during"),
+    [
+        (Phase.review_needed, Phase.awaiting_verdict),
+        (Phase.awaiting_verdict, Phase.changes_requested),
+        (Phase.awaiting_verdict, Phase.ready_to_merge),
+    ],
+)
+def test_a_review_change_during_a_poll_is_not_overwritten(before, during):
+    first = record(phase=before, reviewed_sha=SHA)
+    store = FakeStore(first)
+    github = FakeGitHub()
+    github.pulls[REPO] = [snapshot()]
+    read_checks = github.get_check_state
+
+    def get_check_state(repository, number, head_sha, required_check_ids):
+        result = read_checks(repository, number, head_sha, required_check_ids)
+        store.put(replace(first, phase=during))
+        return result
+
+    github.get_check_state = get_check_state
+    instance = poller(github, store)[0]
+
+    result = instance.poll_once()
+
+    assert store.get(REPO, 42).phase is during
+    assert result.changed == ()
+    assert store.puts == [replace(first, phase=during)]
+
+    assert instance.poll_once().changed == ()
+    assert store.get(REPO, 42).phase is during
+
+
+def test_a_review_change_during_a_closed_pr_update_is_not_overwritten():
+    first = record(phase=Phase.review_needed)
+    store = FakeStore(first)
+    github = FakeGitHub()
+    github.details[(REPO, 42)] = details(is_open=False, is_merged=True)
+    read_details = github.get_pr_details
+
+    def get_pr_details(repository, number):
+        result = read_details(repository, number)
+        store.put(replace(first, phase=Phase.changes_requested))
+        return result
+
+    github.get_pr_details = get_pr_details
+    instance = poller(github, store)[0]
+
+    result = instance.poll_once()
+
+    assert store.get(REPO, 42).phase is Phase.changes_requested
+    assert result.changed == ()
+    assert result.merged == ()
+    assert store.puts == [replace(first, phase=Phase.changes_requested)]
+
+    again = instance.poll_once()
+    assert [item.phase for item in again.changed] == [Phase.done]
+    assert store.get(REPO, 42).phase is Phase.done
+
+
 def test_details_are_read_only_for_a_done_record_on_the_open_list():
     github = FakeGitHub()
     github.pulls[REPO] = [snapshot(1), snapshot(2)]
