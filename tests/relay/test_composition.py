@@ -1462,7 +1462,10 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         assert app.reviews._actions.review_status == {REPO}
 
 
-def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot, monkeypatch):
+    signed_in = {"github": "signed in", "account": "", "opencode": ""}
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", lambda *_: lambda: signed_in)
+
     def phases(app):
         return [record.phase for record in app.home._data.active]
 
@@ -1594,3 +1597,24 @@ def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
         QApplication.processEvents()
         assert store.open_problem_count() == 1
         assert app.problems.openCount == 1
+
+
+def test_home_and_settings_check_the_used_engines_again_after_the_lists_change(relay, monkeypatch):
+    config, store = relay
+    given, checks = [], []
+
+    def status_reader(*arguments):
+        given.append(arguments)
+        used = len(given)  # Settings gets the first reader and Home the second.
+        return lambda: checks.append(used) or {"github": "signed in", "account": "", "opencode": ""}
+
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", status_reader)
+    monkeypatch.setattr("gitkeeper.__main__.RelayPoller", relay_thread_poller(poll_result()))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.home._connections_async = app.settings._connections_async = False
+        assert given == [(config, store.path)] * 2
+        app.settings._worker.clear()
+        app.settings.save()  # Refused: a list may not be empty.
+        assert checks == []
+        app.settings.resetToConfig()
+        assert sorted(checks) == [1, 2]
