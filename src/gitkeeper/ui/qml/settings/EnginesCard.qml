@@ -80,6 +80,7 @@ Rectangle {
                     onClicked: Qt.openUrlExternally(row.modelData.installUrl) }
                 Loader {
                     active: row.modelData.state === "ready" && row.modelData.name === "opencode"
+                    visible: active  // An empty item still takes the row's spacing.
                     sourceComponent: GkButton {
                         objectName: "settingsRefreshCatalog"; text: t["settings.refresh"]; compact: true
                         readonly property string accessibleLabel: text + ", " + row.modelData.label
