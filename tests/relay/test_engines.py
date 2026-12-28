@@ -1,3 +1,4 @@
+import os
 import subprocess
 
 import pytest
@@ -43,7 +44,7 @@ class FakeEngine(OtherEngine):
         return result
 
 
-def stub_version(monkeypatch, outcome):
+def stub_version(monkeypatch, outcome, module=cli_engine):
     calls = []
 
     def run(argv, **kwargs):
@@ -52,7 +53,7 @@ def stub_version(monkeypatch, outcome):
             raise outcome
         return outcome
 
-    monkeypatch.setattr(cli_engine, "run_process", run)
+    monkeypatch.setattr(module, "run_process", run)
     return calls
 
 
@@ -127,26 +128,33 @@ def test_detect_reads_the_installed_version(monkeypatch):
     assert calls[0][1] == {"timeout": 30, "cut": None}
 
 
+def test_detect_says_when_the_tool_is_missing(monkeypatch):
+    stub_version(monkeypatch, FileNotFoundError("fake-tool"))
+
+    assert VersionEngine().detect() == EngineStatus(False, "", "Fake Tool is not installed.")
+
+
 @pytest.mark.parametrize(
     "outcome",
     [
-        FileNotFoundError("fake-tool"),
         subprocess.TimeoutExpired(["fake-tool", "--version"], 30),
         version("", 1),
         version("no version here\n"),
     ],
 )
-def test_detect_says_when_the_tool_is_missing_or_broken(monkeypatch, outcome):
+def test_detect_says_when_an_installed_tool_is_broken(monkeypatch, outcome):
     stub_version(monkeypatch, outcome)
 
-    assert VersionEngine().detect() == EngineStatus(False, "", "Fake Tool is not installed.")
+    assert VersionEngine().detect() == EngineStatus(
+        True, "", "Fake Tool is installed but its version is unreadable."
+    )
 
 
 def test_detect_names_a_version_gitkeeper_cannot_use(monkeypatch):
     stub_version(monkeypatch, version("1.2.3\n"))
 
     assert VersionEngine().detect() == EngineStatus(
-        False, "1.2.3", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.2.3."
+        True, "1.2.3", "GitKeeper needs Fake Tool 2.0.0 or later; found 1.2.3."
     )
 
 
@@ -154,7 +162,7 @@ def test_detect_names_a_version_gitkeeper_cannot_use(monkeypatch):
     ("text", "status"),
     [
         ("1.0.7\n", EngineStatus(True, "1.0.7", "")),
-        ("2.0.1\n", EngineStatus(False, "2.0.1", "GitKeeper needs OpenCode 1.x; found 2.0.1.")),
+        ("2.0.1\n", EngineStatus(True, "2.0.1", "GitKeeper needs OpenCode 1.x; found 2.0.1.")),
     ],
 )
 def test_opencode_detect_reads_its_own_version(monkeypatch, text, status):
@@ -179,10 +187,26 @@ def test_opencode_detect_says_when_it_is_not_installed(monkeypatch):
     assert OpenCodeEngine().detect() == EngineStatus(False, "", "OpenCode is not installed.")
 
 
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        subprocess.TimeoutExpired(["opencode", "--version"], 30),
+        subprocess.CompletedProcess([], 1, "", ""),
+        subprocess.CompletedProcess([], 0, "no version here\n", ""),
+    ],
+)
+def test_opencode_detect_says_when_an_installed_tool_is_broken(monkeypatch, outcome):
+    stub_version(monkeypatch, outcome, opencode)
+
+    assert OpenCodeEngine().detect() == EngineStatus(
+        True, "", "GitKeeper needs OpenCode 1.x; could not read the installed version."
+    )
+
+
 def test_detect_all_returns_one_status_per_registered_engine(monkeypatch):
     installed = EngineStatus(True, "2.3.4", "")
     missing = EngineStatus(False, "", "Sarvam Code is not installed.")
-    broken = EngineStatus(False, "1.2.3", "GitKeeper needs Codex CLI 2.0.0 or later; found 1.2.3.")
+    broken = EngineStatus(True, "1.2.3", "GitKeeper needs Codex CLI 2.0.0 or later; found 1.2.3.")
     statuses = {"opencode": installed, "sarvam-code": missing, "codex": broken}
     registry = {}
     for name, status in statuses.items():
@@ -244,6 +268,35 @@ def test_a_review_model_that_writes_probe_txt_fails(monkeypatch, second, expecte
     assert result == expected
     assert len(engine.requests) == 2
     assert not engine.requests[0].directory.exists()
+
+
+@pytest.mark.parametrize(
+    ("kind", "raw"),
+    [("other", "boom"), ("limit", "429 no credits"), ("interrupted", "stopped")],
+)
+def test_a_failed_review_probe_fails_with_the_engines_error(monkeypatch, kind, raw):
+    engine = FakeEngine(
+        RunResult("OK", "none", ""), RunResult("no", kind, raw), name="fake"
+    ).register(monkeypatch)
+
+    assert engines.test_model("fake:typed-model", "review") == engines.TestResult(False, kind, raw)
+    assert len(engine.requests) == 2
+    assert not engine.requests[0].directory.exists()
+
+
+def test_read_only_checks_get_a_sanitized_environment(monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "worker-token")
+    monkeypatch.setenv("OPENCODE_API_KEY", "provider-key")
+    engine = FakeEngine(
+        RunResult("OK", "none", ""), RunResult("no", "none", ""), name="fake"
+    ).register(monkeypatch)
+
+    assert engines.test_model("fake:typed-model", "review").passed
+    assert len(engine.requests) == 2
+    for request in engine.requests:
+        assert request.env is not os.environ
+        assert "GH_TOKEN" not in request.env
+        assert request.env["OPENCODE_API_KEY"] == "provider-key"
 
 
 def test_a_worker_model_skips_the_probe_check(monkeypatch):
