@@ -1,6 +1,8 @@
 import pytest
 from PySide6.QtWidgets import QApplication
 
+from gitkeeper.relay.engine import EngineStatus
+
 
 class MemoryCredentials:
     """Stands in for Windows Credential Manager, so UI tests never touch the real one."""
@@ -34,4 +36,5 @@ def credentials(monkeypatch):
 @pytest.fixture(autouse=True)
 def fake_detection(monkeypatch):
     """No UI test starts a real coding tool; a test can override this with its own engines."""
-    monkeypatch.setattr("gitkeeper.relay.engines.detect_all", lambda: {})
+    status = EngineStatus(True, "1.0.7", "")
+    monkeypatch.setattr("gitkeeper.relay.engines.detect_all", lambda: {"opencode": status})

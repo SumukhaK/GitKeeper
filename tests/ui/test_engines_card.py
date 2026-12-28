@@ -5,13 +5,14 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QObject, QPointF, QUrl, Slot
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtTest import QTest
+from test_qml_accessibility import click, find_control, open_settings, visual_children
 
 from gitkeeper.relay import engines, ladder
 from gitkeeper.relay.engine import EngineStatus
-from test_qml_accessibility import click, find_control, open_settings
 
-HINT = "The coding tools on this PC. Each uses its own sign-in, and GitKeeper never stores their keys."
+HINT = (
+    "The coding tools on this PC. Each uses its own sign-in, and GitKeeper never stores their keys."
+)
 ERROR = (
     "The installed CLI cannot be read: its configuration is damaged, its version command "
     "times out after a long wait, and its sign-in file is missing. Install it again to "
@@ -60,7 +61,7 @@ def card(monkeypatch, qtbot):
         ladder.save_tested_model(settings._store, entry, "review", "2.3.4", True)
     settings.changed.emit()
     qtbot.waitUntil(lambda: find_control(window, "settingsEngine6") is not None, timeout=5000)
-    QTest.qWait(20)
+    qtbot.wait(20)
     yield application, engine, window, settings
     engine.deleteLater()
 
@@ -82,11 +83,16 @@ def test_each_engine_shows_its_dot_line_and_at_most_one_button(card, index, line
     row = find_control(window, f"settingsEngine{index}")
     assert row.property("accessibleLabel") == f"{label}, {line}"
     assert find_control(window, f"settingsEngineLine{index}").property("text") == line
-    assert find_control(window, f"settingsEngineDot{index}").property("color").name() == DOTS[
-        status.state
-    ]
+    assert (
+        find_control(window, f"settingsEngineDot{index}").property("color").name()
+        == DOTS[status.state]
+    )
     how = find_control(window, f"settingsEngineHowTo{index}")
-    refresh = window.findChildren(QObject, "settingsRefreshCatalog")
+    refresh = [
+        i
+        for i in visual_children(window.contentItem())
+        if i.objectName() == "settingsRefreshCatalog"
+    ]
     assert len(refresh) == 1
     assert refresh[0].property("text") == "Refresh models"
     assert refresh[0].property("accessibleLabel") == "Refresh models, OpenCode"
@@ -116,13 +122,11 @@ def test_a_long_error_wraps_and_stays_inside_the_card(card):
     _, _, window, _ = card
     card_item = find_control(window, "settingsEnginesCard")
     line = find_control(window, "settingsEngineLine4")
-    assert line.height() > 30
-    assert line.mapToScene(QPointF(line.width(), 0)).x() <= card_item.mapToScene(
-        QPointF(card_item.width(), 0)
-    ).x()
-    assert line.mapToScene(QPointF(0, line.height())).y() <= card_item.mapToScene(
-        QPointF(0, card_item.height())
-    ).y()
+    right = line.mapToScene(QPointF(line.width(), 0)).x()
+    card_right = card_item.mapToScene(QPointF(card_item.width(), 0)).x()
+    bottom = line.mapToScene(QPointF(0, line.height())).y()
+    card_bottom = card_item.mapToScene(QPointF(0, card_item.height())).y()
+    assert line.height() > 30 and right <= card_right and bottom <= card_bottom
 
 
 def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
@@ -134,12 +138,6 @@ def test_check_again_rechecks_the_engines(card, monkeypatch, qtbot):
     assert check.property("text") == "Check again"
     assert check.mapToScene(QPointF(0, 0)).x() > heading.mapToScene(QPointF(0, 0)).x()
     calls = []
-
-    def detect_all():
-        calls.append(1)
-        return {}
-
-    monkeypatch.setattr(engines, "detect_all", detect_all)
+    monkeypatch.setattr(engines, "detect_all", lambda: calls.append(1) or {})
     click(window, "settingsCheckEngines")
-    qtbot.waitUntil(lambda: calls, timeout=5000)
-    settings.engines_thread.join(5)
+    qtbot.waitUntil(lambda: bool(calls), timeout=5000)

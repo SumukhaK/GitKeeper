@@ -23,6 +23,9 @@ ColumnLayout {
         onRemoveWanted: (index) => root.settingsViewModel.removeModel(ladder, index)
     }
 
+    EnginesCard {
+        settingsViewModel: root.settingsViewModel
+    }
     SignIns {
         Layout.fillWidth: true
         settingsViewModel: root.settingsViewModel
@@ -92,11 +95,6 @@ ColumnLayout {
                 root.settingsViewModel?.providers || t["settings.providersNone"])
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             color: theme.ink; font.family: theme.sans; font.pixelSize: 13
-        }
-        GkButton {
-            objectName: "settingsRefreshCatalog"
-            text: t["settings.refresh"]
-            onClicked: root.settingsViewModel.refreshCatalog()
         }
     }
     GridLayout {

@@ -198,9 +198,6 @@ def saved_catalog(store: RelayStore) -> Catalog | None:
     return Catalog(tuple(value))
 
 
-_TESTED_FIELDS = ("entry", "role", "engine_version", "tested_at", "ok")
-
-
 def save_tested_model(store, entry, role, version, ok, now=None) -> None:
     """Keep one record per entry and role; a new test replaces the old one."""
     records = [r for r in tested_models(store) if (r["entry"], r["role"]) != (entry, role)]
@@ -222,8 +219,14 @@ def tested_models(store: RelayStore) -> list[dict]:
         value = json.loads(store.get_setting("tested_models", ""))
     except ValueError:
         return []
+    strings = ("entry", "role", "engine_version", "tested_at")
     if not isinstance(value, list) or not all(
-        isinstance(r, dict) and all(field in r for field in _TESTED_FIELDS) for r in value
+        isinstance(r, dict)
+        and all(field in r for field in (*strings, "ok"))
+        and all(isinstance(r[field], str) for field in strings)
+        and isinstance(r["ok"], bool)
+        and r["role"] in ("review", "worker")
+        for r in value
     ):
         return []
     return value
