@@ -136,7 +136,7 @@ CONFIG = Config(
 )
 
 
-def run(env, runner, config=CONFIG, on_push=None, now=NOW):
+def run(env, runner, config=CONFIG, on_push=None, now=NOW, clock=None):
     return fix_once(
         env.actions,
         env.store,
@@ -148,6 +148,7 @@ def run(env, runner, config=CONFIG, on_push=None, now=NOW):
         engine=ArgvEngine(runner or run_opencode),
         now=now,
         **({} if on_push is None else {"on_push": on_push}),
+        **({} if clock is None else {"clock": clock}),
     )
 
 
@@ -840,3 +841,37 @@ def test_the_no_push_gate_agrees_with_the_poller_for_every_conclusion(
     assert run(env, second) == (waiting or "blocked: worker_no_progress")
     assert len(second.calls) == (0 if waiting else 1)
     assert env.store.get(REPO, 18).blocked_reason == (None if waiting else "worker_no_progress")
+
+
+@pytest.mark.parametrize(
+    ("checks", "status"),
+    [
+        ((C.success,), PASSED_LINE),
+        ((C.action_required,), RUNNING_LINE),
+        ((C.failure,), None),
+    ],
+    ids=["checks-passed", "checks-running", "checks-still-failing"],
+)
+def test_a_no_model_run_rereads_the_checks_before_finalizing(env, checks, status):
+    ci_failed(env)
+    env.store.rest_model(FLASH, NOW)
+    env.store.rest_model(PRO, NOW)
+    woken = []
+
+    def clock():
+        env.github.checks = checks
+        return NOW - timedelta(minutes=1)
+
+    result = run(env, FakeRunner(), on_push=lambda: woken.append("wake"), clock=clock)
+
+    assert env.github.check_calls == [HEAD, HEAD, HEAD]
+    if status is None:
+        assert result.startswith("waiting: all worker models resting")
+        assert no_push_events(env) == [f"{HEAD} ci_failed"]
+        assert woken == []
+    else:
+        assert result == status
+        assert no_push_events(env) == []
+        assert woken == ["wake"]
+    assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.ci_failed
