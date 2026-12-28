@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from functools import partial
 
 from gitkeeper.relay import ladder, live_steps
+from gitkeeper.relay.check_outcome import check_outcome
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine
@@ -38,6 +39,29 @@ def _size_cap(output: str) -> str:
 def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
     """True when this head and phase already had a run without a push since the last Reset."""
     return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
+
+
+def _checks_outcome(actions, github, repository: str, number: int, head_sha: str) -> str:
+    """The poller's outcome for the required checks of one commit now."""
+    required = tuple(actions.required_checks[repository])
+    state = github.get_check_state(repository, number, head_sha, required)
+    return check_outcome(state)
+
+
+def _waiting_for_checks(outcome: str) -> str:
+    if outcome == "passed":
+        return "waiting for GitKeeper to read the passing checks"
+    return "waiting for the checks to finish"
+
+
+def _checks_waiting(actions, github, record) -> str:
+    """The waiting line when a failing-check fix is no longer needed, "" when it is."""
+    if record.phase is not Phase.ci_failed:
+        return ""
+    outcome = _checks_outcome(actions, github, record.repository, record.number, record.head_sha)
+    if outcome not in ("passed", "pending"):
+        return ""
+    return _waiting_for_checks(outcome)
 
 
 def _without_a_push(
@@ -117,6 +141,9 @@ def _fix_once(
         return ladder.waiting("worker", store, models, now)
 
     record = store.get(repository, number)
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        return waiting
     prompt = _prompt(actions, record)
     pr = github.get_pr_details(repository, number)
     if pr.head_sha != record.head_sha:
@@ -162,6 +189,10 @@ def _fix_once(
     if model is None:
         if failure:
             return _no_result(store, repository, number, failure, at)
+        waiting = _checks_waiting(actions, github, record)
+        if waiting:
+            wake_poller()
+            return waiting
         detail = f"{pr.head_sha} {record.phase.value}"
         blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)
@@ -180,4 +211,8 @@ def _fix_once(
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"
 
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        wake_poller()
+        return waiting
     return _without_a_push(actions, store, github, record, model, output, at, report)

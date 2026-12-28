@@ -230,7 +230,7 @@ class RelayActions:
                 failure_excerpt(self.github.get_job_log(repository, int(result.check_run_id))),
             )
             for result in checks.results
-            if result.conclusion is CheckConclusion.failure
+            if result.conclusion in _RERUNNABLE
         )
         return ci_fix_prompt(
             pr_number=pr_number,
