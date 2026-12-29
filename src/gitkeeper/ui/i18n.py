@@ -229,8 +229,17 @@ _ENGLISH = {
     "settings.addModel.reviewOnly": (
         "{label} can only review for now, so it can't go into Build and fix."
     ),
-    "settings.addModel.addReview": "Add to review ladder",
-    "settings.addModel.addWorker": "Add to worker ladder",
+    "settings.addModel.add": "Add to {list}",
+    "settings.addModel.choose": "Choose a model",
+    "settings.addModel.testing": "Testing…",
+    "settings.addModel.instead": "Use it for Review",
+    "settings.addModel.reviewTag": "Review only",
+    "settings.addModel.testHint": (
+        "Type the name {label} uses for the model. One short test, then you can add it."
+    ),
+    "settings.addModel.empty": (
+        "OpenCode has no models yet. Sign in to a provider, then press Refresh models."
+    ),
     "settings.engines": "Engines",
     "settings.enginesHint": (
         "The coding tools on this PC. Each uses its own sign-in, and GitKeeper never "
@@ -900,8 +909,17 @@ _SPANISH = {
     "settings.addModel.reviewOnly": (
         "Por ahora, {label} solo puede revisar, así que no puede añadirse a «Construir y arreglar»."
     ),
-    "settings.addModel.addReview": "Añadir a la escalera de revisión",
-    "settings.addModel.addWorker": "Añadir a la escalera de trabajo",
+    "settings.addModel.add": "Añadir a «{list}»",
+    "settings.addModel.choose": "Elige un modelo",
+    "settings.addModel.testing": "Probando…",
+    "settings.addModel.instead": "Usarlo para Revisión",
+    "settings.addModel.reviewTag": "Solo revisión",
+    "settings.addModel.testHint": (
+        "Escribe el nombre que {label} da al modelo. Una prueba corta y podrás añadirlo."
+    ),
+    "settings.addModel.empty": (
+        "OpenCode aún no tiene modelos. Inicia sesión y pulsa Actualizar modelos."
+    ),
     "settings.engines": "Motores",
     "settings.enginesHint": "Cada herramienta usa su propia sesión; GitKeeper no guarda claves.",
     "settings.engineMissing": "No instalado",
@@ -1597,8 +1615,17 @@ _FRENCH = {
         "Pour l'instant, {label} peut seulement relire ; il ne peut pas être ajouté "
         "à « Construire et corriger »."
     ),
-    "settings.addModel.addReview": "Ajouter à l'échelle de revue",
-    "settings.addModel.addWorker": "Ajouter à l'échelle de travail",
+    "settings.addModel.add": "Ajouter à « {list} »",
+    "settings.addModel.choose": "Choisir un modèle",
+    "settings.addModel.testing": "Test en cours…",
+    "settings.addModel.instead": "L'utiliser pour Revue",
+    "settings.addModel.reviewTag": "Revue seulement",
+    "settings.addModel.testHint": (
+        "Saisissez le nom du modèle dans {label}. Un court test, puis vous pourrez l'ajouter."
+    ),
+    "settings.addModel.empty": (
+        "OpenCode n'a pas de modèles. Connectez-vous, puis Actualiser les modèles."
+    ),
     "settings.engines": "Moteurs",
     "settings.enginesHint": "Chaque outil a sa connexion; GitKeeper ne stocke jamais ses clés.",
     "settings.engineMissing": "Non installé",
@@ -2300,8 +2327,17 @@ _GERMAN = {
     "settings.addModel.reviewOnly": (
         "{label} kann vorerst nur reviewen und passt deshalb nicht in „Bauen und beheben“."
     ),
-    "settings.addModel.addReview": "Zur Review-Leiter hinzufügen",
-    "settings.addModel.addWorker": "Zur Arbeitsleiter hinzufügen",
+    "settings.addModel.add": "Zu „{list}“ hinzufügen",
+    "settings.addModel.choose": "Modell wählen",
+    "settings.addModel.testing": "Test läuft…",
+    "settings.addModel.instead": "Für Review verwenden",
+    "settings.addModel.reviewTag": "Nur Review",
+    "settings.addModel.testHint": (
+        "Gib den Namen ein, den {label} nutzt. Nach einem kurzen Test kannst du es hinzufügen."
+    ),
+    "settings.addModel.empty": (
+        "OpenCode hat noch keine Modelle. Melde dich an, dann Modelle aktualisieren."
+    ),
     "settings.engines": "Code-Tools",
     "settings.enginesHint": "Jedes Tool hat seine Anmeldung; GitKeeper speichert keine Schlüssel.",
     "settings.engineMissing": "Nicht installiert",
@@ -2979,8 +3015,13 @@ _CHINESE = {
     "settings.addModel.reviewWrite": "审查模式拒绝了写入",
     "settings.addModel.testedWith": "已用 {label} {version} 测试",
     "settings.addModel.reviewOnly": "{label} 目前只能审查，因此不能加入“构建和修复”。",
-    "settings.addModel.addReview": "添加到审查阶梯",
-    "settings.addModel.addWorker": "添加到工作阶梯",
+    "settings.addModel.add": "添加到“{list}”",
+    "settings.addModel.choose": "选择模型",
+    "settings.addModel.testing": "正在测试…",
+    "settings.addModel.instead": "改用于审查",
+    "settings.addModel.reviewTag": "仅审查",
+    "settings.addModel.testHint": "输入 {label} 使用的模型名称。通过一次简短测试后即可添加。",
+    "settings.addModel.empty": "OpenCode 还没有模型。请先登录提供商，然后点击“刷新模型”。",
     "settings.engines": "引擎",
     "settings.enginesHint": (
         "此电脑上的编程工具。每个工具使用自己的登录方式，GitKeeper 从不保存它们的密钥。"

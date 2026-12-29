@@ -142,21 +142,15 @@ Rectangle {
         }
     }
 
-    Dialog {
-        id: signOutDialog; objectName: "settingsSignOutDialog"; modal: true; standardButtons: Dialog.NoButton; title: t["settings.signOutTitle"]; width: 420
-        parent: Overlay.overlay; anchors.centerIn: parent
-        palette.window: theme.surface; palette.windowText: theme.text
-        palette.text: theme.text; palette.button: theme.raised
-        palette.buttonText: theme.text; palette.mid: theme.buttonLine
-        palette.highlight: theme.accent; palette.highlightedText: theme.accentInk
+    GkDialog {
+        id: signOutDialog; objectName: "settingsSignOutDialog"; title: t["settings.signOutTitle"]
         contentItem: Text {
             objectName: "settingsSignOutWarning"; Accessible.name: text; textFormat: Text.PlainText; wrapMode: Text.Wrap
-            text: t["settings.signOutWarning"]; color: theme.text; font.pixelSize: 12
+            text: t["settings.signOutWarning"]; color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
         }
-        footer: RowLayout {
-            spacing: 8; Item { Layout.fillWidth: true }
-            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; tone: "ghost"; compact: true; onClicked: signOutDialog.close() }
-            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; tone: "danger"; compact: true; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
-        }
+        actions: [
+            GkButton { objectName: "settingsSignOutCancel"; text: t["reviews.cancel"]; tone: "secondary"; onClicked: signOutDialog.close() },
+            GkButton { objectName: "settingsSignOutConfirm"; text: t["settings.signOut"]; tone: "danger"; onClicked: { if (root.settingsViewModel) root.settingsViewModel.signOut(); signOutDialog.close() } }
+        ]
     }
 }

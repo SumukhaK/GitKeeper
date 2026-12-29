@@ -94,23 +94,18 @@ Rectangle {
             objectName: "diagnosticsClearDialog"
             title: t["settings.diagnostics.clearTitle"]
             contentItem: Hint { text: t["settings.diagnostics.clearWarning"] }
-            footer: Control {
-                padding: theme.space12
-                contentItem: RowLayout {
-                    spacing: theme.space8
-                    Item { Layout.fillWidth: true }
-                    GkButton {
-                        objectName: "diagnosticsClearCancel"; text: t["reviews.cancel"]; tone: "ghost"
-                        Accessible.name: text
-                        onClicked: clearDialog.close()
-                    }
-                    GkButton {
-                        objectName: "diagnosticsClearConfirm"; text: t["settings.diagnostics.clear"]
-                        tone: "danger"; Accessible.name: text
-                        onClicked: { clearDialog.close(); root.settingsViewModel.clearDiagnostics() }
-                    }
+            actions: [
+                GkButton {
+                    objectName: "diagnosticsClearCancel"; text: t["reviews.cancel"]; tone: "secondary"
+                    Accessible.name: text
+                    onClicked: clearDialog.close()
+                },
+                GkButton {
+                    objectName: "diagnosticsClearConfirm"; text: t["settings.diagnostics.clear"]
+                    tone: "danger"; Accessible.name: text
+                    onClicked: { clearDialog.close(); root.settingsViewModel.clearDiagnostics() }
                 }
-            }
+            ]
         }
     }
 }
