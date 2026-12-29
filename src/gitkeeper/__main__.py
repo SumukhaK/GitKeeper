@@ -484,7 +484,7 @@ def compose(
         translator,
         actions={
             "start": lambda *_: home.start(),
-            "sign_in": lambda *_: home.openTerminal(),
+            "sign_in": lambda *_: home.signInToGithub(),
             "reset": reviews.reset,
         },
         reads_async=reviews_async,
