@@ -5,6 +5,7 @@ import pytest
 
 from gitkeeper.relay import engines
 from gitkeeper.relay.engine import EngineStatus, Run
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.sarvam_code import SarvamCodeEngine
 from tests.relay.test_cli_engine import completed, stub_process
 
@@ -76,6 +77,11 @@ def test_a_review_is_read_only():
         for item in ended
         if item["type"] in ("file_change", "command_execution")
     ] == [("file_change", "failed")] * 2 + [("command_execution", "declined")]
+
+
+def test_only_sarvam_code_is_kept_out_of_build_and_fix():
+    assert SarvamCodeEngine().review_only is True
+    assert OpenCodeEngine().review_only is False
 
 
 def test_the_prompt_holds_the_message_and_the_packet(monkeypatch, tmp_path):
