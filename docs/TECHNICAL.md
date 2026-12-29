@@ -401,6 +401,9 @@ kills the process tree on its own thread. The run returns `interrupted`, which c
 no failure event, no comment, no next model and no resting model. The PR keeps its phase, rounds
 and CI attempts, so Start runs the same review or fix again.
 
+**Test** in Add model is a run by hand (`Run.by_hand`): it starts after Stop too. Pressing Stop while
+it runs ends it, and that saves no test result.
+
 ### Engines
 
 An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-own-provider.md), Part 2).

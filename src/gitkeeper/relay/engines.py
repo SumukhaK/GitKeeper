@@ -82,6 +82,7 @@ def test_model(entry: str, role: str) -> TestResult:
                 read_only=True,
                 timeout_s=_TEST_TIMEOUT_S,
                 env=env,
+                by_hand=True,
             )
         )
         if not reply.text.strip():
@@ -95,6 +96,7 @@ def test_model(entry: str, role: str) -> TestResult:
                     read_only=True,
                     timeout_s=_TEST_TIMEOUT_S,
                     env=env,
+                    by_hand=True,
                 )
             )
             if probe.error_kind != "none":

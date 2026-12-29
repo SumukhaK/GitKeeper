@@ -55,7 +55,7 @@ class CliEngine:
         return None
 
     def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
-        return run_model(partial(self._run, request, on_step))
+        return run_model(partial(self._run, request, on_step), by_hand=request.by_hand)
 
     def _run(
         self, request: Run, on_step: Callable[[str], None] | None, cut: threading.Event
