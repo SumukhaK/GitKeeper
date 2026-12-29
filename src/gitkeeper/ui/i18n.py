@@ -234,12 +234,8 @@ _ENGLISH = {
     "settings.addModel.testing": "Testing…",
     "settings.addModel.instead": "Use it for Review",
     "settings.addModel.reviewTag": "Review only",
-    "settings.addModel.testHint": (
-        "Type the name {label} uses for the model. One short test, then you can add it."
-    ),
-    "settings.addModel.empty": (
-        "OpenCode has no models yet. Sign in to a provider, then press Refresh models."
-    ),
+    "settings.addModel.testHint": "Type {label}'s name for the model, then test it once.",
+    "settings.addModel.empty": "OpenCode has no models yet. Sign in, then Refresh models.",
     "settings.engines": "Engines",
     "settings.enginesHint": (
         "The coding tools on this PC. Each uses its own sign-in, and GitKeeper never "
@@ -914,12 +910,8 @@ _SPANISH = {
     "settings.addModel.testing": "Probando…",
     "settings.addModel.instead": "Usarlo para Revisión",
     "settings.addModel.reviewTag": "Solo revisión",
-    "settings.addModel.testHint": (
-        "Escribe el nombre que {label} da al modelo. Una prueba corta y podrás añadirlo."
-    ),
-    "settings.addModel.empty": (
-        "OpenCode aún no tiene modelos. Inicia sesión y pulsa Actualizar modelos."
-    ),
+    "settings.addModel.testHint": "Escribe cómo lo llama {label} y pruébalo una vez.",
+    "settings.addModel.empty": "Sin modelos de OpenCode. Inicia sesión y usa Actualizar modelos.",
     "settings.engines": "Motores",
     "settings.enginesHint": "Cada herramienta usa su propia sesión; GitKeeper no guarda claves.",
     "settings.engineMissing": "No instalado",
@@ -1620,12 +1612,8 @@ _FRENCH = {
     "settings.addModel.testing": "Test en cours…",
     "settings.addModel.instead": "L'utiliser pour Revue",
     "settings.addModel.reviewTag": "Revue seulement",
-    "settings.addModel.testHint": (
-        "Saisissez le nom du modèle dans {label}. Un court test, puis vous pourrez l'ajouter."
-    ),
-    "settings.addModel.empty": (
-        "OpenCode n'a pas de modèles. Connectez-vous, puis Actualiser les modèles."
-    ),
+    "settings.addModel.testHint": "Saisissez son nom dans {label}, puis testez-le une fois.",
+    "settings.addModel.empty": "OpenCode n'a pas de modèles. Connectez-vous, puis actualisez.",
     "settings.engines": "Moteurs",
     "settings.enginesHint": "Chaque outil a sa connexion; GitKeeper ne stocke jamais ses clés.",
     "settings.engineMissing": "Non installé",
@@ -2332,12 +2320,8 @@ _GERMAN = {
     "settings.addModel.testing": "Test läuft…",
     "settings.addModel.instead": "Für Review verwenden",
     "settings.addModel.reviewTag": "Nur Review",
-    "settings.addModel.testHint": (
-        "Gib den Namen ein, den {label} nutzt. Nach einem kurzen Test kannst du es hinzufügen."
-    ),
-    "settings.addModel.empty": (
-        "OpenCode hat noch keine Modelle. Melde dich an, dann Modelle aktualisieren."
-    ),
+    "settings.addModel.testHint": "Gib den Namen aus {label} ein und teste ihn einmal.",
+    "settings.addModel.empty": "OpenCode hat keine Modelle. Anmelden, dann Modelle aktualisieren.",
     "settings.engines": "Code-Tools",
     "settings.enginesHint": "Jedes Tool hat seine Anmeldung; GitKeeper speichert keine Schlüssel.",
     "settings.engineMissing": "Nicht installiert",
@@ -3020,8 +3004,8 @@ _CHINESE = {
     "settings.addModel.testing": "正在测试…",
     "settings.addModel.instead": "改用于审查",
     "settings.addModel.reviewTag": "仅审查",
-    "settings.addModel.testHint": "输入 {label} 使用的模型名称。通过一次简短测试后即可添加。",
-    "settings.addModel.empty": "OpenCode 还没有模型。请先登录提供商，然后点击“刷新模型”。",
+    "settings.addModel.testHint": "输入 {label} 使用的模型名称，再测试一次即可添加。",
+    "settings.addModel.empty": "OpenCode 还没有模型。请先登录，然后刷新模型。",
     "settings.engines": "引擎",
     "settings.enginesHint": (
         "此电脑上的编程工具。每个工具使用自己的登录方式，GitKeeper 从不保存它们的密钥。"

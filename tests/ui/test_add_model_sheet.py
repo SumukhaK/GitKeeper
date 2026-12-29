@@ -252,13 +252,13 @@ def test_a_review_only_engine_takes_no_model_for_build_and_fix(sheet, qtbot, mon
     assert (instead.property("visible"), instead.property("text")) == (True, "Use it for Review")
     click(window, "addModelSheetInstead")
     assert dialog.property("role") == "review"
-    assert reason.property("text").startswith("Type the name Gemini CLI uses")
+    assert reason.property("text").startswith("Type Gemini CLI's name")
     assert (add.property("visible"), add.property("text")) == (True, "Add to Review")
     assert window.activeFocusItem().objectName() == "addModelSheetName"
     dialog.setProperty("role", "worker")
     click(window, "addModelSheetEngine1")
     assert instead.property("visible") is False
-    assert reason.property("text").startswith("Type the name Sarvam Code uses")
+    assert reason.property("text").startswith("Type Sarvam Code's name")
     assert [fc(window, name).property("visible") for name in parts] == [True, True]
     dialog.close()
 
