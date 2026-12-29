@@ -13,8 +13,14 @@ Item {
     property real phase: 0
     property real eyelid: 1
     property real earAngle: 0
-    readonly property var gait: Gait.gaits[pose]
-    readonly property real crouch: pose === "run" ? 4 : 0
+    readonly property var poses: ["walk", "run", "jump", "stretch", "sit", "perch", "yawn", "sleep"]
+    readonly property string effectivePose: poses.indexOf(pose) < 0 ? "sit" : pose
+    readonly property bool gaitPose: effectivePose === "walk" || effectivePose === "run"
+    readonly property bool jumping: effectivePose === "jump"
+    readonly property bool stretching: effectivePose === "stretch"
+    readonly property bool standing: gaitPose || jumping || stretching
+    readonly property var gait: Gait.gaits[effectivePose] || Gait.gaits.walk
+    readonly property real crouch: effectivePose === "run" ? 4 : 0
     readonly property bool animating: motionEnabled && active && visible
         && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
     implicitWidth: 96; implicitHeight: 86
@@ -24,10 +30,13 @@ Item {
         id: ink
         property string d
         property color ink: "#E8894A"
+        property color stroke: "transparent"
+        property real strokeWidth: 1
         width: 96; height: 86
         preferredRendererType: Shape.GeometryRenderer
         ShapePath {
-            fillColor: ink.ink; strokeColor: "transparent"
+            fillColor: ink.ink; strokeColor: ink.stroke; strokeWidth: ink.strokeWidth
+            capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
             PathSvg { path: ink.d }
         }
     }
@@ -52,24 +61,27 @@ Item {
         property real hipX: 0; property real hipY: 0
         property int bend: 1
         property color ink: "#E8894A"
+        property bool fixed: false
+        property real fixedHip: 0; property real fixedKnee: 0; property real fixedPaw: 0
         readonly property var foot: Gait.paw(root.phase + phaseOffset,
             root.gait.stride, root.gait.lift, root.gait.duty)
         readonly property real pawX: foot.x
         readonly property real pawY: 77 - hipY - root.crouch + foot.y
         readonly property real pawDistance: Math.sqrt(pawX * pawX + pawY * pawY)
         readonly property var angles: Gait.joints(0, 0, pawX, pawY, bend)
-        x: hipX; y: hipY + root.crouch; rotation: angles.hip
+        x: hipX; y: hipY + root.crouch; rotation: fixed ? fixedHip : angles.hip
+        Oval { cx: 0; cy: -1; rx: leg.hipX === 27 ? 6.5 : 4.6; ry: 5; ink: leg.ink }
         Ink {
             ink: leg.ink
             d: leg.hipX === 27 ? "M-6.5-5C-8 4-3.6 9-2.4 13.0L2.6 13.0C5.4 8 7.4 1 5.5-5Z"
                 : "M-4.6-5C-4.8 4-2.8 9-2.3 13.0L2.3 13.0C3.4 8 4.8 3 4.4-5Z"
         }
         Item {
-            y: 12; rotation: leg.angles.knee
+            y: 12; rotation: leg.fixed ? leg.fixedKnee : leg.angles.knee
             Ink { ink: leg.ink; d: "M-2.5-1.5L-1.8 12.5L1.8 12.5L2.5-1.5Z" }
             Ink { ink: "#5A3B2C"; d: "M-2.1 5L-1.8 12.5L1.8 12.5L2.1 5Z" }
             Item {
-                y: 12.5; rotation: -leg.angles.hip - leg.angles.knee
+                y: 12.5; rotation: leg.fixed ? leg.fixedPaw : -leg.angles.hip - leg.angles.knee
                 Ink { ink: "#5A3B2C"; d: "M-2.6-1.4C-2.8 2.4-1 2.4 1.4 2.4L5 2.4C6.2 1 4.6-.8 2-1.6Z" }
             }
         }
@@ -79,14 +91,79 @@ Item {
         property int segment: 0
         property real cx: -5.5; property real rx: 8.5; property real ry: 8
         property bool tip: false
-        rotation: Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2)
-            * (root.pose === "run" ? 7 : 5)
+        rotation: (root.jumping ? -3 : root.stretching ? 9 : 0) + (root.gaitPose
+            ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5) : 0)
         Oval { visible: !tail.tip; cx: tail.cx; rx: tail.rx; ry: tail.ry; ink: tail.segment >= 4 ? "#F6E3C5" : "#E8894A" }
         Ink { visible: tail.tip; ink: "#F6E3C5"; d: "M2-5.6C-5-5.6-12-3-17 1-11 4-4 5.4 2 5.2Z" }
     }
+    component Head: Item {
+        id: head
+        property bool yawning: false
+        property bool sleeping: false
+        Ink { ink: "#CF7238"; d: "M3-14L1-29Q8-27 12.5-17Z" }
+        Ink {
+            d: head.yawning ? "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L36 1.4 18 3.4C18 7 17 9 15 10 10 12 0 13-8 6Z"
+                : "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L37-1.6Q39 .6 36.4 2.6C30 6 25 8 19 9.5 10 12 0 13-8 6Z"
+        }
+        Ink { visible: head.yawning; ink: "#7A2E2A"; d: "M15 3L35 1L31 13L17 9Z" }
+        Item {
+            visible: head.yawning
+            transform: Rotation { origin.x: 12; origin.y: 4; angle: 25 }
+            Ink { ink: "#F6E3C5"; d: "M11 3.4C18 5 25 4.4 32 3.4 33.6 5 32 6.6 29 7.2 22 10 10 12.4-1 10 5 9 9 7 11 3.4Z" }
+        }
+        Ink { visible: head.yawning; d: "M20-1.2L37-1.2Q38.4 .4 36.6 1.6L17 3.4Z" }
+        Ink {
+            visible: !head.yawning; ink: "#F6E3C5"
+            d: "M22-.5L37-.8Q38.6 1 36.2 2.6C30 6 25 8 19 9.5 12 11.4 5 12.2-1 10 8 9 15 5 22-.5Z"
+        }
+        Oval { cx: 36.8; cy: -0.6; rx: 2.3; ry: 2.3; ink: "#3A2A22" }
+        Item {
+            transform: Rotation { origin.x: -4; origin.y: -12; angle: root.earAngle }
+            Ink { d: "M-4-12L-7.5-30Q2-27 7-15.5Z" }
+            Ink { ink: "#F6E3C5"; d: "M-2.6-14.5L-5-25.5Q1-23 4-15.5Z" }
+        }
+        Oval {
+            visible: !head.yawning && !head.sleeping
+            cx: 16.9; cy: -6.5; rx: 2.3; ry: 2.9; ink: "#3A2A22"
+            transform: Scale { origin.x: 16.9; origin.y: -6.5; yScale: root.eyelid }
+        }
+        Ink {
+            visible: head.yawning || head.sleeping; ink: "transparent"; stroke: "#3A2A22"; strokeWidth: 1.6
+            d: "M13.6-6Q17-3.6 20-6.4"
+        }
+        Item {
+            visible: head.yawning; x: -22; y: -40
+            transform: Rotation { origin.x: 56; origin.y: 45; angle: 6 }
+            Ink { ink: "#E4633F"; d: "M56 45c7-9 16-9 21-14-1 6 4 7 10 5-4 4-3 7 4 9-8 1-8 4-5 9-6-3-10-1-11 4-4-6-12-6-19-13z" }
+            Ink { ink: "#F2B544"; d: "M58 45c6-5 11-5 16-8 0 4 3 5 6 4-2 3-1 4 2 5-5 1-5 3-4 5-4-2-6-1-7 2-3-4-8-4-13-8z" }
+            Ink { ink: "#FBE9B0"; d: "M59 45c4-2 7-3 10-4 0 3 2 3 4 3-2 2-2 3-1 4-4-1-9 0-13-3z" }
+        }
+    }
+    component SittingBody: Item {
+        Ink { d: "M27 70C20 54 33 42 46 35 55 30 66 34 67 43 68 54 64.6 62 64 76.6L56.4 76.6C56 70 55 66 52.6 64 51 72 46 77 40 77L33 77C29 77 28 74 27 70Z" }
+        Ink { ink: "#F6E3C5"; d: "M66 41C71.5 50 68 62 62.4 66 57 60 56 50 66 41Z" }
+        Ink { ink: "transparent"; stroke: "#CF7238"; strokeWidth: 1.5; d: "M33 60C38 52 49 54 51 63" }
+        Ink { ink: "#5A3B2C"; d: "M56.7 69.5L64.2 69.5 64 75C67 75 68.6 76 68.4 77.4L56.6 77.4Z" }
+        Ink { ink: "#5A3B2C"; d: "M37 74C43 73 49 73.4 53 75.4 54.2 76.2 54 77.4 53 77.4L36 77.4C35 76 35.6 74.6 37 74Z" }
+    }
+    component HangingPart: Item {
+        id: part
+        property real radius: 8
+        property color ink: "#E8894A"
+        readonly property real ry: Math.min(radius, 5)
+        Ink {
+            ink: part.ink
+            d: "M0-1.5A" + part.radius + " " + part.ry + " 0 0 1 " + part.radius + " " + (-1.5 + part.ry)
+                + "L" + part.radius + " " + (8.5 - part.ry)
+                + "A" + part.radius + " " + part.ry + " 0 0 1 0 8.5"
+                + "A" + part.radius + " " + part.ry + " 0 0 1 " + (-part.radius) + " " + (8.5 - part.ry)
+                + "L" + (-part.radius) + " " + (-1.5 + part.ry)
+                + "A" + part.radius + " " + part.ry + " 0 0 1 0-1.5Z"
+        }
+    }
 
     NumberAnimation on phase {
-        running: root.animating && root.moving
+        running: root.animating && root.moving && root.gaitPose
         loops: Animation.Infinite; from: 0; to: 1
         duration: root.gait.duration * 1000; easing.type: Easing.Linear
     }
@@ -111,48 +188,90 @@ Item {
     Item {
         width: 96; height: 86
         transform: Scale { objectName: "kitsuneMirror"; origin.x: 48; xScale: root.facing }
-        Oval { cx: 46; cy: 79.5; rx: 32; ry: 2.2; ink: "#241A14" }
-        Leg { objectName: "kitsuneLeg2"; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238" }
-        Leg { objectName: "kitsuneLeg3"; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238" }
+        Oval { visible: root.effectivePose !== "perch" && root.effectivePose !== "yawn"; cx: 46; cy: 79.5; rx: 32; ry: 2.2; ink: "#241A14" }
+        Leg {
+            objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
+            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 48 : 4; fixedKnee: root.jumping ? -18 : -10; fixedPaw: root.jumping ? 10 : 0
+        }
+        Leg {
+            objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238"
+            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -52 : -58; fixedKnee: root.jumping ? 22 : 12; fixedPaw: root.jumping ? 20 : 44
+        }
         Item {
-            y: root.crouch
-            TailPart {
-                objectName: "kitsuneTail0"; x: 27; y: 47; cx: -5; rx: 8; ry: 4.2
-                transform: Scale { xScale: 0.42 }
+            visible: root.standing || root.effectivePose === "sit"
+            y: root.crouch + (root.jumping ? -3 : root.stretching ? 3 : 0)
+            transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? -13 : root.stretching ? 11 : 0 }
+            Item {
+                x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
+                rotation: root.effectivePose === "sit" ? 4 : 9
                 TailPart {
-                    objectName: "kitsuneTail1"; x: -7.4; y: 0.6; segment: 1; ry: 6.4
+                    objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
                     TailPart {
-                        objectName: "kitsuneTail2"; x: -8.4; y: 0.6; segment: 2
+                        objectName: "kitsuneTail1"; x: -7.4; y: 0.6; segment: 1; ry: 6.4
                         TailPart {
-                            objectName: "kitsuneTail3"; x: -8.4; y: 0.6; segment: 3; ry: 8.4
+                            objectName: "kitsuneTail2"; x: -8.4; y: 0.6; segment: 2
                             TailPart {
-                                objectName: "kitsuneTail4"; x: -8.4; y: -0.6; segment: 4; cx: -5.25; rx: 8.25; ry: 7
-                                TailPart { objectName: "kitsuneTail5"; x: -7.9; y: -0.6; segment: 5; tip: true }
+                                objectName: "kitsuneTail3"; x: -8.4; y: 0.6; segment: 3; ry: 8.4
+                                TailPart {
+                                    objectName: "kitsuneTail4"; x: -8.4; y: -0.6; segment: 4; cx: -5.25; rx: 8.25; ry: 7
+                                    TailPart { objectName: "kitsuneTail5"; x: -7.9; y: -0.6; segment: 5; tip: true }
+                                }
                             }
                         }
                     }
                 }
             }
-            Ink { d: "M20 47C22 38 34 38.5 44 39.5 54 40 62 36 70 38 76 42 74 54 68 59.5 60 64 52 60.5 44 59 35 58.5 28 63 22 59 18 56 18.6 51 20 47Z" }
-            Ink { ink: "#F6E3C5"; d: "M70 44C75 50 72 58 66.5 60.5 60 63.5 53 61 46 59.4 56 59 64 54 70 44Z" }
-            Item {
-                x: 55; y: 42
-                Ink { ink: "#CF7238"; d: "M3-14L1-29Q8-27 12.5-17Z" }
-                Ink { d: "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L37-1.6Q39 .6 36.4 2.6C30 6 25 8 19 9.5 10 12 0 13-8 6Z" }
-                Ink { ink: "#F6E3C5"; d: "M22-.5L37-.8Q38.6 1 36.2 2.6C30 6 25 8 19 9.5 12 11.4 5 12.2-1 10 8 9 15 5 22-.5Z" }
-                Oval { cx: 36.8; cy: -0.6; rx: 2.3; ry: 2.3; ink: "#3A2A22" }
-                Item {
-                    transform: Rotation { origin.x: -4; origin.y: -12; angle: root.earAngle }
-                    Ink { d: "M-4-12L-7.5-30Q2-27 7-15.5Z" }
-                    Ink { ink: "#F6E3C5"; d: "M-2.6-14.5L-5-25.5Q1-23 4-15.5Z" }
-                }
-                Oval {
-                    cx: 16.9; cy: -6.5; rx: 2.3; ry: 2.9; ink: "#3A2A22"
-                    transform: Scale { origin.x: 16.9; origin.y: -6.5; yScale: root.eyelid }
-                }
+            Ink { visible: root.standing; d: "M20 47C22 38 34 38.5 44 39.5 54 40 62 36 70 38 76 42 74 54 68 59.5 60 64 52 60.5 44 59 35 58.5 28 63 22 59 18 56 18.6 51 20 47Z" }
+            Ink { visible: root.standing; ink: "#F6E3C5"; d: "M70 44C75 50 72 58 66.5 60.5 60 63.5 53 61 46 59.4 56 59 64 54 70 44Z" }
+            Head {
+                visible: root.standing; x: 55; y: 42
+                transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? 9 : root.stretching ? -16 : 0 }
             }
         }
-        Leg { objectName: "kitsuneLeg0"; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0] }
-        Leg { objectName: "kitsuneLeg1"; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[1]; bend: -1 }
+        Leg {
+            objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
+            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 58 : 12; fixedKnee: root.jumping ? -22 : -14; fixedPaw: root.jumping ? 10 : -6
+        }
+        Leg {
+            objectName: "kitsuneLeg1"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[1]; bend: -1
+            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -64 : -66; fixedKnee: root.jumping ? 20 : 14; fixedPaw: root.jumping ? 20 : 50
+        }
+        Item {
+            visible: root.effectivePose === "sit"
+            SittingBody {}
+            Head { x: 56; y: 36 }
+        }
+        Item {
+            visible: root.effectivePose === "perch" || root.effectivePose === "yawn"
+            Item {
+                x: 31; y: 72
+                HangingPart {
+                    radius: 4.5
+                    HangingPart { y: 6.6; radius: 6
+                        HangingPart { y: 6.6; radius: 7.25
+                            HangingPart { y: 6.6; radius: 8
+                                HangingPart { y: 6.6; radius: 8
+                                    HangingPart { y: 6.6; radius: 7.25
+                                        HangingPart { y: 6.6; radius: 6; ink: "#F6E3C5"
+                                            HangingPart { y: 6.6; radius: 3.75; ink: "#F6E3C5" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            SittingBody {}
+            Head { x: 56; y: 36; yawning: root.effectivePose === "yawn"; rotation: root.effectivePose === "yawn" ? -18 : 0 }
+        }
+        Item {
+            visible: root.effectivePose === "sleep"
+            Ink { d: "M18 70C16 56 32 49 50 50 68 51 80 59 78 70 77 77 66 78 48 78 30 78 19 77 18 70Z" }
+            Ink { ink: "transparent"; stroke: "#CF7238"; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
+            Head { x: 52; y: 64; rotation: 13; scale: 0.86; sleeping: true }
+            Ink { d: "M19 66C24 76 50 77 72 72 80 71 88 71 92 68 88 80 72 87 50 86 28 86 14 82 20 69Z" }
+            Ink { ink: "#F6E3C5"; d: "M72 72C80 71 88 71 92 68 89 78 79 84 66 85.2 70 82 72 78 72 72Z" }
+        }
     }
 }

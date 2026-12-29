@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject, QUrl, qInstallMessageHandler
+from PySide6.QtCore import QObject, QPointF, QUrl, qInstallMessageHandler
 from PySide6.QtGui import QAccessible, QColor
 from PySide6.QtQml import QQmlProperty
 from PySide6.QtQuick import QQuickView
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication
 import gitkeeper.ui
 
 KITSUNE = Path(gitkeeper.ui.__file__).parent / "qml" / "Kitsune.qml"
+POSES = ("walk", "run", "jump", "stretch", "sit", "perch", "yawn", "sleep")
 
 
 @pytest.fixture
@@ -63,15 +64,27 @@ def running_animations(root):
     ]
 
 
-@pytest.mark.parametrize("pose", ["walk", "run"])
-def test_both_poses_draw_in_their_box_without_qml_warnings(show, pose):
-    view, root = show(pose)
-    assert (root.width(), root.height()) == (96, 86)
-    assert (root.implicitWidth(), root.implicitHeight()) == (96, 86)
-    image = view.grabWindow()
-    assert not image.isNull()
-    colours = {image.pixelColor(x, y).rgba() for x in range(96) for y in range(86)}
-    assert len(colours) > 4
+def pixels(image):
+    return tuple(image.pixelColor(x, y).rgba() for x in range(96) for y in range(86))
+
+
+def test_every_pose_draws_a_distinct_picture_without_qml_warnings(show):
+    pictures = {}
+    for pose in POSES:
+        view, root = show(pose, motionEnabled=False)
+        assert (root.width(), root.height()) == (96, 86)
+        assert (root.implicitWidth(), root.implicitHeight()) == (96, 86)
+        image = view.grabWindow()
+        assert not image.isNull()
+        pictures[pose] = pixels(image)
+        assert len(set(pictures[pose])) > 4
+    assert len(set(pictures.values())) == len(POSES)
+
+
+def test_an_unknown_pose_draws_sit(show):
+    unknown, _ = show("dance", motionEnabled=False)
+    sitting, _ = show("sit", motionEnabled=False)
+    assert pixels(unknown.grabWindow()) == pixels(sitting.grabWindow())
 
 
 def test_facing_mirrors_the_whole_drawing_around_its_centre(show):
@@ -127,13 +140,16 @@ def test_six_tail_parts_follow_each_other_and_face_has_idle_animations(show):
 
 
 @pytest.mark.parametrize("pose", ["walk", "run"])
-def test_the_whole_fox_stays_inside_the_drawing_box(show, pose):
+def test_full_tail_may_leave_the_box_without_body_crossing_right_edge(show, pose):
     view, root = show(pose, motionEnabled=False)
+    tail_tip = part(root, "kitsuneTail5")
+    leftmost = []
     for phase in (0, 0.18, 0.31, 0.5, 0.75, 0.9):
         root.setProperty("phase", phase)
+        leftmost.append(tail_tip.mapToItem(root, QPointF(-17, 1)).x())
         image = view.grabWindow()
-        for x in (0, 95):
-            assert [y for y in range(86) if image.pixelColor(x, y) != QColor("#0E0E0D")] == []
+        assert [y for y in range(86) if image.pixelColor(95, y) != QColor("#0E0E0D")] == []
+    assert min(leftmost) < -8
 
 
 def test_kitsune_is_decoration_not_an_input_control(show):
