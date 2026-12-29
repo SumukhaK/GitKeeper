@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
@@ -465,6 +466,33 @@ def test_refresh_connections_does_not_block_the_caller():
     if thread is not None:
         thread.join(2)
     QApplication.processEvents()
+
+
+@pytest.mark.parametrize("slot", ["refreshConnections", "checkAuth", "start"])
+def test_lists_saved_during_a_check_are_checked_once_more(slot):
+    lists, checked = ["old"], []
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        checked.append(lists[0])
+        used = lists[0]
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": used, "opencode": "signed in"}
+
+    home = make(connection_check=check, connections_async=True)
+    getattr(home, slot)()
+    assert started.wait(2)
+    for name in ("newer", "newest"):
+        lists[0] = name
+        home.refreshConnections()  # The app calls this when the lists are saved.
+    release.set()
+
+    deadline = time.monotonic() + 2
+    while home.githubAccount != "newest" and time.monotonic() < deadline:
+        QTest.qWait(10)
+    QTest.qWait(50)
+    assert (home.githubAccount, checked) == ("newest", ["old", "newest"])
 
 
 @pytest.mark.parametrize("slot", ["checkAuth", "start"])

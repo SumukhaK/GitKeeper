@@ -977,6 +977,34 @@ def test_home_keeps_github_signed_in_when_opencode_is_missing():
     assert (home.authStatus, home.githubAccount) == ("signed_in", "Octo-Dev")
 
 
+def test_lists_saved_during_a_connection_check_are_checked_once_more():
+    config, store, checked = make_config(), FakeStore(), []
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        checked.append(ladder.worker_models(config, store))
+        started.set()
+        release.wait(2)
+        return _status(account=f"check-{len(checked)}")
+
+    view_model = SettingsViewModel(store, config, run=fake_run(), connection_check=check)
+    load_catalog(view_model)
+    view_model.ladders_changed.connect(view_model.refreshConnections)  # As the app does.
+    view_model.refreshConnections()
+    assert started.wait(2)
+    for model in (GO_KIMI, GO_DEEP):
+        view_model.addModel("worker", model)
+        view_model.save()
+        assert view_model.validationError == ""
+    release.set()
+
+    deadline = time.monotonic() + 2
+    while view_model.connections["account"] != "check-2" and time.monotonic() < deadline:
+        QTest.qWait(10)
+    QTest.qWait(50)
+    assert checked == [(GO_GLM,), (GO_GLM, GO_KIMI, GO_DEEP)]
+
+
 def test_sign_out_pauses_refreshes_and_reports_failures():
     calls, paused = [], []
     states = iter([_status(), _status(github="not signed in", account="")])
