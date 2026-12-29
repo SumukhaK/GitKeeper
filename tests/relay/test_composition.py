@@ -24,6 +24,7 @@ from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.queue_order import QueueState
@@ -1451,6 +1452,20 @@ def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
         app.home.account_seen.emit("Rakeshcool")
 
         assert app.poller._owner == "Rakeshcool"
+
+
+def test_a_refused_github_sign_in_offers_githubs_commands_again(relay, monkeypatch):
+    signed_in = {"github": "signed in", "account": "", "opencode": "signed in"}
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", lambda *_: lambda: signed_in)
+    config, store = relay
+    recorder, opened = ProblemRecorder(store, Translator().text), []
+    problem = recorder.record("poll", severity="warning", code="github.auth")
+    with closing(compose(config, github=github_client(), store=store, reviews_async=False)) as app:
+        app.home._status_map = signed_in
+        app.home._open_terminal = lambda commands: opened.append(commands) or "Opened."
+        app.problems.open(problem)
+        app.problems.runAction()
+        assert [text.split("\n")[:2] for text in opened] == [["gh auth login", "gh auth setup-git"]]
 
 
 def test_the_review_status_opt_in_reaches_every_review_path(relay):

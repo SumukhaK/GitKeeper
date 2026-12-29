@@ -637,9 +637,9 @@ def test_connections_status_and_sign_in_are_injected():
     )
     view_model.refreshConnections()
     view_model.signIn()
-    assert view_model.connections["account"] == "SumukhaK" and "gh auth login" in opened[0]
+    assert view_model.connections["account"] == "SumukhaK" and opened == ["opencode auth login"]
 
-    status["engines"] = [{"login_hint": "sarvam-code login"}]
+    status |= {"github": "not signed in", "engines": [{"login_hint": "sarvam-code login"}]}
     view_model.refreshConnections()
     view_model.signIn()
     assert opened[1] == "gh auth login\ngh auth setup-git\nsarvam-code login"
