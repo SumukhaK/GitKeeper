@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "settings"
 
 Flickable {
     id: root
@@ -226,14 +227,13 @@ Flickable {
                 onClicked: root.homeViewModel.openTerminal()
             }
             Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 12 }
-            TextField {
+            GkField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
                 property string accessibleLabel: t["home.thirdRetry"]
                 Accessible.name: accessibleLabel
-                Layout.fillWidth: true; placeholderText: "gh auth login"
-                color: theme.text; placeholderTextColor: theme.dim
-                font.family: theme.mono; font.pixelSize: 12
+                placeholderText: "gh auth login"
+                font.family: theme.mono
             }
             GkButton {
                 objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"

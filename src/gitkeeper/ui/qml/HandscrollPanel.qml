@@ -196,13 +196,11 @@ Rectangle {
                     Accessible.name: text
                 }
 
-                Switch {
+                GkSwitch {
                     objectName: "handscrollAutopilotSwitch"
                     checked: root.settingsViewModel
                         ? root.settingsViewModel.autopilotEnabled : false
                     Accessible.name: t["settings.autopilot"]
-                    palette.highlight: theme.accent
-                    palette.text: theme.text
                     onToggled: {
                         if (root.settingsViewModel) {
                             root.settingsViewModel.setAutopilotEnabled(checked)
