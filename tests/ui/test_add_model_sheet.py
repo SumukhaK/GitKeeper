@@ -32,6 +32,7 @@ def fake_engine(name):
         label=LABELS[name],
         install_url="",
         review_only=name == "gemini",
+        login_hint="",
         detect=lambda: STATUSES[name],
     )
 

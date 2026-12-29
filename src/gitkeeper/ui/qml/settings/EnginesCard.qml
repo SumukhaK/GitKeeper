@@ -82,6 +82,11 @@ Rectangle {
                     readonly property string accessibleLabel: text + ", " + row.modelData.label
                     Accessible.name: accessibleLabel
                     onClicked: Qt.openUrlExternally(row.modelData.installUrl) }
+                GkButton { objectName: "settingsEngineSignIn" + row.index; compact: true
+                    visible: row.modelData.canSignIn; text: t["settings.signIn"]
+                    readonly property string accessibleLabel: text + ", " + row.modelData.label
+                    Accessible.name: accessibleLabel
+                    onClicked: root.settingsViewModel.signInEngine(row.modelData.name) }
                 Loader {
                     active: row.modelData.state === "ready" && row.modelData.name === "opencode"
                     visible: active  // An empty item still takes the row's spacing.
@@ -94,5 +99,11 @@ Rectangle {
                 }
             }
         }
+        Label { objectName: "settingsEnginesNotice"; Layout.fillWidth: true; Accessible.name: text
+            visible: text !== "" && (root.settingsViewModel?.signInEngineName ?? "") !== ""
+            text: root.settingsViewModel?.signInNotice ?? ""
+            color: root.settingsViewModel?.signInFailed ? theme.beni : theme.matcha
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            font.family: theme.sans; font.pixelSize: theme.fontCaption }
     }
 }
