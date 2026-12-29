@@ -10,7 +10,8 @@ from tests.relay.test_cli_engine import completed, stub_process
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "sarvam-code"
 WSL = ["wsl.exe", "-d", "Ubuntu", "--cd", "/", "--exec"]
-START = [*WSL, "systemd-run", "--user", "--scope", "--quiet"]
+SHELL = ["bash", "-lc", 'exec "$@"', "bash"]
+START = [*WSL, *SHELL, "systemd-run", "--user", "--scope", "--quiet"]
 START += ["-p", "MemoryMax=600M", "-p", "MemorySwapMax=200M", "sarvam-code"]
 OPTIONS = [
     'tools.allow=["finish_task"]',
@@ -160,5 +161,5 @@ def test_the_version_is_read_inside_wsl(monkeypatch, outcome, status, state):
     assert status is None or found == status
     assert (engine.label, engine.login_hint) == (
         "Sarvam Code",
-        "wsl -d Ubuntu --exec sarvam-code login",
+        "wsl -d Ubuntu --exec bash -lc 'sarvam-code login'",
     )
