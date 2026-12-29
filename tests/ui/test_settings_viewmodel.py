@@ -1130,7 +1130,13 @@ def stub_engine(detected, calls):
         calls.append(("detect", threading.current_thread().name))
         return detected["value"]
 
-    return SimpleNamespace(name="sarvam-code", label="Sarvam Code", install_url="", detect=detect)
+    return SimpleNamespace(
+        name="sarvam-code",
+        label="Sarvam Code",
+        install_url="",
+        review_only=False,
+        detect=detect,
+    )
 
 
 @pytest.fixture
@@ -1187,8 +1193,18 @@ def test_engines_are_empty_until_refresh_and_detection_runs_off_the_ui_thread(ty
     vm.refreshEngines()
     finish_engines(vm)
     assert [tuple(r.values()) for r in vm.engines] == [
-        ("opencode", "OpenCode", True, "1.0.7", "ready", "", "https://opencode.ai/v1/docs/", 0),
-        ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", 0),
+        (
+            "opencode",
+            "OpenCode",
+            True,
+            "1.0.7",
+            "ready",
+            "",
+            "https://opencode.ai/v1/docs/",
+            0,
+            False,
+        ),
+        ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", 0, False),
     ]
     assert [(c[0], c[1] != UI_THREAD) for c in typed_engine.calls] == [("detect_all", True)]
 
@@ -1271,6 +1287,19 @@ def test_add_tested_model_is_refused_for_the_other_role(ready):
     run_test(ready, "review")
     ready.addTestedModel("worker")
     assert ready.unsavedChanges == 0
+
+
+def test_a_review_only_model_is_refused_for_build_and_fix(ready, monkeypatch):
+    engine = stub_engine(ready.ctx.detected, ready.ctx.calls)
+    engine.review_only = True
+    monkeypatch.setitem(engines.REGISTRY, "sarvam-code", lambda: engine)
+    assert [row["reviewOnly"] for row in ready.engines] == [False, True]
+    run_test(ready, "worker")
+    ready.addTestedModel("worker")
+    assert ready.unsavedChanges == 0
+    run_test(ready, "review")
+    ready.addTestedModel("review")
+    assert ready.reviewModels[-1]["id"] == TYPED
 
 
 def test_add_tested_model_is_refused_after_the_engines_version_changed(ready):

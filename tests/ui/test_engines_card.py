@@ -34,7 +34,7 @@ ENGINES = (
 
 
 def fake_engine(label, url):
-    return lambda: SimpleNamespace(label=label, install_url=url)
+    return lambda: SimpleNamespace(label=label, install_url=url, review_only=False)
 
 
 class UrlCatcher(QObject):

@@ -495,6 +495,7 @@ class OpenCodeEngine:
     extra_limit_patterns: tuple[str, ...] = ()
     install_url = "https://opencode.ai/v1/docs/"
     login_hint = "opencode auth login"
+    review_only = False
 
     def prepare(self, request: Run) -> None:
         if request.read_only:

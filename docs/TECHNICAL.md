@@ -418,7 +418,7 @@ An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-o
   result with the engine's version, and Settings adds only a model that passed on the installed version.
 - **Packet check.** `relay/autopilot_review.py` takes a fingerprint of the review folder before and after every review,
   on every engine, and throws the review away when a file changed.
-- **Sarvam Code** (`relay/sarvam_code.py`) reviews only. It starts through `wsl.exe` under a memory cap of 600 MB, with
+- **Sarvam Code** (`relay/sarvam_code.py`) reviews only (`review_only`), so Settings refuses it for **Build and fix**. It starts through `wsl.exe` under a memory cap of 600 MB, with
   every tool switched off and the packet in the prompt. `relay/codex_events.py` reads its output, and drops a
   review that called one of the account's connected servers.
 

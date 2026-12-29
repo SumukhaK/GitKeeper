@@ -26,6 +26,7 @@ class CliEngine:
     extra_limit_patterns: tuple[str, ...] = ()
     login_hint = ""
     install_url = ""
+    review_only = False
     failed_start_means_missing = False  # For a tool that another program starts.
 
     def argv(self, request: Run) -> list[str]:
