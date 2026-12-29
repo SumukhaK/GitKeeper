@@ -87,6 +87,8 @@ ColumnLayout {
             text: (root.settingsViewModel ? root.settingsViewModel.catalogError : "")
                 + t["settings.catalogHint"]
             textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
             color: theme.fail
             font.pixelSize: 11
             Accessible.name: text
