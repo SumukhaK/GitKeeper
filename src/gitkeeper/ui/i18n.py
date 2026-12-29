@@ -226,6 +226,9 @@ _ENGLISH = {
     "settings.addModel.replies": "Replies",
     "settings.addModel.reviewWrite": "Review mode refused a write",
     "settings.addModel.testedWith": "Tested with {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "{label} can only review for now, so it can't go into Build and fix."
+    ),
     "settings.addModel.addReview": "Add to review ladder",
     "settings.addModel.addWorker": "Add to worker ladder",
     "settings.engines": "Engines",
@@ -894,6 +897,9 @@ _SPANISH = {
     "settings.addModel.replies": "Responde",
     "settings.addModel.reviewWrite": "El modo revisión rechazó una escritura",
     "settings.addModel.testedWith": "Probado con {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "Por ahora, {label} solo puede revisar, así que no puede añadirse a «Construir y arreglar»."
+    ),
     "settings.addModel.addReview": "Añadir a la escalera de revisión",
     "settings.addModel.addWorker": "Añadir a la escalera de trabajo",
     "settings.engines": "Motores",
@@ -1587,6 +1593,10 @@ _FRENCH = {
     "settings.addModel.replies": "Répond",
     "settings.addModel.reviewWrite": "Le mode revue a refusé une écriture",
     "settings.addModel.testedWith": "Testé avec {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "Pour l'instant, {label} peut seulement relire ; il ne peut pas être ajouté "
+        "à « Construire et corriger »."
+    ),
     "settings.addModel.addReview": "Ajouter à l'échelle de revue",
     "settings.addModel.addWorker": "Ajouter à l'échelle de travail",
     "settings.engines": "Moteurs",
@@ -2287,6 +2297,9 @@ _GERMAN = {
     "settings.addModel.replies": "Antwortet",
     "settings.addModel.reviewWrite": "Review-Modus hat ein Schreiben verweigert",
     "settings.addModel.testedWith": "Getestet mit {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "{label} kann vorerst nur reviewen und passt deshalb nicht in „Bauen und beheben“."
+    ),
     "settings.addModel.addReview": "Zur Review-Leiter hinzufügen",
     "settings.addModel.addWorker": "Zur Arbeitsleiter hinzufügen",
     "settings.engines": "Code-Tools",
@@ -2965,6 +2978,7 @@ _CHINESE = {
     "settings.addModel.replies": "能回复",
     "settings.addModel.reviewWrite": "审查模式拒绝了写入",
     "settings.addModel.testedWith": "已用 {label} {version} 测试",
+    "settings.addModel.reviewOnly": "{label} 目前只能审查，因此不能加入“构建和修复”。",
     "settings.addModel.addReview": "添加到审查阶梯",
     "settings.addModel.addWorker": "添加到工作阶梯",
     "settings.engines": "引擎",

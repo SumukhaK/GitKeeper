@@ -51,6 +51,7 @@ class SarvamCodeEngine(CliEngine):
     login_hint = "wsl -d Ubuntu --exec sarvam-code login"  # The owner runs it in PowerShell.
     min_version = (0, 69, 1)
     extra_limit_patterns = ("not found. Choose from",)
+    review_only = True
     failed_start_means_missing = True  # `wsl.exe` starts even where Sarvam Code is not installed.
 
     def argv(self, request: Run) -> list[str]:

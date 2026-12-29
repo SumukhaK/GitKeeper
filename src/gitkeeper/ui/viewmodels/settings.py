@@ -750,6 +750,7 @@ class SettingsViewModel(QObject):
                     "error": status.error,
                     "installUrl": engine.install_url,
                     "models": count,
+                    "reviewOnly": engine.review_only,
                 }
             )
         return rows
@@ -819,6 +820,8 @@ class SettingsViewModel(QObject):
     def addTestedModel(self, role: str) -> None:
         entry = self._test_state["entry"]
         if not entry or self._store is None:
+            return
+        if role == "worker" and engines.engine_for(entry)[0].review_only:
             return
         status = self._engine_statuses.get(engines.split(entry)[0])
         if status is None or entry not in ladder.tested_entries(self._store, status.version, role):

@@ -16,7 +16,8 @@ GkDialog {
     }
     property string engine: "opencode"; property string picked: ""
     readonly property var chosen: rows.find(function (e) { return e.name === root.engine }) || rows[0]
-    readonly property bool currentTest: engine !== "opencode" && test.entry === engine + ":" + name.text.trim() && test.role === role
+    readonly property bool refused: role === "worker" && chosen.reviewOnly === true
+    readonly property bool currentTest: engine !== "opencode" && !refused && test.entry === engine + ":" + name.text.trim() && test.role === role
     readonly property bool passed: currentTest && test.state === "passed"
     readonly property var checks: {
         var ok = passed; var tampered = currentTest && test.state === "failed" && test.kind === "tampered"
@@ -51,15 +52,20 @@ GkDialog {
             onActivated: root.picked = currentText
         }
         GkField {
-            id: name; objectName: "addModelSheetName"; visible: root.engine !== "opencode"
+            id: name; objectName: "addModelSheetName"; visible: root.engine !== "opencode" && !root.refused
             placeholderText: t["settings.addModel.name"]; Accessible.name: t["settings.addModel.name"]
         }
         GkButton {
             objectName: "addModelSheetTest"; text: t["settings.addModel.test"]; compact: true
-            visible: root.engine !== "opencode"
+            visible: root.engine !== "opencode" && !root.refused
             enabled: name.text.trim() !== "" && root.test.state !== "testing"
             onClicked: root.settingsViewModel.testModel(root.engine, name.text.trim(), root.role)
         }
+        Label { objectName: "addModelSheetReviewOnly"; Layout.fillWidth: true
+            visible: root.refused; text: t["settings.addModel.reviewOnly"].replace("{label}", root.chosen.label)
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
+            Accessible.name: text }
         Repeater {
             model: root.currentTest ? root.checks : []
             RowLayout {
