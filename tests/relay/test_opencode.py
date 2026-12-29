@@ -60,7 +60,7 @@ def _fake_process(pid, wait, stdout=""):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
     process.returncode = 0
-    process.stderr = io.StringIO()
+    process.stdin, process.stderr = io.StringIO(), io.StringIO()
     process.stdout = io.StringIO(stdout)
     process.wait = wait
     return process

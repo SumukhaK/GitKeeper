@@ -1283,6 +1283,20 @@ def test_add_tested_model_is_refused_after_a_failed_test(ready, monkeypatch):
     assert ready.unsavedChanges == 0
 
 
+def test_a_test_that_stop_cut_off_counts_as_nothing(ready, monkeypatch):
+    run_test(ready)
+    saved = ladder.tested_models(ready.ctx.store)
+    cut_off = engines.TestResult(False, "interrupted", "no reply")
+    monkeypatch.setattr(engines, "test_model", lambda entry, role: cut_off)
+
+    run_test(ready)
+
+    assert ladder.tested_models(ready.ctx.store) == saved
+    assert saved[0]["ok"] is True
+    assert ready.testState == dict.fromkeys(ready.testState, "") | {"state": "idle"}
+    assert ready.test_thread is None
+
+
 def test_add_tested_model_is_refused_for_the_other_role(ready):
     run_test(ready, "review")
     ready.addTestedModel("worker")

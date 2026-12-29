@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -314,6 +315,17 @@ def test_read_only_checks_get_a_sanitized_environment(monkeypatch):
         assert request.env is not os.environ
         assert "GH_TOKEN" not in request.env
         assert request.env["OPENCODE_API_KEY"] == "provider-key"
+
+
+def test_after_stop_the_test_still_asks_the_model(monkeypatch):
+    class Replying(VersionEngine):
+        def argv(self, request):
+            return [sys.executable, "-c", "print('OK')"]
+
+    monkeypatch.setitem(engines.REGISTRY, "fake", Replying)
+    opencode.interrupt_runs()
+
+    assert engines.test_model("fake:typed-model", "review") == engines.TestResult(True, "none", "")
 
 
 def test_a_worker_model_skips_the_probe_check(monkeypatch):

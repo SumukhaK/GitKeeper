@@ -406,10 +406,15 @@ def run_process(
     return subprocess.CompletedProcess(argv, process.returncode, "".join(lines), "".join(errors))
 
 
-def run_model(execute: Callable[[threading.Event], RunResult]) -> RunResult:
-    """Register one model run so Stop can end it, and pass it the event that marks it cut off."""
+def run_model(
+    execute: Callable[[threading.Event], RunResult], *, by_hand: bool = False
+) -> RunResult:
+    """Register one model run so Stop can end it, and pass it the event that marks it cut off.
+
+    After Stop only a run by hand still starts.
+    """
     with _live_lock:
-        if _stopped.is_set():
+        if _stopped.is_set() and not by_hand:
             return RunResult("", INTERRUPTED, "")
         cut = threading.Event()
         _runs.add(cut)
@@ -433,6 +438,7 @@ def run_opencode(
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
     env: Mapping[str, str] | None = None,
     on_step: Callable[[str], None] | None = None,
+    by_hand: bool = False,
 ) -> RunResult:
     """Run one model. Stop ends it as `interrupted`, whatever it had printed by then."""
 
@@ -440,7 +446,7 @@ def run_opencode(
         execute = partial(run_process, cut=cut, stop_when=_waits_for_reset) if run is None else run
         return _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
 
-    return run_model(model)
+    return run_model(model, by_hand=by_hand)
 
 
 def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunResult:
@@ -518,6 +524,7 @@ class OpenCodeEngine:
             limit_patterns=request.limit_patterns,
             env=request.env,
             on_step=on_step,
+            by_hand=request.by_hand,
         )
         return replace(result, argv=tuple(argv))
 

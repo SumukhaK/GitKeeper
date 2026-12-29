@@ -27,6 +27,7 @@ from gitkeeper.relay.config import (
 from gitkeeper.relay.diagnostics import logs_dir
 from gitkeeper.relay.engine import EngineStatus
 from gitkeeper.relay.go_key import GoKey
+from gitkeeper.relay.opencode import INTERRUPTED
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
@@ -45,6 +46,11 @@ _STATE_KEYS = {
     "not signed in": "state.signedOut",
     "unknown": "state.unknown",
 }
+
+
+def _no_test() -> dict[str, str]:
+    """The state of the model test before one has run."""
+    return {"state": "idle"} | dict.fromkeys(("entry", "role", "version", "kind", "error"), "")
 
 
 def _checks_required() -> ConfigError:
@@ -258,8 +264,7 @@ class SettingsViewModel(QObject):
         self.engines_thread: threading.Thread | None = None
         self._engines_detected.connect(self._apply_engines)
         self.test_thread: threading.Thread | None = None
-        self._test_state = dict.fromkeys(("state", "entry", "role", "version", "kind", "error"), "")
-        self._test_state["state"] = "idle"
+        self._test_state = _no_test()
         self._test_done.connect(self._finish_test)
 
     @Property(str, notify=changed)
@@ -780,7 +785,7 @@ class SettingsViewModel(QObject):
         if self.test_thread is not None:
             return
         entry = f"{engine}:{model}"
-        self._test_state = dict.fromkeys(("state", "entry", "role", "version", "kind", "error"), "")
+        self._test_state = _no_test()
         self._test_state.update(state="testing", entry=entry, role=role)
         self.test_thread = threading.Thread(
             target=self._work_test, args=(entry, role), name="gitkeeper-model-test", daemon=True
@@ -811,7 +816,9 @@ class SettingsViewModel(QObject):
         name, _ = engines.split(state["entry"])
         if status is not None and name in self._engine_statuses:
             self._engine_statuses[name] = status
-        if self._store is not None:
+        if result.error_kind == INTERRUPTED:  # Stop says nothing about the model.
+            self._test_state = _no_test()
+        elif self._store is not None:
             store = self._store
             ladder.save_tested_model(store, state["entry"], state["role"], version, result.passed)
         self.changed.emit()

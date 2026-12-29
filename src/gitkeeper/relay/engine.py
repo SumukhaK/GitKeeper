@@ -63,6 +63,7 @@ class Run:
     timeout_s: int = 900
     limit_patterns: tuple[str, ...] = ()
     env: Mapping[str, str] | None = field(default=None, repr=False)  # May hold a token.
+    by_hand: bool = False  # The owner asked for this one run, so it may start after Stop.
 
     def __post_init__(self) -> None:
         if self.read_only and self.env and "GH_TOKEN" in self.env:
