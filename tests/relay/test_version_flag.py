@@ -45,3 +45,8 @@ def test_without_version_flag_main_still_runs_the_app(monkeypatch):
     monkeypatch.setattr(entrypoint, "_run", lambda argv, claimed: 17)
 
     assert entrypoint.main([]) == 17
+
+
+def test_the_short_flag_wins_over_other_arguments(capsys):
+    assert entrypoint.main(["-V", "--other"]) == 0
+    assert capsys.readouterr().out.startswith("GitKeeper ")
