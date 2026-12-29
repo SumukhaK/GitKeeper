@@ -537,7 +537,7 @@ class SettingsViewModel(QObject):
             until = self._resting.get(model, now)
             state = "resting" if until > now else "ready"
             if engine == "opencode":
-                name = name.split("/", 1)[-1]
+                name = ladder.name_in(model, models)
                 if model not in self._catalog:
                     state = "missing"
             status = self._engine_statuses.get(engine)
