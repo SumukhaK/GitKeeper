@@ -66,11 +66,10 @@ def test_the_chosen_row_is_highlighted_and_a_row_that_cannot_be_used_is_dimmed(o
 @pytest.mark.parametrize("language", [code for code, _ in LANGUAGES])
 @pytest.mark.parametrize("button, name, entries", MENUS)
 def test_every_text_fits_its_menu_and_the_window(open_menu, button, name, entries, language):
-    window, menu = open_menu(button, name, language)
-    assert menu.property("x") >= 0
+    window, _ = open_menu(button, name, language)
     for entry in (find_control(window, entry) for entry in entries):
         words = entry.property("contentItem")
         assert not words.property("truncated"), entry.property("text")
         assert words.property("implicitWidth") <= words.property("width"), entry.property("text")
-        right = entry.mapToScene(entry.boundingRect().topRight()).x()
-        assert right <= window.width()
+        place = entry.mapRectToScene(entry.boundingRect())
+        assert place.left() >= 0 and place.right() <= window.width()
