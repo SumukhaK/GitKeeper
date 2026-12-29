@@ -1,5 +1,7 @@
+import os
 from importlib.metadata import version
 
+import os
 from gitkeeper import __main__ as entrypoint
 
 
