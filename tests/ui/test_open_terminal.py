@@ -1,11 +1,14 @@
 """Sign in opens Windows Terminal, else PowerShell, else shows a clear error."""
 
+import os
+import shutil
 import subprocess
 
 import pytest
 from PySide6.QtGui import QGuiApplication
 from test_qml_accessibility import click, find_control, open_settings
 
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.ui.viewmodels import home as home_module
 from gitkeeper.ui.viewmodels.home import HomeViewModel, default_open_terminal
 
@@ -78,3 +81,32 @@ def test_settings_shows_the_error_in_red_until_a_window_opens(pc):
         assert notice.property("text") == text and notice.property("visible") is True
         assert notice.property("color").name() == color
     engine.deleteLater()
+
+
+@pytest.mark.parametrize("window", ["wt.exe", "powershell"])
+def test_the_window_starts_opencode_through_cmd_and_keeps_the_pcs_policy(pc, window):
+    pc.installed = {window}
+    HomeViewModel(auth_check=lambda: "").openTerminal()
+    argv = pc.started[0][0]
+    assert argv[0] == window and "-ExecutionPolicy" not in argv
+    assert argv[-1].split("\n")[-1] == "cmd /c opencode auth login"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to run script files")
+@pytest.mark.parametrize("npm", [True, False])
+def test_opencodes_sign_in_starts_where_powershell_runs_no_scripts(tmp_path, npm):
+    """With a stand-in for OpenCode, so nothing is signed in."""
+    if npm:
+        (tmp_path / "opencode.ps1").write_text("Write-Output 'started'")
+        (tmp_path / "opencode.cmd").write_text("@echo started %*")
+    else:  # findstr looks for "auth" in the file "login".
+        shutil.copy(shutil.which("findstr"), tmp_path / "opencode.exe")
+        (tmp_path / "login").write_text("started auth login")
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+
+    def run(command):
+        argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", command]
+        return subprocess.run(argv, capture_output=True, text=True, env=env, cwd=tmp_path).stdout
+
+    assert ("started" in run("opencode auth login")) is not npm
+    assert "started auth login" in run(OpenCodeEngine.login_hint)

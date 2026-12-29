@@ -215,7 +215,7 @@ OPENCODE_ROW = {
     "version": "",
     "state": "missing",
     "error": "OpenCode is not installed.",
-    "login_hint": "opencode auth login",
+    "login_hint": "cmd /c opencode auth login",
 }
 
 

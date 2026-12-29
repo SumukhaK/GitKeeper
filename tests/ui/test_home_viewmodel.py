@@ -672,7 +672,7 @@ def test_two_failures_show_commands_and_open_the_terminal():
     assert home.authFallback is False
     home.checkAuth()
     assert home.authFallback is True
-    for command in ("gh auth login", "gh auth setup-git", "opencode auth login"):
+    for command in ("gh auth login", "gh auth setup-git", "cmd /c opencode auth login"):
         assert command in home.authCommands
     home.openTerminal()
     assert opened == [home.authCommands]
@@ -1800,8 +1800,8 @@ SARVAM_ONLY = ["sarvam-code login"]
 @pytest.mark.parametrize(
     ("status", "commands"),
     [
-        (None, [*GITHUB_COMMANDS, "opencode auth login"]),
-        ({"github": "signed in", "opencode": "not signed in"}, ["opencode auth login"]),
+        (None, [*GITHUB_COMMANDS, "cmd /c opencode auth login"]),
+        ({"github": "signed in", "opencode": "not signed in"}, ["cmd /c opencode auth login"]),
         (engines_status(SARVAM), SARVAM_ONLY),
         (engines_status(SARVAM, NO_OPENCODE), [*SARVAM_ONLY, "opencode auth login"]),
         (engines_status(SARVAM, github="not signed in"), [*GITHUB_COMMANDS, *SARVAM_ONLY]),
