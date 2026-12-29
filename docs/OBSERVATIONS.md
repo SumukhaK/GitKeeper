@@ -2,6 +2,23 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2026-12-29
+
+- v0.2.0 prepared from `develop` (35456be) and tested as the packaged Windows app, on copies of the data folder, with
+  real models: a build and two fixes with a free OpenCode model, and the reviews with Sarvam Code (#1071, closed
+  without merging). Also Stop during each kind of run, a failed CI, both kinds of block, GitHub out of reach,
+  notifications, sign-in windows, and 11 screens in 5 languages at 720x500.
+- Nothing had to be fixed first. Can wait: a damaged settings file ends the app without a word (#1074); one repository
+  that GitHub can't find stops the watch of all (#1075); the merge window counts a check that never ran as passed
+  (#1082); a quiet model turns red after 5 minutes (#1080); **Why?** is empty after a third verdict by hand while
+  Autopilot is off (#1081). The rest is in #1076 to #1085.
+- The review of the documents found one more: without OpenCode, **Start** stops everything, reviews with Sarvam Code
+  too (#1087).
+- Not tested: OpenCode Go's models, because the month's allowance was used up; GitKeeper's own Merge button on a real
+  pull request; Windows light mode.
+- A test copy with Autopilot on watches every open pull request of the repository, not only the test's own. One that
+  stayed open reviewed #1072. Turn Autopilot off and close the copy before leaving it.
+
 ## 2026-12-25
 
 - v0.1.9 prepared from `develop` (b26fa25) and tested on Windows with real models, on copies of the data folder: a
