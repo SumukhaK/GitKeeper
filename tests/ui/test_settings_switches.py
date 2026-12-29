@@ -1,7 +1,7 @@
 """A switch in Settings is coloured while it is on, and quiet while it is off."""
 
 import pytest
-from PySide6.QtCore import QObject, QPointF
+from PySide6.QtCore import QMetaObject, QObject, QPointF
 from PySide6.QtTest import QTest
 from test_qml_accessibility import find_control, load_main_window, show_section
 
@@ -33,8 +33,10 @@ def test_the_track_is_coloured_only_while_the_switch_is_on(section, name, tmp_pa
     qtbot.waitUntil(lambda: settings.diagnostics_thread is None)
     switch = find_control(window, name)
     seen = {}
-    for on in (True, False):
-        switch.setProperty("checked", on)
-        seen[on] = track_colour(window, switch)
+    for _ in range(2):
+        for step in ("toggle", "toggled"):  # What a click does.
+            QMetaObject.invokeMethod(switch, step)
+        settings.changed.emit()  # An update of the page puts an unsaved switch back.
+        seen[switch.property("checked")] = track_colour(window, switch)
     assert seen == {True: "#9dbb86", False: "#262624"}
     engine.deleteLater()

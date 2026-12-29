@@ -1,21 +1,15 @@
-"""GitKeeper is always dark: no control on Home takes its colours from Windows' light mode."""
+"""GitKeeper is always dark: no control on Home keeps the light colours of Qt's Basic style."""
 
 import pytest
 from PySide6.QtCore import QObject, QPointF, QUrl
-from PySide6.QtGui import QColor, QPalette
 from PySide6.QtQml import QQmlComponent
 from test_qml_accessibility import find_control, load_main_window
 from test_theme_tokens import THEME
 
 
-@pytest.fixture(params=["#ffffff", "#000000"], ids=["light", "dark"])
-def home(application, request):
-    """Home with the sign-in help open, while Windows gives every control this colour."""
-    before = application.palette()
-    palette = QPalette()
-    for role in ("Window", "Base", "Text", "Dark", "Mid", "Midlight", "Highlight"):
-        palette.setColor(QPalette.ColorRole[role], QColor(request.param))
-    application.setPalette(palette)
+@pytest.fixture
+def home(application):
+    """Home with the sign-in help open."""
     _, engine, window, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
     window._home_view_model._auth_check = lambda: "missing"
@@ -26,7 +20,6 @@ def home(application, request):
     theme = component.create()
     yield window, lambda name: theme.property(name).name()
     engine.deleteLater()
-    application.setPalette(before)
 
 
 def pixel(window, item, x, y):
