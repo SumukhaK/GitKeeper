@@ -1138,8 +1138,36 @@ def test_a_period_without_runs_offers_the_other_one():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("ladder", ["opencode-go/glm-5.3", "openai/gpt"])
+@pytest.mark.parametrize("size", [(900, 620), (900, 500), (720, 620)])
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_the_whole_message_and_button_fit_when_nothing_ran(code, size, ladder):
+    application, engine, window, *_ = open_home_quota(ladders=((ladder,), (ladder,)))
+    page_texts = engine.rootContext().contextProperty("i18n")
+    page_texts.set_language(code)
+    window.resize(*size)
+    QTest.qWait(50)
+
+    def scene(name):
+        item = find_control(window, name)
+        return item.mapRectToScene(item.boundingRect())
+
+    text, button = scene("usageEmptyText"), scene("usageOther")
+    message = find_control(window, "usageEmptyText").property("text")
+    assert message == page_texts.strings["usage.none"]
+    assert not text.intersects(button)
+    card = scene("quotaPanel").adjusted(20, 16, -20, -16)
+    for frame in (card, scene("quotaBody")):
+        for shown in (text, button):
+            assert frame.contains(shown.topLeft()) and frame.contains(shown.bottomRight())
+    assert button.bottom() <= scene("usageNote").top()
+    if size == (900, 620):  # The size Home opens with.
+        assert find_control(window, "homePage").property("interactive") is False
+    engine.deleteLater()
+
+
 def test_activity_and_usage_are_equally_high_side_by_side():
-    application, engine, window, *_ = open_home_quota()
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     window.resize(1100, 760)
     QTest.qWait(50)
     log, usage = (find_control(window, name) for name in ("homeActivityPanel", "quotaPanel"))
@@ -1299,7 +1327,8 @@ def test_quota_footer_stays_inside_the_card_and_the_body_scrolls():
                 "opencode-go/glm-5.3",
                 "opencode-go/glm-5.3-flash",
             ),
-        )
+        ),
+        home_store=UsageStore(),
     )
     window.resize(720, 500)
     application.processEvents()
