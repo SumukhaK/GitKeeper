@@ -24,6 +24,7 @@ _ACTION_FOR = {
     "review.unreadable": "reset",
     "review.asks_missing": "reset",
     "review.failing": "open_models",
+    "review.rounds": "reset",
     "review.model_failed": "open_models",
     "review.models_resting": "open_models",
     "model.limit": "open_models",
@@ -31,7 +32,11 @@ _ACTION_FOR = {
     "opencode.version": "none",
     "worker.failed": "open_logs",
     "worker.no_push": "open_pr",
+    "fix.size": "open_pr",
     "ci.infra": "open_pr",
+    "ci.attempts": "reset",
+    "ci.missing": "reset",
+    "ci.checkout": "open_pr",
     "github.auth": "sign_in",
     "github.unavailable": "none",
     "github.stale_head": "none",
@@ -42,6 +47,8 @@ _ACTION_FOR = {
     "unknown": "open_logs",
 }
 CODES = tuple(_ACTION_FOR)
+# The blocks that follow from a PR's checks and reviews, so no failed run reports them.
+RELAY_BLOCKS = frozenset({"review.rounds", "ci.infra", "ci.attempts", "ci.missing", "ci.checkout"})
 
 # The first match wins, so a subclass comes before its base class.
 _ERRORS: tuple[tuple[type[BaseException], str], ...] = (
@@ -62,7 +69,12 @@ _REASONS = (
     ("asks_missing", "review.asks_missing"),
     ("asks_invalid", "review.asks_missing"),
     ("worker_no_progress", "worker.no_push"),
+    ("size_cap", "fix.size"),
+    ("review_rounds_exhausted", "review.rounds"),
     ("ci_infrastructure", "ci.infra"),
+    ("ci_attempts_exhausted", "ci.attempts"),
+    ("checks_missing", "ci.missing"),
+    ("sha256_checkout", "ci.checkout"),
     ("all review models are resting", "review.models_resting"),
     ("GitKeeper needs OpenCode", "opencode.version"),
 )

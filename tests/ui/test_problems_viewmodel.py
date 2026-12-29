@@ -155,13 +155,14 @@ def test_every_code_autopilot_blocks_with_has_words():
         ("", ""),
     ],
 )
-def test_the_cause_is_a_sentence_and_the_saved_detail_stays_raw(store, detail, cause):
+def test_a_block_is_a_sentence_and_the_report_keeps_the_saved_detail(store, detail, cause):
     store.record_problem("fix", "stopped", "unknown", "", detail, repository=REPO, number=5, at=NOW)
     problems = make(store)
     problems.open(0)
 
     assert problems.current["cause"].startswith(cause)
-    assert problems.current["detail"] == detail
+    blocked = detail.partition(":")[0] in ("worker_no_progress", "size_cap", "asks_missing")
+    assert problems.current["detail"] == (problems.current["cause"] if blocked else detail)
     problems.copyReport()
     assert detail.strip() in QApplication.clipboard().text()
 

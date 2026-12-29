@@ -18,7 +18,7 @@ from gitkeeper.relay.config import (
     parse_repository_input,
     validate_models,
 )
-from gitkeeper.relay.explain import CODES, explain
+from gitkeeper.relay.explain import CODES, classify, explain
 from gitkeeper.relay.state import _BLOCKING_CHECKS, Phase
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui import i18n
@@ -495,6 +495,7 @@ def test_every_blocked_reason_the_relay_sets_is_explained():
     explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
 
     assert reasons | {"checks_missing"} == explained
+    assert [reason for reason in explained if classify(reason=reason) == "unknown"] == []
 
 
 def test_a_blocked_card_says_why_and_what_to_do():

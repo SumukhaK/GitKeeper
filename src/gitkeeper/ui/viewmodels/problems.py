@@ -46,12 +46,11 @@ def _result(run: ModelRun, archive: RunArchive) -> str:
     return saved.get("outcome", "failed")
 
 
-def _cause(detail: str, text: Callable[[str], str]) -> str:
-    """What happened: a block reason in words, or the last line of any other detail."""
+def _in_words(detail: str, text: Callable[[str], str]) -> str:
+    """A saved block reason as a sentence; empty for any other detail."""
     context = blocked_context(detail.strip())
-    if text(context["blockedKey"]) != context["blockedKey"]:
-        return blocked_line(context, text)
-    return detail.strip().rpartition("\n")[2]
+    known = text(context["blockedKey"]) != context["blockedKey"]
+    return blocked_line(context, text) if known else ""
 
 
 class ProblemsViewModel(QObject):
@@ -119,6 +118,7 @@ class ProblemsViewModel(QObject):
         if problem is None:
             return {}
         text, explanation = self._translator.text, explain(problem.code)
+        words = _in_words(problem.detail, text)
         return {
             "id": problem.id,
             "title": text(explanation.title_key),
@@ -131,8 +131,8 @@ class ProblemsViewModel(QObject):
             "number": problem.number,
             "models": ", ".join(short_name(model) for model in self._models),
             "count": problem.count,
-            "detail": problem.detail,
-            "cause": _cause(problem.detail, text),
+            "detail": words or problem.detail,
+            "cause": words or problem.detail.strip().rpartition("\n")[2],
             "runId": problem.run_id,
         }
 
