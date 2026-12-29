@@ -18,6 +18,7 @@ _MEMORY_TIMEOUT_S = 30
 _WSL = ("wsl.exe", "-d", "Ubuntu", "--cd", "/", "--exec")
 _START = (
     *_WSL,
+    *("bash", "-lc", 'exec "$@"', "bash"),  # Only a login shell has ~/.local/bin on its PATH.
     *("systemd-run", "--user", "--scope", "--quiet"),
     *("-p", f"MemoryMax={_MEMORY_MB}M", "-p", "MemorySwapMax=200M"),
     "sarvam-code",
@@ -48,7 +49,8 @@ class SarvamCodeEngine(CliEngine):
 
     name = "sarvam-code"
     label = "Sarvam Code"
-    login_hint = "wsl -d Ubuntu --exec sarvam-code login"  # The owner runs it in PowerShell.
+    # The owner runs it in PowerShell.
+    login_hint = "wsl -d Ubuntu --exec bash -lc 'sarvam-code login'"
     min_version = (0, 69, 1)
     extra_limit_patterns = ("not found. Choose from",)
     review_only = True
