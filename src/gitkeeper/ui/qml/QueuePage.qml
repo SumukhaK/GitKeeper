@@ -241,7 +241,7 @@ ColumnLayout {
             objectName: "queueArrange"; text: t["queuePage.arrange"]
             onClicked: {
                 root.held = ""
-                arrangeMenu.popup(this, width - arrangeMenu.width, height)
+                arrangeMenu.popup(this, width - arrangeMenu.width, height + theme.space4)
             }
         }
     }
@@ -278,16 +278,12 @@ ColumnLayout {
         }
     }
 
-    component PageMenu: Menu {
-        palette { window: theme.s2; windowText: theme.ink; light: theme.s3; midlight: theme.s3 }
-    }
-    component Entry: MenuItem { Accessible.name: text }
-    PageMenu {
+    GkMenu {
         id: arrangeMenu
         objectName: "queueArrangeMenu"
         Repeater {
             model: ["oldest", "take_turns", "by_repository", "ready_first"]
-            Entry {
+            GkMenu.Entry {
                 required property string modelData
                 objectName: "queueArrange_" + modelData
                 text: t["queuePage.arrange." + modelData]
@@ -295,24 +291,24 @@ ColumnLayout {
             }
         }
     }
-    PageMenu {
+    GkMenu {
         id: rowMenu
         objectName: "queueMenu"
         onClosed: if (root.active) list.forceActiveFocus()  // a move redraws the row that had it
         property var task
-        Entry {
+        GkMenu.Entry {
             objectName: "queueMenuOpen"
             text: t["queuePage.open"]
             onTriggered: root.openIssue(rowMenu.task)
         }
-        Entry {
+        GkMenu.Entry {
             objectName: "queueMenuCopy"
             text: t["reviews.action.workerPrompt"]
             onTriggered: root.queueViewModel.copyPrompt(rowMenu.task.repository, rowMenu.task.number)
         }
         Repeater {
             model: ["moveToTop", "moveUp", "moveDown", "moveToBottom"]
-            Entry {
+            GkMenu.Entry {
                 required property string modelData
                 objectName: "queueMenu_" + modelData
                 text: t["queuePage." + modelData]
