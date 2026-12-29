@@ -107,7 +107,7 @@ ApplicationWindow {
                 text: window.account ? t["app.switchAccount"] : t["settings.github"] + t["settings.signIn"]
                 tone: "ghost"; compact: true
                 implicitHeight: 32; activeFocusOnTab: true
-                onClicked: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.openTerminal()
+                onClicked: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.signInToGithub()
             }
         }
 

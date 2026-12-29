@@ -135,10 +135,12 @@ _MODEL_NOTICES = {
 }
 
 
-def auth_commands(status: dict) -> str:
-    """What signs in to GitHub and to each used engine; OpenCode's until a check named them."""
-    hints = [engine["login_hint"] for engine in status.get("engines", _OPENCODE_ONLY)]
-    return "\n".join(["gh auth login", "gh auth setup-git", *hints])
+def auth_commands(status: dict, github: bool = False) -> str:
+    """What signs in to each used engine, after GitHub when that is asked for or not signed in."""
+    commands = [engine["login_hint"] for engine in status.get("engines", _OPENCODE_ONLY)]
+    if github or status.get("github") != "signed in":
+        commands = ["gh auth login", "gh auth setup-git", *commands]
+    return "\n".join(commands)
 
 
 def default_open_terminal(commands: str) -> str:
@@ -1063,9 +1065,17 @@ class HomeViewModel(QObject):
 
     @Slot()
     def openTerminal(self) -> None:
+        self._open_sign_in(self.authCommands)
+
+    @Slot()
+    def signInToGithub(self) -> None:
+        """Sign in to GitHub again, or with another account, also when it is signed in."""
+        self._open_sign_in(auth_commands(self._status_map, github=True))
+
+    def _open_sign_in(self, commands: str) -> None:
         opener = self._open_terminal or default_open_terminal
         try:
-            self.append("INFO", opener(auth_commands(self._status_map)))
+            self.append("INFO", opener(commands))
         except OSError as error:
             self.append("ERROR", f"Could not open a terminal: {error}")
 

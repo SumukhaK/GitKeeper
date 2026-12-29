@@ -1793,16 +1793,22 @@ def test_the_sign_in_names_the_used_engines(slot, status, level, message):
     assert slot == "checkAuth" or home.state == ("working" if level == "OK" else "auth_needed")
 
 
+GITHUB_COMMANDS = ["gh auth login", "gh auth setup-git"]
+SARVAM_ONLY = ["sarvam-code login"]
+
+
 @pytest.mark.parametrize(
-    ("status", "hints"),
+    ("status", "commands"),
     [
-        (None, ["opencode auth login"]),
-        ({"github": "signed in", "opencode": "signed in"}, ["opencode auth login"]),
-        (engines_status(SARVAM), ["sarvam-code login"]),
-        (engines_status(SARVAM, NO_OPENCODE), ["sarvam-code login", "opencode auth login"]),
+        (None, [*GITHUB_COMMANDS, "opencode auth login"]),
+        ({"github": "signed in", "opencode": "not signed in"}, ["opencode auth login"]),
+        (engines_status(SARVAM), SARVAM_ONLY),
+        (engines_status(SARVAM, NO_OPENCODE), [*SARVAM_ONLY, "opencode auth login"]),
+        (engines_status(SARVAM, github="not signed in"), [*GITHUB_COMMANDS, *SARVAM_ONLY]),
+        (engines_status(SARVAM, github="unknown"), [*GITHUB_COMMANDS, *SARVAM_ONLY]),
     ],
 )
-def test_the_sign_in_commands_are_those_of_the_used_engines(status, hints):
+def test_the_sign_in_commands_are_only_those_that_are_needed(status, commands):
     opened = []
     home = make(
         connection_check=lambda: status, open_terminal=lambda text: opened.append(text) or "Opened."
@@ -1811,7 +1817,18 @@ def test_the_sign_in_commands_are_those_of_the_used_engines(status, hints):
         home.refreshConnections()
     home.openTerminal()
     assert opened == [home.authCommands]
-    assert home.authCommands.split("\n") == ["gh auth login", "gh auth setup-git", *hints]
+    assert home.authCommands.split("\n") == commands
+
+
+def test_a_sign_in_to_github_runs_its_commands_also_when_it_is_signed_in():
+    opened = []
+    home = make(
+        connection_check=lambda: engines_status(SARVAM),
+        open_terminal=lambda text: opened.append(text) or "Opened.",
+    )
+    home.refreshConnections()
+    home.signInToGithub()
+    assert opened[0].split("\n") == [*GITHUB_COMMANDS, *SARVAM_ONLY]
 
 
 @pytest.mark.parametrize("catalog", [None, ["go/x"]])

@@ -98,7 +98,8 @@ The plan can change. The issues behind each version are in the
 The first launch opens a setup screen for your GitHub owner, first repository and required
 checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories**
 adds or removes watched projects, and Settings → **Models** shows whether GitHub CLI and OpenCode
-are signed in. **Sign in** opens Windows Terminal, or PowerShell where that isn't installed.
+are signed in. **Sign in** opens Windows Terminal, or PowerShell where that isn't installed, and
+asks for GitHub only when you aren't signed in to it.
 OpenCode is listed only when one of your models runs on it.
 
 **Home** is the landing tab. The nine-tailed kitsune follows the current stage, the Builder and Reviewer
