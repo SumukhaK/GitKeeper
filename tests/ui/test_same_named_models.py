@@ -3,6 +3,8 @@
 from dataclasses import replace
 
 import pytest
+from PySide6.QtCore import QPoint
+from PySide6.QtQml import QQmlExpression, qmlContext
 
 from gitkeeper.relay.ladder import name_in
 from gitkeeper.relay.state import Phase
@@ -71,7 +73,23 @@ def test_the_reviewer_card_names_the_provider_of_the_next_model(card):  # noqa: 
     assert card(active=active, ladders=(BOTH, (GO,))).reviewerCard["model"] == GO_NAME
 
 
-@pytest.mark.parametrize("name", ["claude-haiku-5-5", GO_NAME])
-def test_a_narrow_card_cuts_the_model_name_but_not_its_provider(show, name):  # noqa: F811
-    _, root = show(card=BUILDING | {"model": name}, width=600)
-    assert part(root, "Model").property("truncated") is False
+def cut(root, where):
+    model = part(root, "Model")
+    return QQmlExpression(qmlContext(model), model, f"elide === {where}").evaluate()[0]
+
+
+@pytest.mark.parametrize("role", ["Builder", "Constructeur"])
+def test_a_narrow_card_keeps_the_provider_before_the_note(show, role):  # noqa: F811
+    narrow = {"role": role, "width": 340}
+    _, plain = show(card=BUILDING | {"model": "claude-haiku-5-5", "queue": "Queue"}, **narrow)
+    assert cut(plain, "Text.ElideRight")
+    assert part(plain, "Note").property("width") > 0
+
+    _, named = show(card=BUILDING | {"model": GO_NAME, "queue": "Queue"}, **narrow)
+    assert cut(named, "Text.ElideMiddle")
+    assert part(named, "Chip").property("width") > part(plain, "Chip").property("width")
+    assert part(named, "Note").property("width") < 1
+    assert part(named, "Note").property("opacity") == 0
+    queue = part(named, "Queue")
+    right = queue.mapToItem(named, QPoint(0, 0)).x() + queue.property("width")
+    assert right == pytest.approx(340 - 16, abs=1), "nothing is pushed out of the card"

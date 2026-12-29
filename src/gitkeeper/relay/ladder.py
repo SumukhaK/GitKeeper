@@ -55,6 +55,14 @@ def short_name(model: str) -> str:
     return f"{name} ({label(model)})" if engine in REGISTRY else model
 
 
+def name_in(model: str, models: Sequence[str]) -> str:
+    """The short name, with the provider when another model in the list has the same one."""
+    name = short_name(model)
+    if any(other != model and short_name(other) == name for other in models):
+        return f"{name} ({split(model)[1].partition('/')[0]})"
+    return name
+
+
 def waiting(role: str, store: RelayStore, models: Sequence[str], now: datetime) -> str:
     """The status line when every model in a ladder is resting."""
     resting = store.resting_models(now)

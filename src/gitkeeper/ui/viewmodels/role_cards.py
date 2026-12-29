@@ -1,7 +1,7 @@
 """Pure builders for the Home role cards."""
 
 from gitkeeper.relay.config import AutopilotConfig
-from gitkeeper.relay.ladder import short_name
+from gitkeeper.relay.ladder import name_in
 from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS, Phase
 from gitkeeper.ui.viewmodels.review_points import ago_text, points_text, seal, timer_text
 from gitkeeper.ui.viewmodels.reviews import blocked_context, owner
@@ -27,13 +27,13 @@ def _text(translate, key, **values) -> str:
 
 
 def _first(models) -> str:
-    return short_name(models[0]) if models else ""
+    return name_in(models[0], models) if models else ""
 
 
-def _live_values(translate, now, live) -> dict:
+def _live_values(translate, now, live, models) -> dict:
     """The parts that every running model's card has."""
     return dict(
-        model=short_name(live.model),
+        model=name_in(live.model, models),
         repository=live.repository,
         number=live.number,
         timer=timer_text(now, live.started_at),
@@ -46,7 +46,7 @@ def on_its_way(translate, now, live) -> dict:
     """The build that runs now, as Reviews shows it until its pull request opens."""
     if live is None:
         return {}
-    values = _live_values(translate, now, live)
+    values = _live_values(translate, now, live, ())
     minutes = max(0, int((now - live.started_at).total_seconds())) // 60
     key = "reviews.owner.minute" if minutes == 1 else "reviews.owner.minutes"
     spoken = dict(repo=live.repository, n=live.number, title=live.title, model=values["model"])
@@ -62,12 +62,13 @@ def on_its_way(translate, now, live) -> dict:
     )
 
 
-def _running(translate, now, build) -> dict:
+def _running(translate, now, build, models) -> dict:
     num = build.number
     note = ""
     if build.took_over_from:
-        note = _text(translate, "builder.tookOver", model=short_name(build.took_over_from))
-    values = _live_values(translate, now, build) | dict(modelNote=note)
+        earlier = name_in(build.took_over_from, models)
+        note = _text(translate, "builder.tookOver", model=earlier)
+    values = _live_values(translate, now, build, models) | dict(modelNote=note)
     if build.stale(now):
         values |= dict(
             state="stuck", edge="problem", headline=_text(translate, "builder.stuck", n=num)
@@ -152,7 +153,7 @@ def _builder_state(
     build = live if live is not None and live.kind == "build" else None
     first = _first(build_models)
     if build is not None:
-        return _running(translate, now, build)
+        return _running(translate, now, build, build_models)
     if failure is not None:
         repo, num, message = failure
         values = dict(state="stopped", repository=repo, number=num, edge="problem")
@@ -197,7 +198,7 @@ def _your_turn(translate, data, now, first) -> dict | None:
         model = data.approved_by.get((ready.repository, ready.number), "")
         approved = _text(translate, "reviewer.approved", n=ready.review_rounds + 1)
         values = dict(edge="ready", primary=translate("reviewer.merge"))
-        values["model"] = short_name(model) if model in data.review else ""
+        values["model"] = name_in(model, data.review) if model in data.review else ""
         line = " · ".join(filter(None, (ready.title, approved)))
         return _pr_card(translate, ready, "ready", "reviewer.ready", line, **values)
     if blocked := _pick(data, Phase.blocked):
@@ -272,6 +273,7 @@ def reviewer_card(translate, now, live, data, home_state="working"):
         return _waiting(translate, now, data, home_state)
     key = (live.repository, live.number)
     record = next((r for r in data.active if (r.repository, r.number) == key), None)
+    models = data.review if live.kind == "review" else data.worker
     state, count, limit = "fixing", "reviewer.round", MAX_REVIEW_ROUNDS
     done = record.review_rounds if record else 1
     args = dict(n=live.number, title=live.title)
@@ -282,7 +284,7 @@ def reviewer_card(translate, now, live, data, home_state="working"):
         done = record.ci_attempts if record else 1
     else:
         args["points"] = points_text(translate, data.points.get(key, []))
-    values = _live_values(translate, now, live) | dict(state=state)
+    values = _live_values(translate, now, live, models) | dict(state=state)
     values["headline"] = _text(translate, f"reviewer.{state}", **args)
     values["line"] += " · " + _text(translate, count, n=done, max=limit)
     if state != "reviewing":

@@ -370,7 +370,9 @@ class HomeViewModel(QObject):
 
     def _next_task_models(self) -> str:
         """The first two models a build would use, in order."""
-        first, second = (*map(ladder.short_name, self._data.worker[:2]), "", "")[:2]
+        models = self._data.worker
+        names = [ladder.name_in(model, models) for model in models[:2]]
+        first, second = (*names, "", "")[:2]
         text = self._translator.message("build.then", {"first": first, "second": second})
         return text if second else first
 
