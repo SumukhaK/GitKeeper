@@ -276,10 +276,30 @@ def test_after_stop_a_new_cli_engine_run_does_not_start(monkeypatch):
     assert calls == []
 
 
+@pytest.mark.parametrize("make", [FakeEngine, opencode.OpenCodeEngine])
+def test_after_stop_a_run_the_owner_asked_for_starts_and_only_the_next_stop_ends_it(
+    held_model, tmp_path, make
+):
+    request = Run("m/1", PROMPT, tmp_path, by_hand=True)
+    opencode.interrupt_runs()
+    outcomes = []
+    thread = threading.Thread(target=lambda: outcomes.append(make().run(request)), daemon=True)
+    thread.start()
+    assert held_model.started.wait(5)
+    assert held_model.kills == []
+
+    opencode.interrupt_runs()
+    thread.join(5)
+
+    assert [(result.text, result.error_kind) for result in outcomes] == [("", "interrupted")]
+    assert len(held_model.kills) == 1
+    assert make().run(Run("m/1", PROMPT, tmp_path)) == RunResult("", "interrupted", "")
+
+
 def test_run_registration_is_shared_with_opencode(monkeypatch):
     calls = []
 
-    def record(execute):
+    def record(execute, *, by_hand):
         calls.append(execute)
         return RunResult("shared", "none", "")
 
