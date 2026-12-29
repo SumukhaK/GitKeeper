@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-25 (v0.1.9). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2026-12-29 (v0.2.0). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.

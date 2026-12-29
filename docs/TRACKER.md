@@ -164,7 +164,7 @@ done are merged into `develop`.
 | BYO10 Engines card in Settings — done | [#652](https://github.com/SumukhaK/GitKeeper/issues/652) | #651 | ui |
 | BYO10 Add a model from any engine — done | [#653](https://github.com/SumukhaK/GitKeeper/issues/653) | #652 | ui |
 | BYO10 Engine and state in the model lists — done | [#654](https://github.com/SumukhaK/GitKeeper/issues/654) | #653 | ui |
-| BYO11 README: choose your models | [#415](https://github.com/SumukhaK/GitKeeper/issues/415) | BYO2–BYO4b, BYO10, BYO12–BYO14 | docs |
+| BYO11 README: choose your models — done | [#415](https://github.com/SumukhaK/GitKeeper/issues/415) | BYO2–BYO4b, BYO10, BYO12–BYO14 | docs |
 | BYO12 Shared base for coding-tool engines; throw away a review that changed a file — done | [#572](https://github.com/SumukhaK/GitKeeper/issues/572), [#655](https://github.com/SumukhaK/GitKeeper/issues/655) | BYO6 | engines |
 | BYO13 Sarvam Code engine, reviews first — done | [#573](https://github.com/SumukhaK/GitKeeper/issues/573), [#970](https://github.com/SumukhaK/GitKeeper/issues/970) | BYO12 | engines |
 | BYO14 Check only the engines the lists use; sign-in on Home without OpenCode — done | [#574](https://github.com/SumukhaK/GitKeeper/issues/574), [#656](https://github.com/SumukhaK/GitKeeper/issues/656) | BYO10 | ui |

@@ -170,10 +170,20 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - **Settings in five sections**, with both model lists side by side and a bar for unsaved changes.
 - **One window:** a second start shows the open one. The kitsune is the app icon.
 
+## Shipped in v0.2.0 (2026-12-29)
+
+- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code. Sarvam Code only reviews.
+- **Reviews without OpenCode:** GitKeeper checks and names only the engines my lists use. Building still needs it.
+- **Settings shows the engines**, and a model on a new engine is tested before I can add it.
+- **A review that changed a file doesn't count**, whichever engine ran it.
+- **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.
+- **Home and Why? tell the truth:** a failed build, GitHub out of reach and the reason of a block are said in words.
+- **Less waiting:** a fix starts while the reviewers rest.
+
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: other AI tools in v0.2.0, Kitsune as a real fox who walks
-around Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
+#762 lists every open issue in the order it is built. In short: Kitsune as a real fox who walks around
+Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
 [`design/final/`](design/final/README.md).
 
 ## Upcoming: Telegram remote control (planned 2026-12-10)
