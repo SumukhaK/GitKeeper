@@ -331,6 +331,8 @@ class SettingsViewModel(QObject):
             "github": self._state_text(self._connections["github"]),
             "account": self._connections["account"],
             "opencode": self._state_text(self._connections["opencode"]),
+            "github_out": self._connections["github"] == "not signed in",
+            "opencode_out": self._connections["opencode"] == "not signed in",
             "error": self._connections.get("error", ""),
             "github_error": self._connections.get("github_error", ""),
             "opencode_error": self._connections.get("opencode_error", ""),

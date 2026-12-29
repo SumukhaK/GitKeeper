@@ -47,7 +47,11 @@ Rectangle {
                 Accessible.role: Accessible.Heading; Accessible.name: text }
             GkButton { objectName: "settingsCheckEngines"; text: t["settings.checkAgain"]
                 compact: true; readonly property string accessibleLabel: t["settings.engines"] + ": " + text
-                Accessible.name: accessibleLabel; onClicked: root.settingsViewModel.refreshEngines() }
+                Accessible.name: accessibleLabel
+                onClicked: {
+                    root.settingsViewModel.refreshEngines()
+                    root.settingsViewModel.refreshConnections()
+                } }
         }
         Label { objectName: "settingsEnginesHint"; Layout.fillWidth: true; Accessible.name: text
             text: t["settings.enginesHint"]; textFormat: Text.PlainText; wrapMode: Text.Wrap
