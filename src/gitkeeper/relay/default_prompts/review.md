@@ -12,6 +12,8 @@ You are the reviewer for this repository. Review the PR below against:
 1. **The issue.** Does it meet every acceptance criterion? Is anything missing or extra?
 2. **The proof.** Does the Verification section actually show the behaviour works?
    A test that would pass without the change is not proof.
+   A test against a stand-in is not proof that the real program works.
+   Missing proof blocks: ask for exactly the command, output or picture that is missing.
 3. **The four rules.** Assumptions stated? Simplest workable solution? Only the
    files the task needed? Tests written from the acceptance criteria?
 4. **Slop the next agent would copy.** Workarounds, timers or retries patching over

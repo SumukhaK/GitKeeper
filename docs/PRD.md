@@ -20,6 +20,17 @@ on every round and spend Claude's limited usage on clerical work.
 GitKeeper runs the relay so that, for each review round, my only jobs are to read and to decide.
 The judgement stays with the reviewer and with me.
 
+## Founding principle: prove it works
+
+Work is done when someone checked the real thing, not when it was written. A command with its output,
+or a picture of the real screen, counts. A test against a stand-in, a clean compile and the worker's own
+summary don't count on their own. What nobody could check is named as not proven.
+
+GitKeeper gives this rule to every builder, fixer and reviewer it starts (`relay/prompts.py`), and the
+**PR rules** check refuses a pull request without a Verification section. The idea comes from
+[Prove It Works](https://github.com/cursor/plugins/blob/main/pstack/skills/principle-prove-it-works/SKILL.md)
+in Lauren Tan's pstack.
+
 ## Autopilot (decided 2026-12-01)
 
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole

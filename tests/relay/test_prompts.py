@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 
 from gitkeeper.relay.prompts import (
-    CiFailure,
-    asked_points,
     PROOF_REVIEW,
     PROVE_IT,
+    CiFailure,
+    asked_points,
     autopilot_push_addendum,
     autopilot_review_addendum,
     builder_addendum,
