@@ -28,7 +28,11 @@ ROLES = (
 
 def fake_engine(name):
     return lambda: SimpleNamespace(
-        name=name, label=LABELS[name], install_url="", detect=lambda: STATUSES[name]
+        name=name,
+        label=LABELS[name],
+        install_url="",
+        review_only=name == "gemini",
+        detect=lambda: STATUSES[name],
     )
 
 
@@ -200,6 +204,34 @@ def test_add_is_disabled_before_a_test_after_a_failure_and_after_an_edit(sheet, 
     assert add.property("enabled") is True
     click(window, "addModelSheetAdd")
     assert settings.reviewModels[-1]["id"] == ENTRY and not dialog.property("opened")
+
+
+def test_a_review_only_engine_takes_no_model_for_build_and_fix(sheet, qtbot, monkeypatch):
+    application, window, settings, *_ = sheet
+    settings._engine_statuses["gemini"] = EngineStatus(True, "1.2.3", "")
+    refresh(sheet, settings)
+    note = "Gemini CLI can only review for now, so it can't go into Build and fix."
+    parts = ("addModelSheetName", "addModelSheetTest")
+
+    dialog = open_sheet(sheet, "worker")
+    reason = fc(window, "addModelSheetReviewOnly")
+    assert reason.property("visible") is False
+    click(window, "addModelSheetEngine2")
+    assert reason.property("visible") is True and reason.property("text") == note
+    assert [fc(window, name).property("visible") for name in parts] == [False, False]
+    assert fc(window, "addModelSheetAdd").property("enabled") is False
+    click(window, "addModelSheetEngine1")
+    assert reason.property("visible") is False
+    assert [fc(window, name).property("visible") for name in parts] == [True, True]
+    dialog.close()
+
+    open_sheet(sheet, "review")
+    click(window, "addModelSheetEngine2")
+    assert reason.property("visible") is False
+    fc(window, "addModelSheetName").setProperty("text", "flash")
+    run_test(sheet, qtbot)
+    click(window, "addModelSheetAdd")
+    assert settings.reviewModels[-1]["id"] == "gemini:flash"
 
 
 def test_escape_closes_the_sheet_and_focus_returns_to_the_opener(sheet):
