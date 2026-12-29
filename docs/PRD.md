@@ -36,7 +36,7 @@ in Lauren Tan's pstack.
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
 loop itself through a coding tool on my PC, OpenCode by default, and no Claude app or Claude CLI is involved:
 
-- **Models: any provider OpenCode is signed in to, and for reviews Sarvam Code** (ADR 0004). My own
+- **Models: any provider OpenCode is signed in to, and Sarvam Code** (ADR 0004). My own
   defaults stay on my OpenCode Go plan (`opencode-go/…`), so nothing is billed per token;
   someone else can pick models from Anthropic, OpenAI, OpenRouter, a local server and so on.
 - **Review:** the first available model of the review list I set in Settings. Fable is never used.
@@ -172,9 +172,9 @@ Documentation changes only when a decision changes, and always inside the PR tha
 
 ## Shipped in v0.2.0 (2026-12-29)
 
-- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code. Sarvam Code only reviews.
-- **Reviews on Sarvam Code alone.** OpenCode must still be installed and signed in, because Build and fix needs a
-  model and only OpenCode builds. Home and Settings name the engines my lists use.
+- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code, for reviews, fixes and builds.
+- **Reviews and builds on Sarvam Code alone.** OpenCode must still be installed and signed in for a model that
+  runs on it. Home and Settings name the engines my lists use.
 - **Settings shows the engines**, and a model on a new engine is tested before I can add it.
 - **A review that changed a file doesn't count**, whichever engine ran it.
 - **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.
@@ -211,7 +211,7 @@ Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, Gi
 a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
 GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
 for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
-keys. Phase B lets each model run on its own coding tool: Sarvam Code reviews beside OpenCode, and GitKeeper
+keys. Phase B lets each model run on its own coding tool: Sarvam Code runs reviews, fixes and builds beside OpenCode, and GitKeeper
 checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
 [ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO18 in [`TRACKER.md`](TRACKER.md).
 

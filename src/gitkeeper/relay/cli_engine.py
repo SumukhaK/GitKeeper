@@ -60,7 +60,15 @@ class CliEngine:
     def _run(
         self, request: Run, on_step: Callable[[str], None] | None, cut: threading.Event
     ) -> RunResult:
-        argv = self.argv(request)
+        return self._execute(request, self.argv(request), on_step, cut)
+
+    def _execute(
+        self,
+        request: Run,
+        argv: list[str],
+        on_step: Callable[[str], None] | None,
+        cut: threading.Event,
+    ) -> RunResult:
         warned = [False]
 
         def send_step(line: str) -> None:
