@@ -21,8 +21,8 @@ STATUSES = {
 LABELS = {"opencode": "OpenCode", "sarvam-code": "Sarvam Code", "gemini": "Gemini CLI"}
 ENTRY = "sarvam-code:sarvam-105b"
 ROLES = (
-    ("review", "Review: Add model", "Add to review ladder"),
-    ("worker", "Build and fix: Add model", "Add to worker ladder"),
+    ("review", "Review: Add model", "Add to Review"),
+    ("worker", "Build and fix: Add model", "Add to Build and fix"),
 )
 
 
@@ -87,7 +87,7 @@ def test_the_add_button_opens_the_sheet_for_its_ladder(sheet, role, title, add):
     assert fc(window, "addModelSheetAdd").property("enabled") is False
     picker = fc(window, "addModelSheetCatalog")
     assert picker.property("visible") is True and picker.property("model") == settings.catalogModels
-    assert picker.property("displayText") == "Add model"
+    assert picker.property("displayText") == "Choose a model"
     assert fc(window, "addModelSheetName").property("visible") is False
     assert fc(window, "addModelSheetTest").property("visible") is False
     assert fc(window, "addModelSheetCheck0") is None
@@ -100,6 +100,32 @@ def test_the_add_button_opens_the_sheet_for_its_ladder(sheet, role, title, add):
     click(window, "addModelSheetAdd")
     target = settings.reviewModels if role == "review" else settings.workerModels
     assert target[-1]["id"] == GO_DEEP and not dialog.property("opened") and calls == []
+
+
+def test_the_window_opens_at_the_top_of_the_list_each_time(sheet):
+    application, window, settings, *_ = sheet
+    dialog = open_sheet(sheet)
+    picker = fc(window, "addModelSheetCatalog")
+    assert picker.property("currentIndex") == -1
+    picker.setProperty("currentIndex", 2)
+    picker.activated.emit(2)
+    refresh(sheet, settings)
+    assert picker.property("currentIndex") == 2  # A refresh behind the window keeps the choice.
+    dialog.close()
+    open_sheet(sheet, "worker")
+    assert picker.property("currentIndex") == -1
+    assert picker.property("displayText") == "Choose a model"
+
+
+def test_opencode_without_models_says_what_to_do(sheet):
+    _, window, settings, *_ = sheet
+    settings._catalog = []
+    refresh(sheet, settings)
+    open_sheet(sheet)
+    note = fc(window, "addModelSheetNote")
+    assert fc(window, "addModelSheetCatalog").property("visible") is False
+    assert note.property("visible") is True
+    assert note.property("text").startswith("OpenCode has no models yet.")
 
 
 def test_the_segments_and_the_add_button_follow_the_engines(sheet):
@@ -145,7 +171,7 @@ def test_typing_a_name_runs_the_test_for_this_role(sheet, qtbot, monkeypatch):
     click(window, "addModelSheetTest")
     assert started.wait(5)
     application.processEvents()
-    assert test.property("enabled") is False
+    assert (test.property("text"), test.property("enabled")) == ("Testing…", False)
     release.set()
     qtbot.waitUntil(lambda: settings.testState["state"] == "failed", timeout=5000)
     application.processEvents()
@@ -156,8 +182,8 @@ def test_typing_a_name_runs_the_test_for_this_role(sheet, qtbot, monkeypatch):
     ("result", "expected", "error"),
     [
         (engines.TestResult(True, "none", ""), ["✓", "✓", "✓"], False),
-        (engines.TestResult(False, "tampered", "wrote probe.txt"), ["✓", "✗", ""], True),
-        (engines.TestResult(False, "limit", "rate limited"), ["", "", ""], True),
+        (engines.TestResult(False, "tampered", "wrote probe.txt"), ["✓", "✗", "–"], True),
+        (engines.TestResult(False, "limit", "rate limited"), ["–", "–", "–"], True),
     ],
 )
 def test_check_rows_show_what_the_test_proved(sheet, qtbot, result, expected, error):
@@ -214,20 +240,31 @@ def test_a_review_only_engine_takes_no_model_for_build_and_fix(sheet, qtbot, mon
     parts = ("addModelSheetName", "addModelSheetTest")
 
     dialog = open_sheet(sheet, "worker")
-    reason = fc(window, "addModelSheetReviewOnly")
+    reason = fc(window, "addModelSheetNote")
     assert reason.property("visible") is False
     click(window, "addModelSheetEngine2")
     assert reason.property("visible") is True and reason.property("text") == note
+    segments = [fc(window, f"addModelSheetEngine{i}").property("text") for i in range(3)]
+    assert segments == ["OpenCode", "Sarvam Code", "Gemini CLI · Review only"]
     assert [fc(window, name).property("visible") for name in parts] == [False, False]
-    assert fc(window, "addModelSheetAdd").property("enabled") is False
+    add, instead = fc(window, "addModelSheetAdd"), fc(window, "addModelSheetInstead")
+    assert (add.property("visible"), add.property("enabled")) == (False, False)
+    assert (instead.property("visible"), instead.property("text")) == (True, "Use it for Review")
+    click(window, "addModelSheetInstead")
+    assert dialog.property("role") == "review"
+    assert reason.property("text").startswith("Type the name Gemini CLI uses")
+    assert (add.property("visible"), add.property("text")) == (True, "Add to Review")
+    assert window.activeFocusItem().objectName() == "addModelSheetName"
+    dialog.setProperty("role", "worker")
     click(window, "addModelSheetEngine1")
-    assert reason.property("visible") is False
+    assert instead.property("visible") is False
+    assert reason.property("text").startswith("Type the name Sarvam Code uses")
     assert [fc(window, name).property("visible") for name in parts] == [True, True]
     dialog.close()
 
     open_sheet(sheet, "review")
     click(window, "addModelSheetEngine2")
-    assert reason.property("visible") is False
+    assert reason.property("text") != note
     fc(window, "addModelSheetName").setProperty("text", "flash")
     run_test(sheet, qtbot)
     click(window, "addModelSheetAdd")
