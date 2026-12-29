@@ -50,8 +50,7 @@ ALIASES = {
     "ghostText": "ink2",
 }
 SIZES = {
-    **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 32, 48)},
-    "fontDisplay": 28,
+    **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 32)},
     "fontTitle": 20,
     "fontHeading": 16,
     "fontBody": 14,
@@ -61,6 +60,7 @@ SIZES = {
     "radiusCard": 12,
     "radiusDialog": 14,
 }
+REMOVED_SIZES = ("space48", "fontDisplay")
 
 
 @pytest.fixture(scope="module")
@@ -101,6 +101,11 @@ def test_old_names_and_meaning_names_point_at_the_palette(theme):
 
 def test_type_spacing_and_radius_tokens(theme):
     assert {name: theme.property(name) for name in SIZES} == SIZES
+
+
+def test_removed_sizes_are_absent(theme):
+    for name in REMOVED_SIZES:
+        assert theme.property(name) is None
 
 
 @pytest.mark.parametrize(
