@@ -593,7 +593,8 @@ the owner confirms in the dialog, the run claims one task per repository, create
 `task.md` is written for a worker that creates its own branch and PR. `builder_addendum` in
 `relay/prompts.py` replaces those steps: the branch is checked out, GitKeeper pushes and opens the
 PR, and the worker ends its reply with **What changed** and **Verification**, which become the PR
-body. A reply without proof says so in the PR.
+body. A reply without proof says so under **What changed** and leaves **Verification** empty, so the
+PR rules check fails until the proof is there.
 
 It never merges, never pushes the default branch, and never edits docs/status or guardrails.
 Paused/off refuses; a worker error or no commit opens no PR and reports the

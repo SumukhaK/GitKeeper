@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
@@ -20,6 +21,8 @@ from gitkeeper.relay.worker import run_worker
 _CLAIM = "builder_claim/"
 _MAX_RESUMES = 2  # in a row, so a bad attempt can't stick for ever
 _MAX_BODY = 60_000  # GitHub refuses a body over 65,536 characters
+_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_NO_PROOF = "<!-- The worker sent no proof. Put the command and its output here. -->"
 
 
 def claim(store, repository: str) -> dict | None:
@@ -65,17 +68,24 @@ def _failed(problems: ProblemRecorder, repository: str, number: int, *args, **kw
 
 
 def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
-    """Use the What changed and Verification sections the prompt asked the worker for."""
+    """The worker's What changed and Verification sections, or a body the PR rules refuse."""
+    linked = f"## Linked issue\nCloses #{task.number}"
+    byline = f"Built by GitKeeper with {model} at {head}."
     sections = reply[reply.find("## What changed") :] if "## What changed" in reply else reply
-    if not sections.partition("## Verification")[2].strip():
-        sections = (
-            f"## What changed\n{task.title}\n\n## Verification\nThe worker sent no proof; "
-            f"rely on CI and the review.\n\n{reply.replace('## Verification', '').strip()[-600:]}"
-        ).rstrip()
-    return (
-        f"## Linked issue\nCloses #{task.number}\n\n{sections[:_MAX_BODY]}\n\n"
-        f"Built by GitKeeper with {model} at {head}."
+    if _COMMENT.sub("", sections.partition("## Verification")[2]).strip():
+        return f"{linked}\n\n{sections[:_MAX_BODY]}\n\n{byline}"
+    said = _COMMENT.sub("", sections)
+    for heading in ("## What changed", "## Verification"):
+        said = said.replace(heading, "")
+    parts = (
+        linked,
+        f"## What changed\n{task.title}",
+        "**The worker sent no proof that this works.**",
+        said.strip()[-600:],
+        byline,  # Not under Verification: any text there passes for proof.
+        f"## Verification\n{_NO_PROOF}",
     )
+    return "\n\n".join(part for part in parts if part)
 
 
 def _resumes_key(task: NextTask) -> str:
