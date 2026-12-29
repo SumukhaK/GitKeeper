@@ -3,57 +3,62 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ".."
 
-// Which GitHub account is signed in, and OpenCode when a list uses it, and whose pull requests are watched.
-ColumnLayout {
+// Which GitHub account is signed in and whose pull requests are watched, and what stops a sign-in.
+Rectangle {
     id: root
-    objectName: "settingsConnections"
+    objectName: "settingsGithub"
     property var settingsViewModel: null
     readonly property var t: i18n.strings
-    readonly property bool usesOpencode: settingsViewModel?.connections.opencode !== ""
-    spacing: 6
+    readonly property var connections: settingsViewModel?.connections ?? ({})
+    implicitHeight: column.implicitHeight + 32
+    radius: theme.radiusCard; color: theme.s1
+    Accessible.role: Accessible.Grouping; Accessible.name: heading.text
     Theme { id: theme }
 
-    Label {
-        text: t["settings.connections"]; Accessible.name: text
-        color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
-    }
-    Label {
-        objectName: "settingsGithubStatus"; Accessible.name: text; color: theme.muted; font.family: theme.mono; font.pixelSize: 10
-        text: t["settings.github"] + (root.settingsViewModel ? root.settingsViewModel.connections.github : "") + (root.settingsViewModel && root.settingsViewModel.connections.account ? " · @" + root.settingsViewModel.connections.account : "")
-            + (root.usesOpencode ? "\n" + t["settings.opencode"] + (root.settingsViewModel ? root.settingsViewModel.connections.opencode : "") : "")
-    }
-    Label { objectName: "settingsConfigOwner"; Accessible.name: text; color: theme.dim; font.family: theme.mono; font.pixelSize: 10; visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
-        text: t["settings.configOwner"].replace("{owner}", root.settingsViewModel ? root.settingsViewModel.configOwner : "") }
-    Label { objectName: "settingsOwnerHint"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.dim; font.pixelSize: 10
-        visible: root.settingsViewModel && root.settingsViewModel.configOwner !== ""
-        text: t["settings.ownerHint"] }
-    Label { objectName: "settingsOwnerNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.pass; font.pixelSize: 10
+    component Line: Label {
+        Layout.fillWidth: true
         visible: text !== ""
-        text: root.settingsViewModel ? root.settingsViewModel.ownerNotice : "" }
-    Label { objectName: "settingsGithubError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
-        visible: root.settingsViewModel && (root.settingsViewModel.connectionsError !== "" || root.settingsViewModel.connections.github_error)
-        text: root.settingsViewModel ? (root.settingsViewModel.connectionsError || root.settingsViewModel.connections.github_error || "") : "" }
-    Label { objectName: "settingsOpencodeError"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; color: theme.fail; font.pixelSize: 10
-        visible: root.settingsViewModel && root.settingsViewModel.connections.opencode_error
-        text: root.settingsViewModel ? (root.settingsViewModel.connections.opencode_error || "") : "" }
+        textFormat: Text.PlainText; wrapMode: Text.Wrap
+        color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
+        Accessible.name: text
+    }
+
     RowLayout {
-        spacing: 6
-        GkButton {
-            objectName: "settingsRefreshConnections"; text: t["settings.checkAgain"]
-            property string accessibleLabel: t["settings.connections"] + ": " + text
-            Accessible.name: accessibleLabel; tone: "secondary"; compact: true
-            onClicked: root.settingsViewModel.refreshConnections()
+        id: column
+        x: 20; y: 16
+        width: parent.width - 40
+        spacing: theme.space12
+        ColumnLayout {
+            spacing: theme.space4
+            Label { id: heading; objectName: "settingsGithubHeading"; Layout.fillWidth: true
+                text: "GitHub"; color: theme.ink; font.family: theme.sans
+                font.pixelSize: theme.fontBody; font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading; Accessible.name: text }
+            Line { objectName: "settingsGithubStatus"
+                text: root.connections.account
+                    ? t["settings.signedInAs"].replace("{account}", root.connections.account)
+                    : t["settings.github"] + (root.connections.github ?? "") }
+            Line { objectName: "settingsConfigOwner"
+                readonly property string owner: root.settingsViewModel?.configOwner ?? ""
+                text: (root.settingsViewModel?.ownerNotice ?? "")
+                    || (owner ? t["settings.configOwner"].replace("{owner}", owner) : "") }
+            Line { objectName: "settingsGithubError"; color: theme.beni
+                text: root.settingsViewModel?.connectionsError || root.connections.github_error || "" }
+            Line { objectName: "settingsOpencodeStatus"; visible: root.connections.opencode_out ?? false
+                text: t["settings.opencode"] + (root.connections.opencode ?? "") }
+            // The model notices below already show an error of the model list.
+            Line { objectName: "settingsOpencodeError"; color: theme.beni
+                visible: text !== "" && !root.settingsViewModel?.catalogError
+                text: root.connections.opencode_error || "" }
+            Line { objectName: "settingsSignInNotice"
+                text: root.settingsViewModel?.signInNotice ?? ""
+                color: root.settingsViewModel?.signInFailed ? theme.beni : theme.matcha }
         }
         GkButton {
             objectName: "settingsSignIn"; text: t["settings.signIn"]
+            visible: (root.connections.github_out || root.connections.opencode_out) ?? false
             tone: "primary"; compact: true
             onClicked: root.settingsViewModel.signIn()
         }
     }
-    Label { objectName: "settingsSignInNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
-        visible: text !== ""; text: root.settingsViewModel?.signInNotice ?? ""
-        color: root.settingsViewModel?.signInFailed ? theme.fail : theme.pass }
-    Label { objectName: "settingsProvidersHint"; visible: root.usesOpencode; text: t["settings.providersHint"]
-        textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
-        Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
 }

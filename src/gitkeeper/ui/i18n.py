@@ -200,15 +200,9 @@ _ENGLISH = {
     "settings.checksOne": "1 required check",
     "settings.checksMany": "{n} required checks",
     "settings.postsReview": "posts its review status",
-    "settings.connections": "Connections",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
     "settings.goHeading": "OpenCode Go plan on Home",
-    "settings.providers": "Signed in through OpenCode: {providers}",
-    "settings.providersNone": "none yet",
-    "settings.providersHint": (
-        "Sign in to more providers with `opencode auth login`, then Refresh models."
-    ),
     "settings.goKey": "OpenCode Go API key",
     "settings.goKeySaved": "Key saved in Windows Credential Manager.",
     "settings.goKeyReplace": "Replace key",
@@ -257,7 +251,7 @@ _ENGLISH = {
     "settings.signOutWarning": (
         "Sign out of the GitHub CLI? Other local tools will also lose access."
     ),
-    "settings.configOwner": "Config owner: {owner}",
+    "settings.configOwner": "Watching PRs by @{owner}",
     "settings.motion": "Motion preference",
     "settings.motionSystem": "system",
     "settings.motionReduced": "reduced",
@@ -269,8 +263,6 @@ _ENGLISH = {
     "settings.updateNow": "Update now",
     "settings.openRelease": "Open release page",
     "settings.autopilot": "Autopilot",
-    "settings.autopilotModels": "Autopilot models",
-    "settings.ladders": "Ladders: {source}",
     "settings.catalogHint": ("  Run `opencode auth login` for any provider, then Refresh models."),
     "settings.reviewModels": "Review",
     "settings.reviewModelsHint": "Read-only. A review model never changes code.",
@@ -872,15 +864,9 @@ _SPANISH = {
     "settings.checksOne": "1 comprobación requerida",
     "settings.checksMany": "{n} comprobaciones requeridas",
     "settings.postsReview": "publica el estado de su revisión",
-    "settings.connections": "Conexiones",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
     "settings.goHeading": "Plan OpenCode Go en Inicio",
-    "settings.providers": "Sesión iniciada mediante OpenCode: {providers}",
-    "settings.providersNone": "ninguno aún",
-    "settings.providersHint": (
-        "Inicia sesión en más proveedores con `opencode auth login` y Actualizar modelos."
-    ),
     "settings.goKey": "Clave de API de OpenCode Go",
     "settings.goKeySaved": "Clave guardada en el Administrador de credenciales de Windows.",
     "settings.goKeyReplace": "Cambiar clave",
@@ -930,7 +916,7 @@ _SPANISH = {
     "settings.signOutWarning": (
         "¿Cerrar la sesión de GitHub CLI? Otras herramientas locales también perderán el acceso."
     ),
-    "settings.configOwner": "Propietario configurado: {owner}",
+    "settings.configOwner": "Vigilando los PR de @{owner}",
     "settings.motion": "Preferencia de movimiento",
     "settings.motionSystem": "sistema",
     "settings.motionReduced": "reducido",
@@ -942,8 +928,6 @@ _SPANISH = {
     "settings.updateNow": "Actualizar ahora",
     "settings.openRelease": "Abrir la página de la versión",
     "settings.autopilot": "Piloto automático",
-    "settings.autopilotModels": "Modelos del piloto automático",
-    "settings.ladders": "Escalones: {source}",
     "settings.catalogHint": (
         "  Ejecuta `opencode auth login` para un proveedor y Actualizar modelos."
     ),
@@ -1573,15 +1557,9 @@ _FRENCH = {
     "settings.checksOne": "1 vérification requise",
     "settings.checksMany": "{n} vérifications requises",
     "settings.postsReview": "publie l'état de sa revue",
-    "settings.connections": "Connexions",
     "settings.github": "GitHub : ",
     "settings.opencode": "OpenCode : ",
     "settings.goHeading": "Offre OpenCode Go sur l'accueil",
-    "settings.providers": "Connecté via OpenCode : {providers}",
-    "settings.providersNone": "aucun pour le moment",
-    "settings.providersHint": (
-        "Connectez d'autres fournisseurs avec `opencode auth login`, puis Actualiser les modèles."
-    ),
     "settings.goKey": "Clé API OpenCode Go",
     "settings.goKeySaved": "Clé enregistrée dans le Gestionnaire d'identification Windows.",
     "settings.goKeyReplace": "Remplacer la clé",
@@ -1632,7 +1610,7 @@ _FRENCH = {
     "settings.signOutWarning": (
         "Se déconnecter de GitHub CLI ? D'autres outils locaux perdront aussi leur accès."
     ),
-    "settings.configOwner": "Propriétaire configuré : {owner}",
+    "settings.configOwner": "Surveillance des PR de @{owner}",
     "settings.motion": "Préférence de mouvement",
     "settings.motionSystem": "système",
     "settings.motionReduced": "réduit",
@@ -1644,8 +1622,6 @@ _FRENCH = {
     "settings.updateNow": "Mettre à jour",
     "settings.openRelease": "Ouvrir la page de version",
     "settings.autopilot": "Pilote automatique",
-    "settings.autopilotModels": "Modèles du pilote automatique",
-    "settings.ladders": "Échelles : {source}",
     "settings.catalogHint": (
         "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser les modèles."
     ),
@@ -2282,15 +2258,9 @@ _GERMAN = {
     "settings.checksOne": "1 erforderlicher Check",
     "settings.checksMany": "{n} erforderliche Checks",
     "settings.postsReview": "meldet den Review-Status",
-    "settings.connections": "Verbindungen",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
     "settings.goHeading": "OpenCode-Go-Plan auf der Startseite",
-    "settings.providers": "Über OpenCode angemeldet: {providers}",
-    "settings.providersNone": "noch keine",
-    "settings.providersHint": (
-        "Weitere Anbieter mit `opencode auth login` anmelden, dann Modelle aktualisieren."
-    ),
     "settings.goKey": "OpenCode-Go-API-Schlüssel",
     "settings.goKeySaved": "Schlüssel in der Windows-Anmeldeinformationsverwaltung gespeichert.",
     "settings.goKeyReplace": "Schlüssel ersetzen",
@@ -2340,7 +2310,7 @@ _GERMAN = {
     "settings.signOutWarning": (
         "Von der GitHub CLI abmelden? Andere lokale Tools verlieren dann auch den Zugriff."
     ),
-    "settings.configOwner": "Konfigurierter Besitzer: {owner}",
+    "settings.configOwner": "PRs von @{owner} werden beobachtet",
     "settings.motion": "Bewegungspräferenz",
     "settings.motionSystem": "System",
     "settings.motionReduced": "reduziert",
@@ -2352,8 +2322,6 @@ _GERMAN = {
     "settings.updateNow": "Jetzt aktualisieren",
     "settings.openRelease": "Release-Seite öffnen",
     "settings.autopilot": "Autopilot",
-    "settings.autopilotModels": "Autopilot-Modelle",
-    "settings.ladders": "Leitern: {source}",
     "settings.catalogHint": (
         "  `opencode auth login` für einen Anbieter, dann Modelle aktualisieren."
     ),
@@ -2974,13 +2942,9 @@ _CHINESE = {
     "settings.checksOne": "1 项必需的检查",
     "settings.checksMany": "{n} 项必需的检查",
     "settings.postsReview": "会发布审查状态",
-    "settings.connections": "连接",
     "settings.github": "GitHub： ",
     "settings.opencode": "OpenCode： ",
     "settings.goHeading": "首页上的 OpenCode Go 套餐",
-    "settings.providers": "已通过 OpenCode 登录：{providers}",
-    "settings.providersNone": "暂无",
-    "settings.providersHint": "使用 `opencode auth login` 登录更多提供商，然后刷新模型。",
     "settings.goKey": "OpenCode Go API 密钥",
     "settings.goKeySaved": "密钥已保存到 Windows 凭据管理器。",
     "settings.goKeyReplace": "替换密钥",
@@ -3024,7 +2988,7 @@ _CHINESE = {
     "settings.signOut": "退出登录",
     "settings.signOutTitle": "退出 GitHub CLI",
     "settings.signOutWarning": "要退出 GitHub CLI 吗？其他本地工具也将失去访问权限。",
-    "settings.configOwner": "配置的所有者：{owner}",
+    "settings.configOwner": "正在监听 @{owner} 的 PR",
     "settings.motion": "动效偏好",
     "settings.motionSystem": "跟随系统",
     "settings.motionReduced": "精简",
@@ -3036,8 +3000,6 @@ _CHINESE = {
     "settings.updateNow": "立即更新",
     "settings.openRelease": "打开发布页面",
     "settings.autopilot": "自动驾驶",
-    "settings.autopilotModels": "自动驾驶模型",
-    "settings.ladders": "模型梯队：{source}",
     "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新模型。",
     "settings.reviewModels": "审查",
     "settings.reviewModelsHint": "只读。审查模型从不改动代码。",

@@ -1842,7 +1842,7 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
 
 
 SETTINGS_SECTIONS = {
-    "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
+    "models": ("settingsEnginesCard", "settingsGithub", "settingsGoSection"),
     "repositories": ("settingsRepositories",),
     "notifications": ("settingsNotifications",),
     "general": (
@@ -2002,8 +2002,7 @@ def open_settings(**kwargs):
 def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     application, engine, window, _ = open_settings()
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is True
-    assert find_control(window, "settingsLadderSource").property("text") == "Ladders: config.toml"
+    assert find_control(window, "settingsLadders").property("visible") is True
     rows = ("settingsReviewModel0", "settingsReviewModel1", "settingsWorkerModel0")
     for object_name in rows:
         assert find_control(window, object_name) is not None, object_name
@@ -2041,9 +2040,6 @@ def test_go_key_controls_are_masked_named_and_save_the_key():
     assert field.property("masked") is True and field.property("accessibleLabel")
     assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go plan on Home"
     assert find_control(window, "settingsGoSection").property("visible") is True
-    assert find_control(window, "settingsProviders").property("text") == (
-        "Signed in through OpenCode: opencode-go"
-    )
     state = find_control(window, "settingsGoKeyState")
     assert state.property("text") == "No key"
 
@@ -2074,9 +2070,6 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
     application, engine, window, _ = open_settings(settings_config=config)
 
     assert find_control(window, "settingsGoSection").property("visible") is False
-    assert find_control(window, "settingsProvidersHint").property("text") == (
-        "Sign in to more providers with `opencode auth login`, then Refresh models."
-    )
     engine.deleteLater()
 
 
@@ -2087,9 +2080,8 @@ def test_settings_speaks_of_opencode_only_when_a_list_uses_it(opencode):
     application, engine, window, _ = open_settings(
         connection_check=lambda: status, catalog_error="no opencode"
     )
-    lines = find_control(window, "settingsGithubStatus").property("text").splitlines()
-    assert len(lines) == (2 if opencode else 1)
-    for name in ("OpencodeError", "ProvidersHint", "Providers", "CatalogError"):
+    assert find_control(window, "settingsOpencodeError").property("visible") is False
+    for name in ("OpencodeStatus", "CatalogError"):
         shown = find_control(window, "settings" + name).property("visible")
         assert shown is bool(opencode), name
     engine.deleteLater()
@@ -2206,7 +2198,7 @@ def test_a_repository_with_an_unclosed_quote_keeps_the_typed_checks(tmp_path):
 def test_autopilot_models_section_stays_visible_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is True
+    assert find_control(window, "settingsLadders").property("visible") is True
     engine.deleteLater()
 
 
@@ -2275,9 +2267,6 @@ def test_row_buttons_and_page_controls_drive_the_view_model():
     click(window, "settingsReviewMoveUp1")
     click(window, "settingsSaveLadders")
     assert settings.ladderSource == "set in the app"
-    assert (
-        find_control(window, "settingsLadderSource").property("text") == "Ladders: set in the app"
-    )
     engine.deleteLater()
 
 
@@ -2450,9 +2439,8 @@ def test_connections_refresh_only_when_settings_opens():
     window.findChild(QObject, "foxPetButton").click()
     window.findChild(QObject, "settingsTabButton").click()
     assert len(calls) == 1
-    assert "signed in" in find_control(window, "settingsGithubStatus").property("text")
-    for name in ("settingsRefreshConnections", "settingsSignIn"):
-        assert find_control(window, name) is not None, name
+    status_line = find_control(window, "settingsGithubStatus")
+    assert status_line.property("text") == "Signed in as SumukhaK"
     engine.deleteLater()
 
 
@@ -2473,7 +2461,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
     assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
     assert window.findChild(QObject, "settingsAutopilotSwitch") is None
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
-    assert find_control(window, "settingsAutopilotModels").property("visible") is True
+    assert find_control(window, "settingsLadders").property("visible") is True
     engine.deleteLater()
 
 
@@ -2559,11 +2547,7 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     QGuiApplication.instance().processEvents()
     status = find_control(window, "settingsGithubStatus").property("text")
     owner = find_control(window, "settingsConfigOwner").property("text")
-    assert "Octo-Dev" in status and owner == "Config owner: ConfigOwner"
-    assert find_control(window, "settingsOwnerHint").property("text") == (
-        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
-        "account, not the repository owner."
-    )
+    assert "Octo-Dev" in status and owner == "Watching PRs by @ConfigOwner"
     errors = find_control(window, "settingsGithubError").property("text") + find_control(
         window, "settingsOpencodeError"
     ).property("text")

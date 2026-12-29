@@ -47,9 +47,11 @@ def test_the_page_has_its_cards_in_order_and_no_small_text(qtbot):
 
 def test_the_github_card_says_who_is_signed_in_and_whose_prs_are_watched():
     _, engine, window, settings = open_settings(connection_check=lambda: IN)
+    settings._config.owner = "SumukhaK"
+    settings.changed.emit()
     assert find_control(window, "settingsGithubStatus").property("text") == "Signed in as SumukhaK"
     owner = find_control(window, "settingsConfigOwner")
-    assert owner.property("text") == f"Watching PRs by @{settings.configOwner}"
+    assert owner.property("text") == "Watching PRs by @SumukhaK"
     settings._owner_notice = "SumukhaK"
     settings.changed.emit()
     assert owner.property("text") == settings.ownerNotice
@@ -86,4 +88,13 @@ def test_reset_is_offered_only_for_lists_changed_in_the_app():
     assert shown(window, "settingsResetLadders")
     click(window, "settingsResetLadders")
     assert settings.ladderSource == "config.toml" and not shown(window, "settingsResetLadders")
+    engine.deleteLater()
+
+
+def test_an_error_with_a_long_path_breaks_inside_the_window():
+    error = "Cannot read " + "x" * 200
+    _, engine, window, _ = open_settings(catalog_error=error)
+    label = find_control(window, "settingsCatalogError")
+    assert error in label.property("text")
+    assert label.property("contentWidth") <= label.width()
     engine.deleteLater()
