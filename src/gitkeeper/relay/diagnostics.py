@@ -15,7 +15,8 @@ from pathlib import Path
 
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.config import data_dir
-from gitkeeper.relay.explain import classify, explain
+from gitkeeper.relay.explain import RELAY_BLOCKS, classify, explain
+from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 
 _MAX_BYTES = 2_000_000
@@ -141,6 +142,32 @@ class ProblemRecorder:
                 self._store.resolve_problem(problem.id, now)
         except sqlite3.Error:
             _log.exception("Could not resolve a problem")
+
+    def sync_blocks(self) -> None:
+        """Keep one open problem for each PR that its checks or reviews block, and no other."""
+        try:
+            blocked = {
+                (pr.repository, pr.number, classify(reason=pr.blocked_reason or "")): pr
+                for pr in self._store.list_active()
+                if pr.phase is Phase.blocked
+            }
+            known = {(p.repository, p.number, p.code) for p in self._store.problems(limit=-1)}
+        except sqlite3.Error:
+            _log.exception("Could not read the blocked pull requests")
+            return
+        for repository, number, code in known - blocked.keys():
+            if code in RELAY_BLOCKS:
+                self.resolve(code, repository=repository, number=number)
+        for key in blocked.keys() - known:
+            repository, number, code = key
+            if code in RELAY_BLOCKS:
+                self.record(
+                    "review",
+                    reason=blocked[key].blocked_reason,
+                    repository=repository,
+                    number=number,
+                    severity="stopped",
+                )
 
 
 class _Redact(logging.Filter):

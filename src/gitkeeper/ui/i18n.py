@@ -367,8 +367,7 @@ _ENGLISH = {
         "CI still fails after 3 fix attempts. Push a fix yourself, or press Reset for 3 more."
     ),
     "blocked.review_rounds_exhausted": (
-        "The review still asks for changes after 3 rounds. Push a fix yourself, or press Reset "
-        "for 3 more."
+        "The review still asks for changes after 3 rounds. Press Reset for 3 more."
     ),
     "blocked.ci_infrastructure": (
         "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
@@ -595,6 +594,25 @@ _ENGLISH = {
     "problem.ci.infra.title": "CI failed for a reason outside the code",
     "problem.ci.infra.step": (
         "Open the pull request and run the failed checks again on GitHub. Then press Reset."
+    ),
+    "problem.review.rounds.title": "Reviews still ask for changes after 3 rounds",
+    "problem.review.rounds.step": (
+        "Press Reset for 3 more rounds. If you push a fix yourself, press Reset after it."
+    ),
+    "problem.fix.size.title": "The fix is too big for one pull request",
+    "problem.fix.size.step": (
+        "Push a smaller fix yourself. Or move part of the work to a second issue, then press Reset."
+    ),
+    "problem.ci.attempts.title": "CI still fails after 3 fix attempts",
+    "problem.ci.attempts.step": "Push a fix yourself, or press Reset for 3 more attempts.",
+    "problem.ci.missing.title": "Required checks never ran",
+    "problem.ci.missing.step": (
+        "Compare the names of the required checks in Settings with the workflow on GitHub. "
+        "Correct them, then press Reset."
+    ),
+    "problem.ci.checkout.title": "CI could not check out the repository",
+    "problem.ci.checkout.step": (
+        "Use actions/checkout v6.0.3 or later in the workflow, and push that change to the PR."
     ),
     "problem.github.auth.title": "GitHub did not accept your sign-in",
     "problem.github.auth.step": "Sign in to GitHub again, then press Start.",
@@ -1039,8 +1057,7 @@ _SPANISH = {
         "La CI sigue fallando tras 3 intentos. Sube una corrección o pulsa Restablecer para 3 más."
     ),
     "blocked.review_rounds_exhausted": (
-        "La revisión aún pide cambios tras 3 rondas. Sube una corrección o pulsa Restablecer "
-        "para 3 más."
+        "La revisión aún pide cambios tras 3 rondas. Pulsa Restablecer para 3 más."
     ),
     "blocked.ci_infrastructure": (
         "La CI se detuvo antes de probar el código. Vuelve a ejecutar los trabajos fallidos en "
@@ -1287,6 +1304,26 @@ _SPANISH = {
     "problem.ci.infra.step": (
         "Abre el PR y vuelve a ejecutar en GitHub las comprobaciones fallidas. Después pulsa "
         "Restablecer."
+    ),
+    "problem.review.rounds.title": "Las revisiones aún piden cambios tras 3 rondas",
+    "problem.review.rounds.step": (
+        "Pulsa Restablecer para 3 rondas más. Si subes tú una corrección, púlsalo después."
+    ),
+    "problem.fix.size.title": "La corrección es demasiado grande para un solo PR",
+    "problem.fix.size.step": (
+        "Sube tú una corrección más pequeña. O pasa parte del trabajo a un segundo issue y pulsa "
+        "Restablecer."
+    ),
+    "problem.ci.attempts.title": "La CI sigue fallando tras 3 intentos de corrección",
+    "problem.ci.attempts.step": "Sube tú una corrección o pulsa Restablecer para 3 intentos más.",
+    "problem.ci.missing.title": "Las comprobaciones obligatorias no se ejecutaron",
+    "problem.ci.missing.step": (
+        "Compara los nombres de las comprobaciones obligatorias en Ajustes con el flujo de "
+        "GitHub. Corrígelos y pulsa Restablecer."
+    ),
+    "problem.ci.checkout.title": "La CI no pudo descargar el repositorio",
+    "problem.ci.checkout.step": (
+        "Usa actions/checkout v6.0.3 o posterior en el flujo y sube ese cambio al PR."
     ),
     "problem.github.auth.title": "GitHub no aceptó tu inicio de sesión",
     "problem.github.auth.step": "Inicia sesión en GitHub de nuevo y pulsa Iniciar.",
@@ -1735,8 +1772,8 @@ _FRENCH = {
         "Réinitialiser pour 3 de plus."
     ),
     "blocked.review_rounds_exhausted": (
-        "La revue demande encore des modifications après 3 tours. Poussez un correctif ou "
-        "cliquez sur Réinitialiser."
+        "La revue demande encore des modifications après 3 tours. Cliquez sur Réinitialiser pour "
+        "3 de plus."
     ),
     "blocked.ci_infrastructure": (
         "La CI s'est arrêtée avant de tester le code. Relancez les tâches échouées sur GitHub."
@@ -1988,6 +2025,30 @@ _FRENCH = {
     "problem.ci.infra.step": (
         "Ouvrez la PR et relancez sur GitHub les vérifications en échec. Cliquez ensuite sur "
         "Réinitialiser."
+    ),
+    "problem.review.rounds.title": "Les revues demandent encore des modifications après 3 tours",
+    "problem.review.rounds.step": (
+        "Cliquez sur Réinitialiser pour 3 tours de plus. Si vous poussez vous-même un correctif, "
+        "cliquez ensuite sur Réinitialiser."
+    ),
+    "problem.fix.size.title": "Le correctif est trop gros pour une seule PR",
+    "problem.fix.size.step": (
+        "Poussez vous-même un correctif plus petit. Ou déplacez une partie du travail dans un "
+        "second ticket, puis cliquez sur Réinitialiser."
+    ),
+    "problem.ci.attempts.title": "La CI échoue encore après 3 tentatives de correction",
+    "problem.ci.attempts.step": (
+        "Poussez vous-même un correctif, ou cliquez sur Réinitialiser pour 3 tentatives de plus."
+    ),
+    "problem.ci.missing.title": "Des vérifications requises n'ont jamais démarré",
+    "problem.ci.missing.step": (
+        "Comparez les noms des vérifications requises dans les réglages avec le workflow GitHub. "
+        "Corrigez-les, puis cliquez sur Réinitialiser."
+    ),
+    "problem.ci.checkout.title": "La CI n'a pas pu récupérer le dépôt",
+    "problem.ci.checkout.step": (
+        "Utilisez actions/checkout v6.0.3 ou plus récent dans le workflow, et poussez ce "
+        "changement sur la PR."
     ),
     "problem.github.auth.title": "GitHub a refusé votre connexion",
     "problem.github.auth.step": "Reconnectez-vous à GitHub, puis cliquez sur Démarrer.",
@@ -2431,8 +2492,7 @@ _GERMAN = {
         "auf Zurücksetzen."
     ),
     "blocked.review_rounds_exhausted": (
-        "Das Review verlangt nach 3 Runden noch Änderungen. Pushe selbst eine Korrektur oder "
-        "klicke auf Zurücksetzen."
+        "Das Review verlangt nach 3 Runden noch Änderungen. Klicke auf Zurücksetzen für 3 weitere."
     ),
     "blocked.ci_infrastructure": (
         "Die CI brach ab, bevor sie den Code testen konnte. Starte die fehlgeschlagenen Jobs "
@@ -2681,6 +2741,29 @@ _GERMAN = {
     "problem.ci.infra.step": (
         "Öffne den PR und starte die fehlgeschlagenen Checks auf GitHub neu. Klicke danach auf "
         "Zurücksetzen."
+    ),
+    "problem.review.rounds.title": "Reviews verlangen nach 3 Runden noch Änderungen",
+    "problem.review.rounds.step": (
+        "Klicke auf Zurücksetzen für 3 weitere Runden. Wenn du selbst einen Fix pushst, klicke "
+        "danach auf Zurücksetzen."
+    ),
+    "problem.fix.size.title": "Der Fix ist zu groß für einen einzelnen PR",
+    "problem.fix.size.step": (
+        "Pushe selbst einen kleineren Fix. Oder verschiebe einen Teil der Arbeit in ein zweites "
+        "Issue und klicke dann auf Zurücksetzen."
+    ),
+    "problem.ci.attempts.title": "Die CI schlägt nach 3 Fix-Versuchen weiter fehl",
+    "problem.ci.attempts.step": (
+        "Pushe selbst einen Fix oder klicke auf Zurücksetzen für 3 weitere Versuche."
+    ),
+    "problem.ci.missing.title": "Pflicht-Checks sind nie gelaufen",
+    "problem.ci.missing.step": (
+        "Vergleiche die Namen der Pflicht-Checks in den Einstellungen mit dem Workflow auf "
+        "GitHub. Korrigiere sie und klicke dann auf Zurücksetzen."
+    ),
+    "problem.ci.checkout.title": "Die CI konnte das Repository nicht auschecken",
+    "problem.ci.checkout.step": (
+        "Nutze im Workflow actions/checkout ab v6.0.3 und pushe diese Änderung in den PR."
     ),
     "problem.github.auth.title": "GitHub hat deine Anmeldung nicht akzeptiert",
     "problem.github.auth.step": "Melde dich erneut bei GitHub an und klicke dann auf Starten.",
@@ -3099,9 +3182,7 @@ _CHINESE = {
     "blocked.ci_attempts_exhausted": (
         "3 次修复后 CI 仍然失败。请自行推送修复，或点击“重置”再试 3 次。"
     ),
-    "blocked.review_rounds_exhausted": (
-        "3 轮审查后仍需修改。请自行推送修复，或点击“重置”再试 3 轮。"
-    ),
+    "blocked.review_rounds_exhausted": "3 轮审查后仍需修改。点击“重置”再审查 3 轮。",
     "blocked.ci_infrastructure": "CI 在测试代码之前就中断了。请在 GitHub 上重新运行失败的任务。",
     "blocked.sha256_checkout": (
         "CI 无法检出此 SHA-256 仓库。请使用 actions/checkout v6.0.3 或更高版本。"
@@ -3297,6 +3378,22 @@ _CHINESE = {
     "problem.crash.thread.step": "点击“开始”继续。如果再次停止，请打开日志查看原因。",
     "problem.ci.infra.title": "CI 因代码以外的原因失败",
     "problem.ci.infra.step": "打开 PR，在 GitHub 上重新运行失败的检查，然后点击“重置”。",
+    "problem.review.rounds.title": "3 轮审查后仍需修改",
+    "problem.review.rounds.step": (
+        "点击“重置”再审查 3 轮。如果你自行推送了修复，请在推送后点击“重置”。"
+    ),
+    "problem.fix.size.title": "修复太大，一个 PR 放不下",
+    "problem.fix.size.step": (
+        "请自行推送更小的修复。或者把部分工作移到第二个 issue，然后点击“重置”。"
+    ),
+    "problem.ci.attempts.title": "3 次修复后 CI 仍然失败",
+    "problem.ci.attempts.step": "请自行推送修复，或点击“重置”再试 3 次。",
+    "problem.ci.missing.title": "必需的检查从未运行",
+    "problem.ci.missing.step": "请将设置中必需检查的名称与 GitHub 工作流核对。更正后点击“重置”。",
+    "problem.ci.checkout.title": "CI 无法检出仓库",
+    "problem.ci.checkout.step": (
+        "请在工作流中使用 actions/checkout v6.0.3 或更高版本，并将该更改推送到 PR。"
+    ),
     "problem.github.auth.title": "GitHub 未接受你的登录",
     "problem.github.auth.step": "请重新登录 GitHub，然后点击“开始”。",
     "problem.github.unavailable.title": "无法连接 GitHub",
