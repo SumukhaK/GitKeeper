@@ -173,7 +173,8 @@ Documentation changes only when a decision changes, and always inside the PR tha
 ## Shipped in v0.2.0 (2026-12-29)
 
 - **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code. Sarvam Code only reviews.
-- **Reviews without OpenCode:** GitKeeper checks and names only the engines my lists use. Building still needs it.
+- **Reviews on Sarvam Code alone.** OpenCode must still be installed and signed in, because Build and fix needs a
+  model and only OpenCode builds. Home and Settings name the engines my lists use.
 - **Settings shows the engines**, and a model on a new engine is tested before I can add it.
 - **A review that changed a file doesn't count**, whichever engine ran it.
 - **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.

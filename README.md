@@ -50,14 +50,15 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 **Other AI tools beside OpenCode**
 - **Every model runs on its own tool**, called an engine. OpenCode stays the default, and **Sarvam Code** is the
   first new one. It reviews for now; it can't build or fix yet.
-- **OpenCode is no longer needed for reviews.** Home and Settings check only the engines your two lists use, and
-  name each one in their messages and sign-in commands. Builds and fixes still need OpenCode.
-- **When a model reaches its limit, the next one can be on another engine**, so one used-up plan no longer
-  stops all work.
+- **Reviews can run on Sarvam Code alone.** GitKeeper still needs OpenCode installed and signed in, because the
+  Build and fix list needs at least one model, and only OpenCode can build and fix.
+- **Home and Settings name the engines your two lists use** in their messages and sign-in commands.
+- **When a review model reaches its limit, the next one can be on another engine**, so one used-up plan no longer
+  stops every review.
 
 **Set it up in Settings → Models**
-- **The Engines card** shows which tools are installed, their version and account, with **How to install**,
-  **Check again** and, for Sarvam Code, its own **Sign in**.
+- **The Engines card** shows whether each tool is installed, the providers OpenCode is signed in to and the number
+  of models. OpenCode has **How to install** there, and Sarvam Code has its own **Sign in**.
 - **Add model** takes a model from OpenCode's list, or a name you type for another engine. **Test** asks the model
   for a reply first, and for a reviewer checks that it can't write a file.
 - The model lists show the engine of each model, and say so when one can't run. Two models with the same name also
@@ -85,6 +86,8 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 - Windows notifications are headed "GitKeeper", Reviews says when a build runs, and Activity says when a pull request
   was merged on GitHub.
 - Settings refuses a check name with an unclosed quote instead of saving it.
+- The note under Usage is no longer cut off, and a used-up GitHub limit or a slow answer isn't called a sign-in
+  problem any more.
 - **Sign in** works without Windows Terminal and where PowerShell blocks scripts, and leaves out GitHub when you are
   already signed in to it.
 
@@ -164,6 +167,7 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 Sarvam Code is Sarvam's own coding tool. It can only **review** for now, so Settings doesn't let you add it to
 **Build and fix**. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+You still need OpenCode from Path A, for the **Build and fix** list.
 
 1. Install Sarvam Code 0.69.1 or later inside Ubuntu.
 2. In Settings → **Models**, press **Check again** in the **Engines** card. Sarvam Code should say that it's
