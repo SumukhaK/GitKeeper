@@ -10,6 +10,27 @@ _FILLED = {_WORKER_PROMPT: "(.*)", "<PR_NUMBER>": r"\d+", "<BRANCH>": r"[^\n]+"}
 _ASK = re.compile(r"^Ask \d+(?: \([^)\n]*\))?:", re.MULTILINE)
 _POINT = re.compile(r"^\d+[.)]\s+", re.MULTILINE)
 
+# Every run gets the rule from here: a watched repository's own prompts may be older or missing.
+PROVE_IT = (
+    "**Prove it works.** Before you call this done, check the real thing: run what you changed "
+    "and read what it really does. A test against a stand-in, a clean compile or your own summary "
+    "is not enough on its own. Under `## Verification`, put the exact command and the output it "
+    "printed. For everything you could not check on the real thing, add a line "
+    "`Not proven: <what, and why>`. Never write that something works when you did not see it work."
+)
+PROOF_REVIEW = (
+    "**Prove it works.** Approve only if the packet shows the change working on the real thing: a "
+    "command with its output, not a claim. For a change in how another program is started or read, "
+    "that is output from the real program; a stand-in is not enough. If proof is missing that the "
+    "worker could have given, request changes and ask for exactly that proof. Missing proof is "
+    "never a follow-up, and you cannot waive it as the owner. If only a person can check it, such "
+    "as how a screen looks, or the worker could not reach the real program and says why in a "
+    "`Not proven:` line, you may approve, but start your review with a line "
+    "`Owner check before merging: <what to look at or run>`. A `Not proven:` line about something "
+    "the worker could have run is missing proof. A change to documents or tests only needs its own "
+    "checks."
+)
+
 
 @dataclass(frozen=True)
 class CiFailure:
@@ -154,7 +175,8 @@ def autopilot_review_addendum() -> str:
         'Decide every "For the owner" item yourself, state each decision in your review, '
         "and never leave one open. The review packet is packet.md in your working folder; "
         "review the pull request it describes and end your reply with the verdict block. If the "
-        "packet starts with a Re-review scope section, that section decides what may block."
+        "packet starts with a Re-review scope section, that section decides what may block.\n\n"
+        f"{PROOF_REVIEW}"
     )
 
 
@@ -164,6 +186,7 @@ def autopilot_push_addendum(branch: str) -> str:
         "You are fixing under GitKeeper autopilot. Commit on this branch and push with "
         f"`git push origin HEAD:{branch}`; never push to another branch, never "
         "force-push, never merge.\n\n"
+        f"{PROVE_IT}\n\n"
         "While you work, run only the tests your change touches. Run the full test suite and the "
         "linters once, at the end.\n\n"
         "Write the pull request's description and your reply to files, and send them with "
@@ -189,7 +212,8 @@ def builder_addendum(branch: str, base_branch: str, *, resumed: bool = False) ->
         "simplest reading and say which one you took.\n"
         "- End your reply with the text of the pull request: a `## What changed` section, then a "
         "`## Verification` section with the commands you ran, their output, and anything you "
-        "could not check."
+        "could not check.\n\n"
+        f"{PROVE_IT}"
     )
     if not resumed:
         return rules

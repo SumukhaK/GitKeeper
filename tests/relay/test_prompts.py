@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 
 from gitkeeper.relay.prompts import (
+    PROOF_REVIEW,
+    PROVE_IT,
     CiFailure,
     asked_points,
     autopilot_push_addendum,
@@ -304,6 +306,27 @@ def test_autopilot_review_addendum_says_where_the_packet_is() -> None:
     text = autopilot_review_addendum()
     assert "The review packet is packet.md in your working folder" in text
     assert "attached" not in text
+
+
+def test_every_run_carries_the_rule_to_prove_it_works() -> None:
+    assert PROVE_IT in builder_addendum("feature/x", "develop")
+    assert PROVE_IT in builder_addendum("feature/x", "develop", resumed=True)
+    assert PROVE_IT in autopilot_push_addendum("feature/x")
+    assert "`Not proven: <what, and why>`" in PROVE_IT
+
+    assert PROOF_REVIEW in autopilot_review_addendum()
+    assert "a stand-in is not enough" in PROOF_REVIEW
+    assert "Missing proof is never a follow-up" in PROOF_REVIEW
+    assert "`Owner check before merging: <what to look at or run>`" in PROOF_REVIEW
+    honest = "`Not proven:` line about something the worker could have run is missing proof"
+    assert honest in PROOF_REVIEW
+
+
+def test_the_review_prompt_says_what_is_not_proof() -> None:
+    review = " ".join((PROMPTS / "review.md").read_text(encoding="utf-8").split())
+    assert "A test against a stand-in is not proof that the real program works" in review
+    assert "Missing proof blocks" in review
+    assert "picture" not in review  # A worker can't attach one until #1016.
 
 
 def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
