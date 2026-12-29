@@ -5,7 +5,6 @@ from PySide6.QtCore import QObject, QPointF, QUrl
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtQml import QQmlComponent
 from test_qml_accessibility import find_control, load_main_window
-from test_settings_switches import track_colour
 from test_theme_tokens import THEME
 
 
@@ -30,26 +29,31 @@ def home(application, request):
     application.setPalette(before)
 
 
-def test_the_autopilot_switch_has_the_colours_of_the_switches_in_settings(home):
+def pixel(window, item, x, y):
+    return window.grabWindow().pixelColor(item.mapToScene(QPointF(x, y)).toPoint()).name()
+
+
+def test_the_autopilot_switch_has_the_colours_of_the_switches_in_settings(home, qtbot):
     window, colour = home
     switch = find_control(window, "handscrollAutopilotSwitch")
-    seen = {}
-    for on in (True, False):
-        switch.setProperty("checked", on)
-        seen[on] = track_colour(window, switch)
-    assert seen == {True: colour("matcha"), False: colour("s3")}
+    track = switch.property("indicator")
+
+    def painted(share, name):
+        assert pixel(window, track, track.width() * share, track.height() / 2) == colour(name)
+
+    # The end of the track that the knob has left, once it has slid away.
+    switch.setProperty("checked", True)
+    qtbot.waitUntil(lambda: painted(0.2, "matcha"), timeout=5000)
+    switch.setProperty("checked", False)
+    qtbot.waitUntil(lambda: painted(0.8, "s3"), timeout=5000)
 
 
 def test_the_retry_field_has_the_colours_of_the_other_fields(home):
     window, colour = home
     field = find_control(window, "homeRetryCommandInput")
-
-    def pixel(x, y):
-        return window.grabWindow().pixelColor(field.mapToScene(QPointF(x, y)).toPoint()).name()
-
     middle = field.height() / 2
     assert field.property("color").name() == colour("text")
-    assert pixel(field.width() - 20, middle) == colour("inset")
-    assert pixel(0, middle) == colour("hairlineSoft")
+    assert pixel(window, field, field.width() - 20, middle) == colour("inset")
+    assert pixel(window, field, 0, middle) == colour("hairlineSoft")
     field.forceActiveFocus()
-    assert pixel(0, middle) == colour("accent")
+    assert pixel(window, field, 0, middle) == colour("accent")
