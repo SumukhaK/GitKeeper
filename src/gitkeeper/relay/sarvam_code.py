@@ -167,6 +167,8 @@ class SarvamCodeEngine(CliEngine):
         self._wsl_git(clone, "fetch", source, head, cut=cut, env=env)
         self._wsl_git(clone, "checkout", "--force", "--detach", head, cut=cut, env=env)
         self._wsl_git(clone, "clean", "-ffdx", "-e", ".venv", cut=cut, env=env)
+        exclude = 'printf ".venv/\\n.cache/\\n" > "$1/.git/info/exclude"'
+        self._wsl("bash", "-lc", exclude, "bash", clone, cut=cut, env=env)
 
     def _build_argv(self, request, clone):
         return [
@@ -182,8 +184,7 @@ class SarvamCodeEngine(CliEngine):
         ]
 
     def _commit_and_merge(self, request, result, clone, worktree, base, cut, env):
-        add = ("add", "--all", "--", ".", ":(exclude).venv", ":(exclude).cache")
-        self._wsl_git(clone, *add, cut=cut, env=env)
+        self._wsl_git(clone, "add", "--all", cut=cut, env=env)
         changed = self._wsl_run("git", "-C", clone, "diff", "--cached", "--quiet", cut=cut, env=env)
         if changed.returncode == 0:
             return result
