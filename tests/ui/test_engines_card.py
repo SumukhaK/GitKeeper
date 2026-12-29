@@ -153,7 +153,7 @@ def test_sign_in_runs_only_that_engine_s_command_and_says_so_in_its_card(card):
 
     settings.signIn()
     application.processEvents()
-    assert "gh auth login" in opened[1]
+    assert opened[1] == "opencode auth login"  # GitHub is signed in here.
     assert (here.isVisible(), github.isVisible()) == (False, True)
 
 
