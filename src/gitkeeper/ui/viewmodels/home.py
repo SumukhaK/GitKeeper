@@ -241,7 +241,7 @@ class HomeViewModel(QObject):
         self._run_command = run_command
         self._connection_check = connection_check
         self._connections_async = connections_async
-        self._connections_loading = False
+        self._connections_loading = self._connections_due = False
         self._connections_thread = None
         self._auth_thread = None
         self._retry_thread = None
@@ -901,10 +901,14 @@ class HomeViewModel(QObject):
         self._connections_loading = False
         self._apply_connection(status, error)
         self.changed.emit()
+        if self._connections_due:
+            self.refreshConnections()
 
     @Slot()
     def refreshConnections(self) -> None:
-        if self._connections_loading:
+        """Check the connections now, or once more after the check that is running."""
+        self._connections_due = self._connections_loading or self._auth == "checking"
+        if self._connections_due:
             return
         self._connections_loading = True
         if not self._connections_async:
@@ -926,6 +930,8 @@ class HomeViewModel(QObject):
         self._auth_failures = 0 if not error else self._auth_failures + 1
         if error:
             self.append("ERROR", f"Auth failed: {error}")
+        if self._connections_due:
+            self.refreshConnections()
         return error
 
     def _sign_in_check(self) -> str:

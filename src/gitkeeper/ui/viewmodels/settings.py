@@ -201,7 +201,7 @@ class SettingsViewModel(QObject):
         self._connections_async = connections_async
         self._repository_async = repository_async
         self._repository_thread = None
-        self._connections_loading = False
+        self._connections_loading = self._connections_due = False
         self._connections_error = self._sign_in_notice = ""
         self._sign_out_notice = self._sign_out_error = ""
         self._go_key = go_key if go_key is not None else GoKey()
@@ -591,6 +591,8 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def refreshConnections(self) -> None:
+        """Check the connections now, or once more after the check that is running."""
+        self._connections_due = self._connections_loading
         if self._connections_loading:
             return
         self._connections_loading = True
@@ -617,6 +619,8 @@ class SettingsViewModel(QObject):
             self._connections, self._connections_error = status, ""
             self._follow_signed_in_account(status.get("account", ""))
         self.changed.emit()
+        if self._connections_due:
+            self.refreshConnections()
 
     @Slot(str)
     def followAccount(self, account: str) -> None:
