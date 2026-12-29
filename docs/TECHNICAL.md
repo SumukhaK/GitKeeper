@@ -337,6 +337,7 @@ which takes the hash algorithm from the server, so they need no change.
   saved order, mixed or by repository. The task being built is only in the Now row, not in the rows or counts.
 - **Details panel and Diagnostics page** (`viewmodels/problems.py`, Ctrl+Shift+L): the stored problems and the
   newest 200 model runs, with their saved replies and logs.
+  A PR that its checks or reviews block has one open problem until it is no longer blocked (`sync_blocks`).
 - **Settings:** a side menu shows one section at a time: Models, Repositories, Notifications, General, Diagnostics.
 - **Notifications** (`notifications.py`, `tray.py`): `Notifier` compares each read of the store with the last one and
   tells about a PR that is ready or blocked, a build that stopped, and a list whose models all rest. It says
