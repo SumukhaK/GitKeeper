@@ -1163,6 +1163,7 @@ def stub_engine(detected, calls):
         label="Sarvam Code",
         install_url="",
         review_only=False,
+        login_hint="",
         detect=detect,
     )
 
@@ -1229,10 +1230,11 @@ def test_engines_are_empty_until_refresh_and_detection_runs_off_the_ui_thread(ty
             "ready",
             "",
             "https://opencode.ai/v1/docs/",
+            False,
             0,
             False,
         ),
-        ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", 0, False),
+        ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", False, 0, False),
     ]
     assert [(c[0], c[1] != UI_THREAD) for c in typed_engine.calls] == [("detect_all", True)]
 

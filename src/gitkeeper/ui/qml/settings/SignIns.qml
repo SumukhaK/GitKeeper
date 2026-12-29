@@ -51,6 +51,7 @@ Rectangle {
                 visible: text !== "" && !root.settingsViewModel?.catalogError
                 text: root.connections.opencode_error || "" }
             Line { objectName: "settingsSignInNotice"
+                visible: text !== "" && !root.settingsViewModel?.signInEngineName
                 text: root.settingsViewModel?.signInNotice ?? ""
                 color: root.settingsViewModel?.signInFailed ? theme.beni : theme.matcha }
         }

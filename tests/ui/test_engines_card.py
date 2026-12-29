@@ -33,8 +33,13 @@ ENGINES = (
 )
 
 
-def fake_engine(label, url):
-    return lambda: SimpleNamespace(label=label, install_url=url, review_only=False)
+LOGIN = {"opencode": "opencode auth login", "sarvam-code": "sarvam login", "codex": "codex login"}
+
+
+def fake_engine(name, label, url):
+    return lambda: SimpleNamespace(
+        label=label, install_url=url, review_only=False, login_hint=LOGIN.get(name, "")
+    )
 
 
 class UrlCatcher(QObject):
@@ -53,7 +58,7 @@ def card(monkeypatch, qtbot):
     monkeypatch.setattr(
         engines,
         "REGISTRY",
-        {name: fake_engine(label, url) for name, label, _, url in ENGINES},
+        {name: fake_engine(name, label, url) for name, label, _, url in ENGINES},
     )
     monkeypatch.setattr(engines, "detect_all", lambda: dict(statuses))
     application, engine, window, settings = open_settings()
@@ -123,6 +128,33 @@ def test_the_how_to_buttons_open_the_install_urls(card):
     assert catcher.urls == [ENGINES[index][3] for index in (3, 4, 5)]
     assert not find_control(window, "settingsEngineHowTo1").property("visible")
     assert not find_control(window, "settingsEngineHowTo6").property("visible")
+
+
+def test_sign_in_runs_only_that_engine_s_command_and_says_so_in_its_card(card):
+    application, _, window, settings = card
+    shown = [
+        i.objectName()
+        for i in visual_children(window.contentItem())
+        if i.objectName().startswith("settingsEngineSignIn") and i.isVisible()
+    ]
+    assert shown == ["settingsEngineSignIn1"]  # Not OpenCode, and not one that isn't installed.
+    button = find_control(window, "settingsEngineSignIn1")
+    assert button.property("text") == "Sign in"
+    assert button.property("accessibleLabel") == "Sign in, Sarvam Code"
+
+    opened = []
+    settings._open_terminal = lambda command: opened.append(command) or "Opened."
+    here, github = (
+        find_control(window, name) for name in ("settingsEnginesNotice", "settingsSignInNotice")
+    )
+    click(window, "settingsEngineSignIn1")
+    assert opened == ["sarvam login"]
+    assert (here.property("text"), here.isVisible(), github.isVisible()) == ("Opened.", True, False)
+
+    settings.signIn()
+    application.processEvents()
+    assert "gh auth login" in opened[1]
+    assert (here.isVisible(), github.isVisible()) == (False, True)
 
 
 def test_a_long_error_wraps_and_stays_inside_the_card(card):
