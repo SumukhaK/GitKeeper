@@ -30,7 +30,7 @@ GkDialog {
             color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
         }
         CheckBox {
-            id: replies
+            id: replies; leftPadding: 0
             objectName: "exportReplies"
             text: t["settings.diagnostics.exportReplies"]; Accessible.name: text
             palette { windowText: theme.ink; base: theme.inset; text: theme.accent; mid: theme.dim }
@@ -41,24 +41,19 @@ GkDialog {
             settingsViewModel: root.started ? root.settingsViewModel : null
         }
     }
-    footer: Control {
-        padding: theme.space12
-        contentItem: RowLayout {
-            spacing: theme.space8
-            Item { Layout.fillWidth: true }
-            GkButton {
-                objectName: "exportClose"; text: t["panel.close"]; tone: "ghost"
-                Accessible.name: text
-                onClicked: root.close()
-            }
-            GkButton {
-                objectName: "exportSave"; text: t["settings.diagnostics.saveAs"]; tone: "primary"
-                Accessible.name: text
-                enabled: !root.settingsViewModel?.diagnosticsBusy
-                onClicked: { files.selectedFile = files.suggested(); files.open() }
-            }
+    actions: [
+        GkButton {
+            objectName: "exportClose"; text: t["panel.close"]; tone: "secondary"
+            Accessible.name: text
+            onClicked: root.close()
+        },
+        GkButton {
+            objectName: "exportSave"; text: t["settings.diagnostics.saveAs"]; tone: "primary"
+            Accessible.name: text
+            enabled: !root.settingsViewModel?.diagnosticsBusy
+            onClicked: { files.selectedFile = files.suggested(); files.open() }
         }
-    }
+    ]
 
     FileDialog {
         id: files

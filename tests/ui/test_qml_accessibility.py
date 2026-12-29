@@ -2472,7 +2472,7 @@ def test_add_model_pickers_fit_the_widest_model_name():
         names = picker.property("model")
         assert names, object_name
         widest = max(QFontMetricsF(picker.property("font")).horizontalAdvance(n) for n in names)
-        assert picker.property("implicitWidth") >= widest, object_name
+        assert picker.property("width") >= widest, object_name
         click(window, "addModelSheetClose")
     engine.deleteLater()
 
@@ -2606,6 +2606,37 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
         assert popup.top() >= 0 and popup.bottom() <= height
     dialog.close()
     window._popup_engine.deleteLater()
+
+
+PLAIN_POPUPS = {
+    "settingsSignOutDialog": ("settingsSignOutCancel", "settingsSignOutConfirm"),
+    "diagnosticsClearDialog": ("diagnosticsClearCancel", "diagnosticsClearConfirm"),
+    "exportDialog": ("exportClose", "exportSave"),
+    "addModelSheet": ("addModelSheetClose", "addModelSheetAdd"),
+}
+
+
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+@pytest.mark.parametrize("name", PLAIN_POPUPS)
+def test_every_popup_has_the_builder_dialogs_sheet_and_margins(name, language):
+    translator = Translator()
+    translator.set_language(language)
+    application, engine, window, _ = open_settings(translator=translator)
+    dialog = window.findChild(QObject, name)
+    dialog.open()
+    application.processEvents()
+
+    sheet = find_control(window, name + "Sheet")
+    assert (sheet.property("color").name(), sheet.property("radius")) == ("#1e1e1c", 14)
+    assert find_control(window, name + "Title").property("font").pixelSize() == 20
+    assert find_control(window, name + "Seal").property("visible") is False
+    cancel, confirm = (find_control(window, button) for button in PLAIN_POPUPS[name])
+    assert cancel.property("tone") == "secondary"
+    corner = confirm.mapToItem(sheet, QPointF(confirm.width(), confirm.height()))
+    assert (corner.x(), corner.y()) == (sheet.width() - 24, sheet.height() - 24)
+    assert cancel.mapToItem(sheet, QPointF(0, 0)).x() >= 24
+    dialog.close()
+    engine.deleteLater()
 
 
 OWNER_EDGE = {"working": "#4c5c40", "tokiwa": "#2ed573", "fail": "#ec7b70", "hairline": "#2a2927"}
