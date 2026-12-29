@@ -33,15 +33,15 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@87000bc627cc2a401c73701b7b305c76f363a27b/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@c118838b5c7abd35d4523294b482d9081ab376da/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 124-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@87000bc627cc2a401c73701b7b305c76f363a27b/docs/demo-video/demo.mp4)** (v0.1.9, December 2026), narrated
+**▶ [Watch the 119-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@c118838b5c7abd35d4523294b482d9081ab376da/docs/demo-video/demo.mp4)** (v0.2.0, December 2026), narrated
 and captioned. The real app with sample data, showing what is new:
-- first-run setup, and the new look of Home;
-- a task dragged to the top of the Queue, and what you agree to before a build;
-- Reviews in four groups, with the step of every pull request;
-- a notification that a pull request is ready, and the merge that only you click;
-- **Details** on a stopped build, Settings in five sections, and one window however often you start GitKeeper.
+- the Engines card in Settings, with Sarvam Code beside OpenCode;
+- a Sarvam Code model that is tested and then added to the Review list;
+- one engine that builds while the other one reviews;
+- the new rule "Prove it works", when a review asks for missing proof;
+- Home naming a failed build, **Why?** with **Reset** on a blocked pull request, and the merge that only you click.
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
