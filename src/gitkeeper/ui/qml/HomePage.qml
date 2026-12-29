@@ -294,7 +294,6 @@ Flickable {
                 motionEnabled: root.motionEnabled
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 2
-                Layout.minimumHeight: implicitHeight
             }
         }
     }
