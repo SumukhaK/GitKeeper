@@ -24,9 +24,11 @@ PROOF_REVIEW = (
     "that is output from the real program; a stand-in is not enough. If proof is missing that the "
     "worker could have given, request changes and ask for exactly that proof. Missing proof is "
     "never a follow-up, and you cannot waive it as the owner. If only a person can check it, such "
-    "as how a screen looks, you may approve, but start your review with a line "
-    "`Owner check before merging: <what to look at>`. A change to documents or tests only needs "
-    "its own checks."
+    "as how a screen looks, or the worker could not reach the real program and says why in a "
+    "`Not proven:` line, you may approve, but start your review with a line "
+    "`Owner check before merging: <what to look at or run>`. A `Not proven:` line about something "
+    "the worker could have run is missing proof. A change to documents or tests only needs its own "
+    "checks."
 )
 
 
