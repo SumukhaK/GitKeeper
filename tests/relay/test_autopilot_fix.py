@@ -19,7 +19,7 @@ from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_opencode
-from gitkeeper.relay.prompts import autopilot_push_addendum
+from gitkeeper.relay.prompts import PROVE_IT, autopilot_push_addendum
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance, verdict_recorded
 from gitkeeper.relay.store import RelayStore
 from tests.relay.argv_engine import ArgvEngine
@@ -493,6 +493,7 @@ def test_changes_phase_sends_the_stored_worker_prompt(env):
     assert "1. Fix the host." in message
     assert "CI-fix" not in message
     assert autopilot_push_addendum(BRANCH) in message
+    assert message.count(PROVE_IT) == 1
     assert message.index("1. Fix the host.") < message.index("git push origin HEAD:")
 
 
@@ -508,6 +509,7 @@ def test_ci_failed_phase_sends_the_ci_fix_prompt(env):
     assert "HostTest > screenCleared FAILED" in message
     assert "1. Fix the host." not in message
     assert autopilot_push_addendum(BRANCH) in message
+    assert message.count(PROVE_IT) == 1
 
 
 def test_wrong_phase_is_refused_without_a_run(env):

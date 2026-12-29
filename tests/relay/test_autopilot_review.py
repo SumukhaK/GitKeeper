@@ -20,7 +20,7 @@ from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, RunUsage
-from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.prompts import PROOF_REVIEW, autopilot_review_addendum
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
@@ -184,6 +184,7 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     assert packet.endswith("packet.md") and packet.startswith(folder)
     assert "Review it." in runner.files["packet.md"]
     assert autopilot_review_addendum() in argv
+    assert sum(part.count(PROOF_REVIEW) for part in argv) == 1
     assert argv.index(autopilot_review_addendum()) < argv.index("-f")
 
 

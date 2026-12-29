@@ -13,6 +13,7 @@ from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.prompts import PROVE_IT
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
@@ -245,6 +246,7 @@ def test_the_worker_gets_one_set_of_git_rules(store):
     assert f"`{BRANCH}` is already checked out" in message and "`develop`" in message
     assert "Do not push, merge or open a pull request" in message
     assert "git push" not in message
+    assert message.count(PROVE_IT) == 1
 
 
 REPLY = "Done.\n\n## What changed\nAdds it.\n\n## Verification\n`pytest -q`: 3 passed"
