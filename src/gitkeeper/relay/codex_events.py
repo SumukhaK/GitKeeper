@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from gitkeeper.relay.cli_engine import json_lines, matches_limit
+from gitkeeper.relay.cli_output import json_lines, matches_limit
 from gitkeeper.relay.engine import RunResult, RunUsage
 
 

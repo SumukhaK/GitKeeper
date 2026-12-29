@@ -2,43 +2,18 @@
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import threading
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
-from typing import Any
 
 from gitkeeper.relay.engine import EngineStatus, Run, RunResult
 from gitkeeper.relay.opencode import _safe, run_model, run_process
 
-_STATUS_BEFORE = r"(?<![\w.:/#-])(?<!line )"
-_STATUS_AFTER = r"(?![\w./-])"
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 _VERSION_TIMEOUT_S = 30
-
-
-def json_lines(text: str) -> Iterable[dict[str, Any]]:
-    for line in text.split("\n"):  # splitlines() also cuts at U+2028, which JSON may hold.
-        try:
-            value = json.loads(line)
-        except (ValueError, TypeError):
-            continue
-        if isinstance(value, dict):
-            yield value
-
-
-def matches_limit(pattern: str, text: str, status_codes: set[int]) -> bool:
-    """A status pattern matches a structured code or a standalone number; words match whole."""
-    if pattern.isdigit():
-        if int(pattern) in status_codes:
-            return True
-        regex = _STATUS_BEFORE + re.escape(pattern) + _STATUS_AFTER
-    else:
-        regex = r"(?<!\w)" + re.escape(pattern) + r"(?!\w)"
-    return re.search(regex, text, re.IGNORECASE) is not None
 
 
 class CliEngine:

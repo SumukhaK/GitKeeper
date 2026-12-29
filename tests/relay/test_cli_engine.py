@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from gitkeeper.relay import cli_engine, opencode
-from gitkeeper.relay.cli_engine import CliEngine, json_lines, matches_limit
+from gitkeeper.relay.cli_engine import CliEngine
+from gitkeeper.relay.cli_output import json_lines, matches_limit
 from gitkeeper.relay.engine import Run, RunResult
 
 PROMPT = "Line one\n\u201cLine two\u201d"
