@@ -23,6 +23,7 @@ def test_the_codes_are_the_ones_the_design_names():
         "review.unreadable",
         "review.asks_missing",
         "review.failing",
+        "review.rounds",
         "review.model_failed",
         "review.models_resting",
         "model.limit",
@@ -30,7 +31,11 @@ def test_the_codes_are_the_ones_the_design_names():
         "opencode.version",
         "worker.failed",
         "worker.no_push",
+        "fix.size",
         "ci.infra",
+        "ci.attempts",
+        "ci.missing",
+        "ci.checkout",
         "github.auth",
         "github.unavailable",
         "github.stale_head",
@@ -59,6 +64,7 @@ def test_the_action_fits_the_failure():
     assert explain("github.auth").action == "sign_in"
     assert explain("review.unreadable").action == "reset"
     assert explain("review.asks_missing").action == "reset"
+    assert explain("review.rounds").action == "reset"
     assert explain("github.stale_head").action == "none"
     assert explain("github.unavailable").action == "none"
 
@@ -100,6 +106,11 @@ def test_classify_names_an_error(error, code):
         ("asks_invalid: expected 1, got 2", "review.asks_missing"),
         ("worker_no_progress", "worker.no_push"),
         ("ci_infrastructure", "ci.infra"),
+        ("review_rounds_exhausted", "review.rounds"),
+        ("ci_attempts_exhausted", "ci.attempts"),
+        ("checks_missing: lint, test", "ci.missing"),
+        ("sha256_checkout", "ci.checkout"),
+        ("size_cap: 612/400", "fix.size"),
         ("timeout", "model.timeout"),
         ("all review models are resting", "review.models_resting"),
         (version_error("2.0.1"), "opencode.version"),

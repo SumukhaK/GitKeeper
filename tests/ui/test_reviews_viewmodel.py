@@ -281,7 +281,7 @@ BLOCKED_LINES = {
     "ci_attempts_exhausted": "CI still fails after 3 fix attempts. "
     "Push a fix yourself, or press Reset for 3 more.",
     "review_rounds_exhausted": "The review still asks for changes after 3 rounds. "
-    "Push a fix yourself, or press Reset for 3 more.",
+    "Press Reset for 3 more.",
     "ci_infrastructure": "CI stopped before it could test the code. "
     "Re-run the failed jobs on GitHub.",
     "sha256_checkout": "CI cannot check out this SHA-256 repository. "
