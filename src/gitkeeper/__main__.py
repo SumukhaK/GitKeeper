@@ -582,7 +582,7 @@ def _saved_language() -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if "--version" in args:
+    if "--version" in args or "-V" in args:
         print(f"GitKeeper {version('gitkeeper')}")
         return 0
     try:

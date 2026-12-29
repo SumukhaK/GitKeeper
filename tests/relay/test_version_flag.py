@@ -15,6 +15,14 @@ def test_version_flag_prints_the_installed_version_and_exits_zero(monkeypatch, c
     assert capsys.readouterr().out == f"GitKeeper {version('gitkeeper')}\n"
 
 
+def test_short_version_flag_prints_the_installed_version_and_exits_zero(monkeypatch, capsys):
+    monkeypatch.setattr(entrypoint, "data_dir", fail)
+    monkeypatch.setattr(entrypoint.ui_app, "main", fail)
+
+    assert entrypoint.main(["-V"]) == 0
+    assert capsys.readouterr().out == f"GitKeeper {version('gitkeeper')}\n"
+
+
 def test_version_flag_leaves_the_data_folder_alone(monkeypatch, tmp_path, capsys):
     folder = tmp_path / "data"
     monkeypatch.setattr(entrypoint, "data_dir", lambda: folder)
