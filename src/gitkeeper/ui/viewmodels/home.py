@@ -17,6 +17,7 @@ from PySide6.QtGui import QGuiApplication
 from gitkeeper.queue.errors import GitHubUnavailable, QueueError
 from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
@@ -28,7 +29,7 @@ _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
 _MAX_ENTRIES = 200
 # Without a console of its own, PowerShell started by the windowed app has nowhere to show.
 _NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-_OPENCODE_ONLY = [{"login_hint": "opencode auth login"}]
+_OPENCODE_ONLY = [{"login_hint": OpenCodeEngine.login_hint}]
 _METER_KEYS = {
     "rolling": "quota.plan5h",
     "weekly": "quota.planWeek",

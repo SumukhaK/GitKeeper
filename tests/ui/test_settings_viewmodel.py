@@ -637,7 +637,9 @@ def test_connections_status_and_sign_in_are_injected():
     )
     view_model.refreshConnections()
     view_model.signIn()
-    assert view_model.connections["account"] == "SumukhaK" and opened == ["opencode auth login"]
+    assert view_model.connections["account"] == "SumukhaK" and opened == [
+        "cmd /c opencode auth login"
+    ]
 
     status |= {"github": "not signed in", "engines": [{"login_hint": "sarvam-code login"}]}
     view_model.refreshConnections()

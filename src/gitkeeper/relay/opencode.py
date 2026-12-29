@@ -500,7 +500,8 @@ class OpenCodeEngine:
     label = "OpenCode"
     extra_limit_patterns: tuple[str, ...] = ()
     install_url = "https://opencode.ai/v1/docs/"
-    login_hint = "opencode auth login"
+    # PowerShell would pick npm's opencode.ps1, which Windows blocks by default; cmd never does.
+    login_hint = "cmd /c opencode auth login"
     review_only = False
 
     def prepare(self, request: Run) -> None:
