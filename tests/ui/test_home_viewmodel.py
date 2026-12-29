@@ -1690,7 +1690,7 @@ def test_only_the_status_line_about_a_problem_carries_its_id():
 
 
 def build_problem(problem_id, at, source="build"):
-    return SimpleNamespace(id=problem_id, source=source, last_at=at.isoformat())
+    return SimpleNamespace(id=problem_id, source=source, code="", last_at=at.isoformat())
 
 
 @pytest.mark.parametrize(
