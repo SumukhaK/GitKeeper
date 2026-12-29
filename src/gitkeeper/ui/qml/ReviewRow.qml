@@ -26,7 +26,7 @@ Rectangle {
     readonly property bool ready: item.phase === "ready_to_merge"
     readonly property bool blocked: item.phase === "blocked"
     readonly property bool running: item.owner === "running"
-    readonly property color mark: ready ? theme.needsYou : blocked ? theme.problem
+    readonly property color mark: ready ? theme.ready : blocked ? theme.problem
         : running ? theme.working : theme.waiting
     readonly property color edge: ready || blocked ? mark : running ? theme.workingEdge : theme.hairline
 
@@ -55,7 +55,7 @@ Rectangle {
                 spacing: 12
                 StateMark {
                     name: "reviewsMark" + root.number
-                    mood: root.ready ? "needsYou" : root.blocked ? "problem"
+                    mood: root.ready ? "ready" : root.blocked ? "problem"
                         : root.running ? "working" : "waiting"
                     motionEnabled: root.motionEnabled
                 }

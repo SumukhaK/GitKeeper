@@ -86,7 +86,7 @@ ComboBox {
             color: item.highlighted ? control.optionHighlightText : control.optionText
             font: control.font
             verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle
         }
 
         background: Rectangle {

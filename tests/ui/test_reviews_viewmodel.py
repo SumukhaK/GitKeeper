@@ -23,6 +23,7 @@ from gitkeeper.relay.github_reads import IssueDetails
 from gitkeeper.relay.live_steps import LiveStep
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.ui.i18n import Translator
+from tests.relay.argv_engine import OtherEngine
 
 REPO = "SumukhaK/Setu-mobile"
 TEMPLATES = {
@@ -280,7 +281,7 @@ BLOCKED_LINES = {
     "ci_attempts_exhausted": "CI still fails after 3 fix attempts. "
     "Push a fix yourself, or press Reset for 3 more.",
     "review_rounds_exhausted": "The review still asks for changes after 3 rounds. "
-    "Push a fix yourself, or press Reset for 3 more.",
+    "Press Reset for 3 more.",
     "ci_infrastructure": "CI stopped before it could test the code. "
     "Re-run the failed jobs on GitHub.",
     "sha256_checkout": "CI cannot check out this SHA-256 repository. "
@@ -357,6 +358,14 @@ def test_refresh_carries_the_last_autopilot_model_short_name():
     relay.last_model.return_value = "opencode-go/kimi-k3.1-pro"
     assert view_model.refresh() is True
     assert view_model.items[0]["last_model"] == "kimi-k3.1-pro"
+
+
+def test_the_approver_of_a_prefixed_entry_is_named_with_its_engine(monkeypatch):
+    OtherEngine().register(monkeypatch)
+    relay, view_model = make()
+    relay.last_model.return_value = "sarvam-code:sarvam-105b"
+    assert view_model.refresh() is True
+    assert view_model.items[0]["last_model"] == "sarvam-105b (Sarvam Code)"
 
 
 @pytest.mark.parametrize("method", ["list_active", "get_pr_details"])

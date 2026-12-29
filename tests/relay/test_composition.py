@@ -24,6 +24,7 @@ from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
 from gitkeeper.relay.config import EXAMPLE, Config, load_config
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.ladder import short_name
 from gitkeeper.relay.queue_order import QueueState
@@ -89,6 +90,64 @@ def github_client():
     client.blocked_by_issue_numbers.return_value = ()
     client.integration_branch.return_value = "develop"
     return client
+
+
+def poll_result(*, changed=(), merged=(), error=None, delay=300):
+    return SimpleNamespace(
+        delay=delay, changed=tuple(changed), error=error, ignored={}, merged=tuple(merged)
+    )
+
+
+def relay_thread_poller(*results):
+    """A RelayPoller stand-in: each poll hands its result to the loop's change callback."""
+    queue = list(results)
+
+    class StubPoller:
+        polls = []
+        on_change = None
+
+        def __init__(self, *args, **kwargs):
+            self._on_change = args[-1]
+            StubPoller.on_change = args[-1]
+
+        def set_owner(self, owner):
+            pass
+
+        def poll_once(self):
+            result = queue.pop(0) if len(queue) > 1 else queue[0]
+            StubPoller.polls.append(result)
+            if result.changed:
+                self._on_change(result)
+            return result
+
+        def hurry(self):
+            pass
+
+    return StubPoller
+
+
+def relay_clock():
+    return SimpleNamespace(monotonic=lambda: 0.0, wait=threading.Event.wait)
+
+
+def wait_for_polls(app, poller, count):
+    deadline = time.monotonic() + 5
+    while len(poller.polls) < count and time.monotonic() < deadline:
+        app.wake.set()
+        QApplication.processEvents()
+    assert len(poller.polls) >= count
+
+
+def count_refreshes(monkeypatch, app):
+    counts = []
+    original = app.refresh
+
+    def counted(*args):
+        counts.append(1)
+        return original(*args)
+
+    monkeypatch.setattr(app, "refresh", counted)
+    return counted, counts
 
 
 def test_composition_composes_every_configured_repository(tmp_path):
@@ -212,7 +271,7 @@ def test_builder_worker_opens_its_own_store(relay, monkeypatch):
         now,
         progress=None,
         paused=None,
-        runner=None,
+        engine=None,
         clock=None,
         problems=None,
     ):
@@ -889,6 +948,170 @@ def test_a_merge_clicked_during_a_poll_is_logged_once_and_stays_done(relay):
     assert first.phase is Phase.done
 
 
+def test_a_merge_noticed_by_the_relay_loop_is_written_once(relay, monkeypatch):
+    config, store = relay
+    done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
+    poller = relay_thread_poller(poll_result(changed=(done,), merged=((REPO, 42),)), poll_result())
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 3)
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert messages.count("#42 was merged on GitHub") == 1
+
+
+def test_a_merge_noticed_by_the_relay_loop_looks_up_the_next_task(relay, monkeypatch):
+    config, store = relay
+    looked = threading.Event()
+    done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
+    poller = relay_thread_poller(poll_result(changed=(done,), merged=((REPO, 42),)), poll_result())
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        monkeypatch.setattr(app.home, "_next_task", lambda: looked.set())
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        deadline = time.monotonic() + 5
+        while not looked.is_set() and time.monotonic() < deadline:
+            QApplication.processEvents()
+
+    assert looked.is_set(), "Home did not look up the next task after the merge"
+
+
+def test_merges_found_at_the_start_are_written_once_each(relay, monkeypatch):
+    config, store = relay
+    for number in (41, 42):
+        store.put(PrRecord(REPO, number, SHA, Phase.ready_to_merge, 0, 0, None, None))
+    github = github_client()
+    github.list_open_pull_requests.return_value = []
+    github.get_pr_details.return_value = Mock(
+        title="Merged PR", is_open=False, is_merged=True, is_draft=False, closed_at=""
+    )
+    poller = relay_thread_poller(poll_result())
+    with closing(
+        compose(
+            config,
+            github=github,
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 2)
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert messages.count("#41 was merged on GitHub") == 1
+    assert messages.count("#42 was merged on GitHub") == 1
+    assert len(messages) == 2
+
+
+def test_other_phase_changes_noticed_by_the_relay_loop_add_no_line(relay, monkeypatch):
+    config, store = relay
+    ci = PrRecord(REPO, 19, SHA, Phase.ci_pending, 0, 0, None, None)
+    green = PrRecord(REPO, 19, SHA, Phase.review_needed, 0, 0, None, None)
+    done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
+    poller = relay_thread_poller(
+        poll_result(changed=(ci, done), merged=((REPO, 42),)),
+        poll_result(changed=(green,)),
+        poll_result(),
+    )
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        before = [entry["message"] for entry in app.home.activity]
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 3)
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert messages == [*before, "#42 was merged on GitHub"]
+
+
+def test_a_non_merge_relay_change_refreshes_and_adds_no_line(relay, monkeypatch):
+    config, store = relay
+    green = PrRecord(REPO, 19, SHA, Phase.review_needed, 0, 0, None, None)
+    poller = relay_thread_poller(poll_result(changed=(green,)), poll_result())
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        callback, refreshes = count_refreshes(monkeypatch, app)
+        before = [entry["message"] for entry in app.home.activity]
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 3)
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert poller.on_change == callback
+    assert len(refreshes) == len(poller.polls) + 1
+    assert messages == before
+
+
+def test_a_merge_relay_change_refreshes_reports_once_and_looks_up_once(relay, monkeypatch):
+    config, store = relay
+    done = PrRecord(REPO, 42, SHA, Phase.done, 0, 0, None, None)
+    poller = relay_thread_poller(poll_result(changed=(done,), merged=((REPO, 42),)), poll_result())
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            clock=relay_clock(),
+            database=store.path,
+            reviews_async=False,
+        )
+    ) as app:
+        callback, refreshes = count_refreshes(monkeypatch, app)
+        lookups = []
+        monkeypatch.setattr(app.home, "_next_task", lambda: lookups.append(1))
+        before = [entry["message"] for entry in app.home.activity]
+        monkeypatch.setattr("gitkeeper.__main__.RelayPoller", poller)
+        app.start()
+        wait_for_polls(app, poller, 3)
+        deadline = time.monotonic() + 5
+        while not lookups and time.monotonic() < deadline:
+            QApplication.processEvents()
+        messages = [entry["message"] for entry in app.home.activity]
+
+    assert poller.on_change == callback
+    assert len(refreshes) == len(poller.polls) + 1
+    assert messages == [*before, "#42 was merged on GitHub"]
+    assert len(lookups) == 1
+
+
 def test_default_autopilot_factory_builds_the_driver(relay, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
@@ -1231,6 +1454,20 @@ def test_the_account_seen_at_start_reaches_the_poller(relay, monkeypatch):
         assert app.poller._owner == "Rakeshcool"
 
 
+def test_a_refused_github_sign_in_offers_githubs_commands_again(relay, monkeypatch):
+    signed_in = {"github": "signed in", "account": "", "opencode": "signed in"}
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", lambda *_: lambda: signed_in)
+    config, store = relay
+    recorder, opened = ProblemRecorder(store, Translator().text), []
+    problem = recorder.record("poll", severity="warning", code="github.auth")
+    with closing(compose(config, github=github_client(), store=store, reviews_async=False)) as app:
+        app.home._status_map = signed_in
+        app.home._open_terminal = lambda commands: opened.append(commands) or "Opened."
+        app.problems.open(problem)
+        app.problems.runAction()
+        assert [text.split("\n")[:2] for text in opened] == [["gh auth login", "gh auth setup-git"]]
+
+
 def test_the_review_status_opt_in_reaches_every_review_path(relay):
     config, store = relay
     config = replace(config, review_status=frozenset({REPO}))
@@ -1240,7 +1477,10 @@ def test_the_review_status_opt_in_reaches_every_review_path(relay):
         assert app.reviews._actions.review_status == {REPO}
 
 
-def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot):
+def test_home_follows_a_poll_and_a_saved_model_list(relay, qtbot, monkeypatch):
+    signed_in = {"github": "signed in", "account": "", "opencode": ""}
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", lambda *_: lambda: signed_in)
+
     def phases(app):
         return [record.phase for record in app.home._data.active]
 
@@ -1372,3 +1612,24 @@ def test_a_crash_of_the_github_loop_is_counted_at_once(relay, monkeypatch):
         QApplication.processEvents()
         assert store.open_problem_count() == 1
         assert app.problems.openCount == 1
+
+
+def test_home_and_settings_check_the_used_engines_again_after_the_lists_change(relay, monkeypatch):
+    config, store = relay
+    given, checks = [], []
+
+    def status_reader(*arguments):
+        given.append(arguments)
+        used = len(given)  # Settings gets the first reader and Home the second.
+        return lambda: checks.append(used) or {"github": "signed in", "account": "", "opencode": ""}
+
+    monkeypatch.setattr("gitkeeper.__main__.status_reader", status_reader)
+    monkeypatch.setattr("gitkeeper.__main__.RelayPoller", relay_thread_poller(poll_result()))
+    with closing(compose(config, github=github_client(), store=store, database=store.path)) as app:
+        app.home._connections_async = app.settings._connections_async = False
+        assert given == [(config, store.path)] * 2
+        app.settings._worker.clear()
+        app.settings.save()  # Refused: a list may not be empty.
+        assert checks == []
+        app.settings.resetToConfig()
+        assert sorted(checks) == [1, 2]

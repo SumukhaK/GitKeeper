@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
 
 from gitkeeper.relay import ladder, live_steps
+from gitkeeper.relay.check_outcome import check_outcome
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
+from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, unreviewed
 from gitkeeper.relay.worker import run_worker
 
 NO_PUSH_REST_MINUTES = 10
@@ -39,11 +42,48 @@ def _no_push_before(store, repository: str, number: int, detail: str) -> bool:
     return store.count_events(repository, number, "fix_no_push", detail, after="owner_reset") >= 1
 
 
+def _checks_outcome(actions, github, repository: str, number: int, head_sha: str) -> str:
+    """The poller's outcome for the required checks of one commit now."""
+    required = tuple(actions.required_checks[repository])
+    state = github.get_check_state(repository, number, head_sha, required)
+    return check_outcome(state)
+
+
+def _waiting_for_checks(outcome: str) -> str:
+    if outcome == "passed":
+        return "waiting for GitKeeper to read the passing checks"
+    return "waiting for the checks to finish"
+
+
+def _checks_waiting(actions, github, record) -> str:
+    """The waiting line when a failing-check fix is no longer needed, "" when it is."""
+    if record.phase is not Phase.ci_failed:
+        return ""
+    outcome = _checks_outcome(actions, github, record.repository, record.number, record.head_sha)
+    if outcome not in ("passed", "pending"):
+        return ""
+    return _waiting_for_checks(outcome)
+
+
 def _without_a_push(
-    actions, store, github, record, model: str, output: str, at: datetime, report
+    actions,
+    store,
+    github,
+    record,
+    before,
+    after,
+    model: str,
+    output: str,
+    at: datetime,
+    report,
+    wake_poller,
 ) -> str:
-    """Record a run that pushed nothing; block the PR when another try can't help."""
+    """Handle a run that pushed nothing; a better description earns the next review."""
     repository, number = record.repository, record.number
+    if record.phase is Phase.changes_requested and after.body != before.body:
+        store.put(unreviewed(replace(record, phase=Phase.awaiting_verdict, reviewed_sha=None)))
+        wake_poller()
+        return f"description updated by {ladder.short_name(model)}"
     if output:
         store.record_event(
             repository, number, "fix_output", f"{ladder.short_name(model)}: {output}"[-800:], at=at
@@ -99,7 +139,7 @@ def _fix_once(
     number: int,
     *,
     config: Config,
-    runner: Callable[..., RunResult] = run_opencode,
+    engine: Engine | None = None,
     now: datetime,
     progress: Callable[[str], None] | None = None,
     clock: Callable[[], datetime] | None = None,
@@ -116,6 +156,9 @@ def _fix_once(
         return ladder.waiting("worker", store, models, now)
 
     record = store.get(repository, number)
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        return waiting
     prompt = _prompt(actions, record)
     pr = github.get_pr_details(repository, number)
     if pr.head_sha != record.head_sha:
@@ -127,11 +170,6 @@ def _fix_once(
     store.record_event(repository, number, "fix_start", pr.head_sha, at=now)
     kind = "fix_ci" if record.phase is Phase.ci_failed else "fix"
 
-    def run_model(argv, **kwargs):
-        m = argv[argv.index("-m") + 1]
-        live_steps.begin_run("reviewer", kind, m, repository, number, record.title)
-        return runner(argv, on_step=lambda text: live_steps.step("reviewer", text), **kwargs)
-
     model, output, failure = run_worker(
         store,
         repository,
@@ -139,13 +177,17 @@ def _fix_once(
         models,
         message,
         worktree,
-        run_model,
+        engine or OpenCodeEngine(),
         autopilot,
         now,
         notify,
         output_kind="fix_output",
         clock=tick,
         problems=problems,
+        on_model=lambda model: live_steps.begin_run(
+            "reviewer", kind, model, repository, number, record.title
+        ),
+        on_step=partial(live_steps.step, "reviewer"),
     )
     at = tick()
 
@@ -162,6 +204,10 @@ def _fix_once(
     if model is None:
         if failure:
             return _no_result(store, repository, number, failure, at)
+        waiting = _checks_waiting(actions, github, record)
+        if waiting:
+            wake_poller()
+            return waiting
         detail = f"{pr.head_sha} {record.phase.value}"
         blocked = _no_push_before(store, repository, number, detail)
         store.record_event(repository, number, "fix_no_push", detail, at=at)
@@ -171,13 +217,19 @@ def _fix_once(
             return "blocked: worker_no_progress"
         return ladder.waiting("worker", store, models, at)
 
-    new_head = github.get_pr_details(repository, number).head_sha
-    if new_head != pr.head_sha:
+    after = github.get_pr_details(repository, number)
+    if after.head_sha != pr.head_sha:
         github.post_pr_comment(
-            repository, number, f"GitKeeper autopilot fix · {model} · pushed · {new_head}"
+            repository, number, f"GitKeeper autopilot fix · {model} · pushed · {after.head_sha}"
         )
         problems.settle(repository, number)
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"
 
-    return _without_a_push(actions, store, github, record, model, output, at, report)
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        wake_poller()
+        return waiting
+    return _without_a_push(
+        actions, store, github, record, pr, after, model, output, at, report, wake_poller
+    )

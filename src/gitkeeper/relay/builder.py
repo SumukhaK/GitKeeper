@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
@@ -11,7 +12,8 @@ from functools import partial
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, run_opencode
+from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import builder_addendum
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.worker import run_worker
@@ -19,6 +21,8 @@ from gitkeeper.relay.worker import run_worker
 _CLAIM = "builder_claim/"
 _MAX_RESUMES = 2  # in a row, so a bad attempt can't stick for ever
 _MAX_BODY = 60_000  # GitHub refuses a body over 65,536 characters
+_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_NO_PROOF = "<!-- The worker sent no proof. Put the command and its output here. -->"
 
 
 def claim(store, repository: str) -> dict | None:
@@ -64,25 +68,24 @@ def _failed(problems: ProblemRecorder, repository: str, number: int, *args, **kw
 
 
 def _pr_body(task: NextTask, model: str, head: str, reply: str) -> str:
-    """Use the What changed and Verification sections the prompt asked the worker for."""
+    """The worker's What changed and Verification sections, or a body the PR rules refuse."""
+    linked = f"## Linked issue\nCloses #{task.number}"
+    byline = f"Built by GitKeeper with {model} at {head}."
     sections = reply[reply.find("## What changed") :] if "## What changed" in reply else reply
-    if not sections.partition("## Verification")[2].strip():
-        sections = (
-            f"## What changed\n{task.title}\n\n## Verification\nThe worker sent no proof; "
-            f"rely on CI and the review.\n\n{reply.replace('## Verification', '').strip()[-600:]}"
-        ).rstrip()
-    return (
-        f"## Linked issue\nCloses #{task.number}\n\n{sections[:_MAX_BODY]}\n\n"
-        f"Built by GitKeeper with {model} at {head}."
+    if _COMMENT.sub("", sections.partition("## Verification")[2]).strip():
+        return f"{linked}\n\n{sections[:_MAX_BODY]}\n\n{byline}"
+    said = _COMMENT.sub("", sections)
+    for heading in ("## What changed", "## Verification"):
+        said = said.replace(heading, "")
+    parts = (
+        linked,
+        f"## What changed\n{task.title}",
+        "**The worker sent no proof that this works.**",
+        said.strip()[-600:],
+        byline,  # Not under Verification: any text there passes for proof.
+        f"## Verification\n{_NO_PROOF}",
     )
-
-
-def _live_runner(runner, repo, num, title):
-    def run_model(argv, **kwargs):
-        live_steps.begin_run("builder", "build", argv[argv.index("-m") + 1], repo, num, title)
-        return runner(argv, on_step=partial(live_steps.step, "builder"), **kwargs)
-
-    return run_model
+    return "\n\n".join(part for part in parts if part)
 
 
 def _resumes_key(task: NextTask) -> str:
@@ -113,7 +116,7 @@ def build_once(
     github,
     *,
     config: Config,
-    runner: Callable[..., RunResult] = run_opencode,
+    engine: Engine | None = None,
     now: datetime,
     progress: Callable[[str], None] | None = None,
     paused: Callable[[], bool] | None = None,
@@ -144,7 +147,6 @@ def build_once(
     try:
         worktree, base_sha, resumed = _open_folder(store, workspace, task, base, notify, now)
         message = f"{task.prompt}\n\n{builder_addendum(branch, base, resumed=resumed)}"
-        run_model = _live_runner(runner, repository, number, task.title)
         model, output, failure = run_worker(
             store,
             repository,
@@ -152,7 +154,7 @@ def build_once(
             models,
             message,
             worktree,
-            run_model,
+            engine or OpenCodeEngine(),
             config.autopilot,
             now,
             notify,
@@ -162,6 +164,10 @@ def build_once(
             paused=paused,
             clock=tick,
             problems=problems,
+            on_model=lambda model: live_steps.begin_run(
+                "builder", "build", model, repository, number, task.title
+            ),
+            on_step=partial(live_steps.step, "builder"),
         )
         at = tick()
         if model is None:

@@ -26,6 +26,7 @@ class HomeSnapshot:
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
     failure_problem: Problem | None = None
+    offline: bool = False  # the last look at the pull requests didn't reach GitHub
     # The newest open problem of each blocked pull request that has one.
     blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
@@ -39,6 +40,12 @@ def _build_problem(store, failure) -> Problem | None:
         return None
     problems = store.problems(repository=failure[0], number=failure[1])
     return next((problem for problem in problems if problem.source == "build"), None)
+
+
+def _offline(store) -> bool:
+    """Whether watching GitHub left an open problem; the next look that works closes it."""
+    problems = store.problems(repository="", number=0)
+    return any(problem.code == "github.unavailable" for problem in problems)
 
 
 def read_snapshot(
@@ -75,6 +82,7 @@ def read_snapshot(
             resting=store.resting_models(now),
             failure=failure,
             failure_problem=_build_problem(store, failure),
+            offline=_offline(store),
             blocked_problems={
                 (repository, number): problem.id
                 for (repository, number), pr in by_pr.items()

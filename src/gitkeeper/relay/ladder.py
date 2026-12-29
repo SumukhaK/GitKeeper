@@ -2,12 +2,13 @@
 
 import json
 import re
-from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime, timedelta, timezone
 
 from gitkeeper.relay.config import Config, ConfigError, validate_models
+from gitkeeper.relay.engines import REGISTRY, label, split
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
 from gitkeeper.relay.store import RelayStore
 
 PICK_MODELS = "waiting: pick models in Settings"
@@ -47,7 +48,19 @@ def next_model(models: Sequence[str], resting: Mapping[str, datetime], now: date
 
 
 def short_name(model: str) -> str:
-    return model.split("/", 1)[-1]
+    """The model as the owner reads it, with its engine when that is not OpenCode."""
+    engine, name = split(model)
+    if engine == OpenCodeEngine.name:
+        return name.split("/", 1)[-1]
+    return f"{name} ({label(model)})" if engine in REGISTRY else model
+
+
+def name_in(model: str, models: Sequence[str]) -> str:
+    """The short name, with the provider when another model in the list has the same one."""
+    name = short_name(model)
+    if any(other != model and short_name(other) == name for other in models):
+        return f"{name} ({split(model)[1].partition('/')[0]})"
+    return name
 
 
 def waiting(role: str, store: RelayStore, models: Sequence[str], now: datetime) -> str:
@@ -138,7 +151,7 @@ def save_ladders(
 
 
 def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
-    missing = [model for model in models if model not in catalog.models]
+    missing = [m for m in models if not _names_engine(m) and m not in catalog.models]
     if missing:
         raise ConfigError(
             f"{field} has {missing[0]}, which is not in your model list. Sign in to its "
@@ -146,28 +159,34 @@ def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
         )
 
 
-def unavailable(models: Sequence[str], catalog: Catalog) -> tuple[str, ...]:
-    """OpenCode entries missing from the catalog; a failed read makes none unavailable."""
-    if catalog.error:
-        return ()
+def unavailable(
+    models: Sequence[str], catalog: Catalog, blocked: Collection[str] = ()
+) -> tuple[str, ...]:
+    """Entries of a `blocked` engine, and OpenCode ones missing from a catalog that was read."""
     return tuple(
-        model for model in models if not _other_engine(model) and model not in catalog.models
+        model
+        for model in models
+        if split(model)[0] in blocked
+        or not (catalog.error or _names_engine(model) or model in catalog.models)
     )
 
 
-def _other_engine(model: str) -> bool:
-    engine, colon, _ = model.partition(":")
-    return bool(colon) and "/" not in engine
+def _names_engine(entry: str) -> bool:
+    """Whether the entry is `engine:model`; OpenCode's catalog says nothing about those."""
+    return split(entry)[1] != entry
 
 
 def model_notices(
-    review: Sequence[str], worker: Sequence[str], catalog: Catalog
+    review: Sequence[str],
+    worker: Sequence[str],
+    catalog: Catalog,
+    blocked: Collection[str] = (),
 ) -> list[tuple[str, tuple[str, ...]]]:
     """`no_review` / `no_worker` for a ladder with nothing to run, then the `skipped` rest."""
     notices: list[tuple[str, tuple[str, ...]]] = []
     skipped: list[str] = []
     for role, models in (("review", review), ("worker", worker)):
-        missing = unavailable(models, catalog)
+        missing = unavailable(models, catalog, blocked)
         if missing and len(missing) == len(models):
             notices.append((f"no_{role}", missing))
         else:
@@ -191,6 +210,49 @@ def saved_catalog(store: RelayStore) -> Catalog | None:
     if not isinstance(value, list) or not all(isinstance(model, str) for model in value):
         return None
     return Catalog(tuple(value))
+
+
+def save_tested_model(store, entry, role, version, ok, now=None) -> None:
+    """Keep one record per entry and role; a new test replaces the old one."""
+    records = [r for r in tested_models(store) if (r["entry"], r["role"]) != (entry, role)]
+    records.append(
+        {
+            "entry": entry,
+            "role": role,
+            "engine_version": version,
+            "tested_at": (now or datetime.now(timezone.utc)).isoformat(),
+            "ok": bool(ok),
+        }
+    )
+    store.set_setting("tested_models", json.dumps(records))
+
+
+def tested_models(store: RelayStore) -> list[dict]:
+    """The saved test records; a corrupt or unexpected value saves none of them."""
+    try:
+        value = json.loads(store.get_setting("tested_models", ""))
+    except ValueError:
+        return []
+    strings = ("entry", "role", "engine_version", "tested_at")
+    if not isinstance(value, list) or not all(
+        isinstance(r, dict)
+        and all(field in r for field in (*strings, "ok"))
+        and all(isinstance(r[field], str) for field in strings)
+        and isinstance(r["ok"], bool)
+        and r["role"] in ("review", "worker")
+        for r in value
+    ):
+        return []
+    return value
+
+
+def tested_entries(store: RelayStore, version: str, role: str | None = None) -> set[str]:
+    """The different entries that passed on the installed version, for one or both roles."""
+    return {
+        r["entry"]
+        for r in tested_models(store)
+        if r["ok"] and r["engine_version"] == version and (role is None or r["role"] == role)
+    }
 
 
 def all_unavailable(models: Sequence[str], store: RelayStore) -> bool:

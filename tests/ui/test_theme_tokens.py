@@ -23,6 +23,7 @@ COLOURS = {
     "matcha": "#9dbb86",
     "kincha": "#d2ae5b",
     "beni": "#ec7b70",
+    "tokiwa": "#2ed573",
     "workingEdge": "#4c5c40",
     "accent": "#ff6b2c",
 }
@@ -41,17 +42,12 @@ ALIASES = {
     "needsYou": "shu",
     "waiting": "kincha",
     "problem": "beni",
+    "ready": "tokiwa",
     "inset": "canvas",
     "hairlineSoft": "s3",
     "buttonLine": "hairline",
     "buttonText": "ink",
     "ghostText": "ink2",
-}
-TINTS = {
-    "chipPassFill": ("matcha", 0.08),
-    "chipPassStroke": ("matcha", 0.32),
-    "chipFailFill": ("beni", 0.09),
-    "chipFailStroke": ("beni", 0.34),
 }
 SIZES = {
     **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 32, 48)},
@@ -103,13 +99,6 @@ def test_old_names_and_meaning_names_point_at_the_palette(theme):
     assert found == {name: COLOURS[token] for name, token in ALIASES.items()}
 
 
-def test_the_chip_tints_are_the_palette_at_their_old_opacity(theme):
-    for name, (token, opacity) in TINTS.items():
-        tint = QColor(theme.property(name))
-        assert tint.name() == COLOURS[token], name
-        assert tint.alphaF() == pytest.approx(opacity, abs=0.005), name
-
-
 def test_type_spacing_and_radius_tokens(theme):
     assert {name: theme.property(name) for name in SIZES} == SIZES
 
@@ -133,6 +122,7 @@ def test_a_font_token_is_the_wanted_family_only_where_it_is_installed(
     "token, least",
     [
         *((name, 4.5) for name in ("ink", "ink2", "ink3", "shu", "matcha", "kincha", "beni")),
+        ("tokiwa", 4.5),
         ("controlLine", 3.0),
     ],
 )
@@ -156,11 +146,9 @@ def on_top(tint: QColor, ground: QColor) -> QColor:
         ("buttonText", "raised", "canvas"),
         ("ghostText", "raised", "canvas"),
         ("passInk", "pass", "canvas"),
-        ("pass", "chipPassFill", "s1"),
-        ("fail", "chipFailFill", "s1"),
     ],
 )
-def test_text_on_buttons_and_chips_is_readable(theme, text, ground, below):
+def test_text_on_buttons_is_readable(theme, text, ground, below):
     surface = on_top(QColor(theme.property(ground)), QColor(theme.property(below)))
     ratio = contrast(QColor(theme.property(text)), surface)
     print(f"{text} on {ground}: {ratio:.1f}:1")

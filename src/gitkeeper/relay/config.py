@@ -107,7 +107,12 @@ def _names(value: object, *, allow_empty: bool = False) -> bool:
 
 
 def is_model_id(name: str) -> bool:
-    """`provider/model`, where the model part may hold more slashes."""
+    """`provider/model`, where the model part may hold more slashes, or `engine:model`."""
+    from gitkeeper.relay import engines  # That module's engines need this one.
+
+    engine, rest = engines.split(name)
+    if rest != name:
+        return engine in engines.REGISTRY and rest.split() == [rest]
     provider, slash, model = name.partition("/")
     return bool(slash) and bool(provider) and bool(model) and name == name.strip()
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay import ladder, model_catalog, run_archive
+from gitkeeper.relay import engines, ladder, model_catalog, run_archive
 from gitkeeper.relay.config import (
     ConfigError,
     create_config,
@@ -25,12 +25,14 @@ from gitkeeper.relay.config import (
     config_path as default_config_path,
 )
 from gitkeeper.relay.diagnostics import logs_dir
+from gitkeeper.relay.engine import EngineStatus
 from gitkeeper.relay.go_key import GoKey
+from gitkeeper.relay.opencode import INTERRUPTED
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import GitHubCliMissing, connection_status, gh_sign_out
 from gitkeeper.relay.update_check import UpdateResult, UpdateStatus
 from gitkeeper.relay.usage import tracks_go
-from gitkeeper.ui.viewmodels.home import AUTH_COMMANDS, default_open_terminal
+from gitkeeper.ui.viewmodels.home import auth_commands, default_open_terminal
 from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
@@ -46,10 +48,22 @@ _STATE_KEYS = {
 }
 
 
+def _no_test() -> dict[str, str]:
+    """The state of the model test before one has run."""
+    return {"state": "idle"} | dict.fromkeys(("entry", "role", "version", "kind", "error"), "")
+
+
 def _checks_required() -> ConfigError:
     return ConfigError(
         "Enter at least one required check, or tick “No required checks”.",
         key="setup.checksRequired",
+    )
+
+
+def _checks_unclosed_quote() -> ConfigError:
+    return ConfigError(
+        "A required check starts with a quote that is not closed.",
+        key="setup.checksUnclosedQuote",
     )
 
 
@@ -67,10 +81,29 @@ _CHECK_NAME = re.compile(
 )
 
 
+def _closes_quote(name: str) -> bool:
+    index = 1
+    while index < len(name):
+        if name[index] != '"':
+            index += 1
+        elif index + 1 < len(name) and name[index + 1] == '"':
+            index += 2
+        else:
+            return True
+    return False
+
+
 def _check_names(text: str) -> tuple[str, ...]:
     """The checks named in a form, such as: "Lint, test", Tests (ubuntu, 3.10), build."""
-    found = _CHECK_NAME.findall(text)
-    names = (quoted.replace('""', '"') or plain for quoted, plain in found)
+    names = []
+    for match in _CHECK_NAME.finditer(text):
+        quoted, plain = match.group(1, 2)
+        if quoted is not None:
+            names.append(quoted.replace('""', '"'))
+        else:
+            if plain.startswith('"') and not _closes_quote(plain):
+                raise _checks_unclosed_quote()
+            names.append(plain)
     return tuple(name.strip() for name in names if name.strip())
 
 
@@ -78,8 +111,12 @@ def _checks_text(names: tuple[str, ...]) -> str:
     """The names as a form shows them, with quotes only where one would be read differently."""
 
     def shown(name: str) -> str:
-        if name[0] != '"' and _check_names(f"{name}, x)") == (name, "x)"):
-            return name
+        if name[0] != '"':
+            try:
+                if _check_names(f"{name}, x)") == (name, "x)"):
+                    return name
+            except ConfigError:
+                pass
         return '"' + name.replace('"', '""') + '"'
 
     return ", ".join(map(shown, names))
@@ -109,6 +146,8 @@ class SettingsViewModel(QObject):
     _update_checked = Signal(object)
     _update_applied = Signal(object)
     _diagnostics_done = Signal(str, str, int)
+    _engines_detected = Signal(object)
+    _test_done = Signal(object, object)
 
     def __init__(
         self,
@@ -168,8 +207,9 @@ class SettingsViewModel(QObject):
         self._connections_async = connections_async
         self._repository_async = repository_async
         self._repository_thread = None
-        self._connections_loading = False
-        self._connections_error = self._sign_in_notice = ""
+        self._connections_loading = self._connections_due = False
+        self._connections_error = self._sign_in_notice = self._sign_in_engine = ""
+        self._sign_in_failed = False
         self._sign_out_notice = self._sign_out_error = ""
         self._go_key = go_key if go_key is not None else GoKey()
         self._go_key_notice = ""
@@ -221,6 +261,12 @@ class SettingsViewModel(QObject):
         self._diagnostics_state = self._diagnostics_error = ""
         self.diagnostics_thread: threading.Thread | None = None
         self._diagnostics_done.connect(self._finish_diagnostics)
+        self._engine_statuses: dict[str, EngineStatus] = {}
+        self.engines_thread: threading.Thread | None = None
+        self._engines_detected.connect(self._apply_engines)
+        self.test_thread: threading.Thread | None = None
+        self._test_state = _no_test()
+        self._test_done.connect(self._finish_test)
 
     @Property(str, notify=changed)
     def motion_preference(self) -> str:
@@ -229,6 +275,8 @@ class SettingsViewModel(QObject):
     reviewModels = Property("QVariantList", lambda self: self._rows(self._review), notify=changed)
     workerModels = Property("QVariantList", lambda self: self._rows(self._worker), notify=changed)
     catalogModels = Property("QVariantList", lambda self: list(self._catalog), notify=changed)
+    engines = Property("QVariantList", lambda self: self._engine_rows(), notify=changed)
+    testState = Property("QVariantMap", lambda self: dict(self._test_state), notify=changed)
     catalogError = Property(str, lambda self: self._catalog_error, notify=changed)
     modelNotices = Property("QVariantList", lambda self: self._model_notices(), notify=changed)
     unsavedChanges = Property(
@@ -283,6 +331,8 @@ class SettingsViewModel(QObject):
             "github": self._state_text(self._connections["github"]),
             "account": self._connections["account"],
             "opencode": self._state_text(self._connections["opencode"]),
+            "github_out": self._connections["github"] == "not signed in",
+            "opencode_out": self._connections["opencode"] == "not signed in",
             "error": self._connections.get("error", ""),
             "github_error": self._connections.get("github_error", ""),
             "opencode_error": self._connections.get("opencode_error", ""),
@@ -308,6 +358,8 @@ class SettingsViewModel(QObject):
     )
     goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
+    signInEngineName = Property(str, lambda self: self._sign_in_engine, notify=changed)
+    signInFailed = Property(bool, lambda self: self._sign_in_failed, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
 
     @Property(str, notify=changed)
@@ -401,10 +453,10 @@ class SettingsViewModel(QObject):
             return
         try:
             parsed = parse_repository_input(text)
+            names = () if self._no_checks else _check_names(checks)
         except ConfigError as error:
             self._repository_message(error=translated_error(error, self._translator))
             return
-        names = _check_names(checks)
         if parsed.pr_number is None:
             self._apply_repository(parsed, names, "")
             return
@@ -478,25 +530,33 @@ class SettingsViewModel(QObject):
         self.repositories_saved.emit()
 
     def _model_notices(self) -> list[dict]:
-        if not self._catalog_read or self._catalog_error:
-            return []
-        catalog = model_catalog.Catalog(tuple(self._catalog))
+        unread = "" if self._catalog_read else "not read yet"
+        catalog = model_catalog.Catalog(tuple(self._catalog), self._catalog_error or unread)
+        blocked = {n for n, status in self._engine_statuses.items() if status.state != "ready"}
         return [
             {"key": _NOTICE_KEYS[code], "models": ", ".join(models)}
-            for code, models in ladder.model_notices(self._review, self._worker, catalog)
+            for code, models in ladder.model_notices(self._review, self._worker, catalog, blocked)
         ]
 
     def _rows(self, models):
-        """Each model with its state, and the time when a resting one is back."""
+        """Each model with its engine and state, and the time when a resting one is back."""
         now = datetime.now(timezone.utc)
         rows = []
         for model in models:
+            engine, name = engines.split(model)
             until = self._resting.get(model, now)
             state = "resting" if until > now else "ready"
-            if model not in self._catalog:
-                state = "missing"
+            if engine == "opencode":
+                name = ladder.name_in(model, models)
+                if model not in self._catalog:
+                    state = "missing"
+            status = self._engine_statuses.get(engine)
+            if status is not None and status.state != "ready":
+                state = "engine_" + status.state
             back = f"{until.astimezone():%H:%M}" if state == "resting" else ""
-            rows.append({"id": model, "state": state, "back": back})
+            label = engines.label(model) if engine in engines.REGISTRY else engine
+            row = {"id": model, "model": name, "engine": label, "state": state, "back": back}
+            rows.append(row)
         return rows
 
     @Slot(object)
@@ -520,6 +580,11 @@ class SettingsViewModel(QObject):
 
     @Slot(str, str)
     def addModel(self, ladder_name: str, model: str) -> None:
+        if engines.split(model)[0] != "opencode":
+            return
+        self._append_model(ladder_name, model)
+
+    def _append_model(self, ladder_name: str, model: str) -> None:
         target = self._ladder(ladder_name)
         if target is None:
             return
@@ -536,6 +601,8 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def refreshConnections(self) -> None:
+        """Check the connections now, or once more after the check that is running."""
+        self._connections_due = self._connections_loading
         if self._connections_loading:
             return
         self._connections_loading = True
@@ -551,7 +618,7 @@ class SettingsViewModel(QObject):
     def _check_connections(self) -> tuple[dict, str]:
         try:
             return dict(self._connection_check()), ""
-        except (OSError, QueueError, ValueError) as error:
+        except (OSError, QueueError, ValueError, sqlite3.Error) as error:
             return {}, str(error)
 
     def _apply_connections(self, status, error: str) -> None:
@@ -562,6 +629,8 @@ class SettingsViewModel(QObject):
             self._connections, self._connections_error = status, ""
             self._follow_signed_in_account(status.get("account", ""))
         self.changed.emit()
+        if self._connections_due:
+            self.refreshConnections()
 
     @Slot(str)
     def followAccount(self, account: str) -> None:
@@ -605,9 +674,20 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def signIn(self) -> None:
+        self._open_sign_in(auth_commands(self._connections))
+
+    @Slot(str)
+    def signInEngine(self, name: str) -> None:
+        self._open_sign_in(engines.REGISTRY[name]().login_hint, engine=name)
+
+    def _open_sign_in(self, commands: str, engine: str = "") -> None:
+        self._sign_in_engine = engine
         try:
-            self._sign_in_notice = (self._open_terminal or default_open_terminal)(AUTH_COMMANDS)
+            opener = self._open_terminal or default_open_terminal
+            self._sign_in_notice = opener(commands)
+            self._sign_in_failed = False
         except OSError as error:
+            self._sign_in_failed = True
             self._sign_in_notice = f"Could not open a terminal: {error}"
         self.changed.emit()
 
@@ -673,6 +753,110 @@ class SettingsViewModel(QObject):
         if self._store is not None:
             ladder.save_catalog(self._store, model_catalog.Catalog(tuple(models), error))
         self.changed.emit()
+
+    def _engine_rows(self) -> list[dict]:
+        rows = []
+        for name, status in self._engine_statuses.items():
+            engine = engines.REGISTRY[name]()
+            tested = ladder.tested_entries(self._store, status.version) if self._store else set()
+            count = (
+                len(self._catalog)
+                if name == "opencode"
+                else sum(engines.split(entry)[0] == name for entry in tested)
+            )
+            rows.append(
+                {
+                    "name": name,
+                    "label": engine.label,
+                    "installed": status.installed,
+                    "version": status.version,
+                    "state": status.state,
+                    "error": status.error,
+                    "installUrl": engine.install_url,
+                    # OpenCode's sign-in is with GitHub's: a check can tell when it is needed.
+                    "canSignIn": name != "opencode"
+                    and status.state == "ready"
+                    and bool(engine.login_hint),
+                    "models": count,
+                    "reviewOnly": engine.review_only,
+                }
+            )
+        return rows
+
+    @Slot()
+    def refreshEngines(self) -> None:
+        if self.engines_thread is not None:
+            return
+
+        def work():
+            try:
+                self._engines_detected.emit(engines.detect_all())
+            except (OSError, ConfigError):
+                self._engines_detected.emit({})
+
+        self.engines_thread = threading.Thread(target=work, name="gitkeeper-engines", daemon=True)
+        self.engines_thread.start()
+
+    @Slot(object)
+    def _apply_engines(self, statuses) -> None:
+        self.engines_thread = None
+        self._engine_statuses = dict(statuses)
+        self.changed.emit()
+
+    @Slot(str, str, str)
+    def testModel(self, engine: str, model: str, role: str) -> None:
+        if self.test_thread is not None:
+            return
+        entry = f"{engine}:{model}"
+        self._test_state = _no_test()
+        self._test_state.update(state="testing", entry=entry, role=role)
+        self.test_thread = threading.Thread(
+            target=self._work_test, args=(entry, role), name="gitkeeper-model-test", daemon=True
+        )
+        self.test_thread.start()
+        self.changed.emit()
+
+    def _work_test(self, entry: str, role: str) -> None:
+        status = None
+        try:
+            status = engines.engine_for(entry)[0].detect()
+            result = (
+                engines.TestResult(False, "other", status.error)
+                if status.error
+                else engines.test_model(entry, role)
+            )
+        except (OSError, ConfigError) as error:
+            result = engines.TestResult(False, "other", str(error))
+        self._test_done.emit(status, result)
+
+    @Slot(object, object)
+    def _finish_test(self, status, result) -> None:
+        self.test_thread = None
+        state = self._test_state
+        version = status.version if status is not None else ""
+        state["state"] = "passed" if result.passed else "failed"
+        state["version"], state["kind"], state["error"] = version, result.error_kind, result.error
+        name, _ = engines.split(state["entry"])
+        if status is not None and name in self._engine_statuses:
+            self._engine_statuses[name] = status
+        if result.error_kind == INTERRUPTED:  # Stop says nothing about the model.
+            self._test_state = _no_test()
+        elif self._store is not None:
+            store = self._store
+            ladder.save_tested_model(store, state["entry"], state["role"], version, result.passed)
+        self.changed.emit()
+
+    @Slot(str)
+    def addTestedModel(self, role: str) -> None:
+        entry = self._test_state["entry"]
+        if not entry or self._store is None:
+            return
+        if role == "worker" and engines.engine_for(entry)[0].review_only:
+            return
+        status = self._engine_statuses.get(engines.split(entry)[0])
+        if status is None or entry not in ladder.tested_entries(self._store, status.version, role):
+            return
+        self._append_model(role, entry)
 
     @Slot()
     def checkForUpdates(self) -> None:
@@ -904,11 +1088,12 @@ class SetupViewModel(QObject):
     def save(self) -> None:
         try:
             parsed = parse_repository_input(self._repository)
-            names = _check_names(self._checks)
             if self._no_checks:
                 names = ()
-            elif not names:
-                raise _checks_required()
+            else:
+                names = _check_names(self._checks)
+                if not names:
+                    raise _checks_required()
             create_config(self._path, self._owner, [parsed.repository], {parsed.repository: names})
         except (ConfigError, OSError) as error:
             self._error = translated_error(error, self._translator)

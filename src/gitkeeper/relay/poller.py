@@ -11,13 +11,13 @@ from gitkeeper.queue.checks import CheckConclusion, CheckState, PullRequestSnaps
 from gitkeeper.queue.errors import QueueError, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.cadence import FAST, next_delay
+from gitkeeper.relay.check_outcome import check_outcome, missing_checks
 from gitkeeper.relay.ci_log import infra_signature
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.verdict import count_changes_requested
 
-_INFRA = {CheckConclusion.cancelled, CheckConclusion.timed_out, CheckConclusion.startup_failure}
 _INFRA_TEXT = re.compile(
     r"429\s+too many requests|too many requests|http\s*429|status(?:\s*code)?\s*429"
     r"|could not (?:resolve|get)\b[^\n]*(?:429|5\d\d|connection|timeout|timed out)"
@@ -101,11 +101,6 @@ def _failed_jobs(state: CheckState) -> tuple[int, ...]:
     )
 
 
-def _missing(state: CheckState) -> tuple[str, ...]:
-    seen = {item.check_id for item in state.results}
-    return tuple(name for name in state.required_check_ids if name not in seen)
-
-
 def _is_infra(job: tuple[str, str]) -> bool:
     """A job's (annotations, log): network words count in annotations, signatures in the log."""
     annotations, log = job
@@ -118,20 +113,14 @@ def _check_outcome(
     failures: Mapping[int, tuple[str, str]] | None = None,
 ) -> str:
     """failures: each failed job's (annotations, log tail), by job id."""
-    results = [item.conclusion for item in state.results]
-    if CheckConclusion.failure in results:
-        jobs = list((failures or {}).values())
-        if _SHA256.fullmatch(state.head_sha) and any(_CHECKOUT_TEXT.search(a) for a, _ in jobs):
-            return "sha256"
-        # Infrastructure only when every failed job shows it: one real failure is code.
-        return "infra" if jobs and all(_is_infra(job) for job in jobs) else "failed"
-    if _INFRA.intersection(results):
-        return "infra"
-    if _missing(state):
-        return "missing" if missing_expired else "pending"
-    if all(item.conclusion is CheckConclusion.success for item in state.results):
-        return "passed"
-    return "pending"
+    outcome = check_outcome(state, missing_expired)
+    if outcome != "failed":
+        return outcome
+    jobs = list((failures or {}).values())
+    if _SHA256.fullmatch(state.head_sha) and any(_CHECKOUT_TEXT.search(a) for a, _ in jobs):
+        return "sha256"
+    # Infrastructure only when every failed job shows it: one real failure is code.
+    return "infra" if jobs and all(_is_infra(job) for job in jobs) else "failed"
 
 
 class RelayPoller:
@@ -177,9 +166,9 @@ class RelayPoller:
 
     def _open_updates(
         self, pulls: dict[str, list[PullRequestSnapshot]]
-    ) -> tuple[list[PrRecord], set[tuple[str, int]]]:
+    ) -> tuple[list[PrRecord], dict[tuple[str, int], PrRecord]]:
         updates: list[PrRecord] = []
-        reopened: set[tuple[str, int]] = set()
+        baselines: dict[tuple[str, int], PrRecord] = {}
         now = self._clock.monotonic() if self._clock else time.monotonic()
         for repo, items in pulls.items():
             eligible = [pr for pr in items if _eligible(pr, repo, self._owner)]
@@ -194,14 +183,14 @@ class RelayPoller:
                     details = self._github.get_pr_details(repo, pr.pr_number)
                     if details.is_merged or not details.is_open:
                         continue
-                    reopened.add((repo, pr.pr_number))
+                    baselines[(repo, pr.pr_number)] = current
                 outcome, missing = "passed", ()
                 if required:
                     state = self._github.get_check_state(repo, pr.pr_number, pr.head_sha, required)
                     outcome = _check_outcome(
                         state, now - first_seen >= 600, self._failure_texts(repo, state)
                     )
-                    missing = _missing(state) if outcome == "missing" else ()
+                    missing = missing_checks(state) if outcome == "missing" else ()
                 rounds = 0
                 if current is None or current.phase is Phase.done:
                     comments = self._github.get_pr_comments(repo, pr.pr_number)
@@ -219,7 +208,7 @@ class RelayPoller:
                     rounds,
                 )
                 updates.append(advance(current, facts))
-        return updates, reopened
+        return updates, baselines
 
     def _closed_updates(
         self,
@@ -248,7 +237,7 @@ class RelayPoller:
                 for repo in self._config.repositories
             }
             seen = {(repo, pr.pr_number) for repo, items in pulls.items() for pr in items}
-            updates, reopened = self._open_updates(pulls)
+            updates, baselines = self._open_updates(pulls)
             closed, merged = self._closed_updates(previous, seen)
             updates.extend(closed)
         except QueueError as error:
@@ -260,16 +249,15 @@ class RelayPoller:
 
         changed: list[PrRecord] = []
         activity, self._hurried = self._hurried, False
-        latest = dict(previous)
+        baseline = previous | baselines
+        latest = dict(baseline)
         for item in updates:
             key = (item.repository, item.number)
             old = self._store.get(item.repository, item.number)
             if old == item:
                 latest[key] = old
                 continue
-            # A merge or close can land while this pass is reading GitHub. Keep the stored
-            # done record unless this pass saw with get_pr_details that the PR was reopened.
-            if old is not None and old.phase is Phase.done and key not in reopened:
+            if old is not None and old != baseline.get(key):
                 latest[key] = old
                 continue
             activity = True

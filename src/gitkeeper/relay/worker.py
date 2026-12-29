@@ -11,7 +11,9 @@ from shutil import which
 
 from gitkeeper.relay import ladder, process
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv
+from gitkeeper.relay.engine import Engine, Run, RunResult
+from gitkeeper.relay.engines import engine_for
+from gitkeeper.relay.opencode import INTERRUPTED
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.worker_token import worker_environment
 
@@ -59,7 +61,7 @@ def run_worker(
     models,
     message: str,
     worktree,
-    runner: Callable[..., RunResult],
+    engine: Engine,
     autopilot,
     now: datetime,
     notify: Callable[[str], None],
@@ -71,6 +73,8 @@ def run_worker(
     environment: Callable[[], dict[str, str] | None] = worker_environment,
     clock: Callable[[], datetime] | None = None,
     problems: ProblemRecorder | None = None,
+    on_model: Callable[[str], None] = lambda _: None,
+    on_step: Callable[[str], None] | None = None,
 ) -> tuple[str | None, str, str]:
     """Try each worker once; return (model, output, failure).
 
@@ -111,15 +115,19 @@ def run_worker(
             return None, "", failure
         tried.add(candidate)
         notify(f"#{number}: {action} with {ladder.short_name(candidate)}")
-        argv = build_argv(candidate, message, directory=str(worktree), auto=True)
-        result = runner(
-            argv,
+        on_model(candidate)
+        runs_on, model = engine_for(candidate, engine)
+        request = Run(
+            model=model,
+            message=message,
+            directory=Path(worktree),
             timeout_s=autopilot.fix_timeout_s,
-            limit_patterns=autopilot.limit_patterns,
+            limit_patterns=(*autopilot.limit_patterns, *runs_on.extra_limit_patterns),
             env=env,
         )
+        result = runs_on.run(request, on_step)
         started, at = at, tick()
-        record_run(store, kind, repository, number, candidate, argv, result, started, at)
+        record_run(store, kind, repository, number, candidate, result.argv, result, started, at)
         if result.error_kind == INTERRUPTED:
             return None, earlier, INTERRUPTED
         if result.error_kind == "limit":

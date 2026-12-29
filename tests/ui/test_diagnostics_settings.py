@@ -2,15 +2,16 @@
 
 import time
 import zipfile
+from datetime import datetime, timezone
 
 import pytest
 from PySide6.QtCore import QObject, QStandardPaths, QUrl
 from PySide6.QtGui import QAccessible
 from test_diagnostics_page import go
 from test_problem_sheet import shown, window  # noqa: F401 - the fixture
-from test_qml_accessibility import click, find_control, show_section
+from test_qml_accessibility import assert_same_card, card_around, click, find_control, show_section
 
-RUN = "20261223T090000-build-issue5-abcdef"
+RUN = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-build-issue5-abcdef"
 
 
 @pytest.fixture
@@ -40,6 +41,14 @@ def finish(window):  # noqa: F811
 
 def opened(window, dialog):  # noqa: F811
     return window.findChild(QObject, dialog).property("opened")
+
+
+def test_the_section_stands_on_the_general_card(section, qtbot):
+    general = card_around(section, "settingsLanguage")
+    card = card_around(section, "diagnosticsKeep")
+    assert_same_card(card, general, qtbot)
+    for name in ("diagnosticsKeep", "diagnosticsSettingsExport", "diagnosticsNotice"):
+        assert card_around(section, name) is card
 
 
 def test_the_section_shows_the_choices_and_the_size(section):

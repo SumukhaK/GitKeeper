@@ -13,9 +13,11 @@ from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.ladder import save_catalog
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.prompts import PROVE_IT
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
+from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_workspace import seed_bare_remote
 
 REPO = "SumukhaK/GitKeeper"
@@ -104,7 +106,7 @@ def run(store, workspace=None, github=None, runner=None, paused=None, progress=N
         workspace or FakeWorkspace(),
         github or FakeGitHub(),
         config=CONFIG,
-        runner=runner or FakeRunner(RunResult("Implemented.", "none", "")),
+        engine=ArgvEngine(runner or FakeRunner(RunResult("Implemented.", "none", ""))),
         now=NOW,
         paused=paused,
         progress=progress,
@@ -206,7 +208,7 @@ def test_a_stop_between_two_models_names_the_earlier_failure_and_releases_the_cl
         workspace,
         github,
         config=config,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         paused=lambda: paused[0],
     )
@@ -244,6 +246,7 @@ def test_the_worker_gets_one_set_of_git_rules(store):
     assert f"`{BRANCH}` is already checked out" in message and "`develop`" in message
     assert "Do not push, merge or open a pull request" in message
     assert "git push" not in message
+    assert message.count(PROVE_IT) == 1
 
 
 REPLY = "Done.\n\n## What changed\nAdds it.\n\n## Verification\n`pytest -q`: 3 passed"
@@ -253,11 +256,9 @@ REPLY = "Done.\n\n## What changed\nAdds it.\n\n## Verification\n`pytest -q`: 3 p
     ("reply", "expected"),
     [
         (REPLY, REPLY.removeprefix("Done.\n\n")),
-        ("All good.", "## Verification\nThe worker sent no proof"),
-        ("## Verification", "## Verification\nThe worker sent no proof"),
         (REPLY + "x" * 70_000, "3 passedx"),
     ],
-    ids=["sections", "no-sections", "empty-verification", "over-github-limit"],
+    ids=["sections", "over-github-limit"],
 )
 def test_the_pr_body_carries_the_workers_own_proof(store, reply, expected):
     github = FakeGitHub()
@@ -269,6 +270,27 @@ def test_the_pr_body_carries_the_workers_own_proof(store, reply, expected):
     assert expected in body
     assert f"{FLASH} at head" in body
     assert len(body) < 65_536
+
+
+@pytest.mark.parametrize(
+    ("reply", "tail"),
+    [
+        ("All good.", "All good."),
+        ("## Verification", ""),
+        ("## What changed\nAdds it.\n\n## Verification\n<!-- proof -->", "Adds it."),
+    ],
+    ids=["no-sections", "empty-verification", "only-a-comment"],
+)
+def test_a_build_without_proof_says_so_and_leaves_verification_empty(store, reply, tail):
+    github = FakeGitHub()
+
+    run(store, github=github, runner=FakeRunner(RunResult(reply, "none", "")))
+
+    changed, _, verification = github.pulls[0][2].partition("## Verification")
+    assert f"## What changed\n{TITLE}\n\n**The worker sent no proof that this works.**" in changed
+    assert tail in changed and f"{FLASH} at head" in changed
+    note = "<!-- The worker sent no proof. Put the command and its output here. -->"
+    assert verification.strip() == note
 
 
 def test_branches_from_and_targets_the_integration_branch(store):
@@ -327,7 +349,7 @@ def test_a_limit_stops_the_build_naming_the_limit_and_rests_until_it_resets(stor
         workspace,
         github,
         config=CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         clock=lambda: current[0],
     )

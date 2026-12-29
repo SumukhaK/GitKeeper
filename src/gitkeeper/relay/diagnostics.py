@@ -13,8 +13,10 @@ from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.config import data_dir
-from gitkeeper.relay.explain import classify, explain
+from gitkeeper.relay.explain import RELAY_BLOCKS, classify, explain
+from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 
 _MAX_BYTES = 2_000_000
@@ -102,6 +104,8 @@ class ProblemRecorder:
         code = otherwise if code == "unknown" else code
         summary = self._text(explain(code).title_key)
         detail = redact("".join(traceback.format_exception(error)) if error else reason)
+        if isinstance(error, QueueError) and error.cause:
+            detail = f"{detail.rstrip()}\nCause: {error.cause}"
         level = logging.WARNING if severity == "warning" else logging.ERROR
         _log.log(level, "%s: %s", source, summary)
         try:
@@ -138,6 +142,35 @@ class ProblemRecorder:
                 self._store.resolve_problem(problem.id, now)
         except sqlite3.Error:
             _log.exception("Could not resolve a problem")
+
+    def sync_blocks(self) -> None:
+        """Keep one open problem for each PR that its checks or reviews block, and no other."""
+        try:
+            blocked = {
+                (pr.repository, pr.number, classify(reason=pr.blocked_reason or "")): pr
+                for pr in self._store.list_active()
+                if pr.phase is Phase.blocked
+            }
+            known = {
+                (p.repository, p.number, p.code): p.detail for p in self._store.problems(limit=-1)
+            }
+        except sqlite3.Error:
+            _log.exception("Could not read the blocked pull requests")
+            return
+        for repository, number, code in known.keys() - blocked.keys():
+            if code in RELAY_BLOCKS:
+                self.resolve(code, repository=repository, number=number)
+        for key, pr in blocked.items():
+            repository, number, code = key
+            # The same block can get another reason, such as other checks that never ran.
+            if code in RELAY_BLOCKS and known.get(key) != redact(pr.blocked_reason):
+                self.record(
+                    "review",
+                    reason=pr.blocked_reason,
+                    repository=repository,
+                    number=number,
+                    severity="stopped",
+                )
 
 
 class _Redact(logging.Filter):

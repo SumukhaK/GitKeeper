@@ -61,6 +61,82 @@ FOLLOW-UPS:
 Follow-ups do not block. If only follow-ups are left, approve. Do not repeat a follow-up an \
 earlier review already noted."""
 
+_CHANGED_FILES_RULES = """Every file this pull request adds or changes, read whole at the head \
+commit above, not at the branch. Look here before saying that something is missing. When a \
+function now behaves differently or can raise an error, check every use of it shown here. For a \
+file named as not shown, say that you could not check it instead of asking for a change on a \
+guess."""
+
+_NOT_SHOWN_NOTE = "Not shown (too large, not text, or GitHub could not give it at this commit):"
+# Git puts a name in quotes when it holds a quote, a backslash or a non-English letter.
+_DIFF_HEADER = re.compile(r'diff --git (?:a/[^"]+|"a/.+") (?:b/([^"]+)|("b/.+"))')
+GIT_QUOTED = '"b/'
+
+
+def _real_name(quoted: str) -> str:
+    """The path in git's quoted form; that form itself if it isn't UTF-8 or has a line break."""
+    try:
+        name = quoted.encode().decode("unicode_escape").encode("latin-1").decode()[3:-1]
+    except UnicodeError:
+        return quoted
+    return name if name.splitlines() == [name] else quoted
+
+
+def changed_file_paths(diff: str) -> tuple[str, ...]:
+    """New paths of files the diff adds or changes, in diff order; deleted files left out.
+
+    A path that can't be read keeps git's quoted form and starts with GIT_QUOTED.
+    """
+    blocks: list[list[str]] = []
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            blocks.append([line])
+        elif blocks:
+            blocks[-1].append(line)
+    paths = []
+    for block in blocks:
+        match = _DIFF_HEADER.fullmatch(block[0])
+        if match and not any(line.startswith("deleted file mode ") for line in block):
+            paths.append(match[1] or _real_name(match[2]))
+    return tuple(dict.fromkeys(paths))
+
+
+def _not_shown_note(paths: list[str]) -> str:
+    return _NOT_SHOWN_NOTE + "".join(f"\n- `{path}`" for path in paths)
+
+
+def _reading_order(path: str) -> int:
+    """Code, then tests, then documents: what the reviewer needs most gets the space."""
+    if "tests" in path.split("/")[:-1]:
+        return 1
+    return 2 if path.lower().endswith((".md", ".rst", ".txt")) else 0
+
+
+def _changed_files_section(
+    files: tuple[tuple[str, str | None], ...], max_file_chars: int, max_section_chars: int
+) -> str:
+    ordered = sorted(files, key=lambda entry: _reading_order(entry[0]))
+    head = f"## Changed files in full\n{_CHANGED_FILES_RULES}"
+    shown: list[tuple[str, str]] = []
+    omitted: set[str] = set()
+
+    def render() -> str:
+        parts = [head, *(block for _, block in shown)]
+        not_shown = [path for path, _ in ordered if path in omitted]
+        if not_shown:
+            parts.append(_not_shown_note(not_shown))
+        return "\n\n".join(parts)
+
+    for path, text in ordered:
+        if text is None or len(text) > max_file_chars:
+            omitted.add(path)
+        else:
+            fence = _fence_for(text)
+            shown.append((path, f"### {path}\n{fence}\n{text}\n{fence}"))
+        while shown and len(render()) > max_section_chars:
+            omitted.add(shown.pop()[0])
+    return render()
+
 
 def _issue_section(issue: PacketIssue | None) -> str:
     if issue is None:
@@ -150,7 +226,10 @@ def build_review_packet(
     diff: str,
     earlier_reviews: tuple[EarlierReview, ...] = (),
     fix_changes: FixChanges | None = None,
+    changed_files: tuple[tuple[str, str | None], ...] = (),
     max_diff_chars: int = 60_000,
+    max_file_chars: int = 40_000,
+    max_section_chars: int = 80_000,
 ) -> str:
     """Insert or append the review packet without fetching or altering source data.
 
@@ -166,7 +245,8 @@ def build_review_packet(
     diff_text = _diff_block("Diff", shown_diff)
     if truncation_notice is not None:
         diff_text += f"\n{truncation_notice}"
-    sections = [issue_text, pr_text, checks_text, earlier_text, diff_text]
+    files_text = _changed_files_section(changed_files, max_file_chars, max_section_chars)
+    sections = [issue_text, pr_text, checks_text, earlier_text, files_text, diff_text]
     if (
         fix_changes is not None
         and fix_changes.diff.strip()

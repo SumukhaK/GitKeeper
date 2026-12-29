@@ -10,6 +10,7 @@ without any network access.
 from __future__ import annotations
 
 import base64
+import io
 import json
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
@@ -427,6 +428,70 @@ def test_http_status_translation(status, error_type, message):
     assert str(info.value) == message
 
 
+def _forbidden(headers=None, body=b""):
+    return HTTPError(f"{API}/x?access_token={TOKEN}", 403, "boom", headers or {}, io.BytesIO(body))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _forbidden({"x-ratelimit-remaining": "0"}),
+        _forbidden({"Retry-After": "60"}),
+        _forbidden(body=b'{"message": "You have exceeded a secondary Rate Limit. leak"}'),
+        _http_error(429),
+    ],
+    ids=["nothing-remaining", "retry-after", "body-says-so", "429"],
+)
+def test_a_rate_limit_is_unavailable_and_not_a_sign_in_problem(error):
+    client, opener = _client(error)
+
+    with pytest.raises(GitHubUnavailable) as info:
+        client.list_open_pull_requests(REPOSITORY)
+
+    assert (str(info.value), info.value.cause) == (UNAVAILABLE_MESSAGE, "rate limit")
+    assert info.value.__cause__ is None
+    assert "leak" not in repr(vars(info.value)) and TOKEN not in repr(vars(info.value))
+    assert len(opener.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "cause"),
+    [
+        (_http_error(401), "HTTP 401"),
+        (_http_error(403), "HTTP 403"),
+        (_forbidden({"x-ratelimit-remaining": "12"}, b"Resource not accessible"), "HTTP 403"),
+        (_forbidden(body=b" " * 70_000 + b"rate limit"), "HTTP 403"),
+    ],
+    ids=["401", "403", "403-with-requests-left", "403-text-past-the-read-limit"],
+)
+def test_a_refused_sign_in_keeps_its_status_as_the_cause(error, cause):
+    client, _ = _client(error)
+
+    with pytest.raises(GitHubAuthorizationError) as info:
+        client.list_open_pull_requests(REPOSITORY)
+
+    assert (str(info.value), info.value.cause) == (AUTHORIZATION_MESSAGE, cause)
+
+
+def test_an_unreadable_403_body_is_still_a_refusal():
+    error = _forbidden()
+    error.read = lambda size: (_ for _ in ()).throw(ConnectionResetError("reset"))
+    client, _ = _client(error)
+
+    with pytest.raises(GitHubAuthorizationError) as info:
+        client.list_open_pull_requests(REPOSITORY)
+
+    assert info.value.cause == "HTTP 403"
+
+
+@pytest.mark.parametrize("error_type", [GitHubAuthorizationError, GitHubUnavailable])
+def test_an_error_takes_only_a_cause_from_the_fixed_list(error_type):
+    assert (error_type().cause, error_type("rate limit").cause) == ("", "rate limit")
+    with pytest.raises(ValueError) as info:
+        error_type(f"token {TOKEN}")
+    assert TOKEN not in str(info.value)
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -496,7 +561,7 @@ def test_missing_required_check_stays_unknown():
     assert [result.check_id for result in state.results] == [REQUIRED[0]]
 
 
-def test_duplicate_current_head_results_stay_unknown():
+def test_duplicate_current_head_results_keep_only_the_newest():
     client, _ = _client(
         _Response(
             _check_page(
@@ -508,7 +573,55 @@ def test_duplicate_current_head_results_stay_unknown():
 
     state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
 
-    assert len(state.results) == 2
+    assert [(result.check_run_id, result.conclusion) for result in state.results] == [
+        ("902", CheckConclusion.success)
+    ]
+
+
+def test_an_older_failure_followed_by_a_newer_pass_is_a_pass():
+    client, _ = _client(
+        _Response(
+            _check_page(
+                _check_run(REQUIRED[0], run_id=901, conclusion="failure"),
+                _check_run(REQUIRED[0], run_id=903, conclusion="success"),
+                _check_run(REQUIRED[0], run_id=902, conclusion="failure"),
+            )
+        )
+    )
+
+    state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
+
+    assert [
+        (result.check_id, result.check_run_id, result.conclusion) for result in state.results
+    ] == [(REQUIRED[0], "903", CheckConclusion.success)]
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "expected", "suite"),
+    [
+        ("failure", CheckConclusion.failure, None),
+        (None, CheckConclusion.action_required, {"id": SUITE_ID, "conclusion": "neutral"}),
+    ],
+    ids=["newer-failure", "newer-run-still-going"],
+)
+def test_an_older_pass_does_not_hide_a_newer_run(conclusion, expected, suite):
+    responses = [
+        _Response(
+            _check_page(
+                _check_run(REQUIRED[0], run_id=901, conclusion="success"),
+                _check_run(REQUIRED[0], run_id=902, conclusion=conclusion),
+            )
+        )
+    ]
+    if suite is not None:
+        responses.append(_Response(suite))
+    client, _ = _client(*responses)
+
+    state = client.get_check_state(REPOSITORY, PR_NUMBER, HEAD_SHA, (REQUIRED[0],))
+
+    assert [(result.check_run_id, result.conclusion) for result in state.results] == [
+        ("902", expected)
+    ]
 
 
 def test_stale_check_evidence_is_not_success():
@@ -954,6 +1067,51 @@ def test_task_candidates_follows_pagination_for_tasks_and_open_prs():
     )
     assert client.task_candidates(REPOSITORY) == []
     assert len(opener.calls) == 4
+
+
+def _file_payload(text, *, encoding="base64"):
+    return {
+        "type": "file",
+        "encoding": encoding,
+        "content": base64.b64encode(text).decode("ascii"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "quoted"),
+    [("tests/test_package_data.py", "tests/test_package_data.py"), ("src/a b.py", "src/a%20b.py")],
+)
+def test_read_file_at_reads_the_whole_file_at_the_pinned_head(path, quoted):
+    client, opener = _client(_Response(_file_payload(b"import tomllib\n")))
+
+    assert client.read_file_at(REPOSITORY, path, HEAD_SHA) == "import tomllib\n"
+    assert opener.calls[0]["url"] == (f"{API}/repos/{REPOSITORY}/contents/{quoted}?ref={HEAD_SHA}")
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        _http_error(404),
+        _Response({"type": "file", "encoding": "none", "content": ""}),
+        _Response(_file_payload(b"\xff\xfe\x00")),
+        _Response(b"not json"),
+        _Response({"type": "dir", "encoding": "base64", "content": ""}),
+    ],
+    ids=["not-found", "no-content", "not-text", "unreadable", "not-a-file"],
+)
+def test_read_file_at_returns_none_when_github_cannot_give_the_text(result):
+    client, _ = _client(result)
+    assert client.read_file_at(REPOSITORY, "a.py", HEAD_SHA) is None
+
+
+@pytest.mark.parametrize(
+    ("result", "error"),
+    [(_http_error(401), GitHubAuthorizationError), (_http_error(503), GitHubUnavailable)],
+)
+def test_read_file_at_lets_sign_in_and_connection_failures_stop_the_review(result, error):
+    client, _ = _client(result)
+    with pytest.raises(error):
+        client.read_file_at(REPOSITORY, "a.py", HEAD_SHA)
 
 
 @pytest.mark.parametrize(

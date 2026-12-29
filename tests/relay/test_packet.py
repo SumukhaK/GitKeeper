@@ -9,6 +9,7 @@ from gitkeeper.relay.packet import (
     PacketIssue,
     PacketPr,
     build_review_packet,
+    changed_file_paths,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -222,3 +223,162 @@ def test_a_diff_that_cannot_be_shown_whole_keeps_the_full_review(diff: str, fix:
     packet = build_review_packet(**kwargs, fix_changes=FixChanges("a" * 40, fix))
 
     assert packet == build_review_packet(**kwargs)
+
+
+SECTION = "Changed files in full"
+
+
+def _section(packet: str) -> str:
+    start = packet.index(f"## {SECTION}\n")
+    end = packet.find("\n## ", start + 3)
+    return packet[start:] if end == -1 else packet[start:end]
+
+
+def test_the_changed_files_section_comes_just_before_the_diff():
+    packet = build_review_packet(**_kwargs(), changed_files=(("src/packet.py", "packet = True"),))
+    assert "## Earlier reviews\n_No earlier reviews._\n\n## Changed files in full" in packet
+    assert packet.index("## Changed files in full") < packet.index("## Diff\n")
+    assert "### src/packet.py\n```\npacket = True\n```" in packet
+
+
+def test_a_re_review_has_the_section_without_changing_its_scope():
+    kwargs = _kwargs() | {"changed_files": (("src/packet.py", "packet = True"),)}
+    first = build_review_packet(**kwargs)
+    again = build_review_packet(**kwargs, fix_changes=FixChanges("a" * 40, "+fix"))
+    assert "## Re-review scope" not in first
+    assert "\n## Re-review scope\n" in again
+    assert again.index("## Changed files in full") < again.index("## Changes since the last review")
+    scope = again[again.index("## Re-review scope") : again.index("## Issue")]
+    assert "FOLLOW-UPS:\n- " in scope and "Something serious, anywhere" in scope
+
+
+def test_a_large_changed_files_section_does_not_turn_a_re_review_into_a_full_review():
+    packet = build_review_packet(
+        **_kwargs() | {"changed_files": (("src/big.py", "x" * 39_000),)},
+        fix_changes=FixChanges("a" * 40, "+fix"),
+    )
+    assert "\n## Re-review scope\n" in packet and "### src/big.py" in packet
+
+
+def test_paths_come_from_diff_headers_not_from_lines_inside_a_change():
+    diff = (
+        "diff --git a/src/one.py b/src/one.py\n--- a/src/one.py\n+++ b/src/one.py\n"
+        "@@ -1,2 +1,3 @@\n+diff --git a/fake.py b/fake.py\n context\n"
+        "diff --git a/tests/two.py b/tests/two.py\n@@ -1 +1 @@\n"
+        "-diff --git a/also_fake.py b/also_fake.py\n diff --git a/x.py b/x.py\n"
+    )
+    assert changed_file_paths(diff) == ("src/one.py", "tests/two.py")
+
+
+def test_deleted_files_are_left_out_and_a_renamed_file_uses_its_new_path():
+    diff = (
+        "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n"
+        "diff --git a/old.py b/new.py\nsimilarity index 90%\nrename from old.py\n"
+        "rename to new.py\n@@ -1 +1 @@\n-old\n+new\n"
+        "diff --git a/added.py b/added.py\nnew file mode 100644\n--- /dev/null\n+++ b/added.py\n"
+    )
+    assert changed_file_paths(diff) == ("new.py", "added.py")
+
+
+@pytest.mark.parametrize(
+    ("header", "path"),
+    [
+        (r'"a/caf\303\251.py" "b/caf\303\251.py"', "café.py"),
+        (r'a/old.py "b/na\303\257ve b/x.py"', "naïve b/x.py"),
+        (r'"a/caf\303\251.py" b/new name.py', "new name.py"),
+        (r'"a/say \"hi\" \\303.py" "b/say \"hi\" \\303.py"', r'say "hi" \303.py'),
+        (r'"a/caf\351.py" "b/caf\351.py"', r'"b/caf\351.py"'),
+        (r'"a/x\n## Diff.py" "b/x\n## Diff.py"', r'"b/x\n## Diff.py"'),
+    ],
+    ids=["non-english", "renamed-to", "renamed-from", "escapes", "not-utf-8", "line-break"],
+)
+def test_a_name_that_git_quotes_becomes_the_real_name_when_it_can(header, path):
+    diff = f"diff --git {header}\nindex 1..2 100644\n@@ -1 +1 @@\n+x\n"
+    assert changed_file_paths(diff) == (path,)
+
+
+def test_an_added_file_with_a_quoted_name_is_listed_and_a_deleted_one_is_not():
+    name = r"caf\303\251.py"
+    header = f'diff --git "a/{name}" "b/{name}"\n'
+    assert changed_file_paths(header + "new file mode 100644\n") == ("café.py",)
+    assert changed_file_paths(header + "deleted file mode 100644\n") == ()
+
+
+def test_a_long_document_does_not_push_out_code():
+    files = (("docs/long.md", "d" * 1000), ("src/a.py", "a" * 1000))
+    section = _section(
+        build_review_packet(**_kwargs() | {"changed_files": files, "max_section_chars": 1600})
+    )
+    assert "### src/a.py" in section
+    assert "### docs/long.md" not in section and "- `docs/long.md`" in section
+
+
+def test_code_comes_first_then_tests_then_documents_each_in_diff_order():
+    paths = [
+        "README.md",
+        "tests/b.py",
+        "docs/x.TXT",
+        "src/a.py",
+        "pkg/tests/c.md",
+        "docs/y.rst",
+        "src/d.py",
+    ]
+    files = tuple((path, "x") for path in paths)
+    section = _section(build_review_packet(**_kwargs(), changed_files=files))
+    assert [line[4:] for line in section.splitlines() if line.startswith("### ")] == [
+        "src/a.py",
+        "src/d.py",
+        "tests/b.py",
+        "pkg/tests/c.md",
+        "README.md",
+        "docs/x.TXT",
+        "docs/y.rst",
+    ]
+
+
+@pytest.mark.parametrize("text", ["x" * 41, None], ids=["too-large", "unreadable"])
+def test_a_file_over_the_limit_or_unreadable_is_named_as_not_shown(text):
+    kwargs = _kwargs() | {
+        "changed_files": (("src/big.py", text), ("src/small.py", "ok")),
+        "max_file_chars": 40,
+    }
+    section = _section(build_review_packet(**kwargs))
+    assert "### src/small.py\n```\nok\n```" in section
+    assert "### src/big.py" not in section and "- `src/big.py`" in section
+
+
+def test_the_section_limit_skips_a_file_but_shows_a_later_one_that_fits():
+    files = (("a.py", "a" * 1000), ("b.py", "b" * 1000), ("c.py", "c"))
+    section = _section(
+        build_review_packet(**_kwargs() | {"changed_files": files, "max_section_chars": 1600})
+    )
+    assert "### a.py" in section and "### c.py" in section
+    assert "### b.py" not in section and "- `b.py`" in section
+    assert len(section) <= 1600
+
+
+def test_a_section_limit_near_the_content_size_shows_both_files_without_a_note():
+    files = (("a.py", "a" * 100), ("b.py", "b" * 100))
+    section = _section(
+        build_review_packet(**_kwargs() | {"changed_files": files, "max_section_chars": 650})
+    )
+    assert "### a.py" in section and "### b.py" in section
+    assert "Not shown" not in section
+    assert len(section) <= 650
+
+
+def test_a_file_with_backtick_fences_gets_a_fence_no_line_can_close():
+    text = "Guide\n````python\nprint('hi')\n````\n"
+    section = _section(build_review_packet(**_kwargs(), changed_files=(("docs/guide.md", text),)))
+    assert f"### docs/guide.md\n`````\n{text}\n`````" in section
+
+
+def test_the_section_tells_the_reviewer_how_to_use_it():
+    section = _section(build_review_packet(**_kwargs()))
+    for phrase in (
+        "before saying that something is missing",
+        "check every use of it",
+        "could not check it",
+        "at the head commit",
+    ):
+        assert phrase in section

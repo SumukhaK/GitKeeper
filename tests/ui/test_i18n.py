@@ -11,13 +11,14 @@ import pytest
 from PySide6.QtCore import QMetaObject, QObject
 from PySide6.QtGui import QAccessible
 
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.config import (
     ConfigError,
     create_config,
     parse_repository_input,
     validate_models,
 )
-from gitkeeper.relay.explain import CODES, explain
+from gitkeeper.relay.explain import CODES, classify, explain
 from gitkeeper.relay.state import _BLOCKING_CHECKS, Phase
 from gitkeeper.relay.update_check import UpdateStatus
 from gitkeeper.ui import i18n
@@ -90,6 +91,18 @@ def test_every_language_defines_and_translates_every_english_string(code):
     assert set(translator.strings) == set(english)
     assert all(value.strip() for value in translator.strings.values())
     assert code == "en" or translator.strings["app.tagline"] != ENGLISH_TAGLINE
+
+
+@pytest.mark.parametrize("code", [code for code, _ in LANGUAGES])
+def test_every_engine_card_string_is_in_the_chosen_language(code):
+    translator = Translator()
+    translator.set_language(code)
+    english = Translator().strings
+    keys = [key for key in english if key.startswith("settings.engine")]
+    assert {"settings.engineMissing", "settings.engineUpdate", "settings.engineRepair"} <= set(keys)
+    for key in keys:
+        assert translator.strings[key].strip()
+        assert code == "en" or translator.strings[key] != english[key], key
 
 
 @pytest.mark.parametrize(("saved", "expected"), [("fr", "fr"), ("xx", "en")])
@@ -274,6 +287,29 @@ def test_setup_errors_follow_the_chosen_language(tmp_path):
     engine.deleteLater()
 
 
+def test_unclosed_quote_error_is_in_every_language():
+    translator = Translator()
+    assert translator.strings["setup.checksUnclosedQuote"] == (
+        "A required check starts with a quote that is not closed."
+    )
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        text = translator.strings["setup.checksUnclosedQuote"]
+        assert text.strip()
+        assert text != "A required check starts with a quote that is not closed.", code
+
+
+def test_unclosed_quote_setup_error_follows_the_chosen_language(tmp_path):
+    translator = Translator()
+    translator.set_language("es")
+    setup = SetupViewModel(tmp_path / "config.toml", translator=translator)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"open')
+    setup.save()
+    assert setup.error == translator.strings["setup.checksUnclosedQuote"]
+
+
 def test_settings_repository_errors_follow_the_chosen_language():
     translator = Translator()
     settings = SettingsViewModel(FakeStore(), make_config(enabled=True), translator=translator)
@@ -359,6 +395,31 @@ def test_autopilot_status_follows_the_language():
     assert reviews.autopilotStatus == "piloto automático desactivado"
 
 
+def test_the_reviews_build_status_is_translated_in_every_language():
+    translator = Translator()
+    assert translator.strings["reviews.building"] == "building #{n}"
+    for code in ("es", "fr", "de", "zh"):
+        translator.set_language(code)
+        line = translator.strings["reviews.building"]
+        assert "{n}" in line and line != "building #{n}", code
+
+
+def test_the_top_line_names_the_build_in_the_chosen_language():
+    translator = Translator()
+    application, engine, window, _ = open_reviews(autopilot=True, translator=translator)
+    live_steps.begin_run("builder", "build", "opencode-go/hy4", "setu", 894, "Pair by QR")
+    try:
+        window._home_view_model.followRun()
+        translator.select_language(1)
+        application.processEvents()
+        assert find_control(window, "autopilotStatusText").property("text") == (
+            "Piloto automático: activado · construyendo #894"
+        )
+    finally:
+        live_steps.end("builder")
+        engine.deleteLater()
+
+
 def test_phase_chips_follow_the_chosen_language():
     translator = Translator()
     application, engine, window, _ = open_reviews(translator=translator)
@@ -434,6 +495,7 @@ def test_every_blocked_reason_the_relay_sets_is_explained():
     explained = {key[8:] for key in Translator().strings if key.startswith("blocked.")}
 
     assert reasons | {"checks_missing"} == explained
+    assert [reason for reason in explained if classify(reason=reason) == "unknown"] == []
 
 
 def test_a_blocked_card_says_why_and_what_to_do():

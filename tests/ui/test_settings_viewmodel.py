@@ -16,9 +16,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubAuthorizationError
-from gitkeeper.relay.config import EXAMPLE, load_config
+from gitkeeper.relay import engines, ladder
+from gitkeeper.relay.config import EXAMPLE, ConfigError, load_config
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.engine import EngineStatus
 from gitkeeper.relay.go_key import GO_KEY_TARGET
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui import app
@@ -634,16 +637,25 @@ def test_connections_status_and_sign_in_are_injected():
     )
     view_model.refreshConnections()
     view_model.signIn()
-    assert view_model.connections["account"] == "SumukhaK" and "gh auth login" in opened[0]
+    assert view_model.connections["account"] == "SumukhaK" and opened == [
+        "cmd /c opencode auth login"
+    ]
 
-    def missing():
-        raise OSError("gh missing")
+    status |= {"github": "not signed in", "engines": [{"login_hint": "sarvam-code login"}]}
+    view_model.refreshConnections()
+    view_model.signIn()
+    assert opened[1] == "gh auth login\ngh auth setup-git\nsarvam-code login"
 
-    failing = SettingsViewModel(
-        FakeStore(), make_config(), connection_check=missing, connections_async=False
-    )
-    failing.refreshConnections()
-    assert "gh missing" in failing.connectionsError
+    for error in (OSError("gh missing"), sqlite3.OperationalError("gh missing")):
+
+        def missing(error=error):
+            raise error
+
+        failing = SettingsViewModel(
+            FakeStore(), make_config(), connection_check=missing, connections_async=False
+        )
+        failing.refreshConnections()
+        assert "gh missing" in failing.connectionsError
 
 
 def test_connections_follow_the_signed_in_account(tmp_path):
@@ -800,6 +812,9 @@ def test_setup_needs_checks_unless_no_checks_is_ticked(tmp_path):
         (('Say "hi", then stop', "build"), '"Say ""hi"", then stop", build'),
         (("a (b", "c) d"), '"a (b", c) d'),
         (('"quoted"', 'say "hi"'), '"""quoted""", say "hi"'),
+        (('"open',), '"""open"'),
+        (('Build, "fast" tests',), '"Build, ""fast"" tests"'),
+        (('Lint, "x',), '"Lint, ""x"'),
     ],
 )
 def test_an_edit_saved_without_a_change_keeps_every_check_name(tmp_path, names, text):
@@ -822,6 +837,94 @@ def test_setup_reads_a_check_name_in_quotes_in_one_piece(tmp_path):
     setup.setField("checks", ' "Lint, test" ,build')
     setup.save()
     assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ("Lint, test", "build")}
+
+
+def test_settings_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    saved = []
+    view_model.repositories_saved.connect(lambda: saved.append(True))
+
+    view_model.addRepository("SumukhaK/Setu-mobile", '"open')
+    assert view_model.repositoryError == (
+        "A required check starts with a quote that is not closed."
+    )
+    view_model.addRepository("SumukhaK/Setu-mobile", 'build, "open')
+
+    assert path.read_text(encoding="utf-8") == before
+    assert [r["checks"] for r in view_model.repositories] == ["build, test"]
+    assert saved == []
+
+
+def test_settings_rejects_an_escaped_quote_in_an_unclosed_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    view_model = SettingsViewModel(
+        FakeStore(), load_config(path), config_path=path, repository_async=False
+    )
+    saved = []
+    view_model.repositories_saved.connect(lambda: saved.append(True))
+
+    view_model.addRepository("SumukhaK/Setu-mobile", '"say ""hi')
+    assert view_model.repositoryError == (
+        "A required check starts with a quote that is not closed."
+    )
+    assert path.read_text(encoding="utf-8") == before
+    assert [r["checks"] for r in view_model.repositories] == ["build, test"]
+    assert saved == []
+
+
+def test_setup_rejects_a_check_name_with_an_unclosed_quote(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"open')
+    setup.save()
+    assert setup.error == "A required check starts with a quote that is not closed."
+    assert not path.exists()
+    assert setup.checks == '"open'
+
+
+def test_setup_rejects_an_escaped_quote_in_an_unclosed_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"say ""hi')
+    setup.save()
+    assert setup.error == "A required check starts with a quote that is not closed."
+    assert not path.exists()
+    assert setup.checks == '"say ""hi'
+
+
+def test_a_quote_inside_a_check_name_is_still_allowed(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", 'Build 24" screen, "Lint, test"')
+    setup.save()
+    assert setup.error == ""
+    assert load_config(path).required_checks == {
+        "SumukhaK/GitKeeper": ('Build 24" screen', "Lint, test")
+    }
+
+
+def test_setup_reads_a_closed_quote_followed_by_words_and_a_check_name(tmp_path):
+    path = tmp_path / "config.toml"
+    setup = SetupViewModel(path)
+    setup.setField("owner", "SumukhaK")
+    setup.setField("repository", "SumukhaK/GitKeeper")
+    setup.setField("checks", '"Lint" extra, build')
+    setup.save()
+    assert setup.error == ""
+    assert load_config(path).required_checks == {"SumukhaK/GitKeeper": ('"Lint" extra', "build")}
 
 
 def test_settings_adds_a_repository_without_checks_only_when_ticked(tmp_path):
@@ -874,6 +977,34 @@ def test_home_keeps_github_signed_in_when_opencode_is_missing():
     home = HomeViewModel(connection_check=lambda: status)
     home.checkAuth()
     assert (home.authStatus, home.githubAccount) == ("signed_in", "Octo-Dev")
+
+
+def test_lists_saved_during_a_connection_check_are_checked_once_more():
+    config, store, checked = make_config(), FakeStore(), []
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        checked.append(ladder.worker_models(config, store))
+        started.set()
+        release.wait(2)
+        return _status(account=f"check-{len(checked)}")
+
+    view_model = SettingsViewModel(store, config, run=fake_run(), connection_check=check)
+    load_catalog(view_model)
+    view_model.ladders_changed.connect(view_model.refreshConnections)  # As the app does.
+    view_model.refreshConnections()
+    assert started.wait(2)
+    for model in (GO_KIMI, GO_DEEP):
+        view_model.addModel("worker", model)
+        view_model.save()
+        assert view_model.validationError == ""
+    release.set()
+
+    deadline = time.monotonic() + 2
+    while view_model.connections["account"] != "check-2" and time.monotonic() < deadline:
+        QTest.qWait(10)
+    QTest.qWait(50)
+    assert checked == [(GO_GLM,), (GO_GLM, GO_KIMI, GO_DEEP)]
 
 
 def test_sign_out_pauses_refreshes_and_reports_failures():
@@ -1018,3 +1149,242 @@ def test_export_and_clear_run_off_the_ui_thread_and_say_how_it_went(diagnostics,
     assert (view_model.diagnosticsState, view_model.diagnosticsError) == ("cleared", "")
     assert view_model.diagnosticsUsed == 0
     assert store.open_problem_count() == 0
+
+
+TYPED = "sarvam-code:sarvam-105b"
+UI_THREAD = threading.current_thread().name
+
+
+def stub_engine(detected, calls):
+    def detect():
+        calls.append(("detect", threading.current_thread().name))
+        return detected["value"]
+
+    return SimpleNamespace(
+        name="sarvam-code",
+        label="Sarvam Code",
+        install_url="",
+        review_only=False,
+        login_hint="",
+        detect=detect,
+    )
+
+
+@pytest.fixture
+def typed_engine(monkeypatch):
+    if QApplication.instance() is None:
+        QApplication([])
+    statuses = {
+        "opencode": EngineStatus(True, "1.0.7", ""),
+        "sarvam-code": EngineStatus(True, "2.3.4", ""),
+    }
+    detected, calls, store = {"value": statuses["sarvam-code"]}, [], FakeStore()
+    monkeypatch.setattr(
+        engines,
+        "REGISTRY",
+        {"opencode": OpenCodeEngine, "sarvam-code": lambda: stub_engine(detected, calls)},
+    )
+
+    def detect_all():
+        calls.append(("detect_all", threading.current_thread().name))
+        return dict(statuses)
+
+    def test_model(entry, role):
+        calls.append((("test_model", entry, role), threading.current_thread().name))
+        return engines.TestResult(True, "none", "")
+
+    monkeypatch.setattr(engines, "detect_all", detect_all)
+    monkeypatch.setattr(engines, "test_model", test_model)
+    return SimpleNamespace(statuses=statuses, detected=detected, calls=calls, store=store)
+
+
+@pytest.fixture
+def ready(typed_engine):
+    vm = SettingsViewModel(typed_engine.store, make_config(), run=fake_run())
+    vm.ctx = typed_engine
+    vm.refreshEngines()
+    finish_engines(vm)
+    return vm
+
+
+def finish_engines(view_model):
+    view_model.engines_thread.join(5)
+    QTest.qWait(1)
+
+
+def run_test(view_model, role="review"):
+    view_model.testModel("sarvam-code", "sarvam-105b", role)
+    view_model.test_thread.join(5)
+    QTest.qWait(1)
+
+
+def test_engines_are_empty_until_refresh_and_detection_runs_off_the_ui_thread(typed_engine):
+    vm = SettingsViewModel(typed_engine.store, make_config(), run=fake_run())
+    assert (vm.engines, vm.testState["state"]) == ([], "idle")
+    vm.refreshEngines()
+    finish_engines(vm)
+    assert [tuple(r.values()) for r in vm.engines] == [
+        (
+            "opencode",
+            "OpenCode",
+            True,
+            "1.0.7",
+            "ready",
+            "",
+            "https://opencode.ai/v1/docs/",
+            False,
+            0,
+            False,
+        ),
+        ("sarvam-code", "Sarvam Code", True, "2.3.4", "ready", "", "", False, 0, False),
+    ]
+    assert [(c[0], c[1] != UI_THREAD) for c in typed_engine.calls] == [("detect_all", True)]
+
+    load_catalog(vm)
+    assert [r["models"] for r in vm.engines] == [3, 0]
+    ladder.save_tested_model(typed_engine.store, TYPED, "review", "2.3.4", True)
+    assert [r["models"] for r in vm.engines] == [3, 1]
+
+
+def test_the_test_and_detection_run_off_the_ui_thread_and_a_second_call_does_nothing(
+    ready, monkeypatch
+):
+    calls = ready.ctx.calls
+    started, release = threading.Event(), threading.Event()
+
+    def slow_test(entry, role):
+        calls.append((("test_model", entry, role), threading.current_thread().name))
+        started.set()
+        release.wait(3)
+        return engines.TestResult(True, "none", "")
+
+    monkeypatch.setattr(engines, "test_model", slow_test)
+    ready.testModel("sarvam-code", "sarvam-105b", "review")
+    assert started.wait(2)
+    assert tuple(ready.testState.values())[:3] == ("testing", TYPED, "review")
+    ready.testModel("opencode", "other", "worker")
+    release.set()
+    ready.test_thread.join(5)
+    QTest.qWait(1)
+    assert [c[0] for c in calls][-2:] == ["detect", ("test_model", TYPED, "review")]
+    assert all(name != UI_THREAD for _, name in calls)
+    assert tuple(ready.testState.values()) == ("passed", TYPED, "review", "2.3.4", "none", "")
+
+
+def test_a_detection_error_fails_the_test_and_updates_the_row(ready):
+    ready.ctx.detected["value"] = EngineStatus(True, "2.3.5", "Sarvam Code is unreadable.")
+    run_test(ready)
+    assert ready.testState["error"] == "Sarvam Code is unreadable."
+    assert ready.engines[1]["version"] == "2.3.5"
+
+
+def test_a_passed_test_shows_everything_the_fresh_detection_said(ready):
+    ready.ctx.statuses["sarvam-code"] = EngineStatus(True, "2.3.4", "Sarvam Code is unreadable.")
+    ready.refreshEngines()
+    finish_engines(ready)
+    assert ready.engines[1]["state"] == "repair"
+
+    ready.ctx.detected["value"] = EngineStatus(True, "2.3.5", "")
+    run_test(ready)
+    row = ready.engines[1]
+    assert (row["state"], row["version"], row["error"]) == ("ready", "2.3.5", "")
+
+
+@pytest.mark.parametrize("problem", [OSError("disk gone"), ConfigError("bad entry")])
+def test_an_exception_in_the_thread_ends_as_failed(ready, monkeypatch, problem):
+    def broken(entry, role):
+        raise problem
+
+    monkeypatch.setattr(engines, "test_model", broken)
+    run_test(ready)
+    assert ready.testState["state"] == "failed"
+    assert ready.testState["error"] == str(problem)
+    assert ready.test_thread is None
+
+
+def test_add_tested_model_is_refused_before_a_test(ready):
+    ready.addModel("review", TYPED)
+    ready.addTestedModel("review")
+    assert ready.unsavedChanges == 0
+
+
+def test_add_tested_model_is_refused_after_a_failed_test(ready, monkeypatch):
+    monkeypatch.setattr(engines, "test_model", lambda e, r: engines.TestResult(False, "limit", ""))
+    run_test(ready)
+    ready.addTestedModel("review")
+    assert ready.unsavedChanges == 0
+
+
+def test_a_test_that_stop_cut_off_counts_as_nothing(ready, monkeypatch):
+    run_test(ready)
+    saved = ladder.tested_models(ready.ctx.store)
+    cut_off = engines.TestResult(False, "interrupted", "no reply")
+    monkeypatch.setattr(engines, "test_model", lambda entry, role: cut_off)
+
+    run_test(ready)
+
+    assert ladder.tested_models(ready.ctx.store) == saved
+    assert saved[0]["ok"] is True
+    assert ready.testState == dict.fromkeys(ready.testState, "") | {"state": "idle"}
+    assert ready.test_thread is None
+
+
+def test_add_tested_model_is_refused_for_the_other_role(ready):
+    run_test(ready, "review")
+    ready.addTestedModel("worker")
+    assert ready.unsavedChanges == 0
+
+
+def test_a_review_only_model_is_refused_for_build_and_fix(ready, monkeypatch):
+    engine = stub_engine(ready.ctx.detected, ready.ctx.calls)
+    engine.review_only = True
+    monkeypatch.setitem(engines.REGISTRY, "sarvam-code", lambda: engine)
+    assert [row["reviewOnly"] for row in ready.engines] == [False, True]
+    run_test(ready, "worker")
+    ready.addTestedModel("worker")
+    assert ready.unsavedChanges == 0
+    run_test(ready, "review")
+    ready.addTestedModel("review")
+    assert ready.reviewModels[-1]["id"] == TYPED
+
+
+def test_add_tested_model_is_refused_after_the_engines_version_changed(ready):
+    run_test(ready)
+    ready.ctx.statuses["sarvam-code"] = EngineStatus(True, "2.4.0", "")
+    ready.refreshEngines()
+    finish_engines(ready)
+    ready.addTestedModel("review")
+    assert ready.unsavedChanges == 0
+
+
+def test_a_passed_typed_model_is_added_and_saved_as_its_entry(ready):
+    load_catalog(ready)
+    run_test(ready)
+    ready.addTestedModel("review")
+    assert ready.reviewModels[-1]["id"] == TYPED
+    ready.save()
+    saved = json.loads(ready.ctx.store.settings["autopilot_ladders"])
+    assert saved["review"] == [GO_KIMI, GO_DEEP, TYPED]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        EngineStatus(False, "", "Sarvam Code is not installed."),
+        EngineStatus(True, "0.1.0", "too old", outdated=True),
+        EngineStatus(True, "", "unreadable"),
+    ],
+)
+@pytest.mark.parametrize("load", [None, load_catalog])
+def test_an_engine_that_cannot_run_has_a_notice_also_without_a_catalog(ready, status, load):
+    ready._review, ready._worker = [TYPED], [TYPED, GO_GLM]
+    if load:
+        load(ready)
+    assert ready.modelNotices == []
+    ready.ctx.statuses["sarvam-code"] = status
+    ready.refreshEngines()
+    finish_engines(ready)
+    assert ready.modelNotices == [
+        {"key": "settings.noReviewModels", "models": TYPED},
+        {"key": "settings.skippedModels", "models": TYPED},
+    ]

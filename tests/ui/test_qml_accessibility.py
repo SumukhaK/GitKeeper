@@ -32,7 +32,7 @@ from gitkeeper.queue.errors import MergeRefused
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.relay.state import Phase, PrRecord
-from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
@@ -203,6 +203,95 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("fraction", [0, 0.15, 0.35, 0.7, 1.0])
+def test_the_headline_plate_covers_kitsune_from_ears_to_feet(fraction):
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    assert stage.property("roaming") is False
+    fox.setProperty("x", stage.property("foxMax") * fraction)
+    application.processEvents()
+    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
+    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
+
+    assert fox.property("z") < plate.property("z")
+    assert plate.property("color").name() == window.property("color").name()
+    assert plate.property("radius") == 0
+    assert plate_box.top() <= fox_box.top()
+    assert plate_box.bottom() >= fox_box.bottom()
+    engine.deleteLater()
+
+
+def test_the_headline_and_state_mark_keep_their_place_in_front_of_kitsune():
+    application, engine, window, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    content = find_control(window, "homeStatusContent")
+    mark = find_control(window, "homeStatusDot").parentItem()
+    headline = find_control(window, "homeStatus")
+
+    assert fox.property("z") < plate.property("z") < content.property("z")
+    assert (plate.x(), content.x(), content.x() - plate.x()) == (100, 108, 8)
+    assert plate.width() == min(stage.width() - plate.x(), headline.width() + 36)
+    assert abs(content.y() + content.height() / 2 - stage.height() / 2) <= 1
+    assert (mark.width(), mark.height()) == (12, 12)
+    font = headline.property("font")
+    assert (font.pixelSize(), font.weight()) == (20, 600)
+    engine.deleteLater()
+
+
+def test_the_walk_keeps_its_script_and_kitsune_stays_whole_when_motion_stops():
+    application, engine, window, settings, *_ = load_main_window()
+    window.findChild(QObject, "foxPetButton").click()
+    roam = window.findChild(QObject, "homeKitsuneRoam")
+    script = [
+        (child.property("duration"), child.property("value"))
+        for child in roam.findChildren(QObject)
+    ]
+    assert [duration for duration, _ in script if duration] == [
+        2400,
+        600,
+        2000,
+        600,
+        1400,
+        900,
+        2600,
+        500,
+        2600,
+        1200,
+    ]
+    assert [value for _, value in script if value] == [
+        "walk",
+        "sniff",
+        "trot",
+        "sniff",
+        "run",
+        "sit",
+        "walk",
+        "sniff",
+        "trot",
+        "sit",
+    ]
+
+    settings.set_motion_preference("reduced")
+    application.processEvents()
+    stage = find_control(window, "homeStatusStage")
+    fox = find_control(window, "homeKitsune")
+    plate = find_control(window, "homeStatusPlate")
+    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
+    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
+    assert stage.property("roaming") is False
+    assert (fox.x(), fox.y(), fox.width(), fox.height()) == (0, 0, 84, 84)
+    assert fox.isVisible() and fox_box.right() <= plate_box.left()
+    engine.deleteLater()
+
+
 @pytest.mark.parametrize(
     ("state", "auth", "text", "tone", "slot"),
     [
@@ -246,15 +335,18 @@ def test_no_text_on_home_is_smaller_than_12_px():
 
 
 @pytest.mark.parametrize(
-    ("cards", "state", "color"),
+    ("cards", "state", "color", "filled"),
     [
-        (("needsYou", "problem"), "working", "#ec7b70"),
-        (("none", "needsYou"), "working", "#e4633f"),
-        (("none", "none"), "auth_needed", "#ec7b70"),
-        (("none", "none"), "paused", "#6a665e"),
+        (("needsYou", "problem"), "working", "#ec7b70", True),
+        (("none", "needsYou"), "working", "#e4633f", True),
+        (("ready", "problem"), "working", "#ec7b70", True),
+        (("needsYou", "ready"), "working", "#e4633f", True),
+        (("none", "ready"), "working", "#2ed573", True),
+        (("none", "none"), "auth_needed", "#ec7b70", True),
+        (("none", "none"), "paused", "#6a665e", False),
     ],
 )
-def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color):
+def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color, filled):
     application, engine, window, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
     home = window._home_view_model
@@ -263,6 +355,7 @@ def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color):
     home.changed.emit()
     mark = find_control(window, "homeStatusDot").parentItem()
     assert mark.property("tint").name() == color
+    assert mark.property("filled") is filled
     engine.deleteLater()
 
 
@@ -993,6 +1086,48 @@ def test_the_usage_panel_has_one_line_per_meter_and_model():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_the_whole_usage_note_is_read_without_scrolling_at_900_by_620(code):
+    application, engine, window, *_ = open_home_quota()
+    window._home_view_model._translator.set_language(code)
+    window.resize(900, 620)
+    QTest.qWait(50)
+    body, note = (find_control(window, n) for n in ("quotaBody", "usageNote"))
+    assert body.property("contentY") == 0 and note.isVisible()
+    assert not note.property("truncated") and note.height() == note.property("contentHeight")
+    rect = note.mapRectToScene(note.boundingRect())
+    parent = note.parent()
+    while parent is not None:
+        if parent.property("clip") is True:
+            frame = parent.mapRectToScene(parent.boundingRect())
+            assert frame.contains(rect.topLeft()) and frame.contains(rect.bottomRight())
+        parent = parent.parent()
+    engine.deleteLater()
+
+
+def test_the_wheel_reaches_home_when_usage_has_many_rows():
+    store = UsageStore()
+    store.usage_since = lambda since: [
+        ModelTotals(f"opencode-go/model{index}", 2, 0, 100, 20, 0, 0, 0, 0.04)
+        for index in range(12)
+    ]
+    application, engine, window, *_ = open_home_quota(home_store=store)
+    window.resize(900, 620)
+    QTest.qWait(50)
+    page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
+    assert body.property("contentHeight") > body.height() and page.property("interactive") is False
+    progression = [(body.property("contentY"), page.property("contentY"))]
+    for _ in range(20):
+        QTest.wheelEvent(window, body.mapToScene(QPointF(body.width() / 2, 10)), QPoint(0, -120))
+        QTest.qWait(20)
+        progression.append((body.property("contentY"), page.property("contentY")))
+    bodies, homes = zip(*progression, strict=True)
+    assert bodies[0] == 0 < bodies[-1] and bodies == tuple(sorted(bodies))
+    assert bodies[-1] == pytest.approx(body.property("contentHeight") - body.height(), abs=2)
+    assert set(homes) == {0} and page.property("interactive") is False
+    engine.deleteLater()
+
+
 def test_a_period_without_runs_offers_the_other_one():
     application, engine, window, *_ = open_home_quota()
     assert find_control(window, "usageEmpty").isVisible() is True
@@ -1003,8 +1138,36 @@ def test_a_period_without_runs_offers_the_other_one():
     engine.deleteLater()
 
 
+@pytest.mark.parametrize("ladder", ["opencode-go/glm-5.3", "openai/gpt"])
+@pytest.mark.parametrize("size", [(900, 620), (900, 500), (720, 620)])
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_the_whole_message_and_button_fit_when_nothing_ran(code, size, ladder):
+    application, engine, window, *_ = open_home_quota(ladders=((ladder,), (ladder,)))
+    page_texts = engine.rootContext().contextProperty("i18n")
+    page_texts.set_language(code)
+    window.resize(*size)
+    QTest.qWait(50)
+
+    def scene(name):
+        item = find_control(window, name)
+        return item.mapRectToScene(item.boundingRect())
+
+    text, button = scene("usageEmptyText"), scene("usageOther")
+    message = find_control(window, "usageEmptyText").property("text")
+    assert message == page_texts.strings["usage.none"]
+    assert not text.intersects(button)
+    card = scene("quotaPanel").adjusted(20, 16, -20, -16)
+    for frame in (card, scene("quotaBody")):
+        for shown in (text, button):
+            assert frame.contains(shown.topLeft()) and frame.contains(shown.bottomRight())
+    assert button.bottom() <= scene("usageNote").top()
+    if size == (900, 620):  # The size Home opens with.
+        assert find_control(window, "homePage").property("interactive") is False
+    engine.deleteLater()
+
+
 def test_activity_and_usage_are_equally_high_side_by_side():
-    application, engine, window, *_ = open_home_quota()
+    application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     window.resize(1100, 760)
     QTest.qWait(50)
     log, usage = (find_control(window, name) for name in ("homeActivityPanel", "quotaPanel"))
@@ -1164,7 +1327,8 @@ def test_quota_footer_stays_inside_the_card_and_the_body_scrolls():
                 "opencode-go/glm-5.3",
                 "opencode-go/glm-5.3-flash",
             ),
-        )
+        ),
+        home_store=UsageStore(),
     )
     window.resize(720, 500)
     application.processEvents()
@@ -1658,7 +1822,7 @@ def test_settings_dropdown_rows_stay_readable_on_the_dark_popup():
 def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
     application, engine, window, _ = open_settings()
 
-    for object_name in ("settingsMotionPreference", "settingsReviewAdd", "settingsWorkerAdd"):
+    for object_name in ("settingsMotionPreference",):
         combo = window.findChild(QObject, object_name)
         assert combo is not None, object_name
         background = combo.property("background")
@@ -1678,7 +1842,7 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
 
 
 SETTINGS_SECTIONS = {
-    "models": ("settingsConnections", "settingsGoSection", "settingsAutopilotModels"),
+    "models": ("settingsEnginesCard", "settingsGithub", "settingsGoSection"),
     "repositories": ("settingsRepositories",),
     "notifications": ("settingsNotifications",),
     "general": (
@@ -1700,6 +1864,38 @@ def visible_sections(window):
     return [name for name in names if find_control(window, name).property("visible")]
 
 
+def card_around(window, control_name):
+    """The first card-coloured rounded ancestor of a control, if it has one."""
+    item = find_control(window, control_name)
+    while item is not None:
+        colour = item.property("color")
+        if item.property("radius") == 12 and colour is not None and colour.name() == "#161615":
+            return item
+        item = item.parent()
+    return None
+
+
+def card_space(card):
+    column = card.childItems()[0]
+    return (
+        column.x(),
+        column.y(),
+        card.width() - column.width(),
+        card.property("implicitHeight") - column.property("implicitHeight"),
+    )
+
+
+def assert_same_card(card, general, qtbot):
+    general.setProperty("visible", True)
+    qtbot.waitUntil(lambda: general.width() > 0)
+    assert card is not None and card.isVisible() and general.isVisible()
+    columns = [c.childItems()[0] for c in (card, general)]
+    assert card.width() == general.width() > 0 and all(c.width() > 0 for c in columns)
+    assert card.property("color").name() == general.property("color").name()
+    assert card.property("radius") == general.property("radius")
+    assert card_space(card) == card_space(general) == (20, 16, 40, 32)
+
+
 @pytest.mark.parametrize("section", SETTINGS_SECTIONS)
 def test_each_settings_section_shows_its_own_cards(section):
     updates = SimpleNamespace(mode="source", version="0.1.7")
@@ -1710,6 +1906,68 @@ def test_each_settings_section_shows_its_own_cards(section):
     )
     assert visible_sections(window) == list(SETTINGS_SECTIONS[section])
     assert row.property("current") is True
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("section", "control"),
+    [
+        ("general", "settingsLanguage"),
+        ("repositories", "settingsRepositoryAdd"),
+        ("notifications", "notify.windows"),
+        ("diagnostics", "diagnosticsKeep"),
+    ],
+)
+def test_every_settings_section_stands_on_the_general_card(section, control, tmp_path, qtbot):
+    application, engine, window, settings, _ = load_main_window()
+    settings._store.path = tmp_path / "relay.sqlite3"
+    window.setProperty("panelVisible", True)
+    window.findChild(QObject, "settingsTabButton").click()
+    show_section(window, section)
+    application.processEvents()
+    general = card_around(window, "settingsLanguage")
+    card = card_around(window, control)
+    assert_same_card(card, general, qtbot)
+    engine.deleteLater()
+
+
+FOCUS = {
+    "notifications": [
+        ("notify.windows", "Windows notifications"),
+        ("notify.limits", "Tell me when every model hits its limit"),
+    ],
+    "diagnostics": [
+        ("diagnosticsKeep", "Keep model replies and logs"),
+        ("diagnosticsKeepDays", "Keep for"),
+        ("diagnosticsOpenFolder", "Open folder"),
+        ("diagnosticsSettingsExport", "Export"),
+        ("diagnosticsClear", "Clear"),
+    ],
+}
+
+
+@pytest.mark.parametrize("section", FOCUS)
+def test_notification_and_diagnostic_controls_keep_their_names_order_and_focus(
+    section, tmp_path, qtbot
+):
+    expected = FOCUS[section]
+    application, engine, window, settings, _ = load_main_window()
+    settings._store.path = tmp_path / "relay.sqlite3"
+    window.setProperty("panelVisible", True)
+    window.findChild(QObject, "settingsTabButton").click()
+    show_section(window, section)
+    qtbot.waitUntil(lambda: not settings.diagnosticsBusy)
+    assert find_control(window, "diagnosticsNotice").property("activeFocusOnTab") is False
+    window.requestActivate()
+    find_control(window, "settingsMenu").forceActiveFocus()
+    seen = []
+    for _ in expected:
+        QTest.keyClick(window, Qt.Key_Tab)
+        application.processEvents()
+        focus = window.activeFocusItem()
+        name = QAccessible.queryAccessibleInterface(focus).text(QAccessible.Text.Name)
+        seen.append((focus.objectName(), name))
+    assert seen == expected
     engine.deleteLater()
 
 
@@ -1736,6 +1994,7 @@ def open_settings(**kwargs):
     application, engine, window, settings_view_model, _ = load_main_window(**kwargs)
     window.findChild(QObject, "foxPetButton").click()
     window.findChild(QObject, "settingsTabButton").click()
+    settings_view_model.engines_thread.join(5)  # Its answer brings the rows of the Engines card.
     application.processEvents()
     return application, engine, window, settings_view_model
 
@@ -1743,8 +2002,7 @@ def open_settings(**kwargs):
 def test_autopilot_models_section_lists_the_ladders_with_named_controls():
     application, engine, window, _ = open_settings()
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is True
-    assert find_control(window, "settingsLadderSource").property("text") == "Ladders: config.toml"
+    assert find_control(window, "settingsLadders").property("visible") is True
     rows = ("settingsReviewModel0", "settingsReviewModel1", "settingsWorkerModel0")
     for object_name in rows:
         assert find_control(window, object_name) is not None, object_name
@@ -1769,10 +2027,10 @@ def test_autopilot_models_section_lists_the_ladders_with_named_controls():
         assert control is not None, object_name
         assert control.property("accessibleLabel") or control.property("text"), object_name
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
-        assert find_control(window, object_name).property("displayText") == "Add model"
+        assert find_control(window, object_name).property("text") == "Add model"
     assert find_control(window, "settingsReviewState0").property("text") == "Ready"
     name = find_control(window, "settingsReviewName1").property("accessibleLabel")
-    assert name == f"2. {GO_DEEP}"
+    assert name == f"2. {GO_DEEP.split('/')[1]}, OpenCode, Ready"
     engine.deleteLater()
 
 
@@ -1782,9 +2040,6 @@ def test_go_key_controls_are_masked_named_and_save_the_key():
     assert field.property("masked") is True and field.property("accessibleLabel")
     assert find_control(window, "settingsGoHeading").property("text") == "OpenCode Go plan on Home"
     assert find_control(window, "settingsGoSection").property("visible") is True
-    assert find_control(window, "settingsProviders").property("text") == (
-        "Signed in through OpenCode: opencode-go"
-    )
     state = find_control(window, "settingsGoKeyState")
     assert state.property("text") == "No key"
 
@@ -1815,9 +2070,20 @@ def test_the_go_key_is_hidden_without_a_go_model_or_key():
     application, engine, window, _ = open_settings(settings_config=config)
 
     assert find_control(window, "settingsGoSection").property("visible") is False
-    assert find_control(window, "settingsProvidersHint").property("text") == (
-        "Sign in to more providers with `opencode auth login`, then Refresh models."
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("opencode", ["", "not signed in"])
+def test_settings_speaks_of_opencode_only_when_a_list_uses_it(opencode):
+    status = dict(connection_status(), opencode=opencode, engines=[])
+    status["opencode_error"] = "OpenCode is not installed." if opencode else ""
+    application, engine, window, _ = open_settings(
+        connection_check=lambda: status, catalog_error="no opencode"
     )
+    assert find_control(window, "settingsOpencodeError").property("visible") is False
+    for name in ("OpencodeStatus", "CatalogError"):
+        shown = find_control(window, "settings" + name).property("visible")
+        assert shown is bool(opencode), name
     engine.deleteLater()
 
 
@@ -1906,10 +2172,33 @@ def test_a_repository_is_added_edited_and_removed(tmp_path):
     engine.deleteLater()
 
 
+def test_a_repository_with_an_unclosed_quote_keeps_the_typed_checks(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    application, engine, window, settings = open_settings(settings_config=load_config(path))
+    settings._config_path = path
+    show_section(window, "repositories")
+    form = find_control(window, "settingsRepositoryForm")
+    checks = find_control(window, "settingsRepositoryChecksInput")
+    click(window, "settingsRepositoryAdd")
+    find_control(window, "settingsRepositoryInput").setProperty("text", "me/new")
+    checks.setProperty("text", '"say ""hi')
+    click(window, "settingsRepositorySave")
+    message = find_control(window, "settingsRepositoryMessage")
+    assert (form.property("visible"), message.property("text")) == (
+        True,
+        "A required check starts with a quote that is not closed.",
+    )
+    assert checks.property("text") == '"say ""hi'
+    assert path.read_text(encoding="utf-8") == before
+    engine.deleteLater()
+
+
 def test_autopilot_models_section_stays_visible_when_autopilot_is_disabled():
     application, engine, window, _ = open_settings(settings_config=make_config(enabled=False))
 
-    assert find_control(window, "settingsAutopilotModels").property("visible") is True
+    assert find_control(window, "settingsLadders").property("visible") is True
     engine.deleteLater()
 
 
@@ -1945,7 +2234,7 @@ def test_settings_names_a_ladder_with_no_available_model():
         "None of your review models are available. Pick models below."
     )
     assert find_control(window, "settingsModelNotice1").property("text") == (
-        "Skipped, not signed in: gone/worker"
+        "Skipped, not available: gone/worker"
     )
     engine.deleteLater()
 
@@ -1954,9 +2243,11 @@ def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
-        picker = find_control(window, object_name)
+        assert find_control(window, object_name).property("accessibleLabel"), object_name
+        click(window, object_name)
+        picker = find_control(window, "addModelSheetCatalog")
         assert picker.property("model") == [GO_KIMI, GO_GLM, GO_DEEP], object_name
-        assert picker.property("accessibleLabel"), object_name
+        click(window, "addModelSheetClose")
     engine.deleteLater()
 
 
@@ -1976,9 +2267,6 @@ def test_row_buttons_and_page_controls_drive_the_view_model():
     click(window, "settingsReviewMoveUp1")
     click(window, "settingsSaveLadders")
     assert settings.ladderSource == "set in the app"
-    assert (
-        find_control(window, "settingsLadderSource").property("text") == "Ladders: set in the app"
-    )
     engine.deleteLater()
 
 
@@ -1993,9 +2281,11 @@ def test_the_build_list_works_like_the_review_list():
     assert models() == [GO_KIMI, GO_GLM]
     click(window, "settingsWorkerRemove0")
     assert models() == [GO_GLM]
-    picker = find_control(window, "settingsWorkerAdd")
+    click(window, "settingsWorkerAdd")
+    picker = find_control(window, "addModelSheetCatalog")
     picker.setProperty("currentIndex", 2)
     picker.activated.emit(2)
+    click(window, "addModelSheetAdd")
     assert models() == [GO_GLM, GO_DEEP]
     engine.deleteLater()
 
@@ -2149,9 +2439,8 @@ def test_connections_refresh_only_when_settings_opens():
     window.findChild(QObject, "foxPetButton").click()
     window.findChild(QObject, "settingsTabButton").click()
     assert len(calls) == 1
-    assert "signed in" in find_control(window, "settingsGithubStatus").property("text")
-    for name in ("settingsRefreshConnections", "settingsSignIn"):
-        assert find_control(window, name) is not None, name
+    status_line = find_control(window, "settingsGithubStatus")
+    assert status_line.property("text") == "Signed in as SumukhaK"
     engine.deleteLater()
 
 
@@ -2172,7 +2461,7 @@ def test_autopilot_switch_lives_in_the_drawer_header():
     assert find_control(window, "handscrollAutopilotSwitch").property("checked") is False
     assert window.findChild(QObject, "settingsAutopilotSwitch") is None
     assert window.findChild(QObject, "autopilotPauseSwitch") is None
-    assert find_control(window, "settingsAutopilotModels").property("visible") is True
+    assert find_control(window, "settingsLadders").property("visible") is True
     engine.deleteLater()
 
 
@@ -2195,11 +2484,13 @@ def test_add_model_pickers_fit_the_widest_model_name():
     application, engine, window, _ = open_settings()
 
     for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
-        picker = find_control(window, object_name)
+        click(window, object_name)
+        picker = find_control(window, "addModelSheetCatalog")
         names = picker.property("model")
         assert names, object_name
         widest = max(QFontMetricsF(picker.property("font")).horizontalAdvance(n) for n in names)
-        assert picker.property("implicitWidth") >= widest, object_name
+        assert picker.property("width") >= widest, object_name
+        click(window, "addModelSheetClose")
     engine.deleteLater()
 
 
@@ -2256,11 +2547,7 @@ def test_settings_sign_out_confirms_pauses_refreshes_and_names_errors():
     QGuiApplication.instance().processEvents()
     status = find_control(window, "settingsGithubStatus").property("text")
     owner = find_control(window, "settingsConfigOwner").property("text")
-    assert "Octo-Dev" in status and owner == "Config owner: ConfigOwner"
-    assert find_control(window, "settingsOwnerHint").property("text") == (
-        "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
-        "account, not the repository owner."
-    )
+    assert "Octo-Dev" in status and owner == "Watching PRs by @ConfigOwner"
     errors = find_control(window, "settingsGithubError").property("text") + find_control(
         window, "settingsOpencodeError"
     ).property("text")
@@ -2334,7 +2621,38 @@ def test_a_popup_opens_and_stays_in_the_middle_of_the_window(name):
     window._popup_engine.deleteLater()
 
 
-OWNER_EDGE = {"working": "#4c5c40", "shu": "#e4633f", "fail": "#ec7b70", "hairline": "#2a2927"}
+PLAIN_POPUPS = {
+    "settingsSignOutDialog": ("settingsSignOutCancel", "settingsSignOutConfirm"),
+    "diagnosticsClearDialog": ("diagnosticsClearCancel", "diagnosticsClearConfirm"),
+    "exportDialog": ("exportClose", "exportSave"),
+    "addModelSheet": ("addModelSheetClose", "addModelSheetAdd"),
+}
+
+
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+@pytest.mark.parametrize("name", PLAIN_POPUPS)
+def test_every_popup_has_the_builder_dialogs_sheet_and_margins(name, language):
+    translator = Translator()
+    translator.set_language(language)
+    application, engine, window, _ = open_settings(translator=translator)
+    dialog = window.findChild(QObject, name)
+    dialog.open()
+    application.processEvents()
+
+    sheet = find_control(window, name + "Sheet")
+    assert (sheet.property("color").name(), sheet.property("radius")) == ("#1e1e1c", 14)
+    assert find_control(window, name + "Title").property("font").pixelSize() == 20
+    assert find_control(window, name + "Seal").property("visible") is False
+    cancel, confirm = (find_control(window, button) for button in PLAIN_POPUPS[name])
+    assert cancel.property("tone") == "secondary"
+    corner = confirm.mapToItem(sheet, QPointF(confirm.width(), confirm.height()))
+    assert (corner.x(), corner.y()) == (sheet.width() - 24, sheet.height() - 24)
+    assert cancel.mapToItem(sheet, QPointF(0, 0)).x() >= 24
+    dialog.close()
+    engine.deleteLater()
+
+
+OWNER_EDGE = {"working": "#4c5c40", "tokiwa": "#2ed573", "fail": "#ec7b70", "hairline": "#2a2927"}
 ACTION_BUTTONS = (
     "reviewPacket56Button",
     "reviewVerdictRecord56Button",
@@ -2468,7 +2786,7 @@ def test_running_card_hides_buttons_and_names_the_owner(monkeypatch, shift, dura
     ("phase", "words", "button", "edge"),
     [
         (Phase.review_needed, "review needed", "reviewStart56Button", "hairline"),
-        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "shu"),
+        (Phase.ready_to_merge, "ready to merge", "reviewMerge56Button", "tokiwa"),
         (Phase.blocked, "blocked", "reviewReset56Button", "fail"),
     ],
 )
@@ -2480,6 +2798,17 @@ def test_you_cards_name_their_state_and_keep_their_button_and_edge(phase, words,
     assert find_control(window, "reviewsItem56").property("edge") == QColor(OWNER_EDGE[edge])
     more = find_control(window, "reviewMore56Button").property("visible")
     assert more is (phase is Phase.review_needed)
+
+
+def test_a_ready_pr_is_green_and_keeps_its_orange_button():
+    _, _, window, _ = open_reviews(Phase.ready_to_merge)
+
+    assert find_control(window, "reviewsItem56").property("edge") == QColor("#2ed573")
+    mark = find_control(window, "reviewsMark56Dot")
+    assert mark.property("color").name() == "#2ed573"
+    assert mark.property("color").alpha() > 0
+    assert find_control(window, "reviewsSteps56").property("mark").name() == "#2ed573"
+    assert find_control(window, "reviewMerge56Button").property("fill").name() == "#e4633f"
 
 
 def test_you_card_line_and_accessible_name_name_the_owner():

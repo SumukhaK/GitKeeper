@@ -1,16 +1,22 @@
 import subprocess
+from contextlib import closing
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import pytest
 
-from gitkeeper.queue.errors import ErrorCategory, GitHubAuthorizationError
+from gitkeeper.queue.errors import ErrorCategory, GitHubAuthorizationError, GitHubUnavailable
+from gitkeeper.relay import engines, ladder, model_catalog
+from gitkeeper.relay.engine import EngineStatus
+from gitkeeper.relay.opencode import OpenCodeEngine
+from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.token import (
     GitHubCliMissing,
     connection_status,
     gh_account,
     gh_sign_out,
     gh_token_provider,
+    status_reader,
 )
 
 _COMMAND = ["gh", "auth", "token"]
@@ -83,15 +89,6 @@ def test_provider_reads_a_fresh_token_for_every_invocation() -> None:
             ),
             id="nonzero-exit",
         ),
-        pytest.param(
-            subprocess.TimeoutExpired(
-                _COMMAND,
-                10,
-                output=_STDOUT_SECRET,
-                stderr=_STDERR_SECRET,
-            ),
-            id="timeout",
-        ),
         pytest.param(_success(""), id="empty-stdout"),
         pytest.param(_success(" \n\t"), id="whitespace-stdout"),
     ],
@@ -111,6 +108,34 @@ def test_provider_raises_redacted_authorization_error_for_every_failure(
     assert _STDERR_SECRET not in repr(error)
     assert error.__cause__ is None
     assert error.__context__ is None
+
+
+def test_a_gh_timeout_is_unavailable_and_leaks_nothing() -> None:
+    timeout = subprocess.TimeoutExpired(_COMMAND, 10, output=_STDOUT_SECRET, stderr=_STDERR_SECRET)
+
+    with pytest.raises(GitHubUnavailable) as raised:
+        gh_token_provider(run=FakeRun([timeout]))()
+
+    error = raised.value
+    assert (str(error), error.cause) == ("GitHub is unavailable.", "gh timed out")
+    assert _STDOUT_SECRET not in repr(vars(error)) and _STDERR_SECRET not in repr(vars(error))
+    assert error.__cause__ is None
+    assert error.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("outcome", "cause"),
+    [
+        (FileNotFoundError("gh"), "gh not found"),
+        (subprocess.CalledProcessError(1, _COMMAND, stderr=_STDERR_SECRET), "gh failed"),
+        (_success(" \n"), "no token"),
+    ],
+)
+def test_a_missing_token_says_which_way_gh_failed(outcome: object, cause: str) -> None:
+    with pytest.raises(GitHubAuthorizationError) as raised:
+        gh_token_provider(run=FakeRun([outcome]))()
+
+    assert raised.value.cause == cause
 
 
 _GH_USER = ["gh", "api", "user", "--jq", ".login"]
@@ -134,7 +159,8 @@ def test_account_and_sign_out_parse_the_cli_without_echoing_output() -> None:
         assert _STDERR_SECRET not in str(raised.value)
 
 
-def test_status_keeps_the_cli_account_and_opencode_errors_apart() -> None:
+def test_status_keeps_the_cli_account_and_opencode_errors_apart(monkeypatch) -> None:
+    monkeypatch.setattr(OpenCodeEngine, "detect", lambda _self: EngineStatus(True, "1.0.7", ""))
     ok = connection_status(account=lambda: "Octo-Dev", catalog=lambda: _CATALOG)
     assert (ok["github"], ok["account"]) == ("signed in", "Octo-Dev")
 
@@ -150,3 +176,71 @@ def test_status_keeps_the_cli_account_and_opencode_errors_apart() -> None:
     )
     bad = connection_status(account=expired, catalog=lambda: _CATALOG)
     assert "expired" in bad["github_error"] and bad["account"] == ""
+
+
+def missing_catalog():
+    raise FileNotFoundError("opencode")
+
+
+@pytest.fixture
+def two_engines(monkeypatch):
+    """OpenCode is not on this PC and Sarvam Code is; no real tool or CLI is started."""
+
+    class Missing(OpenCodeEngine):
+        def detect(self):
+            return EngineStatus(False, "", "OpenCode is not installed.")
+
+    sarvam = SimpleNamespace(
+        label="Sarvam Code",
+        login_hint="sarvam-code login",
+        detect=lambda: EngineStatus(True, "0.69.1", ""),
+    )
+    monkeypatch.setattr(engines, "REGISTRY", {"opencode": Missing, "sarvam-code": lambda: sarvam})
+    monkeypatch.setattr("gitkeeper.relay.token.gh_account", lambda: "Octo-Dev")
+
+
+SARVAM_ROW = {
+    "name": "sarvam-code",
+    "label": "Sarvam Code",
+    "installed": True,
+    "version": "0.69.1",
+    "state": "ready",
+    "error": "",
+    "login_hint": "sarvam-code login",
+}
+OPENCODE_ROW = {
+    "name": "opencode",
+    "label": "OpenCode",
+    "installed": False,
+    "version": "",
+    "state": "missing",
+    "error": "OpenCode is not installed.",
+    "login_hint": "cmd /c opencode auth login",
+}
+
+
+def test_a_list_without_opencode_never_asks_opencode(two_engines) -> None:
+    asked = []
+    status = connection_status(catalog=lambda: asked.append(1), used=("sarvam-code",))
+    assert (status["opencode"], status["opencode_error"]) == ("", "")
+    assert status["engines"] == [SARVAM_ROW] and asked == []
+
+
+def test_a_mixed_list_names_the_missing_opencode(two_engines) -> None:
+    status = connection_status(catalog=missing_catalog, used=("sarvam-code", "opencode"))
+    assert (status["opencode"], status["opencode_error"]) == (
+        "not signed in",
+        "OpenCode is not installed.",
+    )
+    assert status["engines"] == [SARVAM_ROW, OPENCODE_ROW]
+
+
+def test_the_status_reader_follows_a_list_saved_later(two_engines, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(model_catalog, "list_models", missing_catalog)
+    models = SimpleNamespace(review_models=("sarvam-code:a",), worker_models=("sarvam-code:b",))
+    database = tmp_path / "relay.sqlite3"
+    read = status_reader(SimpleNamespace(autopilot=models), database)
+    assert [engine["name"] for engine in read()["engines"]] == ["sarvam-code"]
+    with closing(RelayStore(database)) as store:
+        ladder.save_ladders(store, ("sarvam-code:a",), ("go/x",), model_catalog.Catalog(("go/x",)))
+    assert [engine["name"] for engine in read()["engines"]] == ["sarvam-code", "opencode"]

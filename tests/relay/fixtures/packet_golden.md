@@ -20,6 +20,9 @@ Tests pass.
 ## Earlier reviews
 _No earlier reviews._
 
+## Changed files in full
+Every file this pull request adds or changes, read whole at the head commit above, not at the branch. Look here before saying that something is missing. When a function now behaves differently or can raise an error, check every use of it shown here. For a file named as not shown, say that you could not check it instead of asking for a change on a guess.
+
 ## Diff
 ```diff
 diff --git a/src/packet.py b/src/packet.py

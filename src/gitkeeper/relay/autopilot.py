@@ -15,7 +15,8 @@ from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import Config, data_dir
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import RunResult, run_opencode
+from gitkeeper.relay.engine import Engine
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.state import Phase, PrRecord, infra_rerun_due
 from gitkeeper.relay.workspace import WorkspaceError
 
@@ -53,7 +54,7 @@ class Autopilot:
         github,
         config: Config,
         *,
-        runner: Callable[..., RunResult] = run_opencode,
+        engine: Engine | None = None,
         review: Callable[..., str] = review_once,
         fix: Callable[..., str] = fix_once,
         review_root: Path | None = None,
@@ -69,7 +70,7 @@ class Autopilot:
         self.github = github
         self.config = config
         self.runtime = runtime
-        self.runner = runner
+        self.engine = engine or OpenCodeEngine()
         self.review = review
         self.fix = fix
         self.review_root = review_root or data_dir() / "review"
@@ -95,8 +96,8 @@ class Autopilot:
             if rerun:
                 return f"{removal}{rerun}"
             notice = self._clear_stale_focus(records)
-            blocked = self._blocked_kinds()
-            chosen, reserved = self._reserve_review(records, blocked)
+            blocked, resting = self._blocked_kinds(), self._resting_kinds(now)
+            chosen, reserved = self._reserve_review(records, blocked, resting)
             waiting = self._next_action(records, set()) is not None
         except _HANDLED as error:
             if reserved is not None:
@@ -167,20 +168,35 @@ class Autopilot:
             )
         return ""
 
-    def _blocked_kinds(self) -> set[str]:
-        ladders = {
+    def _ladders(self) -> dict[str, tuple[str, ...]]:
+        return {
             "review": ladder.review_models(self.config, self.store),
             "fix": ladder.worker_models(self.config, self.store),
         }
+
+    def _blocked_kinds(self) -> set[str]:
         return {
-            kind for kind, models in ladders.items() if ladder.all_unavailable(models, self.store)
+            kind
+            for kind, models in self._ladders().items()
+            if ladder.all_unavailable(models, self.store)
+        }
+
+    def _resting_kinds(self, now: datetime) -> set[str]:
+        resting = self.store.resting_models(now)
+        return {
+            kind
+            for kind, models in self._ladders().items()
+            if ladder.next_model(models, resting, now) is None
         }
 
     def _reserve_review(
-        self, records: list[PrRecord], blocked: set[str]
+        self, records: list[PrRecord], blocked: set[str], resting: set[str]
     ) -> tuple[tuple[str, PrRecord] | None, tuple[str, int] | None]:
         with self._review_lock:
-            chosen = self._next_action(records, blocked)
+            # Work that can run first; else a resting kind, whose run says until when it waits.
+            chosen = self._next_action(records, blocked | resting) or self._next_action(
+                records, blocked
+            )
             if chosen is None or chosen[0] != "review":
                 return chosen, None
             record = chosen[1]
@@ -229,7 +245,7 @@ class Autopilot:
     def _run(self, record: PrRecord, kind: str, now: datetime) -> str:
         common = {
             "config": self.config,
-            "runner": self.runner,
+            "engine": self.engine,
             "now": now,
             "progress": self._progress,
             "problems": self._problems,

@@ -20,6 +20,7 @@ from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.workspace import WorkspaceError
+from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_autopilot_review import APPROVE, OPUS, FakeRunner, ok
 from tests.relay.test_autopilot_review import FakeGitHub as ReviewGitHub
 from tests.relay.test_workspace import forgotten_pr_folder
@@ -199,7 +200,7 @@ def test_awaiting_verdict_runs_the_production_review_callable(store, tmp_path):
         workspace=SimpleNamespace(pull_requests=lambda: []),
         github=github,
         config=config(review_models=(OPUS,)),
-        runner=runner,
+        engine=ArgvEngine(runner),
         review=review_once,
         fix=recorder("fix", []),
         review_root=tmp_path / "review",
@@ -440,6 +441,61 @@ def test_a_ladder_with_no_available_model_waits_for_settings(store):
 
     save_catalog(store, Catalog(("signed/worker", "gone/reviewer")))
     assert autopilot.step(NOW) == "#1: done"
+
+
+BACK = NOW + timedelta(hours=1)
+
+
+def rest(store, models):
+    for model in models:
+        store.rest_model(model, BACK)
+
+
+def real_review_pilot(store):
+    """An autopilot whose review is the real one, so a resting list gives its real status."""
+    autopilot, calls = pilot(store)
+    autopilot.review = review_once
+    return autopilot, calls
+
+
+@pytest.mark.parametrize("phase", [Phase.changes_requested, Phase.ci_failed])
+@pytest.mark.parametrize("focused", [False, True])
+def test_a_waiting_fix_starts_while_all_review_models_rest(store, phase, focused):
+    put(store, 606, Phase.review_needed)
+    put(store, 500, phase)
+    if focused:
+        store.set_focus_pr(REPO, 606)
+    rest(store, config().autopilot.review_models)
+    autopilot, calls = real_review_pilot(store)
+
+    assert autopilot.step(NOW) == "#500: done"
+    assert calls == [("fix", 500)]
+
+
+@pytest.mark.parametrize("fix_waits", [False, True])
+def test_the_resting_status_stays_when_nothing_else_can_run(store, fix_waits):
+    put(store, 606, Phase.review_needed)
+    rest(store, config().autopilot.review_models)
+    if fix_waits:
+        put(store, 500, Phase.changes_requested)
+        rest(store, config().autopilot.worker_models)
+    autopilot, calls = real_review_pilot(store)
+
+    until = f"{BACK.astimezone():%H:%M}"
+    assert autopilot.step(NOW) == f"#606: waiting: all review models resting until {until}"
+    assert calls == []
+
+
+def test_reviews_come_first_again_when_a_review_model_is_back(store):
+    put(store, 606, Phase.review_needed)
+    put(store, 500, Phase.changes_requested)
+    rest(store, config().autopilot.review_models)
+    autopilot, calls = pilot(store)
+
+    autopilot.step(NOW)
+    autopilot.step(BACK)
+
+    assert calls == [("fix", 500), ("review", 606)]
 
 
 @pytest.mark.parametrize("pushed", [True, False])

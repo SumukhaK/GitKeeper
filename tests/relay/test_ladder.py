@@ -1,8 +1,10 @@
 import json
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from gitkeeper.relay import engines
 from gitkeeper.relay.config import AutopilotConfig, Config, ConfigError
 from gitkeeper.relay.ladder import (
     all_unavailable,
@@ -16,14 +18,21 @@ from gitkeeper.relay.ladder import (
     review_models,
     save_catalog,
     save_ladders,
+    save_tested_model,
     saved_catalog,
     set_on,
     set_paused,
     unavailable,
     worker_models,
 )
+from gitkeeper.relay.ladder import (
+    tested_entries as entries_tested,
+)
+from gitkeeper.relay.ladder import (
+    tested_models as records_tested,
+)
 from gitkeeper.relay.model_catalog import Catalog
-from gitkeeper.relay.opencode import RunResult
+from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
 from gitkeeper.relay.store import RelayStore
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
@@ -214,6 +223,27 @@ ANTHROPIC = "anthropic/claude-sonnet-4-5"
 ROUTER = "openrouter/anthropic/claude-sonnet-4.5"
 
 
+def test_a_list_with_another_engine_is_saved_without_asking_opencodes_catalog(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setitem(engines.REGISTRY, "sarvam-code", OpenCodeEngine)
+    sarvam = "sarvam-code:sarvam-105b"
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        save_ladders(store, (sarvam, KIMI), (KIMI, sarvam), Catalog((KIMI,)))
+        assert review_models(LADDER_CONFIG, store) == (sarvam, KIMI)
+        assert worker_models(LADDER_CONFIG, store) == (KIMI, sarvam)
+
+        with pytest.raises(ConfigError, match="not in your model list"):
+            save_ladders(store, (sarvam, "opencode-go/gone"), (KIMI,), Catalog((KIMI,)))
+
+
+def test_an_unregistered_engine_cannot_be_saved(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        with pytest.raises(ConfigError):
+            save_ladders(store, ("codex:gpt-5-codex",), (KIMI,), Catalog((KIMI,)))
+        assert not has_saved_ladders(store)
+
+
 def test_unavailable_lists_entries_missing_from_the_catalog_in_ladder_order() -> None:
     catalog = Catalog((ANTHROPIC,))
     assert unavailable((ROUTER, ANTHROPIC, KIMI), catalog) == (ROUTER, KIMI)
@@ -254,6 +284,48 @@ def test_all_unavailable_needs_a_saved_catalog_and_every_entry_missing(tmp_path)
         store.close()
 
 
+TYPED = "sarvam-code:sarvam-105b"
+
+
+def test_tested_models_keep_one_record_per_entry_and_role(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        save_tested_model(store, TYPED, "review", "2.3.4", True, NOW)
+        save_tested_model(store, TYPED, "worker", "2.3.4", False, NOW)
+        save_tested_model(store, TYPED, "review", "2.4.0", False, NOW)
+        records = records_tested(store)
+        assert [(r["entry"], r["role"]) for r in records] == [(TYPED, "worker"), (TYPED, "review")]
+        assert records[1]["engine_version"] == "2.4.0"
+        assert records[1]["tested_at"] == NOW.isoformat()
+        store.set_setting("tested_models", "not json")
+        assert (records_tested(store), entries_tested(store, "2.4.0")) == ([], set())
+        store.set_setting("tested_models", "")
+        for entry, ok in ((TYPED, True), ("sarvam-code:failed", False)):
+            save_tested_model(store, entry, "review", "2.3.4", ok, NOW)
+        assert entries_tested(store, "2.3.4", "review") == {TYPED}
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"ok": "false"},
+        {"entry": [TYPED]},
+        {"role": "watcher"},
+    ],
+)
+def test_tested_models_reject_a_wrong_type_or_role(wrong, tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        record = {
+            "entry": TYPED,
+            "role": "review",
+            "engine_version": "2.3.4",
+            "tested_at": NOW.isoformat(),
+            "ok": True,
+        }
+        record.update(wrong)
+        store.set_setting("tested_models", json.dumps([record]))
+        assert (records_tested(store), entries_tested(store, "2.3.4")) == ([], set())
+
+
 def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:
     catalog = Catalog((ANTHROPIC, FLASH))
     assert model_notices((KIMI, PRO), (FLASH, ROUTER), catalog) == [
@@ -263,3 +335,16 @@ def test_model_notices_name_an_empty_ladder_and_the_skipped_entries() -> None:
     assert model_notices((ANTHROPIC,), (KIMI,), catalog) == [("no_worker", (KIMI,))]
     assert model_notices((ANTHROPIC,), (FLASH,), catalog) == []
     assert model_notices((KIMI,), (PRO,), Catalog((), "timeout")) == []
+
+
+@pytest.mark.parametrize("catalog", [Catalog((FLASH,)), Catalog((), "timeout")])
+def test_model_notices_name_the_entries_of_an_engine_that_cannot_run(catalog) -> None:
+    blocked = {"sarvam-code"}
+    assert unavailable((TYPED, FLASH), catalog) == ()
+    assert unavailable((TYPED, FLASH), catalog, blocked) == (TYPED,)
+    assert model_notices((TYPED, FLASH), (FLASH,), catalog, blocked) == [("skipped", (TYPED,))]
+    assert model_notices((TYPED,), (TYPED,), catalog, blocked) == [
+        ("no_review", (TYPED,)),
+        ("no_worker", (TYPED,)),
+    ]
+    assert unavailable((TYPED, FLASH), catalog, {"opencode"}) == (FLASH,)

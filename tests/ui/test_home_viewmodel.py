@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
@@ -467,6 +468,33 @@ def test_refresh_connections_does_not_block_the_caller():
     QApplication.processEvents()
 
 
+@pytest.mark.parametrize("slot", ["refreshConnections", "checkAuth", "start"])
+def test_lists_saved_during_a_check_are_checked_once_more(slot):
+    lists, checked = ["old"], []
+    started, release = threading.Event(), threading.Event()
+
+    def check():
+        checked.append(lists[0])
+        used = lists[0]
+        started.set()
+        release.wait(2)
+        return {"github": "signed in", "account": used, "opencode": "signed in"}
+
+    home = make(connection_check=check, connections_async=True)
+    getattr(home, slot)()
+    assert started.wait(2)
+    for name in ("newer", "newest"):
+        lists[0] = name
+        home.refreshConnections()  # The app calls this when the lists are saved.
+    release.set()
+
+    deadline = time.monotonic() + 2
+    while home.githubAccount != "newest" and time.monotonic() < deadline:
+        QTest.qWait(10)
+    QTest.qWait(50)
+    assert (home.githubAccount, checked) == ("newest", ["old", "newest"])
+
+
 @pytest.mark.parametrize("slot", ["checkAuth", "start"])
 def test_auth_slots_return_before_the_check_finishes(slot):
     started, release = threading.Event(), threading.Event()
@@ -644,7 +672,7 @@ def test_two_failures_show_commands_and_open_the_terminal():
     assert home.authFallback is False
     home.checkAuth()
     assert home.authFallback is True
-    for command in ("gh auth login", "gh auth setup-git", "opencode auth login"):
+    for command in ("gh auth login", "gh auth setup-git", "cmd /c opencode auth login"):
         assert command in home.authCommands
     home.openTerminal()
     assert opened == [home.authCommands]
@@ -1662,7 +1690,7 @@ def test_only_the_status_line_about_a_problem_carries_its_id():
 
 
 def build_problem(problem_id, at, source="build"):
-    return SimpleNamespace(id=problem_id, source=source, last_at=at.isoformat())
+    return SimpleNamespace(id=problem_id, source=source, code="", last_at=at.isoformat())
 
 
 @pytest.mark.parametrize(
@@ -1699,3 +1727,129 @@ def test_only_the_line_of_a_failed_build_carries_a_problem_and_only_its_own(stat
     home.append("INFO", "later")
     home.refreshStore()
     assert [row["problem"] for row in home.activity[-2:]] == [6 if linked else 0, 0]
+
+
+def used_engine(name, state="ready"):
+    label, hint = {
+        "opencode": ("OpenCode", "opencode auth login"),
+        "sarvam-code": ("Sarvam Code", "sarvam-code login"),
+    }[name]
+    installed = state != "missing"
+    return dict(name=name, label=label, installed=installed, state=state, login_hint=hint)
+
+
+def engines_status(*used, opencode="", github="signed in", **errors):
+    return {"github": github, "account": "", "opencode": opencode, "engines": list(used), **errors}
+
+
+SARVAM, OPENCODE = used_engine("sarvam-code"), used_engine("opencode")
+NO_OPENCODE = used_engine("opencode", "missing")
+
+
+@pytest.mark.parametrize(
+    ("status", "level", "message"),
+    [
+        (engines_status(SARVAM), "OK", "GitHub and your engines are ready: Sarvam Code."),
+        (
+            engines_status(SARVAM, OPENCODE, opencode="signed in"),
+            "OK",
+            "GitHub and your engines are ready: Sarvam Code, OpenCode.",
+        ),
+        (
+            engines_status(used_engine("sarvam-code", "repair")),
+            "OK",
+            "GitHub and your engines are ready: Sarvam Code.",
+        ),
+        (
+            engines_status(SARVAM, NO_OPENCODE, opencode="not signed in"),
+            "ERROR",
+            "Auth failed: OpenCode: Not installed",
+        ),
+        (
+            engines_status(SARVAM, OPENCODE, opencode="not signed in"),
+            "ERROR",
+            "Auth failed: OpenCode: No models. Sign in with: opencode auth login",
+        ),
+        (
+            engines_status(used_engine("sarvam-code", "missing"), NO_OPENCODE),
+            "ERROR",
+            "Auth failed: Sarvam Code: Not installed · OpenCode: Not installed",
+        ),
+        (
+            engines_status(SARVAM, github="not signed in", github_error="No token."),
+            "ERROR",
+            "Auth failed: No token.",
+        ),
+    ],
+)
+@pytest.mark.parametrize("slot", ["checkAuth", "start"])
+def test_the_sign_in_names_the_used_engines(slot, status, level, message):
+    home = make(connection_check=lambda: status)
+    getattr(home, slot)()
+    assert home.authStatus == ("signed_in" if level == "OK" else "signed_out")
+    line = next(e for e in reversed(home.activity) if e["level"] in ("OK", "ERROR"))
+    if slot == "checkAuth" or level == "ERROR":
+        assert (line["level"], line["message"]) == (level, message)
+    assert slot == "checkAuth" or home.state == ("working" if level == "OK" else "auth_needed")
+
+
+GITHUB_COMMANDS = ["gh auth login", "gh auth setup-git"]
+SARVAM_ONLY = ["sarvam-code login"]
+
+
+@pytest.mark.parametrize(
+    ("status", "commands"),
+    [
+        (None, [*GITHUB_COMMANDS, "cmd /c opencode auth login"]),
+        ({"github": "signed in", "opencode": "not signed in"}, ["cmd /c opencode auth login"]),
+        (engines_status(SARVAM), SARVAM_ONLY),
+        (engines_status(SARVAM, NO_OPENCODE), [*SARVAM_ONLY, "opencode auth login"]),
+        (engines_status(SARVAM, github="not signed in"), [*GITHUB_COMMANDS, *SARVAM_ONLY]),
+        (engines_status(SARVAM, github="unknown"), [*GITHUB_COMMANDS, *SARVAM_ONLY]),
+    ],
+)
+def test_the_sign_in_commands_are_only_those_that_are_needed(status, commands):
+    opened = []
+    home = make(
+        connection_check=lambda: status, open_terminal=lambda text: opened.append(text) or "Opened."
+    )
+    if status:
+        home.refreshConnections()
+    home.openTerminal()
+    assert opened == [home.authCommands]
+    assert home.authCommands.split("\n") == commands
+
+
+def test_a_sign_in_to_github_runs_its_commands_also_when_it_is_signed_in():
+    opened = []
+    home = make(
+        connection_check=lambda: engines_status(SARVAM),
+        open_terminal=lambda text: opened.append(text) or "Opened.",
+    )
+    home.refreshConnections()
+    home.signInToGithub()
+    assert opened[0].split("\n") == [*GITHUB_COMMANDS, *SARVAM_ONLY]
+
+
+@pytest.mark.parametrize("catalog", [None, ["go/x"]])
+def test_an_engine_that_cannot_run_is_in_the_model_notices(catalog):
+    store = FakeStore()
+    if catalog:
+        store.settings["model_catalog"] = json.dumps(catalog)
+    ladders = (("sarvam-code:a",), ("go/x", "sarvam-code:a"))
+    status = engines_status(used_engine("sarvam-code", "repair"), OPENCODE, opencode="signed in")
+    home = make(store=store, ladders=lambda _store: ladders, connection_check=lambda: status)
+    home.checkAuth()
+    assert [entry["message"] for entry in home.activity[-2:]] == [
+        "None of your review models are available. Pick models in Settings.",
+        "Skipped, not available: sarvam-code:a",
+    ]
+
+
+def test_a_database_that_cannot_be_read_ends_the_check():
+    def broken():
+        raise sqlite3.OperationalError("database is locked")
+
+    home = make(connection_check=broken)
+    home.checkAuth()
+    assert home.activity[-1]["message"] == "Auth failed: database is locked"

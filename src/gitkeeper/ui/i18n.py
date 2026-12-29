@@ -37,6 +37,8 @@ _ENGLISH = {
     "headline.build": "building #{n}",
     "headline.ci": "CI on #{n}",
     "headline.pickModels": "pick models in Settings",
+    "headline.buildFailed": "Stopped · the build of #{n} failed",
+    "headline.offline": "GitHub can't be reached",
     "headline.idle": "Idle · nothing to do",
     "headline.checking": "Authenticating · Checking",
     "headline.signIn": "Auth needed · Sign in",
@@ -200,15 +202,9 @@ _ENGLISH = {
     "settings.checksOne": "1 required check",
     "settings.checksMany": "{n} required checks",
     "settings.postsReview": "posts its review status",
-    "settings.connections": "Connections",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
     "settings.goHeading": "OpenCode Go plan on Home",
-    "settings.providers": "Signed in through OpenCode: {providers}",
-    "settings.providersNone": "none yet",
-    "settings.providersHint": (
-        "Sign in to more providers with `opencode auth login`, then Refresh models."
-    ),
     "settings.goKey": "OpenCode Go API key",
     "settings.goKeySaved": "Key saved in Windows Credential Manager.",
     "settings.goKeyReplace": "Replace key",
@@ -219,13 +215,45 @@ _ENGLISH = {
     "settings.goKeySaveAccessible": "Save the OpenCode Go API key",
     "settings.goKeyClearAccessible": "Clear the OpenCode Go API key",
     "settings.checkAgain": "Check again",
+    "home.enginesReady": "GitHub and your engines are ready: {engines}.",
+    "home.engineNoModels": "No models. Sign in with: {command}",
+    "settings.addModel.test": "Test",
+    "settings.addModel.name": "Model name",
+    "settings.addModel.replies": "Replies",
+    "settings.addModel.reviewWrite": "Review mode refused a write",
+    "settings.addModel.testedWith": "Tested with {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "{label} can only review for now, so it can't go into Build and fix."
+    ),
+    "settings.addModel.add": "Add to {list}",
+    "settings.addModel.choose": "Choose a model",
+    "settings.addModel.testing": "Testing…",
+    "settings.addModel.instead": "Use it for Review",
+    "settings.addModel.reviewTag": "Review only",
+    "settings.addModel.testHint": "Type {label}'s name for the model, then test it once.",
+    "settings.addModel.empty": "OpenCode has no models yet. Sign in, then Refresh models.",
+    "settings.engines": "Engines",
+    "settings.enginesHint": (
+        "The coding tools on this PC. Each uses its own sign-in, and GitKeeper never "
+        "stores their keys."
+    ),
+    "settings.engineMissing": "Not installed",
+    "settings.engineUpdate": "Needs update",
+    "settings.engineRepair": "Requires repair",
+    "settings.engineSignedIn": "Signed in to {providers} · {n} models",
+    "settings.engineModels": "Installed · {n} models",
+    "settings.engineTestedOne": "Installed · 1 tested model",
+    "settings.engineTestedMany": "Installed · {n} tested models",
+    "settings.engineHowInstall": "How to install",
+    "settings.engineHowUpdate": "How to update",
+    "settings.engineHowRepair": "How to repair",
     "settings.signIn": "Sign in",
     "settings.signOut": "Sign out",
     "settings.signOutTitle": "Sign out of GitHub CLI",
     "settings.signOutWarning": (
         "Sign out of the GitHub CLI? Other local tools will also lose access."
     ),
-    "settings.configOwner": "Config owner: {owner}",
+    "settings.configOwner": "Watching PRs by @{owner}",
     "settings.motion": "Motion preference",
     "settings.motionSystem": "system",
     "settings.motionReduced": "reduced",
@@ -237,8 +265,6 @@ _ENGLISH = {
     "settings.updateNow": "Update now",
     "settings.openRelease": "Open release page",
     "settings.autopilot": "Autopilot",
-    "settings.autopilotModels": "Autopilot models",
-    "settings.ladders": "Ladders: {source}",
     "settings.catalogHint": ("  Run `opencode auth login` for any provider, then Refresh models."),
     "settings.reviewModels": "Review",
     "settings.reviewModelsHint": "Read-only. A review model never changes code.",
@@ -246,7 +272,7 @@ _ENGLISH = {
     "settings.modelBack": "Back {time}",
     "settings.noReviewModels": "None of your review models are available. Pick models below.",
     "settings.noWorkerModels": "None of your worker models are available. Pick models below.",
-    "settings.skippedModels": "Skipped, not signed in: {models}",
+    "settings.skippedModels": "Skipped, not available: {models}",
     "settings.notInPlan": "not in your model list",
     "settings.moveUpNamed": "Move {name} up",
     "settings.moveDownNamed": "Move {name} down",
@@ -262,6 +288,7 @@ _ENGLISH = {
     "settings.unsavedMany": "{n} changes not saved",
     "settings.reset": "Reset to config file",
     "reviews.autopilotState": "Autopilot: {state}",
+    "reviews.building": "building #{n}",
     "reviews.stateOn": "on",
     "reviews.statePaused": "paused",
     "reviews.resting": "Resting: {models}",
@@ -342,8 +369,7 @@ _ENGLISH = {
         "CI still fails after 3 fix attempts. Push a fix yourself, or press Reset for 3 more."
     ),
     "blocked.review_rounds_exhausted": (
-        "The review still asks for changes after 3 rounds. Push a fix yourself, or press Reset "
-        "for 3 more."
+        "The review still asks for changes after 3 rounds. Press Reset for 3 more."
     ),
     "blocked.ci_infrastructure": (
         "CI stopped before it could test the code. Re-run the failed jobs on GitHub."
@@ -410,6 +436,7 @@ _ENGLISH = {
     "setup.checks": 'Required checks (comma separated, "a, b" for a name with a comma)',
     "setup.noChecks": "No required checks (this repository has no CI)",
     "setup.checksRequired": ("Enter at least one required check, or tick “No required checks”."),
+    "setup.checksUnclosedQuote": "A required check starts with a quote that is not closed.",
     "setup.save": "Save and restart",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
@@ -507,6 +534,8 @@ _ENGLISH = {
     "builder.minutesAgo": "{n} min ago",
     "builder.stopped": "The build of #{n} stopped",
     "builder.pickModels": "No build model available. Pick one in Settings.",
+    "builder.noModel": "No build model available",
+    "builder.noModelLine": "Pick one in Settings",
     "builder.resting": "Models back at {time}",
     "builder.restingLine": "Every build model is resting",
     "builder.waiting": "Waiting on #{n} · every task is blocked",
@@ -569,6 +598,25 @@ _ENGLISH = {
     "problem.ci.infra.title": "CI failed for a reason outside the code",
     "problem.ci.infra.step": (
         "Open the pull request and run the failed checks again on GitHub. Then press Reset."
+    ),
+    "problem.review.rounds.title": "Reviews still ask for changes after 3 rounds",
+    "problem.review.rounds.step": (
+        "Press Reset for 3 more rounds. If you push a fix yourself, press Reset after it."
+    ),
+    "problem.fix.size.title": "The fix is too big for one pull request",
+    "problem.fix.size.step": (
+        "Push a smaller fix yourself. Or move part of the work to a second issue, then press Reset."
+    ),
+    "problem.ci.attempts.title": "CI still fails after 3 fix attempts",
+    "problem.ci.attempts.step": "Push a fix yourself, or press Reset for 3 more attempts.",
+    "problem.ci.missing.title": "Required checks never ran",
+    "problem.ci.missing.step": (
+        "Compare the names of the required checks in Settings with the workflow on GitHub. "
+        "Correct them, then press Reset."
+    ),
+    "problem.ci.checkout.title": "CI could not check out the repository",
+    "problem.ci.checkout.step": (
+        "Use actions/checkout v6.0.3 or later in the workflow, and push that change to the PR."
     ),
     "problem.github.auth.title": "GitHub did not accept your sign-in",
     "problem.github.auth.step": "Sign in to GitHub again, then press Start.",
@@ -670,6 +718,8 @@ _SPANISH = {
     "headline.build": "construyendo #{n}",
     "headline.ci": "la CI de #{n}",
     "headline.pickModels": "elige modelos en Ajustes",
+    "headline.buildFailed": "Detenido · la construcción de #{n} falló",
+    "headline.offline": "GitHub no está disponible",
     "headline.idle": "Inactivo · nada que hacer",
     "headline.checking": "Autenticando · Comprobando",
     "headline.signIn": "Falta autenticación · Inicia sesión",
@@ -838,15 +888,9 @@ _SPANISH = {
     "settings.checksOne": "1 comprobación requerida",
     "settings.checksMany": "{n} comprobaciones requeridas",
     "settings.postsReview": "publica el estado de su revisión",
-    "settings.connections": "Conexiones",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
     "settings.goHeading": "Plan OpenCode Go en Inicio",
-    "settings.providers": "Sesión iniciada mediante OpenCode: {providers}",
-    "settings.providersNone": "ninguno aún",
-    "settings.providersHint": (
-        "Inicia sesión en más proveedores con `opencode auth login` y Actualizar modelos."
-    ),
     "settings.goKey": "Clave de API de OpenCode Go",
     "settings.goKeySaved": "Clave guardada en el Administrador de credenciales de Windows.",
     "settings.goKeyReplace": "Cambiar clave",
@@ -861,13 +905,42 @@ _SPANISH = {
     "settings.goKeySaveAccessible": "Guardar la clave de API de OpenCode Go",
     "settings.goKeyClearAccessible": "Borrar la clave de API de OpenCode Go",
     "settings.checkAgain": "Comprobar de nuevo",
+    "home.enginesReady": "GitHub y tus motores están listos: {engines}.",
+    "home.engineNoModels": "Sin modelos. Inicia sesión con: {command}",
+    "settings.addModel.test": "Probar",
+    "settings.addModel.name": "Nombre del modelo",
+    "settings.addModel.replies": "Responde",
+    "settings.addModel.reviewWrite": "El modo revisión rechazó una escritura",
+    "settings.addModel.testedWith": "Probado con {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "Por ahora, {label} solo puede revisar, así que no puede añadirse a «Construir y arreglar»."
+    ),
+    "settings.addModel.add": "Añadir a «{list}»",
+    "settings.addModel.choose": "Elige un modelo",
+    "settings.addModel.testing": "Probando…",
+    "settings.addModel.instead": "Usarlo para Revisión",
+    "settings.addModel.reviewTag": "Solo revisión",
+    "settings.addModel.testHint": "Escribe cómo lo llama {label} y pruébalo una vez.",
+    "settings.addModel.empty": "Sin modelos de OpenCode. Inicia sesión y usa Actualizar modelos.",
+    "settings.engines": "Motores",
+    "settings.enginesHint": "Cada herramienta usa su propia sesión; GitKeeper no guarda claves.",
+    "settings.engineMissing": "No instalado",
+    "settings.engineUpdate": "Necesita actualización",
+    "settings.engineRepair": "Requiere reparación",
+    "settings.engineSignedIn": "Sesión iniciada en {providers} · {n} modelos",
+    "settings.engineModels": "Instalado · {n} modelos",
+    "settings.engineTestedOne": "Instalado · 1 modelo probado",
+    "settings.engineTestedMany": "Instalado · {n} modelos probados",
+    "settings.engineHowInstall": "Cómo instalar",
+    "settings.engineHowUpdate": "Cómo actualizar",
+    "settings.engineHowRepair": "Cómo reparar",
     "settings.signIn": "Iniciar sesión",
     "settings.signOut": "Cerrar sesión",
     "settings.signOutTitle": "Cerrar sesión de GitHub CLI",
     "settings.signOutWarning": (
         "¿Cerrar la sesión de GitHub CLI? Otras herramientas locales también perderán el acceso."
     ),
-    "settings.configOwner": "Propietario configurado: {owner}",
+    "settings.configOwner": "Vigilando los PR de @{owner}",
     "settings.motion": "Preferencia de movimiento",
     "settings.motionSystem": "sistema",
     "settings.motionReduced": "reducido",
@@ -879,8 +952,6 @@ _SPANISH = {
     "settings.updateNow": "Actualizar ahora",
     "settings.openRelease": "Abrir la página de la versión",
     "settings.autopilot": "Piloto automático",
-    "settings.autopilotModels": "Modelos del piloto automático",
-    "settings.ladders": "Escalones: {source}",
     "settings.catalogHint": (
         "  Ejecuta `opencode auth login` para un proveedor y Actualizar modelos."
     ),
@@ -894,7 +965,7 @@ _SPANISH = {
     "settings.noWorkerModels": (
         "Ninguno de tus modelos de trabajo está disponible. Elige modelos abajo."
     ),
-    "settings.skippedModels": "Omitidos, sin sesión iniciada: {models}",
+    "settings.skippedModels": "Omitidos, no disponibles: {models}",
     "settings.notInPlan": "no está en tu lista de modelos",
     "settings.moveUpNamed": "Subir {name}",
     "settings.moveDownNamed": "Bajar {name}",
@@ -910,6 +981,7 @@ _SPANISH = {
     "settings.unsavedMany": "{n} cambios sin guardar",
     "settings.reset": "Restablecer al archivo de configuración",
     "reviews.autopilotState": "Piloto automático: {state}",
+    "reviews.building": "construyendo #{n}",
     "reviews.stateOn": "activado",
     "reviews.statePaused": "en pausa",
     "reviews.resting": "En descanso: {models}",
@@ -991,8 +1063,7 @@ _SPANISH = {
         "La CI sigue fallando tras 3 intentos. Sube una corrección o pulsa Restablecer para 3 más."
     ),
     "blocked.review_rounds_exhausted": (
-        "La revisión aún pide cambios tras 3 rondas. Sube una corrección o pulsa Restablecer "
-        "para 3 más."
+        "La revisión aún pide cambios tras 3 rondas. Pulsa Restablecer para 3 más."
     ),
     "blocked.ci_infrastructure": (
         "La CI se detuvo antes de probar el código. Vuelve a ejecutar los trabajos fallidos en "
@@ -1071,6 +1142,9 @@ _SPANISH = {
     "setup.noChecks": "Sin comprobaciones requeridas (el repositorio no tiene CI)",
     "setup.checksRequired": (
         "Indica al menos una comprobación requerida o marca “Sin comprobaciones requeridas”."
+    ),
+    "setup.checksUnclosedQuote": (
+        "Una comprobación requerida empieza con una comilla que no está cerrada."
     ),
     "setup.save": "Guardar y reiniciar",
     "setup.saveAccessible": "Guardar la primera configuración",
@@ -1171,6 +1245,8 @@ _SPANISH = {
     "builder.minutesAgo": "hace {n} min",
     "builder.stopped": "La construcción de #{n} se detuvo",
     "builder.pickModels": "Sin modelo de construcción. Elige uno en Ajustes.",
+    "builder.noModel": "Sin modelo de construcción",
+    "builder.noModelLine": "Elige uno en Ajustes",
     "builder.resting": "Modelos de vuelta a las {time}",
     "builder.restingLine": "Todos los modelos de construcción descansan",
     "builder.waiting": "Esperando a #{n} · todas las tareas están bloqueadas",
@@ -1236,6 +1312,26 @@ _SPANISH = {
     "problem.ci.infra.step": (
         "Abre el PR y vuelve a ejecutar en GitHub las comprobaciones fallidas. Después pulsa "
         "Restablecer."
+    ),
+    "problem.review.rounds.title": "Las revisiones aún piden cambios tras 3 rondas",
+    "problem.review.rounds.step": (
+        "Pulsa Restablecer para 3 rondas más. Si subes tú una corrección, púlsalo después."
+    ),
+    "problem.fix.size.title": "La corrección es demasiado grande para un solo PR",
+    "problem.fix.size.step": (
+        "Sube tú una corrección más pequeña. O pasa parte del trabajo a un segundo issue y pulsa "
+        "Restablecer."
+    ),
+    "problem.ci.attempts.title": "La CI sigue fallando tras 3 intentos de corrección",
+    "problem.ci.attempts.step": "Sube tú una corrección o pulsa Restablecer para 3 intentos más.",
+    "problem.ci.missing.title": "Las comprobaciones obligatorias no se ejecutaron",
+    "problem.ci.missing.step": (
+        "Compara los nombres de las comprobaciones obligatorias en Ajustes con el flujo de "
+        "GitHub. Corrígelos y pulsa Restablecer."
+    ),
+    "problem.ci.checkout.title": "La CI no pudo descargar el repositorio",
+    "problem.ci.checkout.step": (
+        "Usa actions/checkout v6.0.3 o posterior en el flujo y sube ese cambio al PR."
     ),
     "problem.github.auth.title": "GitHub no aceptó tu inicio de sesión",
     "problem.github.auth.step": "Inicia sesión en GitHub de nuevo y pulsa Iniciar.",
@@ -1338,6 +1434,8 @@ _FRENCH = {
     "headline.build": "construit #{n}",
     "headline.ci": "la CI de #{n}",
     "headline.pickModels": "choisissez des modèles dans Paramètres",
+    "headline.buildFailed": "Arrêté · la construction de #{n} a échoué",
+    "headline.offline": "GitHub est injoignable",
     "headline.idle": "Inactif · rien à faire",
     "headline.checking": "Authentification · Vérification",
     "headline.signIn": "Authentification requise · Connectez-vous",
@@ -1506,15 +1604,9 @@ _FRENCH = {
     "settings.checksOne": "1 vérification requise",
     "settings.checksMany": "{n} vérifications requises",
     "settings.postsReview": "publie l'état de sa revue",
-    "settings.connections": "Connexions",
     "settings.github": "GitHub : ",
     "settings.opencode": "OpenCode : ",
     "settings.goHeading": "Offre OpenCode Go sur l'accueil",
-    "settings.providers": "Connecté via OpenCode : {providers}",
-    "settings.providersNone": "aucun pour le moment",
-    "settings.providersHint": (
-        "Connectez d'autres fournisseurs avec `opencode auth login`, puis Actualiser les modèles."
-    ),
     "settings.goKey": "Clé API OpenCode Go",
     "settings.goKeySaved": "Clé enregistrée dans le Gestionnaire d'identification Windows.",
     "settings.goKeyReplace": "Remplacer la clé",
@@ -1529,13 +1621,43 @@ _FRENCH = {
     "settings.goKeySaveAccessible": "Enregistrer la clé API OpenCode Go",
     "settings.goKeyClearAccessible": "Effacer la clé API OpenCode Go",
     "settings.checkAgain": "Vérifier à nouveau",
+    "home.enginesReady": "GitHub et vos moteurs sont prêts : {engines}.",
+    "home.engineNoModels": "Aucun modèle. Connectez-vous avec : {command}",
+    "settings.addModel.test": "Tester",
+    "settings.addModel.name": "Nom du modèle",
+    "settings.addModel.replies": "Répond",
+    "settings.addModel.reviewWrite": "Le mode revue a refusé une écriture",
+    "settings.addModel.testedWith": "Testé avec {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "Pour l'instant, {label} peut seulement relire ; il ne peut pas être ajouté "
+        "à « Construire et corriger »."
+    ),
+    "settings.addModel.add": "Ajouter à « {list} »",
+    "settings.addModel.choose": "Choisir un modèle",
+    "settings.addModel.testing": "Test en cours…",
+    "settings.addModel.instead": "L'utiliser pour Revue",
+    "settings.addModel.reviewTag": "Revue seulement",
+    "settings.addModel.testHint": "Saisissez son nom dans {label}, puis testez-le une fois.",
+    "settings.addModel.empty": "OpenCode n'a pas de modèles. Connectez-vous, puis actualisez.",
+    "settings.engines": "Moteurs",
+    "settings.enginesHint": "Chaque outil a sa connexion; GitKeeper ne stocke jamais ses clés.",
+    "settings.engineMissing": "Non installé",
+    "settings.engineUpdate": "Mise à jour nécessaire",
+    "settings.engineRepair": "Réparation nécessaire",
+    "settings.engineSignedIn": "Connecté à {providers} · {n} modèles",
+    "settings.engineModels": "Installé · {n} modèles",
+    "settings.engineTestedOne": "Installé · 1 modèle testé",
+    "settings.engineTestedMany": "Installé · {n} modèles testés",
+    "settings.engineHowInstall": "Comment installer",
+    "settings.engineHowUpdate": "Comment mettre à jour",
+    "settings.engineHowRepair": "Comment réparer",
     "settings.signIn": "Se connecter",
     "settings.signOut": "Se déconnecter",
     "settings.signOutTitle": "Se déconnecter de GitHub CLI",
     "settings.signOutWarning": (
         "Se déconnecter de GitHub CLI ? D'autres outils locaux perdront aussi leur accès."
     ),
-    "settings.configOwner": "Propriétaire configuré : {owner}",
+    "settings.configOwner": "Surveillance des PR de @{owner}",
     "settings.motion": "Préférence de mouvement",
     "settings.motionSystem": "système",
     "settings.motionReduced": "réduit",
@@ -1547,8 +1669,6 @@ _FRENCH = {
     "settings.updateNow": "Mettre à jour",
     "settings.openRelease": "Ouvrir la page de version",
     "settings.autopilot": "Pilote automatique",
-    "settings.autopilotModels": "Modèles du pilote automatique",
-    "settings.ladders": "Échelles : {source}",
     "settings.catalogHint": (
         "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser les modèles."
     ),
@@ -1562,7 +1682,7 @@ _FRENCH = {
     "settings.noWorkerModels": (
         "Aucun de vos modèles de travail n'est disponible. Choisissez des modèles ci-dessous."
     ),
-    "settings.skippedModels": "Ignorés, non connectés : {models}",
+    "settings.skippedModels": "Ignorés, non disponibles : {models}",
     "settings.notInPlan": "absent de votre liste de modèles",
     "settings.moveUpNamed": "Monter {name}",
     "settings.moveDownNamed": "Descendre {name}",
@@ -1578,6 +1698,7 @@ _FRENCH = {
     "settings.unsavedMany": "{n} modifications non enregistrées",
     "settings.reset": "Rétablir le fichier de configuration",
     "reviews.autopilotState": "Pilote automatique : {state}",
+    "reviews.building": "construit #{n}",
     "reviews.stateOn": "actif",
     "reviews.statePaused": "en pause",
     "reviews.resting": "Au repos : {models}",
@@ -1661,8 +1782,8 @@ _FRENCH = {
         "Réinitialiser pour 3 de plus."
     ),
     "blocked.review_rounds_exhausted": (
-        "La revue demande encore des modifications après 3 tours. Poussez un correctif ou "
-        "cliquez sur Réinitialiser."
+        "La revue demande encore des modifications après 3 tours. Cliquez sur Réinitialiser pour "
+        "3 de plus."
     ),
     "blocked.ci_infrastructure": (
         "La CI s'est arrêtée avant de tester le code. Relancez les tâches échouées sur GitHub."
@@ -1741,6 +1862,9 @@ _FRENCH = {
     "setup.noChecks": "Aucune vérification requise (ce dépôt n’a pas de CI)",
     "setup.checksRequired": (
         "Indiquez au moins une vérification requise ou cochez « Aucune vérification requise »."
+    ),
+    "setup.checksUnclosedQuote": (
+        "Une vérification requise commence par un guillemet qui n’est pas fermé."
     ),
     "setup.save": "Enregistrer et redémarrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
@@ -1839,6 +1963,8 @@ _FRENCH = {
     "builder.minutesAgo": "il y a {n} min",
     "builder.stopped": "La construction de #{n} s'est arrêtée",
     "builder.pickModels": "Aucun modèle de construction. Choisissez-en un (Réglages).",
+    "builder.noModel": "Aucun modèle de construction",
+    "builder.noModelLine": "Choisissez-en un dans Réglages",
     "builder.resting": "Modèles de retour à {time}",
     "builder.restingLine": "Tous les modèles de construction sont en pause",
     "builder.waiting": "En attente de #{n} · toutes les tâches sont bloquées",
@@ -1911,6 +2037,30 @@ _FRENCH = {
     "problem.ci.infra.step": (
         "Ouvrez la PR et relancez sur GitHub les vérifications en échec. Cliquez ensuite sur "
         "Réinitialiser."
+    ),
+    "problem.review.rounds.title": "Les revues demandent encore des modifications après 3 tours",
+    "problem.review.rounds.step": (
+        "Cliquez sur Réinitialiser pour 3 tours de plus. Si vous poussez vous-même un correctif, "
+        "cliquez ensuite sur Réinitialiser."
+    ),
+    "problem.fix.size.title": "Le correctif est trop gros pour une seule PR",
+    "problem.fix.size.step": (
+        "Poussez vous-même un correctif plus petit. Ou déplacez une partie du travail dans un "
+        "second ticket, puis cliquez sur Réinitialiser."
+    ),
+    "problem.ci.attempts.title": "La CI échoue encore après 3 tentatives de correction",
+    "problem.ci.attempts.step": (
+        "Poussez vous-même un correctif, ou cliquez sur Réinitialiser pour 3 tentatives de plus."
+    ),
+    "problem.ci.missing.title": "Des vérifications requises n'ont jamais démarré",
+    "problem.ci.missing.step": (
+        "Comparez les noms des vérifications requises dans les réglages avec le workflow GitHub. "
+        "Corrigez-les, puis cliquez sur Réinitialiser."
+    ),
+    "problem.ci.checkout.title": "La CI n'a pas pu récupérer le dépôt",
+    "problem.ci.checkout.step": (
+        "Utilisez actions/checkout v6.0.3 ou plus récent dans le workflow, et poussez ce "
+        "changement sur la PR."
     ),
     "problem.github.auth.title": "GitHub a refusé votre connexion",
     "problem.github.auth.step": "Reconnectez-vous à GitHub, puis cliquez sur Démarrer.",
@@ -2014,6 +2164,8 @@ _GERMAN = {
     "headline.build": "baut #{n}",
     "headline.ci": "CI von #{n}",
     "headline.pickModels": "wähle Modelle in den Einstellungen",
+    "headline.buildFailed": "Gestoppt · der Bau von #{n} ist fehlgeschlagen",
+    "headline.offline": "GitHub ist nicht erreichbar",
     "headline.idle": "Bereit · nichts zu tun",
     "headline.checking": "Anmeldung · wird geprüft",
     "headline.signIn": "Anmeldung nötig · Bitte anmelden",
@@ -2181,15 +2333,9 @@ _GERMAN = {
     "settings.checksOne": "1 erforderlicher Check",
     "settings.checksMany": "{n} erforderliche Checks",
     "settings.postsReview": "meldet den Review-Status",
-    "settings.connections": "Verbindungen",
     "settings.github": "GitHub: ",
     "settings.opencode": "OpenCode: ",
     "settings.goHeading": "OpenCode-Go-Plan auf der Startseite",
-    "settings.providers": "Über OpenCode angemeldet: {providers}",
-    "settings.providersNone": "noch keine",
-    "settings.providersHint": (
-        "Weitere Anbieter mit `opencode auth login` anmelden, dann Modelle aktualisieren."
-    ),
     "settings.goKey": "OpenCode-Go-API-Schlüssel",
     "settings.goKeySaved": "Schlüssel in der Windows-Anmeldeinformationsverwaltung gespeichert.",
     "settings.goKeyReplace": "Schlüssel ersetzen",
@@ -2204,13 +2350,42 @@ _GERMAN = {
     "settings.goKeySaveAccessible": "OpenCode-Go-API-Schlüssel speichern",
     "settings.goKeyClearAccessible": "OpenCode-Go-API-Schlüssel löschen",
     "settings.checkAgain": "Erneut prüfen",
+    "home.enginesReady": "GitHub und deine Code-Tools sind bereit: {engines}.",
+    "home.engineNoModels": "Keine Modelle. Anmelden mit: {command}",
+    "settings.addModel.test": "Testen",
+    "settings.addModel.name": "Modellname",
+    "settings.addModel.replies": "Antwortet",
+    "settings.addModel.reviewWrite": "Review-Modus hat ein Schreiben verweigert",
+    "settings.addModel.testedWith": "Getestet mit {label} {version}",
+    "settings.addModel.reviewOnly": (
+        "{label} kann vorerst nur reviewen und passt deshalb nicht in „Bauen und beheben“."
+    ),
+    "settings.addModel.add": "Zu „{list}“ hinzufügen",
+    "settings.addModel.choose": "Modell wählen",
+    "settings.addModel.testing": "Test läuft…",
+    "settings.addModel.instead": "Für Review verwenden",
+    "settings.addModel.reviewTag": "Nur Review",
+    "settings.addModel.testHint": "Gib den Namen aus {label} ein und teste ihn einmal.",
+    "settings.addModel.empty": "OpenCode hat keine Modelle. Anmelden, dann Modelle aktualisieren.",
+    "settings.engines": "Code-Tools",
+    "settings.enginesHint": "Jedes Tool hat seine Anmeldung; GitKeeper speichert keine Schlüssel.",
+    "settings.engineMissing": "Nicht installiert",
+    "settings.engineUpdate": "Update nötig",
+    "settings.engineRepair": "Reparatur nötig",
+    "settings.engineSignedIn": "Angemeldet bei {providers} · {n} Modelle",
+    "settings.engineModels": "Installiert · {n} Modelle",
+    "settings.engineTestedOne": "Installiert · 1 getestetes Modell",
+    "settings.engineTestedMany": "Installiert · {n} getestete Modelle",
+    "settings.engineHowInstall": "So installieren",
+    "settings.engineHowUpdate": "So aktualisieren",
+    "settings.engineHowRepair": "So reparieren",
     "settings.signIn": "Anmelden",
     "settings.signOut": "Abmelden",
     "settings.signOutTitle": "Von GitHub CLI abmelden",
     "settings.signOutWarning": (
         "Von der GitHub CLI abmelden? Andere lokale Tools verlieren dann auch den Zugriff."
     ),
-    "settings.configOwner": "Konfigurierter Besitzer: {owner}",
+    "settings.configOwner": "PRs von @{owner} werden beobachtet",
     "settings.motion": "Bewegungspräferenz",
     "settings.motionSystem": "System",
     "settings.motionReduced": "reduziert",
@@ -2222,8 +2397,6 @@ _GERMAN = {
     "settings.updateNow": "Jetzt aktualisieren",
     "settings.openRelease": "Release-Seite öffnen",
     "settings.autopilot": "Autopilot",
-    "settings.autopilotModels": "Autopilot-Modelle",
-    "settings.ladders": "Leitern: {source}",
     "settings.catalogHint": (
         "  `opencode auth login` für einen Anbieter, dann Modelle aktualisieren."
     ),
@@ -2233,7 +2406,7 @@ _GERMAN = {
     "settings.modelBack": "Zurück {time}",
     "settings.noReviewModels": "Keines deiner Review-Modelle ist verfügbar. Wähle unten Modelle.",
     "settings.noWorkerModels": "Keines deiner Worker-Modelle ist verfügbar. Wähle unten Modelle.",
-    "settings.skippedModels": "Übersprungen, nicht angemeldet: {models}",
+    "settings.skippedModels": "Übersprungen, nicht verfügbar: {models}",
     "settings.notInPlan": "nicht in deiner Modellliste",
     "settings.moveUpNamed": "{name} nach oben",
     "settings.moveDownNamed": "{name} nach unten",
@@ -2249,6 +2422,7 @@ _GERMAN = {
     "settings.unsavedMany": "{n} Änderungen nicht gespeichert",
     "settings.reset": "Auf Konfigurationsdatei zurücksetzen",
     "reviews.autopilotState": "Autopilot: {state}",
+    "reviews.building": "baut #{n}",
     "reviews.stateOn": "an",
     "reviews.statePaused": "pausiert",
     "reviews.resting": "Ruhend: {models}",
@@ -2332,8 +2506,7 @@ _GERMAN = {
         "auf Zurücksetzen."
     ),
     "blocked.review_rounds_exhausted": (
-        "Das Review verlangt nach 3 Runden noch Änderungen. Pushe selbst eine Korrektur oder "
-        "klicke auf Zurücksetzen."
+        "Das Review verlangt nach 3 Runden noch Änderungen. Klicke auf Zurücksetzen für 3 weitere."
     ),
     "blocked.ci_infrastructure": (
         "Die CI brach ab, bevor sie den Code testen konnte. Starte die fehlgeschlagenen Jobs "
@@ -2411,6 +2584,9 @@ _GERMAN = {
     "setup.checksRequired": (
         "Mindestens einen erforderlichen Check eingeben "
         "oder „Keine erforderlichen Checks“ ankreuzen."
+    ),
+    "setup.checksUnclosedQuote": (
+        "Ein erforderlicher Check beginnt mit einem Anführungszeichen, das nicht geschlossen ist."
     ),
     "setup.save": "Speichern und neu starten",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
@@ -2509,6 +2685,8 @@ _GERMAN = {
     "builder.minutesAgo": "vor {n} min",
     "builder.stopped": "Der Bau von #{n} wurde gestoppt",
     "builder.pickModels": "Kein Build-Modell verfügbar. Wähle eins in Einstellungen.",
+    "builder.noModel": "Kein Build-Modell verfügbar",
+    "builder.noModelLine": "Wähle eins in den Einstellungen",
     "builder.resting": "Modelle zurück um {time}",
     "builder.restingLine": "Alle Build-Modelle pausieren",
     "builder.waiting": "Wartet auf #{n} · alle Aufgaben sind blockiert",
@@ -2579,6 +2757,29 @@ _GERMAN = {
     "problem.ci.infra.step": (
         "Öffne den PR und starte die fehlgeschlagenen Checks auf GitHub neu. Klicke danach auf "
         "Zurücksetzen."
+    ),
+    "problem.review.rounds.title": "Reviews verlangen nach 3 Runden noch Änderungen",
+    "problem.review.rounds.step": (
+        "Klicke auf Zurücksetzen für 3 weitere Runden. Wenn du selbst einen Fix pushst, klicke "
+        "danach auf Zurücksetzen."
+    ),
+    "problem.fix.size.title": "Der Fix ist zu groß für einen einzelnen PR",
+    "problem.fix.size.step": (
+        "Pushe selbst einen kleineren Fix. Oder verschiebe einen Teil der Arbeit in ein zweites "
+        "Issue und klicke dann auf Zurücksetzen."
+    ),
+    "problem.ci.attempts.title": "Die CI schlägt nach 3 Fix-Versuchen weiter fehl",
+    "problem.ci.attempts.step": (
+        "Pushe selbst einen Fix oder klicke auf Zurücksetzen für 3 weitere Versuche."
+    ),
+    "problem.ci.missing.title": "Pflicht-Checks sind nie gelaufen",
+    "problem.ci.missing.step": (
+        "Vergleiche die Namen der Pflicht-Checks in den Einstellungen mit dem Workflow auf "
+        "GitHub. Korrigiere sie und klicke dann auf Zurücksetzen."
+    ),
+    "problem.ci.checkout.title": "Die CI konnte das Repository nicht auschecken",
+    "problem.ci.checkout.step": (
+        "Nutze im Workflow actions/checkout ab v6.0.3 und pushe diese Änderung in den PR."
     ),
     "problem.github.auth.title": "GitHub hat deine Anmeldung nicht akzeptiert",
     "problem.github.auth.step": "Melde dich erneut bei GitHub an und klicke dann auf Starten.",
@@ -2684,6 +2885,8 @@ _CHINESE = {
     "headline.build": "正在构建 #{n}",
     "headline.ci": "#{n} 的 CI",
     "headline.pickModels": "请在设置中选择模型",
+    "headline.buildFailed": "已停止 · #{n} 的构建失败",
+    "headline.offline": "无法连接 GitHub",
     "headline.idle": "空闲 · 无事可做",
     "headline.checking": "正在验证 · 检查中",
     "headline.signIn": "需要验证 · 请登录",
@@ -2840,13 +3043,9 @@ _CHINESE = {
     "settings.checksOne": "1 项必需的检查",
     "settings.checksMany": "{n} 项必需的检查",
     "settings.postsReview": "会发布审查状态",
-    "settings.connections": "连接",
     "settings.github": "GitHub： ",
     "settings.opencode": "OpenCode： ",
     "settings.goHeading": "首页上的 OpenCode Go 套餐",
-    "settings.providers": "已通过 OpenCode 登录：{providers}",
-    "settings.providersNone": "暂无",
-    "settings.providersHint": "使用 `opencode auth login` 登录更多提供商，然后刷新模型。",
     "settings.goKey": "OpenCode Go API 密钥",
     "settings.goKeySaved": "密钥已保存到 Windows 凭据管理器。",
     "settings.goKeyReplace": "替换密钥",
@@ -2857,11 +3056,40 @@ _CHINESE = {
     "settings.goKeySaveAccessible": "保存 OpenCode Go API 密钥",
     "settings.goKeyClearAccessible": "清除 OpenCode Go API 密钥",
     "settings.checkAgain": "重新检查",
+    "home.enginesReady": "GitHub 和你的引擎已就绪：{engines}。",
+    "home.engineNoModels": "没有模型。登录命令：{command}",
+    "settings.addModel.test": "测试",
+    "settings.addModel.name": "模型名称",
+    "settings.addModel.replies": "能回复",
+    "settings.addModel.reviewWrite": "审查模式拒绝了写入",
+    "settings.addModel.testedWith": "已用 {label} {version} 测试",
+    "settings.addModel.reviewOnly": "{label} 目前只能审查，因此不能加入“构建和修复”。",
+    "settings.addModel.add": "添加到“{list}”",
+    "settings.addModel.choose": "选择模型",
+    "settings.addModel.testing": "正在测试…",
+    "settings.addModel.instead": "改用于审查",
+    "settings.addModel.reviewTag": "仅审查",
+    "settings.addModel.testHint": "输入 {label} 使用的模型名称，再测试一次即可添加。",
+    "settings.addModel.empty": "OpenCode 还没有模型。请先登录，然后刷新模型。",
+    "settings.engines": "引擎",
+    "settings.enginesHint": (
+        "此电脑上的编程工具。每个工具使用自己的登录方式，GitKeeper 从不保存它们的密钥。"
+    ),
+    "settings.engineMissing": "未安装",
+    "settings.engineUpdate": "需要更新",
+    "settings.engineRepair": "需要修复",
+    "settings.engineSignedIn": "已登录 {providers} · {n} 个模型",
+    "settings.engineModels": "已安装 · {n} 个模型",
+    "settings.engineTestedOne": "已安装 · 1 个已测试模型",
+    "settings.engineTestedMany": "已安装 · {n} 个已测试模型",
+    "settings.engineHowInstall": "如何安装",
+    "settings.engineHowUpdate": "如何更新",
+    "settings.engineHowRepair": "如何修复",
     "settings.signIn": "登录",
     "settings.signOut": "退出登录",
     "settings.signOutTitle": "退出 GitHub CLI",
     "settings.signOutWarning": "要退出 GitHub CLI 吗？其他本地工具也将失去访问权限。",
-    "settings.configOwner": "配置的所有者：{owner}",
+    "settings.configOwner": "正在监听 @{owner} 的 PR",
     "settings.motion": "动效偏好",
     "settings.motionSystem": "跟随系统",
     "settings.motionReduced": "精简",
@@ -2873,8 +3101,6 @@ _CHINESE = {
     "settings.updateNow": "立即更新",
     "settings.openRelease": "打开发布页面",
     "settings.autopilot": "自动驾驶",
-    "settings.autopilotModels": "自动驾驶模型",
-    "settings.ladders": "模型梯队：{source}",
     "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新模型。",
     "settings.reviewModels": "审查",
     "settings.reviewModelsHint": "只读。审查模型从不改动代码。",
@@ -2882,7 +3108,7 @@ _CHINESE = {
     "settings.modelBack": "{time} 恢复",
     "settings.noReviewModels": "你的审查模型都不可用。请在下方选择模型。",
     "settings.noWorkerModels": "你的工作模型都不可用。请在下方选择模型。",
-    "settings.skippedModels": "已跳过，未登录：{models}",
+    "settings.skippedModels": "已跳过，不可用：{models}",
     "settings.notInPlan": "不在你的模型列表中",
     "settings.moveUpNamed": "上移 {name}",
     "settings.moveDownNamed": "下移 {name}",
@@ -2896,6 +3122,7 @@ _CHINESE = {
     "settings.unsavedMany": "{n} 项更改未保存",
     "settings.reset": "重置为配置文件",
     "reviews.autopilotState": "自动驾驶：{state}",
+    "reviews.building": "正在构建 #{n}",
     "reviews.stateOn": "开启",
     "reviews.statePaused": "已暂停",
     "reviews.resting": "休息中：{models}",
@@ -2973,9 +3200,7 @@ _CHINESE = {
     "blocked.ci_attempts_exhausted": (
         "3 次修复后 CI 仍然失败。请自行推送修复，或点击“重置”再试 3 次。"
     ),
-    "blocked.review_rounds_exhausted": (
-        "3 轮审查后仍需修改。请自行推送修复，或点击“重置”再试 3 轮。"
-    ),
+    "blocked.review_rounds_exhausted": "3 轮审查后仍需修改。点击“重置”再审查 3 轮。",
     "blocked.ci_infrastructure": "CI 在测试代码之前就中断了。请在 GitHub 上重新运行失败的任务。",
     "blocked.sha256_checkout": (
         "CI 无法检出此 SHA-256 仓库。请使用 actions/checkout v6.0.3 或更高版本。"
@@ -3026,6 +3251,7 @@ _CHINESE = {
     "setup.checks": '必需的检查（用逗号分隔，含逗号的名称写成 "a, b"）',
     "setup.noChecks": "无必需的检查（此仓库没有 CI）",
     "setup.checksRequired": ("请至少输入一个必需的检查，或勾选“无必需的检查”。"),
+    "setup.checksUnclosedQuote": "必需的检查以未闭合的引号开头。",
     "setup.save": "保存并重启",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
@@ -3121,6 +3347,8 @@ _CHINESE = {
     "builder.minutesAgo": "{n} 分钟前",
     "builder.stopped": "#{n} 的构建已停止",
     "builder.pickModels": "没有可用的构建模型。请在设置中选择。",
+    "builder.noModel": "没有可用的构建模型",
+    "builder.noModelLine": "请在设置中选择",
     "builder.resting": "模型将于 {time} 恢复",
     "builder.restingLine": "所有构建模型都在休息",
     "builder.waiting": "等待 #{n} · 所有任务都被阻塞",
@@ -3170,6 +3398,22 @@ _CHINESE = {
     "problem.crash.thread.step": "点击“开始”继续。如果再次停止，请打开日志查看原因。",
     "problem.ci.infra.title": "CI 因代码以外的原因失败",
     "problem.ci.infra.step": "打开 PR，在 GitHub 上重新运行失败的检查，然后点击“重置”。",
+    "problem.review.rounds.title": "3 轮审查后仍需修改",
+    "problem.review.rounds.step": (
+        "点击“重置”再审查 3 轮。如果你自行推送了修复，请在推送后点击“重置”。"
+    ),
+    "problem.fix.size.title": "修复太大，一个 PR 放不下",
+    "problem.fix.size.step": (
+        "请自行推送更小的修复。或者把部分工作移到第二个 issue，然后点击“重置”。"
+    ),
+    "problem.ci.attempts.title": "3 次修复后 CI 仍然失败",
+    "problem.ci.attempts.step": "请自行推送修复，或点击“重置”再试 3 次。",
+    "problem.ci.missing.title": "必需的检查从未运行",
+    "problem.ci.missing.step": "请将设置中必需检查的名称与 GitHub 工作流核对。更正后点击“重置”。",
+    "problem.ci.checkout.title": "CI 无法检出仓库",
+    "problem.ci.checkout.step": (
+        "请在工作流中使用 actions/checkout v6.0.3 或更高版本，并将该更改推送到 PR。"
+    ),
     "problem.github.auth.title": "GitHub 未接受你的登录",
     "problem.github.auth.step": "请重新登录 GitHub，然后点击“开始”。",
     "problem.github.unavailable.title": "无法连接 GitHub",

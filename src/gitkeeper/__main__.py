@@ -33,16 +33,16 @@ from gitkeeper.relay.config import (
     store_path,
 )
 from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
-from gitkeeper.relay.explain import classify, explain
+from gitkeeper.relay.explain import RELAY_BLOCKS, classify, explain
 from gitkeeper.relay.go_key import GoKey
-from gitkeeper.relay.opencode import allow_runs, interrupt_runs, stop_all
+from gitkeeper.relay.opencode import OpenCodeEngine, allow_runs, interrupt_runs, stop_all
 from gitkeeper.relay.poller import RelayPoller, ignored_line, merged_line, poll_error_line
 from gitkeeper.relay.queue_order import effective_order, merge
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import TasksUnavailable, all_candidates, pick_next, worker_prompt
-from gitkeeper.relay.token import connection_status, gh_token_provider
+from gitkeeper.relay.token import gh_token_provider, status_reader
 from gitkeeper.relay.update_check import UpdateChecker
 from gitkeeper.relay.usage import UsageProvider
 from gitkeeper.relay.workspace import Workspace
@@ -83,7 +83,8 @@ def _phase_status(record) -> str:
 def _step_problem(store: RelayStore, started: datetime) -> int:
     """The open problem that the autopilot's step left; 0 when it left none."""
     for problem in store.problems(limit=5):
-        if problem.source in ("autopilot", "fix", "review"):
+        # The watching loop saves a relay block, and it can be another PR's.
+        if problem.source in ("autopilot", "fix", "review") and problem.code not in RELAY_BLOCKS:
             return problem.id if datetime.fromisoformat(problem.last_at) >= started else 0
     return 0
 
@@ -142,6 +143,7 @@ class Composition:
     wake: threading.Event = field(default_factory=threading.Event, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     _posting: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _syncing: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _step_wanted: threading.Event = field(default_factory=threading.Event, repr=False)
     _stepper: threading.Thread | None = field(default=None, repr=False)
     autopilot_status: str = "autopilot off"
@@ -203,6 +205,20 @@ class Composition:
             _log.exception("Could not save why %s stopped", what)
         self._post(f"{what} stopped: {cause}.", problem_id)
 
+    def _report_merges(self, result) -> None:
+        """Post the merges a poll noticed, leaving the view models to the UI thread."""
+        for _, number in result.merged:
+            self._post(merged_line(number))
+        if result.merged:
+            QMetaObject.invokeMethod(
+                self.home, "reloadNextTask", Qt.ConnectionType.QueuedConnection
+            )
+
+    def _sync_blocks(self, store: RelayStore) -> None:
+        """Save why each pull request is blocked; both loops can block one."""
+        with self._syncing:
+            ProblemRecorder(store, self._text).sync_blocks()
+
     def _report_poll(self, recorder: ProblemRecorder, error: QueueError | None) -> None:
         problem_id = 0
         if error is None:
@@ -232,7 +248,10 @@ class Composition:
                 if self._stop.is_set():
                     break
                 result = self.poller.poll_once()
+                if result.changed:
+                    self._report_merges(result)
                 self._report_poll(recorder, result.error)
+                self._sync_blocks(worker_store)
                 owner = self._owner or self._config.owner
                 line, self._last_ignored = ignored_line(result.ignored, owner, self._last_ignored)
                 if line:
@@ -262,6 +281,7 @@ class Composition:
                 started = datetime.now(timezone.utc)
                 self.autopilot_status = autopilot.step(started)
                 self._post(self.autopilot_status, _step_problem(worker_store, started))
+                self._sync_blocks(worker_store)
                 self.refresh()
         finally:
             worker_store.close()
@@ -322,6 +342,7 @@ def _builder_starter(
                 Workspace(),
                 github,
                 config=config,
+                engine=OpenCodeEngine(),
                 now=datetime.now(timezone.utc),
                 progress=progress,
                 paused=lambda: ladder.is_paused(worker_store) or not runtime.is_set(),
@@ -358,6 +379,7 @@ def _autopilot_factory(
             Workspace(),
             github,
             config,
+            engine=OpenCodeEngine(),
             runtime=runtime,
             progress=progress,
             clock=lambda: datetime.now(timezone.utc),
@@ -418,6 +440,7 @@ def compose(
         resume_runtime=lambda: home.resume(),
         translator=translator,
         follow_account=True,
+        connection_check=status_reader(config, database),
         go_key=go_key,
     )
     settings.autopilot_changed.connect(reviews.setAutopilotOn)
@@ -443,7 +466,7 @@ def compose(
         autopilot_on=autopilot_on,
         start_runtime=start_runtime,
         stop_runtime=stop_runtime,
-        connection_check=connection_status,
+        connection_check=status_reader(config, database),
         quota_provider=UsageProvider(),
         quota_key=go_key.read,
         ladders=ladders,
@@ -458,6 +481,8 @@ def compose(
     reviews.problem_posted.connect(home.showProblem)
     reviews.refreshed.connect(home.refreshStore)
     settings.ladders_changed.connect(home.refreshStore)
+    settings.ladders_changed.connect(home.refreshConnections)
+    settings.ladders_changed.connect(settings.refreshConnections)
     home.snapshot_read.connect(settings.followSnapshot)
     home.nothing_runs.connect(reviews.autopilot_status_posted)
     home.account_seen.connect(settings.followAccount)
@@ -468,7 +493,7 @@ def compose(
         translator,
         actions={
             "start": lambda *_: home.start(),
-            "sign_in": lambda *_: home.openTerminal(),
+            "sign_in": lambda *_: home.signInToGithub(),
             "reset": reviews.reset,
         },
         reads_async=reviews_async,

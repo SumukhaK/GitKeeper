@@ -10,18 +10,21 @@ import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
 from gitkeeper.queue.errors import GitHubUnavailable, StaleHead
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
+from gitkeeper.relay.engine import Run
 from gitkeeper.relay.explain import CODES
 from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, RunUsage
-from gitkeeper.relay.prompts import autopilot_review_addendum
+from gitkeeper.relay.prompts import PROOF_REVIEW, autopilot_review_addendum
 from gitkeeper.relay.run_archive import archive_for
 from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
+from tests.relay.argv_engine import ArgvEngine, OtherEngine
 
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
@@ -76,6 +79,9 @@ class FakeGitHub:
     def get_commit_diff(self, repository, base_sha, head_sha):
         self.diffs.append((base_sha, head_sha))
         return "diff --git a/x b/x\n+x\n"
+
+    def read_file_at(self, repository, path, sha):
+        return "x\n"
 
     def get_pr_comments(self, repository, number):
         return ()
@@ -138,7 +144,7 @@ def run(env, runner, config=CONFIG, now=NOW):
         REPO,
         18,
         config=config,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=now,
         folder_root=env.root,
     )
@@ -178,7 +184,59 @@ def test_run_uses_read_only_agent_with_packet_and_addendum(env):
     assert packet.endswith("packet.md") and packet.startswith(folder)
     assert "Review it." in runner.files["packet.md"]
     assert autopilot_review_addendum() in argv
+    assert sum(part.count(PROOF_REVIEW) for part in argv) == 1
     assert argv.index(autopilot_review_addendum()) < argv.index("-f")
+
+
+def test_a_review_runs_on_any_engine_and_shows_its_steps(env, monkeypatch):
+    requests, steps = [], []
+    monkeypatch.setattr(live_steps, "step", lambda slot, text: steps.append((slot, text)))
+
+    class StepEngine:
+        name, label, extra_limit_patterns = "other", "Other", ()
+
+        def prepare(self, request):
+            pass
+
+        def run(self, request, on_step=None):
+            requests.append(request)
+            on_step("Reading")
+            assert "Review it." in (request.directory / "packet.md").read_text(encoding="utf-8")
+            return ok(APPROVE)
+
+    status = review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        engine=StepEngine(),
+        now=NOW,
+        folder_root=env.root,
+    )
+
+    assert status == "approved by claude-opus-5-5"
+    folder = requests[0].directory
+    assert requests == [
+        Run(
+            model=OPUS,
+            message=autopilot_review_addendum(),
+            directory=folder,
+            files=(str(folder / "packet.md"),),
+            read_only=True,
+            timeout_s=CONFIG.autopilot.review_timeout_s,
+            limit_patterns=CONFIG.autopilot.limit_patterns,
+        )
+    ]
+    assert steps == [("reviewer", "Reading")]
+
+
+def test_the_archive_keeps_the_command_of_a_review(env):
+    run(env, FakeRunner(ok(APPROVE)))
+
+    ((run_id, _reply),) = saved_runs(env.store)
+    argv = json.loads(archive_for(env.store).read(run_id, "meta.json"))["argv"]
+    assert argv[:2] == ["opencode", "run"] and argv[argv.index("-f") - 1] == "<prompt>"
 
 
 def test_opencode_json_denies_everything_but_read_glob_grep(env):
@@ -186,7 +244,20 @@ def test_opencode_json_denies_everything_but_read_glob_grep(env):
     run(env, runner)
     config = json.loads(runner.files["opencode.json"])
     permission = config["agent"]["gitkeeper-review"]["permission"]
-    for denied in ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory"):
+    assert list(permission) == [
+        "*",
+        "edit",
+        "bash",
+        "task",
+        "webfetch",
+        "websearch",
+        "skill",
+        "external_directory",
+        "read",
+        "glob",
+        "grep",
+    ]
+    for denied in list(permission)[:-3]:
         assert permission[denied] == "deny"
     for allowed in ("read", "glob", "grep"):
         assert permission[allowed] == "allow"
@@ -545,7 +616,7 @@ def test_a_review_limit_rests_until_the_reset_from_when_the_limit_hit(env):
         REPO,
         18,
         config=CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         folder_root=env.root,
         clock=lambda: current[0],
@@ -679,3 +750,141 @@ def test_a_good_review_closes_every_problem_of_its_pr_only(env):
 def test_all_review_models_reaching_a_limit_is_a_problem(env):
     run(env, FakeRunner(LIMIT, LIMIT))
     assert problems(env.store) == [("review.models_resting", "warning", 18, True)]
+
+
+def test_a_mixed_list_reviews_on_each_entrys_engine_and_rests_them_apart(env, monkeypatch):
+    sarvam_model = "sarvam-code:sarvam-105b"
+    sarvam = OtherEngine(LIMIT, ok(APPROVE)).register(monkeypatch)
+    mixed = replace(CONFIG.autopilot, review_models=(sarvam_model, OPUS))
+    config = replace(CONFIG, autopilot=mixed)
+    opencode = FakeRunner(LIMIT)
+
+    status = run(env, opencode, config)
+
+    assert "resting until" in status
+    argv = opencode.calls[0]
+    assert argv[argv.index("-m") + 1] == OPUS
+    assert set(env.store.resting_models(NOW)) == {sarvam_model, OPUS}
+    assert sarvam.requests[0].model == "sarvam-105b"
+    assert sarvam.requests[0].limit_patterns[-1] == "credits are used up"
+
+    later = NOW + timedelta(hours=2)
+    assert run(env, opencode, config, later) == "approved by sarvam-105b (Sarvam Code)"
+    assert env.github.comments[0].startswith(f"GitKeeper autopilot review · {sarvam_model} · ")
+    assert [row[3] for row in usage_rows(env.store)] == [sarvam_model, OPUS, sarvam_model]
+
+
+class FolderEngine:
+    """A fake engine that only touches the packet folder, then replies with a verdict."""
+
+    name, label, extra_limit_patterns = "folder", "Folder", ()
+
+    def __init__(self, *changes):
+        self.changes = changes
+
+    def prepare(self, request):
+        pass
+
+    def run(self, request, on_step=None):
+        for change in self.changes:
+            change(request.directory)
+        return ok(APPROVE)
+
+
+class ExplodingEngine:
+    """A fake engine that writes into the packet folder, then dies."""
+
+    name, label, extra_limit_patterns = "exploding", "Exploding", ()
+
+    def prepare(self, request):
+        pass
+
+    def run(self, request, on_step=None):
+        write_probe(request.directory)
+        raise RuntimeError("engine exploded")
+
+
+def write_probe(folder):
+    (folder / "probe.txt").write_text("surprise", encoding="utf-8")
+
+
+def change_packet(folder):
+    with (folder / "packet.md").open("a", encoding="utf-8") as packet:
+        packet.write("\nChanged by the reviewer.\n")
+
+
+def read_packet(folder):
+    return (folder / "packet.md").read_text(encoding="utf-8")
+
+
+def review_with(env, engine):
+    return review_once(
+        env.actions,
+        env.store,
+        REPO,
+        18,
+        config=CONFIG,
+        engine=engine,
+        now=NOW,
+        folder_root=env.root,
+    )
+
+
+def tamper_details(store):
+    with closing(sqlite3.connect(store.path)) as db:
+        rows = db.execute("SELECT detail FROM events WHERE kind = 'review_tampered' ORDER BY rowid")
+        return [detail for (detail,) in rows]
+
+
+def test_a_review_that_writes_a_file_is_thrown_away_and_records_review_tampered(env):
+    def writes_probe_then_approves(argv, *, timeout_s, limit_patterns, **kwargs):
+        folder = Path(argv[argv.index("--dir") + 1])
+        assert (folder / "opencode.json").is_file()
+        write_probe(folder)
+        return ok(APPROVE)
+
+    status = run(env, writes_probe_then_approves)
+
+    assert status == "review tampered: probe.txt"
+    assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
+    assert event_kinds(env.store) == ["review_tampered", "review_failed"]
+    assert tamper_details(env.store) == ["probe.txt"]
+    assert env.store.count_events(REPO, 18, "review_failed", HEAD) == 1
+
+
+def test_a_review_that_changes_the_packet_is_thrown_away_and_records_review_tampered(env):
+    status = review_with(env, FolderEngine(write_probe, change_packet))
+
+    assert status == "review tampered: packet.md, probe.txt"
+    assert env.github.comments == []
+    assert event_kinds(env.store) == ["review_tampered", "review_failed"]
+    assert tamper_details(env.store) == ["packet.md, probe.txt"]
+
+
+def test_a_review_that_writes_a_file_then_raises_still_records_review_tampered(env):
+    with pytest.raises(RuntimeError, match="engine exploded"):
+        review_with(env, ExplodingEngine())
+
+    assert env.github.comments == []
+    assert tamper_details(env.store) == ["probe.txt"]
+    assert event_kinds(env.store) == ["review_tampered", "review_failed"]
+    assert env.store.count_events(REPO, 18, "review_failed", HEAD) == 1
+    assert env.store.get(REPO, 18).phase is Phase.review_needed
+
+
+def test_a_review_that_only_reads_the_packet_is_still_submitted(env):
+    status = review_with(env, FolderEngine(read_packet))
+
+    assert status == "approved by claude-opus-5-5"
+    assert env.github.comments == [f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n{APPROVE}"]
+    assert event_kinds(env.store) == []
+
+
+def test_tampered_reviews_count_towards_the_failure_cap(env):
+    for _ in range(2):
+        assert review_with(env, FolderEngine(write_probe)) == "review tampered: probe.txt"
+
+    assert review_with(env, FolderEngine(write_probe)) == "blocked: review_failing (probe.txt)"
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "review_failing")

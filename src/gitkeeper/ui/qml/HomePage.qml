@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "settings"
 
 Flickable {
     id: root
@@ -19,9 +20,9 @@ Flickable {
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property string mood: {
-        var moods = [builder.mood, reviewer.mood]
+        var moods = [builder.mood, reviewer.mood, homeViewModel?.headlineMood]
         if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
-        return ["working", "problem", "needsYou", "waiting"].find(mood => moods.includes(mood)) ?? "none"
+        return ["working", "problem", "needsYou", "ready", "waiting"].find(mood => moods.includes(mood)) ?? "none"
     }
     readonly property var t: i18n.strings
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
@@ -118,10 +119,9 @@ Flickable {
                     z: 2
                     x: 100
                     width: Math.min(statusStage.width - x, homeStatus.width + 36)
-                    height: 48
+                    height: statusStage.height
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.canvas
-                    radius: theme.radiusSmall
                 }
 
                 Row {
@@ -217,7 +217,7 @@ Flickable {
                 property string accessibleLabel: t["home.signInCommands"]
                 Accessible.name: accessibleLabel
                 readOnly: true; text: root.homeViewModel ? root.homeViewModel.authCommands : ""
-                Layout.fillWidth: true; Layout.preferredHeight: 64
+                Layout.fillWidth: true; Layout.preferredHeight: Math.max(64, implicitHeight)
                 color: theme.text; font.family: theme.mono; font.pixelSize: 12
                 background: Rectangle { color: theme.inset; radius: theme.radiusSmall }
             }
@@ -227,14 +227,13 @@ Flickable {
                 onClicked: root.homeViewModel.openTerminal()
             }
             Label { text: t["home.thirdRetry"]; color: theme.muted; font.pixelSize: 12 }
-            TextField {
+            GkField {
                 id: retryCommand
                 objectName: "homeRetryCommandInput"
                 property string accessibleLabel: t["home.thirdRetry"]
                 Accessible.name: accessibleLabel
-                Layout.fillWidth: true; placeholderText: "gh auth login"
-                color: theme.text; placeholderTextColor: theme.dim
-                font.family: theme.mono; font.pixelSize: 12
+                placeholderText: "gh auth login"
+                font.family: theme.mono
             }
             GkButton {
                 objectName: "homeRetryAuth"; text: t["home.runRetry"]; tone: "primary"

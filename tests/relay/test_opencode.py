@@ -1,3 +1,4 @@
+import ast
 import io
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import gitkeeper
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.opencode import (
     RunResult,
@@ -18,6 +20,7 @@ from gitkeeper.relay.opencode import (
     build_argv,
     interrupt_runs,
     parse_events,
+    review_agent_config,
     run_opencode,
     run_process,
     stop_all,
@@ -57,7 +60,7 @@ def _fake_process(pid, wait, stdout=""):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
     process.returncode = 0
-    process.stderr = io.StringIO()
+    process.stdin, process.stderr = io.StringIO(), io.StringIO()
     process.stdout = io.StringIO(stdout)
     process.wait = wait
     return process
@@ -659,6 +662,54 @@ def test_a_usage_limit_ends_the_run_at_once():
     )
 
 
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_run_process_stops_on_the_rule_it_is_given_and_only_then():
+    argv = _prints("one\nplease stop", then="import time; time.sleep(4); print('ended')")
+
+    stopped = run_process(argv, timeout=30, stop_when=lambda line: "please stop" in line)
+    left_alone = run_process(_prints(_GO_LIMIT, then="print('ended')"), timeout=30)
+
+    assert "please stop" in stopped.stderr and "ended" not in stopped.stdout
+    assert left_alone.stdout == "ended\n"
+
+
+def test_run_process_sends_the_input_and_closes_stdin():
+    prompt = "Line one\n\u201cLine two\u201d\n" * 20_000
+    code = (
+        "import sys; text = sys.stdin.buffer.read().decode('utf-8'); "
+        "print(text.count('\\n'), text.count('\\u201c'))"
+    )
+
+    result = run_process([sys.executable, "-c", code], timeout=30, input=prompt)
+
+    assert result.stdout.split() == ["40000", "20000"]
+
+
+def test_a_command_that_ignores_its_input_still_gives_its_result():
+    result = run_process([sys.executable, "-c", "print('done')"], timeout=30, input="x" * 500_000)
+
+    assert (result.returncode, result.stdout) == (0, "done\n")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="stopping a run uses taskkill")
+def test_a_command_that_never_reads_its_input_still_times_out():
+    argv = [sys.executable, "-c", "import time; time.sleep(60)"]
+    started = time.monotonic()
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process(argv, timeout=2, input="x" * 500_000)
+
+    assert time.monotonic() - started < 20
+
+
+def test_the_run_types_live_in_the_engine_module():
+    from gitkeeper.relay import engine, opencode
+
+    assert opencode.RunResult is engine.RunResult and opencode.RunUsage is engine.RunUsage
+    run = engine.Run(model="p/m", message="Hi", directory=Path("work"))
+    assert (run.files, run.read_only, run.timeout_s, run.limit_patterns) == ((), False, 900, ())
+
+
 def test_log_lines_and_the_title_models_errors_are_not_the_runs_error():
     reply = json.dumps({"type": "text", "part": {"text": "done"}})
     argv = _prints(f"{_INFO}\n{_TITLE_LIMIT}", then=f"print({reply!r})")
@@ -786,3 +837,123 @@ def test_a_timed_out_run_keeps_what_it_printed_before_it_was_killed(monkeypatch)
     result = run_opencode(["opencode", "run"], timeout_s=5)
     assert result == RunResult("", "other", "timeout")
     assert (result.stdout, result.stderr) == ("half an answer\n", "slow model\n")
+
+
+def _engine_run(monkeypatch, **request):
+    """Run the engine with a fake OpenCode; return its result, the argv and the other options."""
+    from gitkeeper.relay import opencode
+    from gitkeeper.relay.engine import Run
+
+    calls = []
+
+    def fake(argv, **options):
+        calls.append((argv, options))
+        options["on_step"]("Thinking")
+        return RunResult("done", "none", "")
+
+    monkeypatch.setattr(opencode, "run_opencode", fake)
+    steps = []
+    result = opencode.OpenCodeEngine().run(Run(model="p/m", message="Hi", **request), steps.append)
+    assert steps == ["Thinking"]
+    ((argv, options),) = calls
+    assert result == RunResult("done", "none", "") and result.argv == tuple(argv)
+    return argv, options
+
+
+def test_the_review_permission_table_denies_all_before_allowing_only_reads():
+    permission = review_agent_config()["agent"]["gitkeeper-review"]["permission"]
+    assert list(permission.items()) == [
+        ("*", "deny"),
+        ("edit", "deny"),
+        ("bash", "deny"),
+        ("task", "deny"),
+        ("webfetch", "deny"),
+        ("websearch", "deny"),
+        ("skill", "deny"),
+        ("external_directory", "deny"),
+        ("read", "allow"),
+        ("glob", "allow"),
+        ("grep", "allow"),
+    ]
+
+
+def test_the_engine_reviews_with_todays_command_and_read_only_agent(monkeypatch, tmp_path):
+    packet = str(tmp_path / "packet.md")
+
+    argv, options = _engine_run(
+        monkeypatch,
+        directory=tmp_path,
+        files=(packet,),
+        read_only=True,
+        timeout_s=7,
+        limit_patterns=("429",),
+    )
+
+    start = ["opencode", "run", "-m", "p/m", "--format", "json", "--pure", "--print-logs"]
+    agent = ["--agent", "gitkeeper-review"]
+    assert argv == [*start, "--dir", str(tmp_path), *agent, "Hi", "-f", packet]
+    assert (options["timeout_s"], options["limit_patterns"]) == (7, ("429",))
+    assert json.loads((tmp_path / "opencode.json").read_text(encoding="utf-8")) == {
+        "$schema": "https://opencode.ai/config.json",
+        "agent": {
+            "gitkeeper-review": {
+                "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
+                "mode": "primary",
+                "permission": {
+                    "*": "deny",
+                    "edit": "deny",
+                    "bash": "deny",
+                    "task": "deny",
+                    "webfetch": "deny",
+                    "websearch": "deny",
+                    "skill": "deny",
+                    "external_directory": "deny",
+                    "read": "allow",
+                    "glob": "allow",
+                    "grep": "allow",
+                },
+            }
+        },
+    }
+
+
+def test_the_engine_works_with_todays_command_and_writes_no_agent(monkeypatch, tmp_path):
+    argv, _options = _engine_run(monkeypatch, directory=tmp_path)
+
+    start = ["opencode", "run", "-m", "p/m", "--format", "json", "--pure", "--print-logs"]
+    assert argv == [*start, "--dir", str(tmp_path), "--auto", "Hi"]
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(("installed", "problem"), [("1.19.6", ""), ("2.0.0", "found 2.0.0")])
+def test_the_engine_says_why_the_installed_opencode_cannot_run(monkeypatch, installed, problem):
+    from gitkeeper.relay import opencode
+
+    monkeypatch.setattr(opencode, "run_process", FakeRun(result=completed(installed)))
+    engine = opencode.OpenCodeEngine()
+
+    assert (engine.name, engine.label) == ("opencode", "OpenCode")
+    error = engine.version_error()
+    assert problem in error and bool(error) == bool(problem)
+
+
+def test_only_the_opencode_module_starts_opencode():
+    source = Path(gitkeeper.__file__).parent
+    users = {
+        path.name
+        for path in source.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        for name in ("id", "attr", "name")
+        if getattr(node, name, None) in ("build_argv", "run_opencode")
+    }
+    assert users == {"opencode.py"}
+
+
+def test_a_run_passes_its_environment_on_and_never_shows_it(monkeypatch, tmp_path):
+    from gitkeeper.relay.engine import Run
+
+    env = {"GH_TOKEN": "secret"}
+    _argv, options = _engine_run(monkeypatch, directory=tmp_path, env=env)
+
+    assert options["env"] == env
+    assert "secret" not in repr(Run("p/m", "Hi", tmp_path, env=env))

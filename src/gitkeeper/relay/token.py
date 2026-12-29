@@ -1,10 +1,14 @@
 """Acquire GitHub identity and tokens from the local GitHub CLI."""
 
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from contextlib import closing
+from pathlib import Path
 
-from gitkeeper.queue.errors import GitHubAuthorizationError, QueueError
-from gitkeeper.relay import model_catalog
+from gitkeeper.queue.errors import GitHubAuthorizationError, GitHubUnavailable, QueueError
+from gitkeeper.relay import engines, ladder, model_catalog
+from gitkeeper.relay.config import Config
+from gitkeeper.relay.store import RelayStore
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -17,6 +21,8 @@ def gh_token_provider(
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> Callable[[], str]:
     def token() -> str:
+        failure = GitHubAuthorizationError("no token")
+        completed = None
         try:
             completed = run(
                 ["gh", "auth", "token"],
@@ -27,10 +33,14 @@ def gh_token_provider(
                 timeout=10,
                 creationflags=_NO_WINDOW,
             )
-        except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            completed = None
+        except FileNotFoundError:
+            failure = GitHubAuthorizationError("gh not found")
+        except subprocess.CalledProcessError:
+            failure = GitHubAuthorizationError("gh failed")
+        except subprocess.TimeoutExpired:
+            failure = GitHubUnavailable("gh timed out")
         if completed is None or not completed.stdout.strip():
-            raise GitHubAuthorizationError()
+            raise failure
         return completed.stdout.strip()
 
     return token
@@ -66,14 +76,17 @@ def gh_sign_out(run: Callable[..., subprocess.CompletedProcess[str]] = subproces
         raise GitHubAuthorizationError()
 
 
-def connection_status(*, account=None, catalog=None) -> dict[str, str]:
-    """One refresh of the CLI account and OpenCode state, with injected runners."""
+def connection_status(
+    *, account=None, catalog=None, used: Sequence[str] = ("opencode",)
+) -> dict[str, object]:
+    """One refresh of the CLI account and the used engines, with injected runners."""
     status = {
         "github": "not signed in",
         "account": "",
         "github_error": "",
-        "opencode": "not signed in",
+        "opencode": "",
         "opencode_error": "",
+        "engines": [_engine_status(name) for name in used],
     }
     try:
         login = (account or gh_account)()
@@ -83,6 +96,9 @@ def connection_status(*, account=None, catalog=None) -> dict[str, str]:
         status["github_error"] = "GitHub token is missing or expired."
     else:
         status["github"], status["account"] = "signed in", login
+    if "opencode" not in used:
+        return status
+    status["opencode"] = "not signed in"
     try:
         result = (catalog or model_catalog.list_models)()
     except FileNotFoundError:
@@ -93,3 +109,30 @@ def connection_status(*, account=None, catalog=None) -> dict[str, str]:
         status["opencode_error"] = result.error
         status["opencode"] = "signed in" if not result.error and result.models else "not signed in"
     return status
+
+
+def _engine_status(name: str) -> dict[str, object]:
+    engine = engines.REGISTRY[name]()
+    found = engine.detect()
+    return {
+        "name": name,
+        "label": engine.label,
+        "installed": found.installed,
+        "version": found.version,
+        "state": found.state,
+        "error": found.error,
+        "login_hint": engine.login_hint,
+    }
+
+
+def status_reader(config: Config, database: Path) -> Callable[[], dict[str, object]]:
+    """Reads the status of the engines in today's model lists; call it off the UI thread."""
+
+    def read() -> dict[str, object]:
+        with closing(RelayStore(database)) as store:
+            used = engines.used(
+                ladder.review_models(config, store), ladder.worker_models(config, store)
+            )
+        return connection_status(used=used)
+
+    return read

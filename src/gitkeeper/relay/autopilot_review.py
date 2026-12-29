@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,7 +13,9 @@ from tempfile import TemporaryDirectory
 from gitkeeper.relay import ladder, live_steps
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.opencode import INTERRUPTED, RunResult, build_argv, run_opencode
+from gitkeeper.relay.engine import Engine, Run, RunResult
+from gitkeeper.relay.engines import engine_for
+from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.verdict import (
@@ -23,25 +25,28 @@ from gitkeeper.relay.verdict import (
 )
 from gitkeeper.relay.worker import error_line
 
-AGENT = "gitkeeper-review"
 MAX_FAILURES = 3
-_DENY = ("edit", "bash", "task", "webfetch", "websearch", "skill", "external_directory")
-_ALLOW = ("read", "glob", "grep")
 
 
-def review_agent_config() -> dict:
-    permission = dict.fromkeys(_DENY, "deny")
-    permission.update(dict.fromkeys(_ALLOW, "allow"))
-    return {
-        "$schema": "https://opencode.ai/config.json",
-        "agent": {
-            AGENT: {
-                "description": "GitKeeper autopilot reviewer: reads the packet, changes nothing.",
-                "mode": "primary",
-                "permission": permission,
-            }
-        },
-    }
+def _fingerprint(folder: Path) -> dict[str, tuple[int, str]]:
+    """Relative path, size and SHA-256 of every file in the packet folder."""
+    files = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file():
+            data = path.read_bytes()
+            files[path.relative_to(folder).as_posix()] = (
+                len(data),
+                hashlib.sha256(data).hexdigest(),
+            )
+    return files
+
+
+def _changed_paths(
+    before: dict[str, tuple[int, str]], after: dict[str, tuple[int, str]]
+) -> tuple[str, ...]:
+    return tuple(
+        sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+    )
 
 
 def review_once(
@@ -51,7 +56,7 @@ def review_once(
     number: int,
     *,
     config: Config,
-    runner: Callable[..., RunResult] = run_opencode,
+    engine: Engine | None = None,
     now: datetime,
     folder_root: Path,
     progress: Callable[[str], None] | None = None,
@@ -85,7 +90,7 @@ def review_once(
     folder_root.mkdir(parents=True, exist_ok=True)
     prefix = f"{repository.replace('/', '__')}__pr{number}__"
     with TemporaryDirectory(prefix=prefix, dir=folder_root, ignore_cleanup_errors=True) as folder:
-        argv_for = _prepare(Path(folder), packet)
+        (Path(folder) / "packet.md").write_text(packet, encoding="utf-8")
         try:
             review = _Review(
                 actions=actions,
@@ -94,8 +99,8 @@ def review_once(
                 number=number,
                 head_sha=head_sha,
                 expected=actions.expected_asks(repository, number),
-                argv_for=argv_for,
-                runner=runner,
+                folder=Path(folder),
+                engine=engine or OpenCodeEngine(),
                 autopilot=config.autopilot,
                 notify=progress or (lambda _: None),
                 give_back=give_back,
@@ -109,26 +114,6 @@ def review_once(
             raise
         finally:
             live_steps.end("reviewer")
-
-
-def _prepare(folder: Path, packet_text: str) -> Callable[..., list[str]]:
-    """Write the packet and the read-only agent; return how to run a model on them."""
-    packet = folder / "packet.md"
-    packet.write_text(packet_text, encoding="utf-8")
-    (folder / "opencode.json").write_text(
-        json.dumps(review_agent_config(), indent=2), encoding="utf-8"
-    )
-
-    def argv_for(model: str, message: str | None = None) -> list[str]:
-        return build_argv(
-            model,
-            autopilot_review_addendum() if message is None else message,
-            directory=str(folder),
-            files=(str(packet),),
-            agent=AGENT,
-        )
-
-    return argv_for
 
 
 @dataclass(frozen=True)
@@ -171,8 +156,8 @@ class _Review:
     number: int
     head_sha: str
     expected: tuple[int, ...]
-    argv_for: Callable[..., list[str]]
-    runner: Callable[..., RunResult]
+    folder: Path
+    engine: Engine
     autopilot: AutopilotConfig
     notify: Callable[[str], None]
     give_back: Callable[..., bool]
@@ -180,19 +165,36 @@ class _Review:
     report: Callable[..., int]
     settle: Callable[[], None]
 
-    def _call(self, model: str, argv: list[str]) -> _CallOutcome:
+    def _call(self, model: str, message: str) -> _CallOutcome:
         record = self.store.get(self.repository, self.number)
         repo, num = self.repository, self.number
         live_steps.begin_run("reviewer", "review", model, repo, num, record.title)
         started = self.tick()
-        result = self.runner(
-            argv,
+        engine, engine_model = engine_for(model, self.engine)
+        request = Run(
+            model=engine_model,
+            message=message,
+            directory=self.folder,
+            files=(str(self.folder / "packet.md"),),
+            read_only=True,
             timeout_s=self.autopilot.review_timeout_s,
-            limit_patterns=self.autopilot.limit_patterns,
-            on_step=lambda text: live_steps.step("reviewer", text),
+            limit_patterns=(*self.autopilot.limit_patterns, *engine.extra_limit_patterns),
         )
-        at = self.tick()
-        record_run(self.store, "review", repo, num, model, argv, result, started, at)
+        engine.prepare(request)
+        before = _fingerprint(self.folder)
+        try:
+            result = engine.run(request, lambda text: live_steps.step("reviewer", text))
+        finally:
+            at = self.tick()
+            changed = _changed_paths(before, _fingerprint(self.folder))
+            paths = ", ".join(changed)
+            if changed:
+                self.store.record_event(repo, num, "review_tampered", paths, at=at)
+        record_run(self.store, "review", repo, num, model, result.argv, result, started, at)
+        if changed:
+            if self.give_back(f"{ladder.short_name(model)} tampered", paths):
+                return _CallOutcome(status=f"blocked: review_failing ({paths})")
+            return _CallOutcome(status=f"review tampered: {paths}")
         if result.error_kind == INTERRUPTED:
             self.actions.review_failed(self.repository, self.number, "stopped by the owner")
             return _CallOutcome(status="review stopped")
@@ -226,7 +228,7 @@ class _Review:
         return f"{outcome} by {ladder.short_name(model)}"
 
     def _follow_up_asks(self, model: str, reply: str) -> tuple[str | None, str | None]:
-        outcome = self._call(model, self.argv_for(model, _asks_follow_up(self.expected, reply)))
+        outcome = self._call(model, _asks_follow_up(self.expected, reply))
         if outcome.result is None:
             return outcome.status, outcome.limit
         try:
@@ -248,7 +250,7 @@ class _Review:
 
     def _attempt(self, model: str) -> tuple[str | None, str | None]:
         """(status, limit reason); both None when the reply can't be read."""
-        outcome = self._call(model, self.argv_for(model))
+        outcome = self._call(model, autopilot_review_addendum())
         if outcome.result is None:
             return outcome.status, outcome.limit
         reply = outcome.result.text

@@ -364,7 +364,7 @@ stale|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 revi
 No sign of life for 5 min|3:10|problem||
 idle|idle|step-5||||0|No open PRs|Reviews start when CI passes||none||
 ready|ready|step-5||GK|GitKeeper|606|#606 is ready to merge|\
-Clearer headline on Home · approved in round 1||needsYou|Review and merge|
+Clearer headline on Home · approved in round 1||ready|Review and merge|
 out of rounds|blocked|step-5||GK|GitKeeper|309|#309 is blocked|\
 Open point after 3 review rounds||problem||Why?
 blocked|blocked|step-5||GK|GitKeeper|309|#309 is blocked|\
@@ -462,7 +462,7 @@ def test_a_stopped_build_offers_the_details_of_its_problem(card):
     home = card(failure=FAILURE, next_task=task(), prompt="prompt")
     assert home.builderCard["secondary"] == ""
 
-    home._store.open_problems = [SimpleNamespace(id=5, source="build")]
+    home._store.open_problems = [SimpleNamespace(id=5, source="build", code="")]
     home.refreshStore()
 
     shown = home.builderCard

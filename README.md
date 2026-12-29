@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.1.9" src="https://img.shields.io/badge/release-v0.1.9-orange">
+  <img alt="release: v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -33,60 +33,71 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@87000bc627cc2a401c73701b7b305c76f363a27b/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 124-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@87000bc627cc2a401c73701b7b305c76f363a27b/docs/demo-video/demo.mp4)** (v0.1.9, December 2026), narrated
+**▶ [Watch the 119-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)** (v0.2.0, December 2026), narrated
 and captioned. The real app with sample data, showing what is new:
-- first-run setup, and the new look of Home;
-- a task dragged to the top of the Queue, and what you agree to before a build;
-- Reviews in four groups, with the step of every pull request;
-- a notification that a pull request is ready, and the merge that only you click;
-- **Details** on a stopped build, Settings in five sections, and one window however often you start GitKeeper.
+- the Engines card in Settings, with Sarvam Code beside OpenCode;
+- a Sarvam Code model that is tested and then added to the Review list;
+- one engine that builds while the other one reviews;
+- the new rule "Prove it works", when a review asks for missing proof;
+- Home naming a failed build, **Why?** with **Reset** on a blocked pull request, and the merge that only you click.
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.1.9
+## What's new in v0.2.0
 
-**GitKeeper tells you when it needs you**
-- **Windows notifications:** a pull request is ready to merge or blocked, a build stopped, or every model is at
-  its limit. A click opens the page it is about. Nothing pops up for the page you are looking at.
-- **Settings → Notifications** turns them off, with a separate switch for the limits.
+**Other AI tools beside OpenCode**
+- **Every model runs on its own tool**, called an engine. OpenCode stays the default, and **Sarvam Code** is the
+  first new one. It reviews for now; it can't build or fix yet.
+- **Reviews can run on Sarvam Code alone.** GitKeeper still needs OpenCode installed and signed in, because the
+  Build and fix list needs at least one model, and only OpenCode can build and fix.
+- **Home and Settings name the engines your two lists use** in their messages and sign-in commands.
+- **When a review model reaches its limit, the next one can be on another engine**, so one used-up plan no longer
+  stops every review.
 
-**Reviews show whose turn it is**
-- **Four groups:** Needs you, On its way, In progress and Finished today, with one row for each pull request.
-- **Every row shows its step**, from Build and CI to Review and Merge, and says in a few words what it waits for.
-- The buttons for working by hand are under **More**.
+**Set it up in Settings → Models**
+- **The Engines card** shows whether each tool is installed, the providers OpenCode is signed in to and the number
+  of models. OpenCode has **How to install** there, and Sarvam Code has its own **Sign in**.
+- **Add model** takes a model from OpenCode's list, or a name you type for another engine. **Test** asks the model
+  for a reply first, and for a reviewer checks that it can't write a file.
+- The model lists show the engine of each model, and say so when one can't run. Two models with the same name also
+  show their provider.
 
-**A calmer look**
-- **The top of Home is one line:** what is happening, and one button. The title, tabs, account and Autopilot
-  switch share one quiet row above it.
-- **Red, amber and green mean something:** a card gets a colour only when it works, waits or needs you.
-- **Before a build or a merge you see what you agree to:** the task, models, branch and result, or the target
-  branch, approval and checks.
-- **The kitsune is the app icon** in the taskbar, the tray and the window.
+**Home and Reviews say what is really going on**
+- **A build that failed, or GitHub that can't be reached**, is Home's headline now. It used to say "nothing to do".
+- **A blocked pull request says why**: the review or fix limit, or a check that never ran. **Why?** opens the reason
+  with the next step.
+- **Every popup and menu has one look**, and the Autopilot switch stays readable in Windows light mode.
 
-**Settings in five sections**
-- Models, Repositories, Notifications, General and Diagnostics. Both model lists stand side by side, and a bar
-  names the changes you haven't saved. Each repository has one row.
-- A check name with a comma in it, such as a matrix job, stays in one piece when you put it in double quotes.
+**Safer and better reviews**
+- **Prove it works:** every build, fix and review must show that the real thing works, with the command and its
+  output, and name what it couldn't prove. A build without proof no longer passes the proof check.
+- **A review that changed a file is thrown away**, whichever engine ran it, and the next model takes over.
+- The reviewer gets the changed files in full, not only the changed lines, and none of the extra tools you
+  connected to OpenCode.
+- A waiting fix starts while every review model rests, and a fix that only changes the pull request's
+  description is reviewed too.
 
 **Fixes**
-- Starting GitKeeper again shows the open window instead of a second copy.
-- The Queue page shows its tasks sooner, and scrolls when you drag a task near an edge.
-- Details names only the models of the try that failed, and says in words why a pull request is blocked.
-- A build that ends without a change says so on Home.
-- A missing model is no longer called "limit reached", and Home doesn't offer a build when no build model is set.
-- Home's headline follows the language you chose, and switches that are off look off.
-- If cgrep is installed, GitKeeper prepares its index before a worker starts.
+- A pull request that is ready to merge is green.
+- An old failed check no longer keeps a green pull request blocked.
+- A review that starts or ends while GitKeeper reads GitHub is no longer lost.
+- Windows notifications are headed "GitKeeper", Reviews says when a build runs, and Activity says when a pull request
+  was merged on GitHub.
+- Settings refuses a check name with an unclosed quote instead of saving it.
+- The note under Usage is no longer cut off, and a used-up GitHub limit or a slow answer isn't called a sign-in
+  problem any more.
+- **Sign in** works without Windows Terminal and where PowerShell blocks scripts, and leaves out GitHub when you are
+  already signed in to it.
 
-> **Updating from v0.1.8:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
-> folder. The database format didn't change.
+> **Updating from v0.1.9:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
+> folder. The database format didn't change, and your model lists stay as they are.
 
 ## Release plan
 
 | Version | Planned features |
 | --- | --- |
-| **v0.2.0** | Other AI tools beside OpenCode, starting with Sarvam Code, with a choice of tool for each model. GitKeeper can then run without OpenCode. |
 | **v0.2.1** | A new kitsune that walks around Home, climbs the text and has a few surprises. |
 | **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |
 
@@ -97,13 +108,92 @@ The plan can change. The issues behind each version are in the
 
 The first launch opens a setup screen for your GitHub owner, first repository and required
 checks. It writes `config.toml`; restart GitKeeper after saving. Settings → **Repositories**
-adds or removes watched projects, and Settings → **Models** shows GitHub CLI and OpenCode
-sign-in status with a **Sign in** action for Windows Terminal.
+adds or removes watched projects, and Settings → **Models** shows whether GitHub CLI and OpenCode
+are signed in. **Sign in** opens Windows Terminal, or PowerShell where that isn't installed, and
+asks for GitHub only when you aren't signed in to it.
+OpenCode is listed only when one of your models runs on it.
 
 **Home** is the landing tab. The nine-tailed kitsune follows the current stage, the Builder and Reviewer
 cards show the work in progress, the activity log shows what GitKeeper is doing, and Start/Stop
 control the runtime without a restart. Start checks authentication first; Stop ends the running
 model and starts nothing new. The Reviews tab keeps the per-PR detail.
+
+## Choose your models
+
+GitKeeper has no models of its own. It starts a coding tool on your PC, an **engine**, and that tool uses the
+accounts you signed in to. Settings → **Models** has two lists, **Build and fix** and **Review**. GitKeeper starts at
+the top of a list, and the next model takes over when one reaches its limit.
+
+The lists GitKeeper starts with are for the OpenCode Go plan. With any other account, replace those models before
+you press **Start**.
+
+### Path A: OpenCode (the default)
+
+1. Install [OpenCode 1.x](https://opencode.ai/v1/docs/) with `npm install -g opencode-ai@1`. GitKeeper doesn't work
+   with OpenCode 2 yet, so `opencode --version` must show a version that starts with 1.
+2. Run `opencode auth login` and pick your provider: Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
+   OpenCode Go or any other it offers. Run it again for a second provider.
+3. In Settings → **Models**, press **Refresh models**. The models of every provider you signed in to appear.
+4. Press **Add model** in each list, **Remove** the models you can't use, put the rest in order with ↑ and ↓, and
+   press **Save**.
+
+**Local models** (Ollama, LM Studio, llama.cpp) work through an OpenCode
+[custom provider](https://opencode.ai/v1/docs/providers/). A model that builds or fixes must be reliable at calling
+tools, because it edits files and runs commands. Many small local models aren't; try one on a small task first.
+
+**Sarvam's API** works the same way:
+
+1. Run `opencode auth login`, choose **Other**, enter `sarvam` as the provider ID and paste your Sarvam API key.
+   The key goes into OpenCode only, never into GitKeeper.
+2. Add the provider to OpenCode's own config, `~/.config/opencode/opencode.json`:
+
+   ```json
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "provider": {
+       "sarvam": {
+         "npm": "@ai-sdk/openai-compatible",
+         "name": "Sarvam",
+         "options": { "baseURL": "https://api.sarvam.ai/v2" },
+         "models": { "sarvam-105b": { "name": "Sarvam 105B" } }
+       }
+     }
+   }
+   ```
+
+3. Press **Refresh models** in Settings and add `sarvam/sarvam-105b`.
+
+### Path B: another engine, Sarvam Code
+
+Sarvam Code is Sarvam's own coding tool. It can only **review** for now, so Settings doesn't let you add it to
+**Build and fix**. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+You still need OpenCode from Path A, for the **Build and fix** list.
+
+1. Install Sarvam Code 0.69.1 or later inside Ubuntu.
+2. In Settings → **Models**, press **Check again** in the **Engines** card. Sarvam Code should say that it's
+   installed. Press **Sign in** in its row, or run `sarvam-code login` in Ubuntu yourself.
+3. In the **Review** list, press **Add model**, choose **Sarvam Code** and type the model's name.
+   With a wrong name, **Test** fails and shows the names that Sarvam Code offers.
+4. Press **Test**. GitKeeper asks the model for a short reply and checks that it can't write a file. Then add it to
+   the Review list and press **Save**.
+
+A review needs 600 MB of free memory inside WSL. With less, GitKeeper goes on to the next model.
+
+Codex CLI, Claude Code and Gemini CLI are planned as engines for later.
+
+### What GitKeeper keeps, and what it never does
+
+- **It stores no provider keys.** Every engine uses its own sign-in. The one key you can save is the optional
+  OpenCode Go key, which shows that plan's limits on Home. It lives in Windows Credential Manager.
+- **A reviewer changes no files.** Each engine runs reviews read-only, and GitKeeper checks it: it compares
+  the review folder before and after, and throws the review away if a file changed.
+- **It never merges.** Only you do.
+
+### What the usage card on Home means
+
+The **Usage** card counts only runs that GitKeeper started, per model. Tokens are what the engine reported. The cost
+is the engine's own estimate, not a bill, and it can be $0 on a subscription. It says `n/a` when an engine reports
+no cost, as Sarvam Code does: Sarvam's Indus credits are counted in your Sarvam account.
 
 ## Languages
 

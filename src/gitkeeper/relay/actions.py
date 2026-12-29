@@ -10,11 +10,13 @@ from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt, is_runner_notice
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.packet import (
+    GIT_QUOTED,
     EarlierReview,
     FixChanges,
     PacketIssue,
     PacketPr,
     build_review_packet,
+    changed_file_paths,
     earlier_asks,
 )
 from gitkeeper.relay.prompts import CiFailure, changes_prompt, ci_fix_prompt
@@ -135,14 +137,25 @@ class RelayActions:
             results = checks.results
         issue = self.github.get_issue(repository, pr.linked_issue) if pr.linked_issue else None
         earlier_reviews = self._earlier_reviews(repository, pr_number)
+        diff = self.github.get_commit_diff(repository, pr.base_sha, head_sha)
+        changed_files = tuple(
+            (
+                path,
+                None
+                if path.startswith(GIT_QUOTED)
+                else self.github.read_file_at(repository, path, head_sha),
+            )
+            for path in changed_file_paths(diff)
+        )
         packet = build_review_packet(
             review_prompt=self._template(repository, "review"),
             pr=PacketPr(pr.number, pr.title, pr.body, head_sha, pr.url),
             issue=PacketIssue(issue.number, issue.title, issue.body) if issue else None,
             checks=tuple((result.check_id, result.conclusion.value) for result in results),
-            diff=self.github.get_commit_diff(repository, pr.base_sha, head_sha),
+            diff=diff,
             earlier_reviews=earlier_reviews,
             fix_changes=self._fix_changes(record),
+            changed_files=changed_files,
         )
         self._post_status(record, pending_status(files_url(repository, pr_number)))
         self.store.put(state.packet_copied(record))
@@ -217,7 +230,7 @@ class RelayActions:
                 failure_excerpt(self.github.get_job_log(repository, int(result.check_run_id))),
             )
             for result in checks.results
-            if result.conclusion is CheckConclusion.failure
+            if result.conclusion in _RERUNNABLE
         )
         return ci_fix_prompt(
             pr_number=pr_number,

@@ -20,7 +20,8 @@ Item {
         : ["waiting", "waitingCi", "resting"].includes(card.state) ? "waiting" : "none"
     readonly property color edgeColor: working ? theme.workingEdge
         : edge === "needsYou" ? theme.needsYou
-        : edge === "problem" ? theme.problem : theme.hairline
+        : edge === "problem" ? theme.problem
+        : edge === "ready" ? theme.ready : theme.hairline
     readonly property string accessibleLabel:
         [roleName, card.model, card.headline, card.line].filter(Boolean).join(", ")
 
@@ -58,9 +59,12 @@ Item {
                 spacing: 8
                 Label { text: root.roleName; color: theme.muted; font.pixelSize: 13 }
                 Rectangle {
+                    id: chip
                     objectName: "roleCardChip"
                     visible: modelText.text !== ""
                     Layout.fillWidth: true
+                    // A name in brackets tells two models apart: its end stays, the note gives way.
+                    readonly property bool named: modelText.text.endsWith(")")
                     Layout.maximumWidth: implicitWidth
                     implicitWidth: Math.ceil(modelText.implicitWidth) + 17
                     implicitHeight: modelText.implicitHeight + 2
@@ -71,7 +75,8 @@ Item {
                         objectName: "roleCardModel"
                         anchors.fill: parent
                         anchors.leftMargin: 8; anchors.rightMargin: 8
-                        verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                        elide: chip.named ? Text.ElideMiddle : Text.ElideRight
                         text: root.card.model || ""
                         color: theme.text; font.family: theme.mono; font.pixelSize: 12
                     }
@@ -79,6 +84,8 @@ Item {
                 Label {
                     objectName: "roleCardNote"
                     Layout.fillWidth: true
+                    Layout.preferredWidth: chip.named ? 0 : -1
+                    opacity: width < 1 ? 0 : 1  // Qt draws a text without any width in full.
                     text: root.card.modelNote || ""
                     color: theme.muted; font.pixelSize: 12; elide: Text.ElideRight
                 }
@@ -146,7 +153,7 @@ Item {
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredHeight: 32
                 text: root.card.primary || ""; tone: "primary"
-                fill: root.edge === "needsYou" ? theme.needsYou : theme.ink
+                fill: root.edge === "needsYou" || root.edge === "ready" ? theme.needsYou : theme.ink
                 Accessible.name: text
                 onClicked: root.primaryClicked()
             }

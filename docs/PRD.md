@@ -20,12 +20,23 @@ on every round and spend Claude's limited usage on clerical work.
 GitKeeper runs the relay so that, for each review round, my only jobs are to read and to decide.
 The judgement stays with the reviewer and with me.
 
+## Founding principle: prove it works
+
+Work is done when someone checked the real thing, not when it was written. A command with its output,
+or a picture of the real screen, counts. A test against a stand-in, a clean compile and the worker's own
+summary don't count on their own. What nobody could check is named as not proven.
+
+GitKeeper gives this rule to every builder, fixer and reviewer it starts (`relay/prompts.py`), and the
+**PR rules** check refuses a pull request without a Verification section. The idea comes from
+[Prove It Works](https://github.com/cursor/plugins/blob/main/pstack/skills/principle-prove-it-works/SKILL.md)
+in Lauren Tan's pstack.
+
 ## Autopilot (decided 2026-12-01)
 
 The manual relay below stays as the fallback. With **autopilot** on, GitKeeper runs the whole
-loop itself through the OpenCode CLI, and no Claude app or Claude CLI is involved:
+loop itself through a coding tool on my PC, OpenCode by default, and no Claude app or Claude CLI is involved:
 
-- **Models: any provider OpenCode is signed in to** (decided 2026-12-10, ADR 0004). My own
+- **Models: any provider OpenCode is signed in to, and for reviews Sarvam Code** (ADR 0004). My own
   defaults stay on my OpenCode Go plan (`opencode-go/…`), so nothing is billed per token;
   someone else can pick models from Anthropic, OpenAI, OpenRouter, a local server and so on.
 - **Review:** the first available model of the review list I set in Settings. Fable is never used.
@@ -159,10 +170,21 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - **Settings in five sections**, with both model lists side by side and a bar for unsaved changes.
 - **One window:** a second start shows the open one. The kitsune is the app icon.
 
+## Shipped in v0.2.0 (2026-12-29)
+
+- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code. Sarvam Code only reviews.
+- **Reviews on Sarvam Code alone.** OpenCode must still be installed and signed in, because Build and fix needs a
+  model and only OpenCode builds. Home and Settings name the engines my lists use.
+- **Settings shows the engines**, and a model on a new engine is tested before I can add it.
+- **A review that changed a file doesn't count**, whichever engine ran it.
+- **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.
+- **Home and Why? tell the truth:** a failed build, GitHub out of reach and the reason of a block are said in words.
+- **Less waiting:** a fix starts while the reviewers rest.
+
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: other AI tools in v0.2.0, Kitsune as a real fox who walks
-around Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
+#762 lists every open issue in the order it is built. In short: Kitsune as a real fox who walks around
+Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
 [`design/final/`](design/final/README.md).
 
 ## Upcoming: Telegram remote control (planned 2026-12-10)
@@ -182,15 +204,16 @@ Tasks: TG1–TG11 in [`TRACKER.md`](TRACKER.md).
   never reaches a model. Merging stays on GitHub. The bot token lives in Windows Credential
   Manager, never in `config.toml`. Telegram is off unless I turn it on.
 
-## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B upcoming)
+## Bring your own provider (Phase A shipped 2026-12-10 in v0.1.5, Phase B in v0.2.0)
 
 GitKeeper works with the model accounts people already have, not only the OpenCode Go plan.
 Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
 a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
 GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
 for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
-keys. Upcoming (Phase B): Claude Code, Codex CLI and Gemini CLI as engines too. Design:
-[ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO11 in [`TRACKER.md`](TRACKER.md).
+keys. Phase B lets each model run on its own coding tool: Sarvam Code reviews beside OpenCode, and GitKeeper
+checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
+[ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO18 in [`TRACKER.md`](TRACKER.md).
 
 ## Future: GitKeeper GitHub App (not scheduled, noted 2026-12-10)
 

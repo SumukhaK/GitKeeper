@@ -17,10 +17,12 @@ QtObject {
     readonly property color matcha: "#9DBB86"
     readonly property color kincha: "#D2AE5B"
     readonly property color beni: "#EC7B70"
+    readonly property color tokiwa: "#2ED573"
     readonly property color working: matcha
     readonly property color needsYou: shu
     readonly property color waiting: kincha
     readonly property color problem: beni
+    readonly property color ready: tokiwa
     readonly property color workingEdge: "#4C5C40"
     readonly property var repoHues: ["#8DA6DB", "#B3A5DC", "#78BFC0", "#E0A7B0"]
 
@@ -44,11 +46,6 @@ QtObject {
     readonly property color accent: "#FF6B2C"
     readonly property color accentInk: "#100A07"
     readonly property color passInk: "#07130A"
-
-    readonly property color chipPassFill: Qt.alpha(matcha, 0.08)
-    readonly property color chipPassStroke: Qt.alpha(matcha, 0.32)
-    readonly property color chipFailFill: Qt.alpha(beni, 0.09)
-    readonly property color chipFailStroke: Qt.alpha(beni, 0.34)
 
     readonly property int space4: 4
     readonly property int space8: 8

@@ -12,11 +12,17 @@ Rectangle {
     property string hint
     property var rows: []
     property var catalog: []
+    property var settingsViewModel: null
+    readonly property bool canAdd: root.catalog.length > 0
+        || (root.settingsViewModel ? root.settingsViewModel.engines.some(
+            function (e) { return e.name !== "opencode" }) : false)
     readonly property var t: i18n.strings
     readonly property var stateKeys: ({ ready: "settings.modelReady", resting: "settings.modelBack",
-        missing: "settings.notInPlan" })
-    readonly property var stateInks: ({ ready: theme.matcha, resting: theme.kincha, missing: theme.beni })
-    signal addWanted(string model)
+        missing: "settings.notInPlan", engine_missing: "settings.engineMissing",
+        engine_update: "settings.engineUpdate", engine_repair: "settings.engineRepair" })
+    readonly property var stateInks: ({ ready: theme.matcha, resting: theme.kincha, missing: theme.beni,
+        engine_missing: theme.beni, engine_update: theme.kincha, engine_repair: theme.kincha })
+    signal addWanted(Item opener)
     signal moveWanted(int index, int delta)
     signal removeWanted(int index)
 
@@ -47,15 +53,14 @@ Rectangle {
                 font.pixelSize: theme.fontBody; font.weight: Font.DemiBold
                 Accessible.role: Accessible.Heading; Accessible.name: text
             }
-            GkComboBox {
+            GkButton {
+                id: addButton
                 objectName: root.name + "Add"
-                implicitContentWidthPolicy: ComboBox.WidestText
-                readonly property string accessibleLabel: root.title + ": " + displayText
-                visible: root.catalog.length > 0
-                model: root.catalog
-                displayText: t["settings.addModel"]
+                text: t["settings.addModel"]; compact: true
+                visible: root.canAdd
+                readonly property string accessibleLabel: root.title + ": " + text
                 Accessible.name: accessibleLabel
-                onActivated: root.addWanted(currentText)
+                onClicked: root.addWanted(addButton)
             }
         }
         Label {
@@ -83,15 +88,17 @@ Rectangle {
                         objectName: root.name + "Name" + row.index
                         Layout.fillWidth: true
                         readonly property string accessibleLabel: (row.index + 1) + ". " + text
-                        text: row.modelData.id
+                            + ", " + row.modelData.engine + ", " + stateTag.text
+                        text: row.modelData.model
                         textFormat: Text.PlainText; elide: Text.ElideMiddle
                         color: theme.ink; font.family: theme.mono; font.pixelSize: 13
                         Accessible.name: accessibleLabel
                     }
                     RowLayout {
                         spacing: theme.space8
-                        Tag { text: "OpenCode" }
+                        Tag { objectName: root.name + "Engine" + row.index; text: row.modelData.engine }
                         Tag {
+                            id: stateTag
                             objectName: root.name + "State" + row.index
                             Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth)
                             wrapMode: Text.Wrap

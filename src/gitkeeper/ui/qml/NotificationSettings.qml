@@ -3,12 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // What Windows tells the owner while the window is hidden or behind others.
-ColumnLayout {
+Rectangle {
     id: root
     property var settingsViewModel: null
     readonly property var t: i18n.strings
-
-    spacing: theme.space12
+    implicitHeight: column.implicitHeight + 32
+    radius: theme.radiusCard; color: theme.s1
+    Accessible.role: Accessible.Grouping; Accessible.name: t["settings.notifications"]
     Theme { id: theme }
 
     component Choice: RowLayout {
@@ -42,6 +43,12 @@ ColumnLayout {
         }
     }
 
-    Choice { key: "notify.windows"; name: t["settings.notifyWindows"]; hint: t["settings.notifyWindowsHint"] }
-    Choice { key: "notify.limits"; name: t["settings.notifyLimits"] }
+    ColumnLayout {
+        id: column
+        x: 20; y: 16
+        width: parent.width - 40
+        spacing: theme.space12
+        Choice { key: "notify.windows"; name: t["settings.notifyWindows"]; hint: t["settings.notifyWindowsHint"] }
+        Choice { key: "notify.limits"; name: t["settings.notifyLimits"] }
+    }
 }

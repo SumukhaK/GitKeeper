@@ -13,6 +13,7 @@ Rectangle {
     readonly property string error: homeViewModel ? homeViewModel.quotaError : ""
     color: theme.s1; radius: theme.radiusCard
     clip: true
+    implicitHeight: column.implicitHeight + 32
 
     Theme { id: theme }
 
@@ -21,6 +22,7 @@ Rectangle {
     }
 
     ColumnLayout {
+        id: column
         anchors.fill: parent
         anchors { topMargin: 16; bottomMargin: 16; leftMargin: 20; rightMargin: 20 }
         spacing: theme.space8
@@ -54,13 +56,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
+            // Model rows may scroll here; without any, the message has to be seen whole.
+            Layout.preferredHeight: empty.visible ? rows.implicitHeight : 0
             clip: true
             contentHeight: rows.implicitHeight; boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
             ColumnLayout {
                 id: rows
-                width: body.width
+                // A long header can make the body wider than the card's inner space.
+                width: Math.min(body.width, column.width)
                 spacing: 10
 
                 Rectangle {
@@ -172,12 +177,14 @@ Rectangle {
                         }
                     }
                 }
-                ColumnLayout {
+                RowLayout {
+                    id: empty
                     objectName: "usageEmpty"
                     readonly property bool today: root.homeViewModel?.usagePeriod === "today"
                     visible: root.homeViewModel?.usageRows.length === 0
-                    Layout.fillWidth: true
+                    Layout.fillWidth: true; spacing: theme.space12
                     Text {
+                        objectName: "usageEmptyText"
                         Layout.fillWidth: true; wrapMode: Text.Wrap
                         text: t["usage.none"]; color: theme.ink2; font.family: theme.sans; font.pixelSize: 13
                     }
@@ -187,12 +194,13 @@ Rectangle {
                         onClicked: root.homeViewModel.setUsagePeriod(parent.today ? "week" : "today")
                     }
                 }
-                Text {
-                    objectName: "usageNote"; text: t["usage.note"]; Layout.fillWidth: true
-                    wrapMode: Text.Wrap; color: theme.dim; font.family: theme.sans
-                    font.pixelSize: 12; Accessible.name: text
-                }
             }
+        }
+
+        Text {
+            objectName: "usageNote"; text: t["usage.note"]; Layout.fillWidth: true
+            wrapMode: Text.Wrap; color: theme.dim; font.family: theme.sans
+            font.pixelSize: 12; Accessible.name: text
         }
 
         RowLayout {

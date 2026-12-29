@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState
-from gitkeeper.relay import live_steps
+from gitkeeper.relay import live_steps, poller
 from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.autopilot_fix import fix_once
@@ -19,9 +19,10 @@ from gitkeeper.relay.github_reads import PrDetails
 from gitkeeper.relay.ladder import save_ladders
 from gitkeeper.relay.model_catalog import Catalog
 from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_opencode
-from gitkeeper.relay.prompts import autopilot_push_addendum
-from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
+from gitkeeper.relay.prompts import PROVE_IT, autopilot_push_addendum
+from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance, verdict_recorded
 from gitkeeper.relay.store import RelayStore
+from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_opencode import in_thread
 
 REPO = "SumukhaK/Setu-mobile"
@@ -35,13 +36,16 @@ FLASH, PRO = "opencode-go/deepseek-v4.1-flash", "opencode-go/deepseek-v4-pro"
 class FakeGitHub:
     def __init__(self):
         self.head = HEAD
+        self.body = "Body"
         self.comments = []
+        self.checks = (CheckConclusion.failure,)
+        self.check_calls = []
 
     def get_pr_details(self, repository, number):
         return PrDetails(
             number,
             "AT-06 hosting screen",
-            "Body",
+            self.body,
             f"https://x/{number}",
             self.head,
             BRANCH,
@@ -54,7 +58,11 @@ class FakeGitHub:
         )
 
     def get_check_state(self, repository, number, head_sha, required):
-        results = tuple(CheckResult(c, "1", head_sha, CheckConclusion.failure) for c in required)
+        self.check_calls.append(head_sha)
+        results = tuple(
+            CheckResult(c, str(index + 1), head_sha, conclusion)
+            for index, (c, conclusion) in enumerate(zip(required, self.checks, strict=False))
+        )
         return CheckState(head_sha, tuple(required), results)
 
     def get_check_annotations(self, repository, check_run_id):
@@ -129,7 +137,7 @@ CONFIG = Config(
 )
 
 
-def run(env, runner, config=CONFIG, on_push=None, now=NOW):
+def run(env, runner, config=CONFIG, on_push=None, now=NOW, clock=None):
     return fix_once(
         env.actions,
         env.store,
@@ -138,9 +146,10 @@ def run(env, runner, config=CONFIG, on_push=None, now=NOW):
         REPO,
         18,
         config=config,
-        runner=runner or run_opencode,
+        engine=ArgvEngine(runner or run_opencode),
         now=now,
         **({} if on_push is None else {"on_push": on_push}),
+        **({} if clock is None else {"clock": clock}),
     )
 
 
@@ -157,7 +166,7 @@ def pilot(env, runner):
         env.workspace,
         env.github,
         CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         review=review,
         fix=fix_once,
         wake=threading.Event(),
@@ -422,7 +431,7 @@ def test_every_model_limited_fails_with_the_limit_and_rests_from_the_end_time(en
         REPO,
         18,
         config=CONFIG,
-        runner=runner,
+        engine=ArgvEngine(runner),
         now=NOW,
         clock=lambda: current[0],
     )
@@ -484,6 +493,7 @@ def test_changes_phase_sends_the_stored_worker_prompt(env):
     assert "1. Fix the host." in message
     assert "CI-fix" not in message
     assert autopilot_push_addendum(BRANCH) in message
+    assert message.count(PROVE_IT) == 1
     assert message.index("1. Fix the host.") < message.index("git push origin HEAD:")
 
 
@@ -499,6 +509,7 @@ def test_ci_failed_phase_sends_the_ci_fix_prompt(env):
     assert "HostTest > screenCleared FAILED" in message
     assert "1. Fix the host." not in message
     assert autopilot_push_addendum(BRANCH) in message
+    assert message.count(PROVE_IT) == 1
 
 
 def test_wrong_phase_is_refused_without_a_run(env):
@@ -657,3 +668,316 @@ def test_a_pr_blocked_after_a_fix_without_a_push_is_a_problem(env, last):
     run(env, FakeRunner(ok(last)))
     assert env.store.get(REPO, 18).phase is Phase.blocked
     assert problems(env) == [("worker.no_push", "stopped", 18, True)]
+
+
+def ci_failed(env):
+    env.store.put(PrRecord(REPO, 18, HEAD, Phase.ci_failed, 0, 1, None, None))
+
+
+def no_push_events(env):
+    return [detail for _, kind, detail in events(env) if kind == "fix_no_push"]
+
+
+def test_checks_that_passed_without_a_push_are_not_a_failed_fix(env):
+    ci_failed(env)
+    calls = []
+
+    def repaired():
+        env.github.checks = (CheckConclusion.success,)
+        return ok("Repaired the PR description.")
+
+    status = run(env, FakeRunner(repaired), on_push=lambda: calls.append("wake"))
+
+    assert status == "waiting for GitKeeper to read the passing checks"
+    assert calls == ["wake"]
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+    assert no_push_events(env) == []
+    assert env.store.get(REPO, 18).phase is Phase.ci_failed
+    assert env.github.check_calls.count(HEAD) >= 2
+    assert env.github.check_calls[-1] == HEAD
+
+
+@pytest.mark.parametrize(
+    ("checks", "status"),
+    [
+        ((CheckConclusion.success,), "waiting for GitKeeper to read the passing checks"),
+        ((CheckConclusion.action_required,), "waiting for the checks to finish"),
+    ],
+    ids=["checks-passed", "checks-running"],
+)
+def test_no_fix_starts_while_the_record_still_says_the_checks_failed(env, checks, status):
+    ci_failed(env)
+    env.github.checks = checks
+    runner = FakeRunner()
+
+    assert run(env, runner) == status
+
+    assert runner.calls == []
+    assert env.workspace.calls == []
+    assert env.github.comments == []
+    assert no_push_events(env) == []
+    assert env.store.resting_models(NOW) == {}
+
+
+def test_checks_still_running_after_a_no_push_run_wait_for_them(env):
+    ci_failed(env)
+
+    def still_running():
+        env.github.checks = (CheckConclusion.action_required,)
+        return ok("Repaired the PR description.")
+
+    runner = FakeRunner(still_running, ok("Should not run."))
+
+    assert run(env, runner) == "waiting for the checks to finish"
+
+    assert len(runner.calls) == 1
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+    assert no_push_events(env) == []
+
+
+@pytest.mark.parametrize("phase", [Phase.ci_failed, Phase.changes_requested])
+def test_a_no_push_run_with_checks_still_failing_keeps_todays_behaviour(env, phase):
+    env.store.put(PrRecord(REPO, 18, HEAD, phase, 1, 1, None, None))
+
+    assert run(env, FakeRunner(ok("Nothing pushed."))) == "no push by deepseek-v4.1-flash"
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nNothing pushed."
+    ]
+    assert no_push_events(env) == [f"{HEAD} {phase.value}"]
+    assert env.store.get(REPO, 18).phase is phase
+
+    assert run(env, FakeRunner(ok("Still nothing."))) == "blocked: worker_no_progress"
+    assert env.store.get(REPO, 18).blocked_reason == "worker_no_progress"
+    assert len(no_push_events(env)) == 2
+
+
+C = CheckConclusion
+ONE = ("Android CI",)
+TWO = ("Android CI", "PR rules")
+PASSED_LINE = "waiting for GitKeeper to read the passing checks"
+RUNNING_LINE = "waiting for the checks to finish"
+NO_PUSH_LINE = "no push by deepseek-v4.1-flash"
+
+CHECK_CASES = [
+    (ONE, (C.success,), "passed", PASSED_LINE),
+    (ONE, (C.failure,), "failed", ""),
+    (ONE, (C.cancelled,), "infra", ""),
+    (ONE, (C.timed_out,), "infra", ""),
+    (ONE, (C.startup_failure,), "infra", ""),
+    (ONE, (C.neutral,), "pending", RUNNING_LINE),
+    (ONE, (C.skipped,), "pending", RUNNING_LINE),
+    (ONE, (C.action_required,), "pending", RUNNING_LINE),
+    (ONE, (C.stale,), "pending", RUNNING_LINE),
+    (TWO, (C.success, C.failure), "failed", ""),
+    (TWO, (C.failure, C.success), "failed", ""),
+    (TWO, (C.success, C.cancelled), "infra", ""),
+    (TWO, (C.success, C.action_required), "pending", RUNNING_LINE),
+    (TWO, (C.neutral, C.skipped), "pending", RUNNING_LINE),
+    (TWO, (C.success,), "pending", RUNNING_LINE),
+]
+
+
+def poller_outcome(env, required):
+    state = env.github.get_check_state(REPO, 18, HEAD, required)
+    return poller._check_outcome(state)
+
+
+@pytest.mark.parametrize(("required", "checks", "outcome", "waiting"), CHECK_CASES)
+def test_the_fix_gate_agrees_with_the_poller_for_every_conclusion(
+    env, required, checks, outcome, waiting
+):
+    ci_failed(env)
+    env.actions.required_checks[REPO] = required
+    env.github.checks = checks
+
+    assert poller_outcome(env, required) == outcome
+    assert run(env, FakeRunner(ok("Nothing pushed."))) == (waiting or NO_PUSH_LINE)
+
+    if waiting:
+        assert env.github.comments == []
+        assert env.store.resting_models(NOW) == {}
+        assert no_push_events(env) == []
+        assert env.workspace.calls == []
+    else:
+        assert env.github.comments == [
+            f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nNothing pushed."
+        ]
+        assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+        assert no_push_events(env) == [f"{HEAD} ci_failed"]
+    assert env.store.get(REPO, 18).phase is Phase.ci_failed
+
+
+@pytest.mark.parametrize(("required", "checks", "outcome", "waiting"), CHECK_CASES)
+def test_the_no_push_gate_agrees_with_the_poller_for_every_conclusion(
+    env, required, checks, outcome, waiting
+):
+    ci_failed(env)
+    env.actions.required_checks[REPO] = required
+    assert poller_outcome(env, required) == "failed"
+    woken = []
+
+    def repaired():
+        env.github.checks = checks
+        return ok("Repaired the PR description.")
+
+    runner = FakeRunner(repaired)
+    assert run(env, runner, on_push=lambda: woken.append("wake")) == (waiting or NO_PUSH_LINE)
+    assert len(runner.calls) == 1
+
+    if waiting:
+        assert woken == ["wake"]
+        assert env.github.comments == []
+        assert env.store.resting_models(NOW) == {}
+        assert no_push_events(env) == []
+    else:
+        assert woken == []
+        assert env.github.comments == [
+            f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nRepaired the PR description."
+        ]
+        assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+        assert no_push_events(env) == [f"{HEAD} ci_failed"]
+
+    second = FakeRunner(ok("Still nothing."))
+    assert run(env, second) == (waiting or "blocked: worker_no_progress")
+    assert len(second.calls) == (0 if waiting else 1)
+    assert env.store.get(REPO, 18).blocked_reason == (None if waiting else "worker_no_progress")
+
+
+@pytest.mark.parametrize(
+    ("checks", "status"),
+    [
+        ((C.success,), PASSED_LINE),
+        ((C.action_required,), RUNNING_LINE),
+        ((C.failure,), None),
+    ],
+    ids=["checks-passed", "checks-running", "checks-still-failing"],
+)
+def test_a_no_model_run_rereads_the_checks_before_finalizing(env, checks, status):
+    ci_failed(env)
+    env.store.rest_model(FLASH, NOW)
+    env.store.rest_model(PRO, NOW)
+    woken = []
+
+    def clock():
+        env.github.checks = checks
+        return NOW - timedelta(minutes=1)
+
+    result = run(env, FakeRunner(), on_push=lambda: woken.append("wake"), clock=clock)
+
+    assert env.github.check_calls == [HEAD, HEAD, HEAD]
+    if status is None:
+        assert result.startswith("waiting: all worker models resting")
+        assert no_push_events(env) == [f"{HEAD} ci_failed"]
+        assert woken == []
+    else:
+        assert result == status
+        assert no_push_events(env) == []
+        assert woken == ["wake"]
+    assert env.github.comments == []
+    assert env.store.get(REPO, 18).phase is Phase.ci_failed
+
+
+def improved_description(env):
+    def improved():
+        env.github.body = "Body with the missing verification."
+        return ok("Improved the description.")
+
+    return improved
+
+
+def test_a_description_only_fix_gets_the_next_review(env):
+    runner = FakeRunner(improved_description(env))
+    autopilot, reviews = pilot(env, runner)
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.review_needed
+    assert record.head_sha == HEAD
+    assert record.review_rounds == 1
+    assert record.reviewed_sha is None
+    assert autopilot.wake.is_set()
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
+    assert no_push_events(env) == []
+
+    assert autopilot.step(NOW) == "#18: done"
+    assert reviews == [18]
+    assert len(runner.calls) == 1
+
+
+def test_a_comment_alone_keeps_todays_no_push_behaviour(env):
+    def commented():
+        env.github.post_pr_comment(REPO, 18, "A reply, but no new description.")
+        return ok("Replied on the PR.")
+
+    woken = []
+    status = run(env, FakeRunner(commented), on_push=lambda: woken.append("wake"))
+
+    assert status == NO_PUSH_LINE
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.changes_requested
+    assert record.review_rounds == 1
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+    assert env.github.comments[0] == "A reply, but no new description."
+    assert "failed · no push" in env.github.comments[-1]
+    assert no_push_events(env) == [f"{HEAD} changes_requested"]
+    assert woken == []
+
+
+def test_a_description_change_on_a_failed_checks_fix_keeps_todays_behaviour(env):
+    ci_failed(env)
+    woken = []
+
+    status = run(env, FakeRunner(improved_description(env)), on_push=lambda: woken.append("wake"))
+
+    assert status == NO_PUSH_LINE
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.ci_failed
+    assert record.review_rounds == 0
+    assert env.store.resting_models(NOW) == {FLASH: NOW + timedelta(minutes=10)}
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\nImproved the description."
+    ]
+    assert no_push_events(env) == [f"{HEAD} ci_failed"]
+    assert woken == []
+
+
+def test_a_description_only_fix_keeps_the_review_round_limit(env):
+    env.store.put(replace(env.store.get(REPO, 18), review_rounds=2))
+    autopilot, _ = pilot(env, FakeRunner(improved_description(env)))
+
+    def review(*args, **kwargs):
+        awaiting = replace(env.store.get(REPO, 18), phase=Phase.awaiting_verdict)
+        env.store.put(verdict_recorded(awaiting, approved=False))
+        return "changes requested"
+
+    autopilot.review = review
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    assert autopilot.step(NOW) == "#18: changes requested"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.blocked
+    assert record.blocked_reason == "review_rounds_exhausted"
+
+
+def test_a_description_only_fix_drops_the_verdict_of_the_reviewed_head(env):
+    awaiting = replace(env.store.get(REPO, 18), phase=Phase.awaiting_verdict)
+    reviewed = replace(verdict_recorded(awaiting, approved=False), reviewed_sha=HEAD)
+    env.store.put(reviewed)
+    autopilot, reviews = pilot(env, FakeRunner(improved_description(env)))
+
+    assert autopilot.step(NOW) == "#18: description updated by deepseek-v4.1-flash"
+    record = env.store.get(REPO, 18)
+    assert record.phase is Phase.review_needed
+    assert record.head_sha == HEAD
+    assert record.reviewed_sha is None
+    assert record.review_rounds == reviewed.review_rounds
+
+    env.store.put(advance(record, PrFacts(HEAD, True, False, False, "passed")))
+
+    assert autopilot.step(NOW) == "#18: done"
+    assert reviews == [18]
+    assert env.store.get(REPO, 18).review_rounds == reviewed.review_rounds

@@ -14,9 +14,10 @@ from datetime import datetime, timedelta, timezone
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from gitkeeper.queue.errors import QueueError
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError
 from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
+from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
@@ -26,7 +27,9 @@ _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
 
 _MAX_ENTRIES = 200
-AUTH_COMMANDS = "gh auth login\ngh auth setup-git\nopencode auth login"
+# Without a console of its own, PowerShell started by the windowed app has nowhere to show.
+_NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+_OPENCODE_ONLY = [{"login_hint": OpenCodeEngine.login_hint}]
 _METER_KEYS = {
     "rolling": "quota.plan5h",
     "weekly": "quota.planWeek",
@@ -133,13 +136,29 @@ _MODEL_NOTICES = {
 }
 
 
+def auth_commands(status: dict, github: bool = False) -> str:
+    """What signs in to each used engine, after GitHub when that is asked for or not signed in."""
+    commands = [engine["login_hint"] for engine in status.get("engines", _OPENCODE_ONLY)]
+    if github or status.get("github") != "signed in":
+        commands = ["gh auth login", "gh auth setup-git", *commands]
+    return "\n".join(commands)
+
+
 def default_open_terminal(commands: str) -> str:
-    try:
-        subprocess.Popen(["wt.exe", "powershell", "-NoExit", "-Command", commands])
-    except OSError:
-        QGuiApplication.clipboard().setText(commands)
-        return "Windows Terminal not found; the commands are copied to the clipboard."
-    return "Opened Windows Terminal with the sign-in commands."
+    """Open a window that runs the commands; Windows 10 may have PowerShell only."""
+    powershell = ["powershell", "-NoExit", "-Command", commands]
+    for name, argv, flags in (
+        ("Windows Terminal", ["wt.exe", *powershell], 0),
+        ("PowerShell", powershell, _NEW_CONSOLE),
+    ):
+        try:
+            subprocess.Popen(argv, creationflags=flags)
+        except OSError as error:
+            _log.warning("%s did not open: %s", name, error)
+        else:
+            return f"Opened {name} with the sign-in commands."
+    QGuiApplication.clipboard().setText(commands)
+    raise OSError("the sign-in commands are copied, paste them into one yourself.")
 
 
 def default_run_command(command: str, timeout: int):
@@ -149,7 +168,7 @@ def default_run_command(command: str, timeout: int):
 def mascot_pose(state: str, stage: str, queue: int) -> str:
     """Map the Home state and autopilot stage to one kitsune pose."""
     text = stage.lower()
-    if "blocked" in text or "error" in text or state == "error":
+    if "blocked" in text or "error" in text or text.startswith("stopped") or state == "error":
         return "droop"
     if state in ("authenticating", "auth_needed") or "auth" in text:
         return "tilt"
@@ -184,7 +203,7 @@ class HomeViewModel(QObject):
     _quota_loaded = Signal(object)
     _store_read = Signal(object)
     _worker_done = Signal()
-    _next_task_loaded = Signal(object, str)
+    _next_task_loaded = Signal(object, str, bool)
     _builder_progress = Signal(str)
     _builder_finished = Signal(str, str)
     _connections_loaded = Signal(object, str)
@@ -235,7 +254,7 @@ class HomeViewModel(QObject):
         self._run_command = run_command
         self._connection_check = connection_check
         self._connections_async = connections_async
-        self._connections_loading = False
+        self._connections_loading = self._connections_due = False
         self._connections_thread = None
         self._auth_thread = None
         self._retry_thread = None
@@ -275,6 +294,7 @@ class HomeViewModel(QObject):
         self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
+        self._next_task_offline = False
         self._start_builder = start_builder
         self._builder_async = builder_async
         self._builder_thread = None
@@ -307,6 +327,8 @@ class HomeViewModel(QObject):
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     headline = Property(str, lambda self: self._headline_text(), notify=changed)
+    # What the headline adds to the cards' moods, for the mark beside it.
+    headlineMood = Property(str, lambda self: self._headline(self.translate)[1], notify=changed)
     onItsWay = Property(
         "QVariantMap",
         lambda self: on_its_way(self.translate, self._utcnow(), live_steps.current("builder")),
@@ -320,7 +342,7 @@ class HomeViewModel(QObject):
     mainAction = Property(str, lambda self: self._main_action(), notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
-    authCommands = Property(str, lambda self: AUTH_COMMANDS, notify=changed)
+    authCommands = Property(str, lambda self: auth_commands(self._status_map), notify=changed)
     # The pose looks for English words, so that it is the same in every language.
     mascotPose = Property(
         str,
@@ -364,7 +386,9 @@ class HomeViewModel(QObject):
 
     def _next_task_models(self) -> str:
         """The first two models a build would use, in order."""
-        first, second = (*map(ladder.short_name, self._data.worker[:2]), "", "")[:2]
+        models = self._data.worker
+        names = [ladder.name_in(model, models) for model in models[:2]]
+        first, second = (*names, "", "")[:2]
         text = self._translator.message("build.then", {"first": first, "second": second})
         return text if second else first
 
@@ -548,11 +572,12 @@ class HomeViewModel(QObject):
 
     def _load_next_task(self, load):
         try:
-            return load(), ""
+            return load(), "", False
         except QueueError as error:
-            return None, str(error)
+            offline = isinstance(error, GitHubUnavailable) or getattr(error, "offline", False)
+            return None, str(error), offline
         except (OSError, ValueError):
-            return None, "The next task could not be loaded."
+            return None, "The next task could not be loaded.", False
 
     def _fetch_next_task(self, *, force: bool = False) -> None:
         if self._next_task is None:
@@ -594,13 +619,14 @@ class HomeViewModel(QObject):
     def _building(self) -> bool:
         return self._builder_state in ("starting", "running")
 
-    def _apply_next_task(self, task, error: str) -> None:
+    def _apply_next_task(self, task, error: str, offline: bool = False) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
         again, self._next_task_again = self._next_task_again, False
         if self._building():
             self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
+        self._next_task_offline = offline
         if error:
             self._next_task_error = error
         else:
@@ -738,15 +764,28 @@ class HomeViewModel(QObject):
                 return min(resting[model] for model in models)
         return None
 
-    def _waiting_headline(self, translate, active) -> str:
+    def _offline(self) -> bool:
+        return self._data.offline or self._next_task_offline
+
+    def _quiet_headline(self, translate, active) -> tuple[str, str]:
+        """The headline and its mood while nothing runs and no pull request needs the owner."""
+        if self._data.no_models:
+            text = f"{translate('headline.turn')} · {translate('headline.pickModels')}"
+            return text, "needsYou"
         waiting = translate("headline.waiting")
         if ci := _waiting_pr(translate, active, ((state.Phase.ci_pending,), "headline.ci")):
-            return waiting + ci
+            return waiting + ci, "waiting"
+        if self._data.failure:
+            return translate("headline.buildFailed").format(n=self._data.failure[1]), "problem"
+        if self._offline():
+            return f"{waiting} · {translate('headline.offline')}", "waiting"
         until = self._resting_until(active)
         if until is not None:
             back = translate("builder.resting").format(time=f"{until.astimezone():%H:%M}")
-            return f"{waiting} · {_in_sentence(back)}"
-        return translate("headline.idle")
+            return f"{waiting} · {_in_sentence(back)}", "waiting"
+        if self._builder_card.get("state") == "unknown":
+            return f"{translate('headline.error')} · {self._builder_card['headline']}", "problem"
+        return translate("headline.idle"), "none"
 
     def _stopping_headline(self, translate) -> str:
         """What Stop is still ending; empty while Home is on or once the run has gone."""
@@ -769,30 +808,31 @@ class HomeViewModel(QObject):
             self.nothing_runs.emit(_NOTHING_RUNS)
 
     def _headline_text(self, translate=None) -> str:
-        translate, active = translate or self.translate, self._data.active
+        return self._headline(translate or self.translate)[0]
+
+    def _headline(self, translate) -> tuple[str, str]:
+        """The headline and its mood; "none" where the cards' moods say it all."""
+        active = self._data.active
         if self._state in _STATE_HEADLINES:
             text = translate(_STATE_HEADLINES[self._state])
             why = self._stage if self._state in ("error", "stopped") else ""
-            return f"{text} · {why}" if why else text
+            return f"{text} · {why}" if why else text, "none"
         if stopping := self._stopping_headline(translate):
-            return stopping
+            return stopping, "none"
         working = translate("headline.working")
         if self._progress_started and (
             action := _running_action(translate, self._progress_label, active)
         ):
-            return f"{working} · {action}{self._timer(self._progress_started)}"
+            return f"{working} · {action}{self._timer(self._progress_started)}", "none"
         if self._building():
-            return f"{working} · {self._builder_action(translate)}"
+            return f"{working} · {self._builder_action(translate)}", "none"
         owner = _waiting_pr(translate, active, *_OWNER_TURNS)
         if self._state == "paused":
-            return translate("headline.off") + (
-                owner or _waiting_pr(translate, active, *_OFF_WAITS)
-            )
+            waits = owner or _waiting_pr(translate, active, *_OFF_WAITS)
+            return translate("headline.off") + waits, "none"
         if owner:
-            return translate("headline.turn") + owner
-        if self._data.no_models:
-            return f"{translate('headline.turn')} · {translate('headline.pickModels')}"
-        return self._waiting_headline(translate, active)
+            return translate("headline.turn") + owner, "none"
+        return self._quiet_headline(translate, active)
 
     @Slot(str, int)
     def openReviewsFor(self, repository: str, number: int) -> None:
@@ -851,6 +891,7 @@ class HomeViewModel(QObject):
             problem=self._data.failure_problem.id if self._data.failure_problem else 0,
             wait_key=self._build_wait(),
             error=self._next_task_error,
+            offline=self._offline(),
         )
         self._reviewer_card = reviewer_card(
             self.translate,
@@ -881,7 +922,7 @@ class HomeViewModel(QObject):
             if self._connection_check is None:
                 return {}, self._auth_check()
             return dict(self._connection_check()), ""
-        except (OSError, QueueError, ValueError) as error:
+        except (OSError, QueueError, ValueError, sqlite3.Error) as error:
             return {}, str(error)
 
     def _apply_connection(self, status: dict, error: str) -> str:
@@ -895,10 +936,14 @@ class HomeViewModel(QObject):
         self._connections_loading = False
         self._apply_connection(status, error)
         self.changed.emit()
+        if self._connections_due:
+            self.refreshConnections()
 
     @Slot()
     def refreshConnections(self) -> None:
-        if self._connections_loading:
+        """Check the connections now, or once more after the check that is running."""
+        self._connections_due = self._connections_loading or self._auth == "checking"
+        if self._connections_due:
             return
         self._connections_loading = True
         if not self._connections_async:
@@ -920,10 +965,32 @@ class HomeViewModel(QObject):
         self._auth_failures = 0 if not error else self._auth_failures + 1
         if error:
             self.append("ERROR", f"Auth failed: {error}")
+        if self._connections_due:
+            self.refreshConnections()
         return error
 
     def _sign_in_check(self) -> str:
-        return self._apply_connection(*self._check_connection())
+        status, error = self._check_connection()
+        return self._apply_connection(status, error) or self._not_ready(status)
+
+    def _not_ready(self, status: dict) -> str:
+        """Why GitHub or a used engine cannot run; a status without engines says nothing."""
+        if "engines" not in status:
+            return ""
+        if status["github"] != "signed in":
+            return status.get("github_error") or status["github"]
+        problems = []
+        for engine in status["engines"]:
+            problem = ""
+            if not engine["installed"]:
+                problem = self.translate("settings.engineMissing")
+            elif engine["name"] == "opencode" and status["opencode"] != "signed in":
+                problem = status.get("opencode_error") or self.translate(
+                    "home.engineNoModels"
+                ).format(command=engine["login_hint"])
+            if problem:
+                problems.append(f"{engine['label']}: {problem}")
+        return " · ".join(problems)
 
     @Slot()
     def checkAuth(self) -> None:
@@ -940,7 +1007,11 @@ class HomeViewModel(QObject):
 
     def _finish_check_auth(self, error: str) -> None:
         if not self._apply_sign_in(error):
-            self.append("OK", "GitHub and OpenCode are signed in.")
+            message = "GitHub and OpenCode are signed in."
+            if engines := self._status_map.get("engines"):
+                names = ", ".join(engine["label"] for engine in engines)
+                message = self.translate("home.enginesReady").format(engines=names)
+            self.append("OK", message)
             self._append_model_notices()
         self.changed.emit()
 
@@ -952,10 +1023,13 @@ class HomeViewModel(QObject):
             review, worker = self._ladders(self._store)
         except sqlite3.Error:
             return
-        if catalog is None:
-            return
-        for code, models in ladder.model_notices(review, worker, catalog):
+        engines = self._status_map.get("engines", [])
+        blocked = {engine["name"] for engine in engines if engine["state"] != "ready"}
+        catalog = catalog or model_catalog.Catalog((), "not read yet")
+        for code, models in ladder.model_notices(review, worker, catalog, blocked):
             level, text = _MODEL_NOTICES[code]
+            if engines and code == "skipped":
+                text = self.translate("settings.skippedModels")
             self.append(level, text.format(models=", ".join(models)))
 
     @Slot()
@@ -1012,12 +1086,19 @@ class HomeViewModel(QObject):
 
     @Slot()
     def openTerminal(self) -> None:
+        self._open_sign_in(self.authCommands)
+
+    @Slot()
+    def signInToGithub(self) -> None:
+        """Sign in to GitHub again, or with another account, also when it is signed in."""
+        self._open_sign_in(auth_commands(self._status_map, github=True))
+
+    def _open_sign_in(self, commands: str) -> None:
         opener = self._open_terminal or default_open_terminal
         try:
-            notice = opener(AUTH_COMMANDS)
+            self.append("INFO", opener(commands))
         except OSError as error:
-            notice = f"Could not open a terminal: {error}"
-        self.append("INFO", notice)
+            self.append("ERROR", f"Could not open a terminal: {error}")
 
     @Slot(str)
     def retryAuth(self, command: str) -> None:

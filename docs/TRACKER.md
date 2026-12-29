@@ -144,22 +144,34 @@ review run waits for `/go`. Merging still happens only on GitHub.
 
 Any model provider, and later other agent CLIs, for review, fix and build runs. Design:
 [ADR 0004](adr/0004-bring-your-own-provider.md) and #375. Phase A (BYO1–BYO4b) runs every
-provider through OpenCode; Phase B (BYO5–BYO11) adds other engines.
+provider through OpenCode; Phase B (BYO5–BYO18) adds other engines, Sarvam Code first. Rows marked
+done are merged into `develop`.
 
 | Task | Issue | Depends on | Lane |
 | --- | --- | --- | --- |
-| BYO1 ADR 0004 and tracker | [#405](https://github.com/SumukhaK/GitKeeper/issues/405) | — | docs |
-| BYO2 List models from every provider OpenCode is signed in to | [#406](https://github.com/SumukhaK/GitKeeper/issues/406) | — | relay |
-| BYO3 Tell the owner to pick models when none are available | [#407](https://github.com/SumukhaK/GitKeeper/issues/407) | BYO2 | relay |
-| BYO4 Record tokens and cost for every run | [#408](https://github.com/SumukhaK/GitKeeper/issues/408) | — | relay |
-| BYO4b Home usage for any provider; Go key only for Go users | [#420](https://github.com/SumukhaK/GitKeeper/issues/420) | BYO2, BYO4 | ui |
-| BYO5 Engine seam: `Run` request and `OpenCodeEngine` | [#409](https://github.com/SumukhaK/GitKeeper/issues/409) | — | engines |
-| BYO6 Engine registry and `engine:model` ladder entries | [#410](https://github.com/SumukhaK/GitKeeper/issues/410) | BYO5 | engines |
-| BYO7 Claude Code engine | [#411](https://github.com/SumukhaK/GitKeeper/issues/411) | BYO6 | engines |
-| BYO8 Codex CLI engine | [#412](https://github.com/SumukhaK/GitKeeper/issues/412) | BYO6 | engines |
-| BYO9 Gemini CLI engine | [#413](https://github.com/SumukhaK/GitKeeper/issues/413) | BYO6 | engines |
-| BYO10 Settings engines card and tested models | [#414](https://github.com/SumukhaK/GitKeeper/issues/414) | BYO2, BYO6 | ui |
-| BYO11 README: choose your models | [#415](https://github.com/SumukhaK/GitKeeper/issues/415) | BYO2, BYO3, BYO4, BYO4b, BYO10 | docs |
+| BYO1 ADR 0004 and tracker — done | [#405](https://github.com/SumukhaK/GitKeeper/issues/405) | — | docs |
+| BYO2 List models from every provider OpenCode is signed in to — done | [#406](https://github.com/SumukhaK/GitKeeper/issues/406) | — | relay |
+| BYO3 Tell the owner to pick models when none are available — done | [#407](https://github.com/SumukhaK/GitKeeper/issues/407) | BYO2 | relay |
+| BYO4 Record tokens and cost for every run — done | [#408](https://github.com/SumukhaK/GitKeeper/issues/408) | — | relay |
+| BYO4b Home usage for any provider; Go key only for Go users — done | [#420](https://github.com/SumukhaK/GitKeeper/issues/420) | BYO2, BYO4 | ui |
+| BYO5 Engine seam: `Run` request and `OpenCodeEngine` — done | [#409](https://github.com/SumukhaK/GitKeeper/issues/409) | — | engines |
+| BYO6 Engine registry and `engine:model` ladder entries — done | [#410](https://github.com/SumukhaK/GitKeeper/issues/410), [#650](https://github.com/SumukhaK/GitKeeper/issues/650) | BYO5 | engines |
+| BYO7 Claude Code engine | [#411](https://github.com/SumukhaK/GitKeeper/issues/411) | BYO6, BYO12 | engines |
+| BYO8 Codex CLI engine | [#412](https://github.com/SumukhaK/GitKeeper/issues/412) | BYO6, BYO12 | engines |
+| BYO9 Gemini CLI engine | [#413](https://github.com/SumukhaK/GitKeeper/issues/413) | BYO6, BYO12 | engines |
+| BYO10 Detect engines and test a model on one — done | [#414](https://github.com/SumukhaK/GitKeeper/issues/414) | BYO2, BYO6 | engines |
+| BYO10 Settings view model: test and add a typed model — done | [#651](https://github.com/SumukhaK/GitKeeper/issues/651) | #414 | ui |
+| BYO10 Engines card in Settings — done | [#652](https://github.com/SumukhaK/GitKeeper/issues/652) | #651 | ui |
+| BYO10 Add a model from any engine — done | [#653](https://github.com/SumukhaK/GitKeeper/issues/653) | #652 | ui |
+| BYO10 Engine and state in the model lists — done | [#654](https://github.com/SumukhaK/GitKeeper/issues/654) | #653 | ui |
+| BYO11 README: choose your models — done | [#415](https://github.com/SumukhaK/GitKeeper/issues/415) | BYO2–BYO4b, BYO10, BYO12–BYO14 | docs |
+| BYO12 Shared base for coding-tool engines; throw away a review that changed a file — done | [#572](https://github.com/SumukhaK/GitKeeper/issues/572), [#655](https://github.com/SumukhaK/GitKeeper/issues/655) | BYO6 | engines |
+| BYO13 Sarvam Code engine, reviews first — done | [#573](https://github.com/SumukhaK/GitKeeper/issues/573), [#970](https://github.com/SumukhaK/GitKeeper/issues/970) | BYO12 | engines |
+| BYO14 Check only the engines the lists use; sign-in on Home without OpenCode — done | [#574](https://github.com/SumukhaK/GitKeeper/issues/574), [#656](https://github.com/SumukhaK/GitKeeper/issues/656) | BYO10 | ui |
+| BYO15 Notice when an engine was updated | [#575](https://github.com/SumukhaK/GitKeeper/issues/575) | BYO10 | engines |
+| BYO16 Sign in to an engine from Settings | [#578](https://github.com/SumukhaK/GitKeeper/issues/578) | BYO10, BYO14 | ui |
+| BYO17 Per-engine timeouts, limit phrases and roles in config | [#576](https://github.com/SumukhaK/GitKeeper/issues/576) | BYO6, BYO10 | engines |
+| BYO18 Home usage rows name models the way their engine does | [#577](https://github.com/SumukhaK/GitKeeper/issues/577) | BYO6 | ui |
 
 **Phase A is done when** an owner signed in to any OpenCode provider sees its models in Settings,
 runs a review on one, is told plainly when no ladder model is available, and sees GitKeeper's

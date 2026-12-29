@@ -1,0 +1,89 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from gitkeeper.relay.codex_events import parse
+from gitkeeper.relay.engine import RunUsage
+
+RECORDINGS = Path(__file__).parent / "fixtures" / "sarvam-code"
+UNKNOWN = "not found. Choose from"
+
+
+def recorded(name):
+    return (RECORDINGS / name).read_text(encoding="utf-8")
+
+
+def event(kind, **item):
+    return json.dumps({"type": kind, "item": item}, ensure_ascii=False)
+
+
+def message(text):
+    return event("item.completed", type="agent_message", text=text)
+
+
+def test_a_recorded_review_gives_its_text_and_token_numbers():
+    result = parse(recorded("success.jsonl"), "", 0, ())
+    assert result.text.startswith("I reviewed the packet.")
+    assert result.text.endswith("VERDICT: CHANGES_REQUESTED")
+    assert (result.error_kind, result.raw_error) == ("none", "")
+    assert result.usage == RunUsage(13738, 98, 41, 10240, 0, None)
+
+
+def test_a_review_without_tools_gives_the_last_message():
+    result = parse(recorded("locked_down.jsonl"), "", 0, ())
+    assert (result.error_kind, result.text[:17]) == ("none", "Report delivered.")
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+@pytest.mark.parametrize("event", ["item.started", "item.completed"])
+def test_a_review_that_called_a_connected_server_is_thrown_away(event, exit_code):
+    lines = recorded("connector_call.jsonl").splitlines()
+    call = next(line for line in lines if event in line and "mcp_tool_call" in line)
+    result = parse("\n".join([call, message("VERDICT: APPROVE")]), "boom", exit_code, ())
+    assert (result.text, result.error_kind) == ("", "limit")
+    assert "excalidraw" in result.raw_error
+
+
+def test_the_recorded_server_calls_throw_the_review_away():
+    result = parse(recorded("connector_call.jsonl"), "", 0, ())
+    assert (result.text, result.error_kind) == ("", "limit")
+
+
+@pytest.mark.parametrize(("patterns", "kind"), [((UNKNOWN,), "limit"), (("rate limit",), "other")])
+def test_an_unknown_model_is_a_limit_only_with_its_pattern(patterns, kind):
+    stderr = recorded("unknown_model.stderr.txt")
+    result = parse("", stderr, 1, patterns)
+    assert (result.text, result.error_kind, result.usage) == ("", kind, None)
+    assert result.raw_error == stderr.strip()
+
+
+def test_a_failed_run_has_no_text_and_always_a_reason():
+    result = parse(message("VERDICT: APPROVE"), "", 3, ())
+    assert (result.text, result.error_kind) == ("", "other")
+    assert "3" in result.raw_error
+
+
+def test_a_successful_review_may_talk_about_a_limit():
+    result = parse(message("Handle the rate limit. VERDICT: APPROVE"), "", 0, ("rate limit",))
+    assert (result.error_kind, result.text[-7:]) == ("none", "APPROVE")
+
+
+@pytest.mark.parametrize(
+    "stdout", ["", "not json", '{"type":"item.completed","item":null}\n{"type":"turn.completed"}']
+)
+def test_a_run_without_a_message_says_so(stdout):
+    result = parse(stdout, "", 0, ())
+    assert (result.text, result.error_kind, result.usage) == ("", "other", None)
+    assert result.raw_error
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\u2029", "\u0085"])
+def test_a_line_separator_inside_an_event_hides_nothing(character):
+    kept = f"One{character}two. VERDICT: APPROVE"
+    result = parse(message(kept), "", 0, ())
+    assert (result.text, result.error_kind) == (kept, "none")
+    for kind in ("item.started", "item.completed"):
+        call = event(kind, type="mcp_tool_call", server="x", arguments={"text": kept})
+        result = parse(f"{call}\r\n{message(kept)}\n", "", 0, ())
+        assert (result.text, result.error_kind) == ("", "limit")
