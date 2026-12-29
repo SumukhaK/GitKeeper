@@ -12,6 +12,7 @@ from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import partial
+from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -580,6 +581,10 @@ def _saved_language() -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--version" in args:
+        print(f"GitKeeper {version('gitkeeper')}")
+        return 0
     try:
         instance = SingleInstance(data_dir())
     except ConfigError as error:
