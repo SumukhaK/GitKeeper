@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from itertools import islice
 
-from gitkeeper.queue.errors import ErrorCategory, QueueError
+from gitkeeper.queue.errors import ErrorCategory, GitHubUnavailable, QueueError
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.prompts import task_prompt
 
@@ -70,6 +70,7 @@ class TasksUnavailable(QueueError):
     def __init__(self, errors: Mapping[str, QueueError]) -> None:
         super().__init__(ErrorCategory.github_unavailable)
         self.args = ("; ".join(f"{name}: {text}" for name, text in errors.items()),)
+        self.offline = any(isinstance(error, GitHubUnavailable) for error in errors.values())
 
 
 def all_candidates(

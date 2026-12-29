@@ -462,7 +462,7 @@ def test_a_stopped_build_offers_the_details_of_its_problem(card):
     home = card(failure=FAILURE, next_task=task(), prompt="prompt")
     assert home.builderCard["secondary"] == ""
 
-    home._store.open_problems = [SimpleNamespace(id=5, source="build")]
+    home._store.open_problems = [SimpleNamespace(id=5, source="build", code="")]
     home.refreshStore()
 
     shown = home.builderCard

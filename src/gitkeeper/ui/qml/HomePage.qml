@@ -20,7 +20,7 @@ Flickable {
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property string mood: {
-        var moods = [builder.mood, reviewer.mood]
+        var moods = [builder.mood, reviewer.mood, homeViewModel?.headlineMood]
         if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
         return ["working", "problem", "needsYou", "ready", "waiting"].find(mood => moods.includes(mood)) ?? "none"
     }

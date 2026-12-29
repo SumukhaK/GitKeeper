@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from gitkeeper.queue.errors import QueueError
+from gitkeeper.queue.errors import GitHubUnavailable, QueueError
 from gitkeeper.relay import ladder, live_steps, model_catalog, process, state, usage
 from gitkeeper.relay.autopilot import off_status
 from gitkeeper.relay.token import gh_token_provider
@@ -167,7 +167,7 @@ def default_run_command(command: str, timeout: int):
 def mascot_pose(state: str, stage: str, queue: int) -> str:
     """Map the Home state and autopilot stage to one kitsune pose."""
     text = stage.lower()
-    if "blocked" in text or "error" in text or state == "error":
+    if "blocked" in text or "error" in text or text.startswith("stopped") or state == "error":
         return "droop"
     if state in ("authenticating", "auth_needed") or "auth" in text:
         return "tilt"
@@ -202,7 +202,7 @@ class HomeViewModel(QObject):
     _quota_loaded = Signal(object)
     _store_read = Signal(object)
     _worker_done = Signal()
-    _next_task_loaded = Signal(object, str)
+    _next_task_loaded = Signal(object, str, bool)
     _builder_progress = Signal(str)
     _builder_finished = Signal(str, str)
     _connections_loaded = Signal(object, str)
@@ -293,6 +293,7 @@ class HomeViewModel(QObject):
         self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
+        self._next_task_offline = False
         self._start_builder = start_builder
         self._builder_async = builder_async
         self._builder_thread = None
@@ -325,6 +326,8 @@ class HomeViewModel(QObject):
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     headline = Property(str, lambda self: self._headline_text(), notify=changed)
+    # What the headline adds to the cards' moods, for the mark beside it.
+    headlineMood = Property(str, lambda self: self._headline(self.translate)[1], notify=changed)
     onItsWay = Property(
         "QVariantMap",
         lambda self: on_its_way(self.translate, self._utcnow(), live_steps.current("builder")),
@@ -568,11 +571,12 @@ class HomeViewModel(QObject):
 
     def _load_next_task(self, load):
         try:
-            return load(), ""
+            return load(), "", False
         except QueueError as error:
-            return None, str(error)
+            offline = isinstance(error, GitHubUnavailable) or getattr(error, "offline", False)
+            return None, str(error), offline
         except (OSError, ValueError):
-            return None, "The next task could not be loaded."
+            return None, "The next task could not be loaded.", False
 
     def _fetch_next_task(self, *, force: bool = False) -> None:
         if self._next_task is None:
@@ -614,13 +618,14 @@ class HomeViewModel(QObject):
     def _building(self) -> bool:
         return self._builder_state in ("starting", "running")
 
-    def _apply_next_task(self, task, error: str) -> None:
+    def _apply_next_task(self, task, error: str, offline: bool = False) -> None:
         self._next_task_loading = False
         self._next_task_thread = None
         again, self._next_task_again = self._next_task_again, False
         if self._building():
             self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
+        self._next_task_offline = offline
         if error:
             self._next_task_error = error
         else:
@@ -758,15 +763,28 @@ class HomeViewModel(QObject):
                 return min(resting[model] for model in models)
         return None
 
-    def _waiting_headline(self, translate, active) -> str:
+    def _offline(self) -> bool:
+        return self._data.offline or self._next_task_offline
+
+    def _quiet_headline(self, translate, active) -> tuple[str, str]:
+        """The headline and its mood while nothing runs and no pull request needs the owner."""
+        if self._data.no_models:
+            text = f"{translate('headline.turn')} · {translate('headline.pickModels')}"
+            return text, "needsYou"
         waiting = translate("headline.waiting")
         if ci := _waiting_pr(translate, active, ((state.Phase.ci_pending,), "headline.ci")):
-            return waiting + ci
+            return waiting + ci, "waiting"
+        if self._data.failure:
+            return translate("headline.buildFailed").format(n=self._data.failure[1]), "problem"
+        if self._offline():
+            return f"{waiting} · {translate('headline.offline')}", "waiting"
         until = self._resting_until(active)
         if until is not None:
             back = translate("builder.resting").format(time=f"{until.astimezone():%H:%M}")
-            return f"{waiting} · {_in_sentence(back)}"
-        return translate("headline.idle")
+            return f"{waiting} · {_in_sentence(back)}", "waiting"
+        if self._builder_card.get("state") == "unknown":
+            return f"{translate('headline.error')} · {self._builder_card['headline']}", "problem"
+        return translate("headline.idle"), "none"
 
     def _stopping_headline(self, translate) -> str:
         """What Stop is still ending; empty while Home is on or once the run has gone."""
@@ -789,30 +807,31 @@ class HomeViewModel(QObject):
             self.nothing_runs.emit(_NOTHING_RUNS)
 
     def _headline_text(self, translate=None) -> str:
-        translate, active = translate or self.translate, self._data.active
+        return self._headline(translate or self.translate)[0]
+
+    def _headline(self, translate) -> tuple[str, str]:
+        """The headline and its mood; "none" where the cards' moods say it all."""
+        active = self._data.active
         if self._state in _STATE_HEADLINES:
             text = translate(_STATE_HEADLINES[self._state])
             why = self._stage if self._state in ("error", "stopped") else ""
-            return f"{text} · {why}" if why else text
+            return f"{text} · {why}" if why else text, "none"
         if stopping := self._stopping_headline(translate):
-            return stopping
+            return stopping, "none"
         working = translate("headline.working")
         if self._progress_started and (
             action := _running_action(translate, self._progress_label, active)
         ):
-            return f"{working} · {action}{self._timer(self._progress_started)}"
+            return f"{working} · {action}{self._timer(self._progress_started)}", "none"
         if self._building():
-            return f"{working} · {self._builder_action(translate)}"
+            return f"{working} · {self._builder_action(translate)}", "none"
         owner = _waiting_pr(translate, active, *_OWNER_TURNS)
         if self._state == "paused":
-            return translate("headline.off") + (
-                owner or _waiting_pr(translate, active, *_OFF_WAITS)
-            )
+            waits = owner or _waiting_pr(translate, active, *_OFF_WAITS)
+            return translate("headline.off") + waits, "none"
         if owner:
-            return translate("headline.turn") + owner
-        if self._data.no_models:
-            return f"{translate('headline.turn')} · {translate('headline.pickModels')}"
-        return self._waiting_headline(translate, active)
+            return translate("headline.turn") + owner, "none"
+        return self._quiet_headline(translate, active)
 
     @Slot(str, int)
     def openReviewsFor(self, repository: str, number: int) -> None:
@@ -871,6 +890,7 @@ class HomeViewModel(QObject):
             problem=self._data.failure_problem.id if self._data.failure_problem else 0,
             wait_key=self._build_wait(),
             error=self._next_task_error,
+            offline=self._offline(),
         )
         self._reviewer_card = reviewer_card(
             self.translate,

@@ -143,11 +143,13 @@ def _builder_state(
     wait_key="",
     error="",
     problem=0,
+    offline=False,
 ):
     """The Builder card's state, first match wins, in the current language.
 
     `wait_key` names why no build can start now, and `error` why the next task isn't known.
-    `problem` is the id of the failed build's stored problem.
+    `problem` is the id of the failed build's stored problem; `offline` says that GitHub
+    can't be reached.
     """
     resting = resting or {}
     build = live if live is not None and live.kind == "build" else None
@@ -171,6 +173,11 @@ def _builder_state(
         return _card(**values, headline=_text(translate, "builder.resting", time=time))
     if next_task is not None:
         return _task(translate, next_task, first, wait_key)
+    if wait_key == PICK_MODELS:
+        line = translate("builder.noModelLine")
+        return _card(headline=translate("builder.noModel"), line=line)
+    if offline:
+        return _card(state="waiting", model=first, headline=translate("headline.offline"))
     if error:
         return _card(state="unknown", model=first, headline=error, edge="problem")
     return _card(
