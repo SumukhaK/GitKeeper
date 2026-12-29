@@ -123,6 +123,10 @@ class LocalWSL:
             return completed()
         if rem[:3] == ["bash", "-lc", 'test -d "$1"']:
             return completed("", "", 0 if Path(rem[4]).is_dir() else 1)
+        if rem[:2] == ["bash", "-lc"] and rem[2].startswith("printf"):
+            exclude = Path(rem[4], ".git", "info", "exclude")
+            exclude.write_text(".venv/\n.cache/\n", encoding="utf-8")
+            return completed()
         if "--version" in rem:
             return completed("cli 0.69.1")
         if "sarvam-code" in rem and "exec" in rem:
@@ -218,6 +222,45 @@ def test_a_build_runs_in_the_ubuntu_clone_and_fast_forwards_the_worktree(tmp_pat
     assert (clone / ".venv" / "marker").read_text(encoding="utf-8") == "keep"
     assert _git("-C", str(runner.worktree), "show", "HEAD:second.txt").stdout == "again\n"
     assert _git("-C", str(runner.worktree), "ls-files", ".venv").stdout == ""
+
+
+def test_a_build_commits_when_the_repository_ignores_venv(tmp_path, monkeypatch):
+    runner = LocalWSL(tmp_path, monkeypatch)
+    (runner.worktree / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+    _git("-C", str(runner.worktree), "add", ".gitignore")
+    owner = ("-C", str(runner.worktree), "-c", "user.name=T", "-c", "user.email=t@e")
+    _git(*owner, "commit", "-q", "-m", "ignore the environment")
+
+    def model(clone, argv, kwargs):
+        (Path(clone) / ".venv").mkdir()
+        (Path(clone) / ".venv" / "marker").write_text("keep", encoding="utf-8")
+        (Path(clone) / "new.txt").write_text("built\n", encoding="utf-8")
+        return completed(recorded("success.jsonl"))
+
+    runner.model = model
+    result = SarvamCodeEngine().run(build(runner.worktree))
+    assert result.error_kind == "none"
+    assert _git("-C", str(runner.worktree), "show", "HEAD:new.txt").stdout == "built\n"
+    branch = _git("-C", str(runner.worktree), "branch", "--show-current").stdout.strip()
+    assert branch == "feature/x"
+
+
+def test_a_build_without_gitignore_leaves_venv_and_cache_out(tmp_path, monkeypatch):
+    runner = LocalWSL(tmp_path, monkeypatch)
+
+    def model(clone, argv, kwargs):
+        for name in (".venv", ".cache"):
+            (Path(clone) / name).mkdir()
+            (Path(clone) / name / "marker").write_text("keep", encoding="utf-8")
+        (Path(clone) / "new.txt").write_text("built\n", encoding="utf-8")
+        return completed(recorded("success.jsonl"))
+
+    runner.model = model
+    result = SarvamCodeEngine().run(build(runner.worktree))
+    assert result.error_kind == "none"
+    assert _git("-C", str(runner.worktree), "show", "HEAD:new.txt").stdout == "built\n"
+    assert _git("-C", str(runner.worktree), "ls-files", ".venv", ".cache").stdout == ""
+    assert porcelain(runner.worktree) == ""
 
 
 def test_a_build_that_changes_nothing_makes_no_commit(tmp_path, monkeypatch):
