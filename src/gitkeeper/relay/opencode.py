@@ -16,6 +16,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from gitkeeper.relay.cli_output import json_lines, matches_limit
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.engine import EngineStatus, Run, RunResult, RunUsage
 from gitkeeper.relay.live_steps import step_text
@@ -203,8 +204,6 @@ def parse_events(
     exit_code: int,
     limit_patterns: Sequence[str],
 ) -> RunResult:
-    from gitkeeper.relay.cli_engine import json_lines, matches_limit
-
     logged, stderr = _own_errors(stderr, whole=True), _own_errors(stderr)
     text = ""
     messages: list[str] = []
