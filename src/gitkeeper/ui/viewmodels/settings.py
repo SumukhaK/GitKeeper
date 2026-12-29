@@ -209,6 +209,7 @@ class SettingsViewModel(QObject):
         self._repository_thread = None
         self._connections_loading = False
         self._connections_error = self._sign_in_notice = ""
+        self._sign_in_failed = False
         self._sign_out_notice = self._sign_out_error = ""
         self._go_key = go_key if go_key is not None else GoKey()
         self._go_key_notice = ""
@@ -355,6 +356,7 @@ class SettingsViewModel(QObject):
     )
     goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
+    signInFailed = Property(bool, lambda self: self._sign_in_failed, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
 
     @Property(str, notify=changed)
@@ -668,7 +670,9 @@ class SettingsViewModel(QObject):
         try:
             opener = self._open_terminal or default_open_terminal
             self._sign_in_notice = opener(auth_commands(self._connections))
+            self._sign_in_failed = False
         except OSError as error:
+            self._sign_in_failed = True
             self._sign_in_notice = f"Could not open a terminal: {error}"
         self.changed.emit()
 

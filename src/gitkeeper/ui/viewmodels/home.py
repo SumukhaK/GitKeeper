@@ -26,6 +26,8 @@ _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
 
 _MAX_ENTRIES = 200
+# Without a console of its own, PowerShell started by the windowed app has nowhere to show.
+_NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
 _OPENCODE_ONLY = [{"login_hint": "opencode auth login"}]
 _METER_KEYS = {
     "rolling": "quota.plan5h",
@@ -140,12 +142,20 @@ def auth_commands(status: dict) -> str:
 
 
 def default_open_terminal(commands: str) -> str:
-    try:
-        subprocess.Popen(["wt.exe", "powershell", "-NoExit", "-Command", commands])
-    except OSError:
-        QGuiApplication.clipboard().setText(commands)
-        return "Windows Terminal not found; the commands are copied to the clipboard."
-    return "Opened Windows Terminal with the sign-in commands."
+    """Open a window that runs the commands; Windows 10 may have PowerShell only."""
+    powershell = ["powershell", "-NoExit", "-Command", commands]
+    for name, argv, flags in (
+        ("Windows Terminal", ["wt.exe", *powershell], 0),
+        ("PowerShell", powershell, _NEW_CONSOLE),
+    ):
+        try:
+            subprocess.Popen(argv, creationflags=flags)
+        except OSError as error:
+            _log.warning("%s did not open: %s", name, error)
+        else:
+            return f"Opened {name} with the sign-in commands."
+    QGuiApplication.clipboard().setText(commands)
+    raise OSError("the sign-in commands are copied, paste them into one yourself.")
 
 
 def default_run_command(command: str, timeout: int):
@@ -1049,10 +1059,9 @@ class HomeViewModel(QObject):
     def openTerminal(self) -> None:
         opener = self._open_terminal or default_open_terminal
         try:
-            notice = opener(auth_commands(self._status_map))
+            self.append("INFO", opener(auth_commands(self._status_map)))
         except OSError as error:
-            notice = f"Could not open a terminal: {error}"
-        self.append("INFO", notice)
+            self.append("ERROR", f"Could not open a terminal: {error}")
 
     @Slot(str)
     def retryAuth(self, command: str) -> None:

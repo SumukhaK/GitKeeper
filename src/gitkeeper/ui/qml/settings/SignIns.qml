@@ -51,7 +51,8 @@ ColumnLayout {
         }
     }
     Label { objectName: "settingsSignInNotice"; Accessible.name: text; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 10
-        visible: text !== ""; text: root.settingsViewModel?.signInNotice ?? ""; color: theme.pass }
+        visible: text !== ""; text: root.settingsViewModel?.signInNotice ?? ""
+        color: root.settingsViewModel?.signInFailed ? theme.fail : theme.pass }
     Label { objectName: "settingsProvidersHint"; visible: root.usesOpencode; text: t["settings.providersHint"]
         textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true
         Accessible.name: text; color: theme.muted; font.pixelSize: 10 }
