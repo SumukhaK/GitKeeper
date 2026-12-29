@@ -1,5 +1,6 @@
 """Why a pull request is blocked is an open problem for as long as it is blocked."""
 
+import threading
 import time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -64,6 +65,21 @@ def test_another_reason_replaces_the_problem_and_other_problems_stay(store):
     assert sorted(open_problems(store)) == [(7, "ci.attempts", 1), (7, "model.limit", 1)]
 
 
+def test_other_missing_checks_update_the_open_problem(store):
+    recorder = ProblemRecorder(store)
+    details = []
+    for reason in ("checks_missing: build, lint", "checks_missing: lint", "checks_missing: lint"):
+        store.put(blocked(reason))
+        recorder.sync_blocks()
+        details.append([(p.id, p.detail, p.count) for p in store.problems()])
+    first = details[0][0][0]
+    assert details == [
+        [(first, "checks_missing: build, lint", 1)],
+        [(first, "checks_missing: lint", 2)],
+        [(first, "checks_missing: lint", 2)],
+    ]
+
+
 def test_a_block_that_a_failed_run_reports_is_not_saved_twice(store):
     store.put(blocked("review_failing"))
     ProblemRecorder(store).sync_blocks()
@@ -97,3 +113,35 @@ def test_the_running_app_explains_a_pull_request_that_is_blocked(store, monkeypa
         app.problems.open(app.reviews.items[0]["problem"])
         assert app.problems.current["title"] == "Reviews still ask for changes after 3 rounds"
         assert app.problems.current["action"] == "reset"
+
+
+def test_a_block_by_the_autopilots_step_is_saved_without_the_next_poll(store):
+    """Only the step loop runs, so no look at GitHub can save the problem."""
+
+    class Blocking:
+        def __init__(self, worker_store):
+            self.store = worker_store
+
+        def step(self, now):
+            self.store.put(blocked("review_rounds_exhausted"))
+            return "PR #7: changes requested"
+
+    config = Config("o", (REPO,), {REPO: ("build",)}, AutopilotConfig(enabled=True))
+    with closing(
+        compose(
+            config,
+            github=github_client(),
+            store=store,
+            database=store.path,
+            reviews_async=False,
+            autopilot_factory=Blocking,
+        )
+    ) as app:
+        app.runtime.set()
+        app._stepper = threading.Thread(target=app._step_loop, daemon=True)
+        app._stepper.start()
+        app._step_wanted.set()
+        deadline = time.monotonic() + 5
+        while not open_problems(store):
+            assert time.monotonic() < deadline
+            QApplication.processEvents()

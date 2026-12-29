@@ -151,19 +151,22 @@ class ProblemRecorder:
                 for pr in self._store.list_active()
                 if pr.phase is Phase.blocked
             }
-            known = {(p.repository, p.number, p.code) for p in self._store.problems(limit=-1)}
+            known = {
+                (p.repository, p.number, p.code): p.detail for p in self._store.problems(limit=-1)
+            }
         except sqlite3.Error:
             _log.exception("Could not read the blocked pull requests")
             return
-        for repository, number, code in known - blocked.keys():
+        for repository, number, code in known.keys() - blocked.keys():
             if code in RELAY_BLOCKS:
                 self.resolve(code, repository=repository, number=number)
-        for key in blocked.keys() - known:
+        for key, pr in blocked.items():
             repository, number, code = key
-            if code in RELAY_BLOCKS:
+            # The same block can get another reason, such as other checks that never ran.
+            if code in RELAY_BLOCKS and known.get(key) != redact(pr.blocked_reason):
                 self.record(
                     "review",
-                    reason=blocked[key].blocked_reason,
+                    reason=pr.blocked_reason,
                     repository=repository,
                     number=number,
                     severity="stopped",
