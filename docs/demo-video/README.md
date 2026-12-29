@@ -4,7 +4,7 @@ A 119-second narrated walkthrough of GitKeeper **v0.2.0**, recorded on 29 Decemb
 It shows Sarvam Code as a second engine, the rule "Prove it works", what Home and **Why?** say when
 something goes wrong, and the merge.
 
-**[Watch the video](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@c118838b5c7abd35d4523294b482d9081ab376da/docs/demo-video/demo.mp4)**
+**[Watch the video](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)**
 (MP4, 1080p, about 9 MB). The playable link uses the jsDelivr mirror; the source file is
 [`demo.mp4`](demo.mp4) in this folder. Captions are on screen and in [`demo.srt`](demo.srt).
 

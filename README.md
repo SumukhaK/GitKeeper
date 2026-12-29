@@ -33,9 +33,9 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@c118838b5c7abd35d4523294b482d9081ab376da/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 119-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@c118838b5c7abd35d4523294b482d9081ab376da/docs/demo-video/demo.mp4)** (v0.2.0, December 2026), narrated
+**▶ [Watch the 119-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)** (v0.2.0, December 2026), narrated
 and captioned. The real app with sample data, showing what is new:
 - the Engines card in Settings, with Sarvam Code beside OpenCode;
 - a Sarvam Code model that is tested and then added to the Review list;
