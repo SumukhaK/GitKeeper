@@ -208,7 +208,7 @@ class SettingsViewModel(QObject):
         self._repository_async = repository_async
         self._repository_thread = None
         self._connections_loading = self._connections_due = False
-        self._connections_error = self._sign_in_notice = ""
+        self._connections_error = self._sign_in_notice = self._sign_in_engine = ""
         self._sign_in_failed = False
         self._sign_out_notice = self._sign_out_error = ""
         self._go_key = go_key if go_key is not None else GoKey()
@@ -358,6 +358,7 @@ class SettingsViewModel(QObject):
     )
     goKeyNoticeKey = Property(str, lambda self: self._go_key_notice, notify=changed)
     signInNotice = Property(str, lambda self: self._sign_in_notice, notify=changed)
+    signInEngineName = Property(str, lambda self: self._sign_in_engine, notify=changed)
     signInFailed = Property(bool, lambda self: self._sign_in_failed, notify=changed)
     configOwner = Property(str, lambda self: getattr(self._config, "owner", ""), notify=changed)
 
@@ -673,9 +674,17 @@ class SettingsViewModel(QObject):
 
     @Slot()
     def signIn(self) -> None:
+        self._open_sign_in(auth_commands(self._connections))
+
+    @Slot(str)
+    def signInEngine(self, name: str) -> None:
+        self._open_sign_in(engines.REGISTRY[name]().login_hint, engine=name)
+
+    def _open_sign_in(self, commands: str, engine: str = "") -> None:
+        self._sign_in_engine = engine
         try:
             opener = self._open_terminal or default_open_terminal
-            self._sign_in_notice = opener(auth_commands(self._connections))
+            self._sign_in_notice = opener(commands)
             self._sign_in_failed = False
         except OSError as error:
             self._sign_in_failed = True
@@ -764,6 +773,10 @@ class SettingsViewModel(QObject):
                     "state": status.state,
                     "error": status.error,
                     "installUrl": engine.install_url,
+                    # OpenCode's sign-in is with GitHub's: a check can tell when it is needed.
+                    "canSignIn": name != "opencode"
+                    and status.state == "ready"
+                    and bool(engine.login_hint),
                     "models": count,
                     "reviewOnly": engine.review_only,
                 }
