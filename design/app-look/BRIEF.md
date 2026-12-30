@@ -10,8 +10,8 @@ else in the repository. The owner asked for your opinion, so we want your eye, n
 
 > "take kimis opinion for creative and ui/ux work"
 
-GitKeeper gets a living title bar: five styles that take turns, all black and glossy, with an ember light and an indigo counterlight. The pictures here show the **katana**: the whole bar is the blade, its edge
-along the top of the window, dragon scales glowing along the bottom. The others are Kitsune's slow fire, water, black ceramic with cracks of glowing gold, and an eclipse. Your pages have to suit all five, so borrow
+GitKeeper gets a living title bar: five styles that take turns, all black and glossy, with an ember light and an indigo counterlight. The pictures here show the **katana**: the whole bar is the blade, and glowing
+dragon scales are its upper edge, along the top of the window. The others are Kitsune's slow fire, water, black ceramic with cracks of glowing gold, and an eclipse. Your pages have to suit all five, so borrow
 their light and their material, never their motifs: no scales, flames or drops in the page. Of the first sample the owner said "awesome, i love the quality of work". Of an earlier try they said "pale colors ... this is not windows xp era".
 Everything below the title bar is still flat. Your job is to make one app of it.
 
@@ -83,8 +83,8 @@ You may contradict the approved design in looks. List each difference plainly, b
    Gradients, 1 px lit edges and drawn shadows are nearly free. `MultiEffect` or a `ShaderEffect` only for small parts or one still background, and the page must still look right without it, because
    some PCs draw without a graphics chip.
 4. **The same scene.** The title bar has a warm ember lamp above, a little to the left, and an indigo to violet counterlight from below and behind, always much dimmer. Ember shows there as thin lines along folds,
-   never as a filled area. Your surfaces stand in that same light. Some styles fade into the page's colour, so if you change the page's black,
-   name one value. The katana doesn't fade: its scales glow in the last 11 px of the header, right above the page. So the page starts calm and dark there, and decide how the header ends (today it's a hairline). Ember is GitKeeper's `#FF6B2C`.
+   never as a filled area. Your surfaces stand in that same light. The bar is calm and dark at its bottom and ends in the page's colour, so if you change the page's black,
+   name one value. Decide how the header ends (today it's a hairline). Of a straight bright line along the top of the bar the owner said it "looks linear": let light follow a form and fade, never draw it as a ruler line. Ember is GitKeeper's `#FF6B2C`.
 5. **Real parts.** Every control has: rest, hover, pressed, keyboard focus, disabled. A click target is at least 32 px high.
 6. **It fits:** from 720 x 500 (cards one below the other under 760 px) to a wide screen, and with German words, about a third longer. Titles may be cut with "…", buttons never.
 7. **Fonts on the PC:** Segoe UI and Consolas (Cascadia Mono if it's there). No other font may be needed. If you want one, argue for it in `OPINION.md`: open licence, and what it gains.
@@ -98,7 +98,7 @@ QML, Qt 6.12, QtQuick, QtQuick.Shapes and QtQuick.Effects only. Put every value 
 - `Sample.js` has all words and states: `Sample.home[situation]`, `Sample.reviews`, `Sample.queue`, `Sample.settings`, `Sample.merge`. A row with an empty headline stays empty and keeps its height.
 - Each page is an `Item` with `property string situation`, `property bool motion: false`, and fills whatever size it gets.
 - The top 73 px are the title bar: 25 for the window's own buttons, then 48 for the header. Put the picture `band-900.png` (or `-720`, `-1280`, whichever is next) behind them, stretched to the width. The words, tabs, switch and Close in those 48 px are yours,
-  and they must stay readable while the band moves. Today's line under the chosen tab lands on the glowing scales, so show the chosen tab in another way. Behind words at x 0 to 400 and in the last 320 px it never gets brighter than `#3A3633`, and in between it may shine. If you move words out of those places, say so in `LOOK.md`.
+  and they must stay readable while the band moves. How the chosen tab is shown is yours to decide. Behind words at x 0 to 400 and in the last 320 px it never gets brighter than `#3A3633`, and in between it may shine. If you move words out of those places, say so in `LOOK.md`.
   Keep the last 145 px of the upper 25 free. That strip is up to 32 px high on other PCs, so make it one value.
 - Check: `python design/app-look/preview.py out` draws Home in all situations and sizes without opening a window, and prints QML errors. There, shaders and `MultiEffect` are invisible. **Never use `--screen` and never open a window: the owner is working on that PC.**
   If PySide6 isn't installed where you are, don't install it. Write carefully; the pages are drawn elsewhere, and you get errors and pictures back.
