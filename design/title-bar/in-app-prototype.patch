@@ -1,0 +1,82 @@
+diff --git a/src/gitkeeper/ui/qml/HandscrollPanel.qml b/src/gitkeeper/ui/qml/HandscrollPanel.qml
+index 8d751c1..66a07ed 100644
+--- a/src/gitkeeper/ui/qml/HandscrollPanel.qml
++++ b/src/gitkeeper/ui/qml/HandscrollPanel.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import QtQuick.Controls
+ import QtQuick.Layouts
++import "titlebar"
+ 
+ Rectangle {
+     id: root
+@@ -118,6 +119,15 @@ Rectangle {
+         onTriggered: root.homeModel?.followRun()
+     }
+ 
++    TitleBand {
++        objectName: "titleBand"
++        readonly property real strip: root.Window.window?.strip ?? 0
++        y: -strip; width: parent.width; height: strip + 48
++        page: theme.canvas
++        motionEnabled: homePage.motionEnabled
++        active: root.panelVisible && root.Window.visibility !== Window.Hidden && root.Window.visibility !== Window.Minimized
++    }
++
+     ColumnLayout {
+         anchors.fill: parent
+         spacing: 0
+diff --git a/src/gitkeeper/ui/qml/Main.qml b/src/gitkeeper/ui/qml/Main.qml
+index 0003728..73c4a72 100644
+--- a/src/gitkeeper/ui/qml/Main.qml
++++ b/src/gitkeeper/ui/qml/Main.qml
+@@ -7,9 +7,13 @@ ApplicationWindow {
+ 
+     objectName: "companionWindow"
+     width: 900
+-    height: 620
++    height: 620 + strip
+     minimumWidth: 720
+-    minimumHeight: 500
++    minimumHeight: 500 + strip
++    flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint
++        | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
++    // The height of the title bar that Windows leaves to GitKeeper.
++    readonly property real strip: SafeArea.margins.top
+     visible: true
+     title: "GitKeeper"
+     color: theme.canvas
+diff --git a/src/gitkeeper/ui/qml/titlebar/TitleBand.qml b/src/gitkeeper/ui/qml/titlebar/TitleBand.qml
+new file mode 100644
+index 0000000..57b6fd5
+--- /dev/null
++++ b/src/gitkeeper/ui/qml/titlebar/TitleBand.qml
+@@ -0,0 +1,28 @@
++import QtQuick
++
++// The art behind the title bar and the header: decoration, one style at a time, drawn from one clock.
++Item {
++    id: root
++    property bool motionEnabled: true
++    property bool active: true
++    property color page
++    property string style: "Katana"
++    property real clock: 0
++    readonly property bool animating: motionEnabled && active && visible && style !== ""
++    Accessible.ignored: true
++
++    Loader {
++        id: art
++        anchors.fill: parent
++        source: root.style ? root.style + ".qml" : ""
++        Binding {
++            target: art.item; when: art.item !== null; property: "clock"
++            value: root.motionEnabled ? root.clock % (art.item?.loopSeconds ?? 1) : art.item?.stillAt ?? 0
++        }
++    }
++    Binding { target: art.item; when: art.item !== null; property: "page"; value: root.page }
++    Timer {
++        interval: 42; repeat: true; running: root.animating
++        onTriggered: root.clock += interval / 1000
++    }
++}

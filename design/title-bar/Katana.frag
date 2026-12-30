@@ -8,10 +8,10 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float clock;       // seconds
     vec2 size;         // the band in pixels
+    vec4 page;         // the colour of the page under it
 };
 
 const float TAU = 6.2831853;
-const vec3 PAGE = vec3(0.0549, 0.0549, 0.0510);
 const vec3 SAFFRON = vec3(1.0, 0.36, 0.09);
 
 const float LOOP = 32.0;
@@ -139,7 +139,7 @@ void main() {
     steel += SAFFRON * 0.62 * g * exp(-max(under, 0.0) / 6.5);
     vec4 scales = skin(p.x, depth, dot(bevel, vec3(0.6)));
 
-    vec3 night = mix(vec3(0.012, 0.012, 0.013), PAGE, smoothstep(26.0, size.y, p.y));
+    vec3 night = mix(vec3(0.012, 0.012, 0.013), page.rgb, smoothstep(26.0, size.y, p.y));
     float body = smoothstep(9.8, 11.2, depth);
     steel = mix(steel, scales.rgb, scales.a);
     float inside = max(body, scales.a);
