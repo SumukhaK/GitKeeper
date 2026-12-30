@@ -85,7 +85,10 @@ def assert_kitsune_is_clear(view, layer):
         if not (child.property("text") or is_mark):
             continue
         point = child.mapToItem(layer, QPointF(0, 0))
-        obstacle = QRectF(point, QSizeF(child.width(), child.height()))
+        width = child.width()
+        if child.property("text") and child.property("contentWidth") is not None:
+            width = min(width, child.property("contentWidth"))
+        obstacle = QRectF(point, QSizeF(width, child.height()))
         assert not body.intersects(obstacle), f"body overlaps {name}"
         if layer.property("activity") == "perch":
             assert tail.isValid()
@@ -171,6 +174,7 @@ def test_perch_uses_the_other_card_or_strolls_when_neither_has_room(show):
     def block(card):
         text = card.findChild(QObject, card.objectName().replace("Card", "Text"))
         text.setProperty("width", 380)
+        text.setProperty("text", "blocked " * 60)
         text.setProperty("x", 0)
         card.setProperty("width", 381)
         QApplication.processEvents()
