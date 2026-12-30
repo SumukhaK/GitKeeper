@@ -469,9 +469,7 @@ Item {
                   value: (known.approvedBy ? t["merge.approvedBy"].replace("{model}", known.approvedBy)
                       : t["merge.approved"]).replace("{n}", known.round) },
                 { name: "Ci", label: t["merge.ci"],
-                  value: known.checks === 0 ? t["settings.checksNone"]
-                      : known.checks === 1 ? t["merge.checksOne"]
-                      : t["merge.checks"].replace(/{n}/g, known.checks) },
+                  value: known.checksText, tone: known.checksTone },
                 { name: "Commit", label: t["merge.commit"],
                   value: t["merge.reviewedCommit"].replace("{sha}", item.reviewed_sha.slice(0, 7)) }
             ]
@@ -480,6 +478,7 @@ Item {
         cancelButton.objectName: "reviewMergeCancel" + number + "Button"
         confirmButton.objectName: "reviewMergeConfirm" + number + "Button"
         confirmButton.enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
+            && root.mergeItem.merge.ready !== false
         onConfirmed: {
             var item = root.mergeItem
             root.mergeItem = null

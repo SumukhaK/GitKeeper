@@ -5,7 +5,7 @@ import QtQuick.Layouts
 // Asks for one confirmation: a seal, a title, facts in two columns, two buttons.
 GkDialog {
     id: root
-    property var facts: []  // {name, label, value, mono}
+    property var facts: []  // {name, label, value, mono, tone}
     property string confirmText: ""
     property bool motionEnabled: true
     property alias cancelButton: cancel
@@ -39,7 +39,8 @@ GkDialog {
                     Layout.fillWidth: true
                     text: fact.modelData.value; textFormat: Text.PlainText
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    color: theme.ink; font.pixelSize: 13
+                    color: fact.modelData.tone === "warning" ? theme.waiting : theme.ink
+                    font.pixelSize: 13
                     font.family: fact.modelData.mono ? theme.mono : theme.sans
                 }
             }

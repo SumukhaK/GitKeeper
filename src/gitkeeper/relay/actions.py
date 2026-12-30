@@ -253,6 +253,12 @@ class RelayActions:
             raise ValueError("merge is not allowed")
         if record.head_sha != record.reviewed_sha or pr.head_sha != record.reviewed_sha:
             raise StaleHead()
+        required = self.required_checks.get(repository, ())
+        if required:
+            checks = self.github.get_check_state(repository, pr_number, record.head_sha, required)
+            results = {result.check_id: result.conclusion for result in checks.results}
+            if any(results.get(name) is not CheckConclusion.success for name in required):
+                raise ValueError("merge is not allowed: required checks have not passed")
         sha = self.github.merge_pull_request(
             repository, pr_number, expected_head_sha=record.reviewed_sha
         )
