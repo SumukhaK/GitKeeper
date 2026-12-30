@@ -104,3 +104,36 @@
 ### Shared constraints
 
 Both shaders use one pass, no textures, no loops, and only the supplied `clock` and `size`. Katana evaluates its height field four times and its scale pattern twice; Breath uses two noise octaves and three bounded spark evaluations. Their QML files contain no timers, animations, input handling, or text. Separate masks exclude the left and right header text and the window-button area from all added light, and the final row blends to exactly `#0E0E0D`.
+
+## Run 2 material review
+
+### Kintsugi
+
+1. **Light shows a form:** Four samples of the ceramic height field produce a normal. The broad warm window and dim indigo lamp are reflected by that normal, so the light bends over the glaze and every raised repair.
+2. **Mostly black:** The ceramic begins at ink black. The soft window stays restrained, indigo is dim, and saffron is confined to four narrow metal seams.
+3. **Clean edges beside soft ones:** Each 2–4 px seam has a one-pixel softened edge and a hard normal-driven glint, while the glaze's window remains broad and soft.
+4. **Refraction:** Not applicable to opaque ceramic and metal. Their shared height field supplies reflection instead of an imitation water effect.
+5. **Weight:** The ceramic rocks through closed 36-second sine phases without crossing the window. Four hashed heat phases warm and cool at different moments.
+6. **Depth:** The repairs rise three pixels above a bowed glaze. A separate metal highlight and the distorted window reflection distinguish poured metal from a painted crack.
+
+### Eclipse
+
+1. **Light shows a form:** The corona is emissive, but its signed-distance core, radial falloff, and angular streamers all follow the huge disc's curved lower limb.
+2. **Mostly black:** The disc is almost perfectly black and the sky remains ink black. Saffron and indigo live only in the thin corona and its close halo.
+3. **Clean edges beside soft ones:** A roughly one-pixel limb core sits beside longer, faint streamers and a soft halo. The disc edge is antialiased without becoming foggy.
+4. **Refraction:** Not applicable to an astronomical silhouette. No glass or lens effect has been substituted for the corona.
+5. **Weight:** Occlusion changes by only a few pixels over 40 seconds. One prominence gathers and recedes, and every streamer phase closes without a positional jump.
+6. **Depth:** The black disc occludes the sky while uneven radial streamers extend beyond it. A dim indigo counter-rim separates the limb from the warm corona.
+
+### Pool
+
+1. **Light shows a form:** Four water-height samples produce a low-angle normal. The warm window and indigo lamp are functions of that normal, so passing rings bend their reflections.
+2. **Mostly black:** The whole band is a near-black surface. A narrow saffron reflection, a small hot core, and a dim indigo response are the only strong lights.
+3. **Clean edges beside soft ones:** The warm reflection has a small hard core within a soft window. Ring profiles are broad enough to survive the 25-pixel strip without dotted detail.
+4. **Refraction:** The falling drop samples the procedural lamp field at a normal-offset position, bending the background in addition to showing its dark rim and glint.
+5. **Weight:** One drop accelerates in from outside the frame. Its elliptical rings expand with a decelerating square-root front and fade completely before the 32-second loop closes.
+6. **Depth:** The amplified vertical slope gives a grazing viewpoint. A dark drop rim, curved glint, and distorted lamp reflection separate the drop from the water.
+
+### Shared constraints
+
+Kintsugi, Eclipse, and Pool each use one pass, no textures, no timers, no input handling, and no `moving(t)`. Kintsugi evaluates four seams in each of five height/distance queries; Pool uses four height samples for the surface and four more only while its drop is visible; Eclipse uses no iterative distance queries. All motion uses whole multiples of its loop, and Pool's one-time event is zero at both ends. Each shader takes `page`, fades the ground over y 24 to 67, and caps added light behind the header and window buttons.
