@@ -70,53 +70,40 @@ Flickable {
                 objectName: "homeStatusStage"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 84
-                readonly property var roamPoses: ["stretch", "scroll", "wrench", "gear", "clock", "leap"]
-                readonly property string pose: root.homeViewModel ? root.homeViewModel.mascotPose : "sleep"
-                readonly property bool roaming: root.motionEnabled && root.active
-                    && roamPoses.indexOf(pose) >= 0
-                readonly property real foxMax: Math.max(0, width - homeFox.width - 4)
-                property string gait: "sit"
+                readonly property bool canAnimate: root.motionEnabled && root.active
+                    && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
+                readonly property string pose: canAnimate
+                    ? (root.homeViewModel ? root.homeViewModel.mascotPose : "sleep") : "sit"
+                readonly property bool roaming: canAnimate && pose === "walk"
+                readonly property real foxMin: Math.min(40, Math.max(0, width - homeFox.width))
+                readonly property real foxMax: Math.max(foxMin, width - homeFox.width - 44)
+                property bool moving: false
 
                 onRoamingChanged: {
-                    if (roaming) {
-                        gait = "walk"
-                    } else {
+                    moving = roaming
+                    if (!roaming) {
                         roam.stop()
-                        homeFox.x = 0
-                        gait = "sit"
+                        homeFox.x = foxMin
+                        homeFox.facing = 1
                     }
                 }
-                onWidthChanged: homeFox.x = Math.min(homeFox.x, foxMax)
+                onWidthChanged: homeFox.x = Math.max(foxMin, Math.min(homeFox.x, foxMax))
 
-                KitsuneChibi {
+                Kitsune {
                     id: homeFox
                     objectName: "homeKitsune"
-                    width: 84; height: 84
-                    x: 0; y: 0
-                    z: 0
+                    width: 96; height: 86
+                    x: statusStage.foxMin; y: 0
+                    z: 1
                     pose: statusStage.pose
-                    gait: statusStage.gait
+                    moving: statusStage.moving
                     motionEnabled: root.motionEnabled
                     active: root.active
                 }
 
                 Rectangle {
-                    objectName: "homeKitsunePrey"
-                    z: 1
-                    width: 5; height: 5; radius: 2.5
-                    x: Math.min(statusStage.foxMax + 48, homeFox.x + 42)
-                    y: 20
-                    color: theme.accent
-                    opacity: statusStage.roaming && homeFox.x < statusStage.foxMax - 36 ? 0.85 : 0
-                    Behavior on opacity {
-                        enabled: root.motionEnabled
-                        NumberAnimation { duration: 220 }
-                    }
-                }
-
-                Rectangle {
                     objectName: "homeStatusPlate"
-                    z: 2
+                    z: 0
                     x: 100
                     width: Math.min(statusStage.width - x, homeStatus.width + 36)
                     height: statusStage.height
@@ -127,7 +114,7 @@ Flickable {
                 Row {
                     id: statusContent
                     objectName: "homeStatusContent"
-                    z: 3
+                    z: 2
                     x: 108
                     width: Math.max(0, statusStage.width - x - 8)
                     anchors.verticalCenter: parent.verticalCenter
@@ -155,45 +142,50 @@ Flickable {
                     objectName: "homeKitsuneRoam"
                     running: statusStage.roaming
                     loops: Animation.Infinite
-                    PropertyAction { target: statusStage; property: "gait"; value: "walk" }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
+                    PropertyAction { target: homeFox; property: "facing"; value: 1 }
                     NumberAnimation {
                         target: homeFox; property: "x"
-                        from: 0; to: statusStage.foxMax * 0.34
+                        from: statusStage.foxMin
+                        to: statusStage.foxMin + (statusStage.foxMax - statusStage.foxMin) * 0.34
                         duration: 2400; easing.type: Easing.InOutSine
                     }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
                     PauseAnimation { duration: 600 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "trot" }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
                     NumberAnimation {
                         target: homeFox; property: "x"
-                        to: statusStage.foxMax * 0.68
+                        to: statusStage.foxMin + (statusStage.foxMax - statusStage.foxMin) * 0.68
                         duration: 2000; easing.type: Easing.InOutSine
                     }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
                     PauseAnimation { duration: 600 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "run" }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
                     NumberAnimation {
                         target: homeFox; property: "x"
                         to: statusStage.foxMax
                         duration: 1400; easing.type: Easing.InOutSine
                     }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sit" }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PropertyAction { target: homeFox; property: "facing"; value: -1 }
                     PauseAnimation { duration: 900 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "walk" }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
                     NumberAnimation {
                         target: homeFox; property: "x"
-                        from: statusStage.foxMax; to: statusStage.foxMax * 0.4
+                        from: statusStage.foxMax
+                        to: statusStage.foxMin + (statusStage.foxMax - statusStage.foxMin) * 0.4
                         duration: 2600; easing.type: Easing.InOutSine
                     }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
                     PauseAnimation { duration: 500 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "trot" }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
                     NumberAnimation {
                         target: homeFox; property: "x"
-                        to: 0
+                        to: statusStage.foxMin
                         duration: 2600; easing.type: Easing.InOutSine
                     }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sit" }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PropertyAction { target: homeFox; property: "facing"; value: 1 }
                     PauseAnimation { duration: 1200 }
                 }
             }

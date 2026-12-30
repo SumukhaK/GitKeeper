@@ -167,7 +167,7 @@ def load_main_window(
     )
 
 
-def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
+def test_kitsune_roams_the_status_row_and_turns_around_at_the_end():
     application, engine, window, settings, *_ = load_main_window()
     window._home_view_model._store = HomeFakeStore([home_record(56)])
     window.findChild(QObject, "foxPetButton").click()
@@ -177,18 +177,28 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     fox = find_control(window, "homeKitsune")
     plate = find_control(window, "homeStatusPlate")
     status = find_control(window, "homeStatusContent")
-    prey = find_control(window, "homeKitsunePrey")
+    tail_tip = fox.findChild(QObject, "kitsuneTail5")
 
     assert stage.property("roaming") is True
-    assert fox.property("z") < plate.property("z") < status.property("z")
+    assert fox.property("pose") == "walk"
+    assert plate.property("z") < fox.property("z") < status.property("z")
+    assert find_control(window, "homeKitsunePrey") is None
 
     QTest.qWait(800)
-    assert 0 < fox.property("x") <= stage.property("foxMax")
+    assert stage.property("foxMin") < fox.property("x") <= stage.property("foxMax")
+    assert fox.property("facing") == 1
 
-    # The walk is 7 s; the 900 ms pause at the far end keeps the fox at foxMax.
+    # The walk reaches the end after 7 s, then pauses there for 900 ms.
     QTest.qWait(6500)
     fox_max = stage.property("foxMax")
     assert abs(fox.property("x") - fox_max) <= 1
+    assert fox.property("facing") == -1
+    tail_x = tail_tip.mapToItem(stage, QPointF(-17, 1)).x()
+    assert 0 <= tail_x <= stage.width()
+
+    QTest.qWait(800)
+    assert fox.property("x") < fox_max
+    assert fox.property("facing") == -1
 
     # Shrinking the row clamps the fox inside the new bounds.
     window.setWidth(700)
@@ -198,13 +208,16 @@ def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
     settings.set_motion_preference("reduced")
     application.processEvents()
     assert stage.property("roaming") is False
-    assert fox.property("x") == 0
-    assert prey.property("opacity") == 0
+    assert fox.property("pose") == "sit"
+    assert fox.property("x") == stage.property("foxMin")
+    assert fox.property("facing") == 1
+    tail_x = tail_tip.mapToItem(stage, QPointF(-17, 1)).x()
+    assert 0 <= tail_x <= stage.width()
     engine.deleteLater()
 
 
 @pytest.mark.parametrize("fraction", [0, 0.15, 0.35, 0.7, 1.0])
-def test_the_headline_plate_covers_kitsune_from_ears_to_feet(fraction):
+def test_the_headline_plate_stays_behind_the_whole_kitsune(fraction):
     application, engine, window, *_ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
     application.processEvents()
@@ -214,14 +227,10 @@ def test_the_headline_plate_covers_kitsune_from_ears_to_feet(fraction):
     assert stage.property("roaming") is False
     fox.setProperty("x", stage.property("foxMax") * fraction)
     application.processEvents()
-    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
-    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
 
-    assert fox.property("z") < plate.property("z")
+    assert plate.property("z") < fox.property("z")
     assert plate.property("color").name() == window.property("color").name()
     assert plate.property("radius") == 0
-    assert plate_box.top() <= fox_box.top()
-    assert plate_box.bottom() >= fox_box.bottom()
     engine.deleteLater()
 
 
@@ -236,7 +245,7 @@ def test_the_headline_and_state_mark_keep_their_place_in_front_of_kitsune():
     mark = find_control(window, "homeStatusDot").parentItem()
     headline = find_control(window, "homeStatus")
 
-    assert fox.property("z") < plate.property("z") < content.property("z")
+    assert plate.property("z") < fox.property("z") < content.property("z")
     assert (plate.x(), content.x(), content.x() - plate.x()) == (100, 108, 8)
     assert plate.width() == min(stage.width() - plate.x(), headline.width() + 36)
     assert abs(content.y() + content.height() / 2 - stage.height() / 2) <= 1
@@ -246,49 +255,44 @@ def test_the_headline_and_state_mark_keep_their_place_in_front_of_kitsune():
     engine.deleteLater()
 
 
-def test_the_walk_keeps_its_script_and_kitsune_stays_whole_when_motion_stops():
+def test_kitsune_sits_at_the_left_with_no_animation_when_motion_stops():
     application, engine, window, settings, *_ = load_main_window()
+    window._home_view_model._store = HomeFakeStore([home_record(56)])
     window.findChild(QObject, "foxPetButton").click()
-    roam = window.findChild(QObject, "homeKitsuneRoam")
-    script = [
-        (child.property("duration"), child.property("value"))
-        for child in roam.findChildren(QObject)
-    ]
-    assert [duration for duration, _ in script if duration] == [
-        2400,
-        600,
-        2000,
-        600,
-        1400,
-        900,
-        2600,
-        500,
-        2600,
-        1200,
-    ]
-    assert [value for _, value in script if value] == [
-        "walk",
-        "sniff",
-        "trot",
-        "sniff",
-        "run",
-        "sit",
-        "walk",
-        "sniff",
-        "trot",
-        "sit",
-    ]
-
-    settings.set_motion_preference("reduced")
+    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
     application.processEvents()
     stage = find_control(window, "homeStatusStage")
     fox = find_control(window, "homeKitsune")
     plate = find_control(window, "homeStatusPlate")
+    roam = window.findChild(QObject, "homeKitsuneRoam")
+
+    settings.set_motion_preference("reduced")
+    application.processEvents()
     fox_box = fox.mapRectToItem(stage, fox.boundingRect())
     plate_box = plate.mapRectToItem(stage, plate.boundingRect())
     assert stage.property("roaming") is False
-    assert (fox.x(), fox.y(), fox.width(), fox.height()) == (0, 0, 84, 84)
-    assert fox.isVisible() and fox_box.right() <= plate_box.left()
+    assert fox.property("pose") == "sit"
+    assert (fox.x(), fox.y(), fox.width(), fox.height()) == (
+        stage.property("foxMin"),
+        0,
+        96,
+        86,
+    )
+    assert fox.isVisible() and fox_box.right() > plate_box.left()
+    assert fox.property("animating") is False
+    assert roam.property("running") is False
+    assert fox.findChild(QObject, "kitsuneBlink").property("running") is False
+    assert fox.findChild(QObject, "kitsuneEarFlick").property("running") is False
+
+    settings.set_motion_preference("")
+    application.processEvents()
+    assert stage.property("roaming") is True
+    window.showMinimized()
+    application.processEvents()
+    assert stage.property("roaming") is False
+    assert fox.property("pose") == "sit"
+    assert fox.property("x") == stage.property("foxMin")
+    assert roam.property("running") is False
     engine.deleteLater()
 
 
@@ -373,34 +377,6 @@ def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request()
     assert (dot.isVisible(), ring.isVisible(), spin.property("running")) == (False, True, True)
     settings.set_motion_preference("reduced")
     assert (ring.isVisible(), spin.property("running")) == (True, False)
-    engine.deleteLater()
-
-
-def test_kitsune_steps_sniffs_and_runs():
-    application, engine, window, *_ = load_main_window()
-    window._home_view_model._store = HomeFakeStore([home_record(56)])
-    window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
-    application.processEvents()
-    stage = find_control(window, "homeStatusStage")
-    leg = find_control(window, "homeKitsuneLeg0")
-
-    QTest.qWait(600)
-    assert stage.property("gait") == "walk"
-    before = leg.property("y")
-    QTest.qWait(200)
-    assert leg.property("y") != before
-
-    deadline = time.time() + 4
-    while time.time() < deadline and stage.property("gait") != "sniff":
-        QTest.qWait(100)
-    assert stage.property("gait") == "sniff"
-    assert find_control(window, "homeKitsuneHead").property("rotation") > 0
-
-    deadline = time.time() + 5
-    while time.time() < deadline and stage.property("gait") != "run":
-        QTest.qWait(100)
-    assert stage.property("gait") == "run"
     engine.deleteLater()
 
 

@@ -168,25 +168,20 @@ def default_run_command(command: str, timeout: int):
 def mascot_pose(state: str, stage: str, queue: int) -> str:
     """Map the Home state and autopilot stage to one kitsune pose."""
     text = stage.lower()
-    if "blocked" in text or "error" in text or text.startswith("stopped") or state == "error":
-        return "droop"
-    if state in ("authenticating", "auth_needed") or "auth" in text:
-        return "tilt"
-    if state in ("paused", "stopped") and not text.startswith("working"):
-        return "sleepy"
-    for words, pose in (
-        (("merged",), "leap"),
-        (("done",), "sleep"),
-        (("rest", "waiting"), "clock"),
-        (("review",), "scroll"),
-        (("fix", "changes requested"), "wrench"),
-        (("ci", "check", "build"), "gear"),
+    if text.startswith("working"):
+        return "walk"
+    if state in ("paused", "stopped"):
+        return "sleep"
+    if text.startswith("your turn") or "merged" in text:
+        return "sit"
+    if (
+        (state == "idle" and queue == 0)
+        or text.startswith(("waiting", "idle", "stopped"))
+        or "resting" in text
+        or "done" in text
     ):
-        if any(word in text for word in words):
-            return pose
-    if "resumed" in text or "starting" in text:
-        return "stretch"
-    return "sleep" if state == "idle" and queue == 0 else "sit"
+        return "sleep"
+    return "walk" if state == "working" else "sit"
 
 
 def actor(message: str) -> str:
