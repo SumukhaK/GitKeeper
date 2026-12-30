@@ -325,11 +325,9 @@ ColumnLayout {
             if (!currentItem || !currentItem.row.activeFocus) return
             const how = ({ [Qt.Key_Up]: "moveUp", [Qt.Key_Down]: "moveDown",
                            [Qt.Key_Home]: "moveToTop", [Qt.Key_End]: "moveToBottom" })[event.key]
-            const menu = event.key === Qt.Key_Menu
-                || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
             if (how && (root.held || (event.modifiers & Qt.AltModifier))) root.move(how)
             else if (event.key === Qt.Key_Space) root.pickUpOrDrop(currentItem.row.task)
-            else if (menu) root.openMenu(currentItem.row)
+            else if (event.key === Qt.Key_Menu) root.openMenu(currentItem.row)
             else if (event.key === Qt.Key_Home) currentIndex = 0
             else if (event.key === Qt.Key_End) currentIndex = count - 1
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -394,6 +392,8 @@ ColumnLayout {
                 grip.onDragged: at => root.dragTo(entry.modelData, false, at)
                 grip.onDropped: root.drop()
                 grip.onCanceled: root.drag = null
+                // Windows turns Shift+F10 into this request; the key itself never arrives.
+                ContextMenu.onRequested: moreRequested()
                 onMoreRequested: {
                     root.held = ""
                     list.currentIndex = entry.index
