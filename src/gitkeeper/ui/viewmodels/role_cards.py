@@ -1,6 +1,7 @@
 """Pure builders for the Home role cards."""
 
 from gitkeeper.relay.config import AutopilotConfig
+from gitkeeper.relay.engines import engine_for
 from gitkeeper.relay.ladder import name_in
 from gitkeeper.relay.state import MAX_CI_ATTEMPTS, MAX_REVIEW_ROUNDS, Phase
 from gitkeeper.ui.viewmodels.review_points import ago_text, points_text, seal, timer_text
@@ -32,13 +33,16 @@ def _first(models) -> str:
 
 def _live_values(translate, now, live, models) -> dict:
     """The parts that every running model's card has."""
+    line = f"{live.text} · {ago_text(translate, now, live.at)}"
+    if live.running and not (engine := engine_for(live.model)[0]).reports_steps:
+        line = _text(translate, "step.none", engine=engine.label)
     return dict(
         model=name_in(live.model, models),
         repository=live.repository,
         number=live.number,
         timer=timer_text(now, live.started_at),
         edge="working",
-        line=f"{live.text} · {ago_text(translate, now, live.at)}",
+        line=line,
     )
 
 

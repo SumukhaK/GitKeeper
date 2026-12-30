@@ -74,7 +74,7 @@ def run_worker(
     clock: Callable[[], datetime] | None = None,
     problems: ProblemRecorder | None = None,
     on_model: Callable[[str], None] = lambda _: None,
-    on_step: Callable[[str], None] | None = None,
+    on_step: Callable[..., None] | None = None,
 ) -> tuple[str | None, str, str]:
     """Try each worker once; return (model, output, failure).
 

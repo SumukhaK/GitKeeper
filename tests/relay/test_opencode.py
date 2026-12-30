@@ -805,8 +805,56 @@ def test_run_opencode_sends_step_texts_from_json_lines():
             on_line(line)
         return completed('{"type":"text","part":{"text":"done"}}')
 
-    result = run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=texts.append)
+    result = run_opencode(
+        ["opencode", "run"], timeout_s=5, run=run, on_step=lambda text, **_: texts.append(text)
+    )
     assert result.text == "done" and {"Thinking", "Reading x.txt", "Asking a helper"} <= set(texts)
+
+
+# Captured from OpenCode 1.19.6 while a local stand-in model ran `sleep 12`: OpenCode's JSON says
+# nothing until the tool has ended.
+_ASKED = (
+    "timestamp=2026-12-30T17:00:09.617Z level=INFO run=f360b78b message=evaluated permission=bash "
+    'pattern="sleep 12" action.permission=* action.action={} action.pattern=*\n'
+)
+_ENDED = '{"type":"tool_use","part":{"tool":"bash","state":{"input":{"command":"sleep 12"}}}}'
+
+
+def test_a_tool_counts_as_running_from_opencodes_log_until_its_step_ends():
+    seen = []
+
+    def run(argv, *, on_line, on_log, on_exit, **kwargs):
+        on_line('{"type":"step_start"}')
+        on_log(_ASKED.format("deny"))
+        on_log(_ASKED.format("allow"))
+        on_line(_ENDED)
+        on_line('{"type":"step_finish","part":{}}')
+        on_exit()
+        return completed('{"type":"text","part":{"text":"done"}}')
+
+    def on_step(text, running=None):
+        seen.append((text, running))
+
+    run_opencode(["opencode", "run"], timeout_s=5, run=run, on_step=on_step)
+    assert seen == [
+        ("Thinking", None),
+        ("Running a tool", True),
+        ("Running a command", None),
+        ("", False),
+        ("", False),
+    ]
+
+
+def test_run_process_hands_over_its_log_and_says_when_the_process_has_gone():
+    seen = []
+    code = "import sys; print('a log line', file=sys.stderr)"
+    run_process(
+        [sys.executable, "-c", code],
+        timeout=30,
+        on_log=seen.append,
+        on_exit=lambda: seen.append("gone"),
+    )
+    assert sorted(seen) == ["a log line\n", "gone"]
 
 
 def test_a_failing_on_step_callback_does_not_stop_the_run(caplog):
