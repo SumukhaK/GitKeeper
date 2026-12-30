@@ -776,6 +776,21 @@ def test_a_missing_repository_problem_closes_when_github_finds_it_again(tmp_path
         assert store.open_problem_count() == 0
 
 
+def test_a_missing_repository_problem_closes_when_the_repository_is_removed_from_config(tmp_path):
+    github = FakeGitHub()
+    github.missing.add(MISSING_REPO)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        instance = poller(github, store, repos=(MISSING_REPO, REPO))[0]
+        assert instance.poll_once().missing == (MISSING_REPO,)
+        assert store.open_problem_count() == 1
+
+        shorter = poller(github, store, repos=(REPO,))[0]
+        result = shorter.poll_once()
+
+        assert result.missing == ()
+        assert store.open_problem_count() == 0
+
+
 def test_a_real_connection_failure_still_reports_github_cannot_be_reached():
     github = FakeGitHub()
     github.missing.add(MISSING_REPO)

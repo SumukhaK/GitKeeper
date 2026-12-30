@@ -253,9 +253,13 @@ class RelayPoller:
                 code=_MISSING_REPOSITORY,
                 repository=repository,
             )
-        for repository in self._config.repositories:
-            if repository not in missing:
-                self._problems.resolve(_MISSING_REPOSITORY, repository=repository)
+        missing_repositories = set(missing)
+        for problem in store.problems():
+            if (
+                problem.code == _MISSING_REPOSITORY
+                and problem.repository not in missing_repositories
+            ):
+                self._problems.resolve(_MISSING_REPOSITORY, repository=problem.repository)
 
     def _list_pulls(
         self,
