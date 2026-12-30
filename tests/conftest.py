@@ -13,6 +13,11 @@ from tests.worker_tracker import WorkerTracker  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def localappdata_is_temporary(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+
+
+@pytest.fixture(autouse=True)
 def view_models_die_on_the_main_thread(monkeypatch):
     """The app keeps its view models for its whole run; tests must keep that rule too.
 
