@@ -29,6 +29,7 @@ from gitkeeper.queue.errors import (
     GitHubUnavailable,
     MergeRefused,
     PullRequestNotFound,
+    RepositoryNotFound,
 )
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.github_reads import PrDetails
@@ -370,14 +371,15 @@ def test_list_rejects_non_boolean_draft():
 # --- transport failures --------------------------------------------------
 
 
-def test_list_404_is_response_error():
+def test_list_404_is_repository_not_found():
     client, _ = _client(_http_error(404))
 
-    with pytest.raises(GitHubResponseError) as info:
+    with pytest.raises(RepositoryNotFound) as info:
         client.list_open_pull_requests(REPOSITORY)
 
-    assert type(info.value) is GitHubResponseError
-    assert str(info.value) == RESPONSE_MESSAGE
+    assert type(info.value) is RepositoryNotFound
+    assert info.value.repository == REPOSITORY
+    assert str(info.value) == f"GitHub returned 404 for {REPOSITORY}"
 
 
 def test_check_state_404_is_response_error():
