@@ -46,17 +46,45 @@ def _checks_done(item, github, required) -> tuple[int, int]:
     return len({result.check_id for result in checks.results} - waiting), len(required)
 
 
+def _merge_checks(item, github, required) -> dict:
+    checks = github.get_check_state(
+        item["repository"], item["pr_number"], item["head_sha"], required
+    )
+    results = {result.check_id: result.conclusion for result in checks.results}
+    passed = {name for name in required if results.get(name) is CheckConclusion.success}
+    return {
+        "passed": len(passed),
+        "total": len(required),
+        "missing": [name for name in required if name not in results],
+        "failed": [name for name in required if name in results and name not in passed],
+    }
+
+
+def _quoted(names) -> str:
+    return ", ".join(f'"{name}"' for name in names)
+
+
 def pr_facts(item, github, required) -> dict:
     """What GitHub knows about one pull request; what it can't say now is left out."""
     phase, where = item["phase"], (item["repository"], item["pr_number"])
     facts = {}
-    try:
-        if phase == Phase.ready_to_merge.value:
-            facts["asks"] = []  # Approved: what was asked before is done.
+    if phase == Phase.ready_to_merge.value:
+        facts["asks"] = []  # Approved: what was asked before is done.
+        facts["github_unavailable"] = False
+        try:
             facts["details"] = github.get_pr_details(*where)
-        elif phase == Phase.ci_pending.value and required:
+        except QueueError:
+            facts["github_unavailable"] = True
+        if required:
+            try:
+                facts["merge_checks"] = _merge_checks(item, github, required)
+            except QueueError:
+                facts["github_unavailable"] = True
+        return facts
+    try:
+        if phase == Phase.ci_pending.value and required:
             facts["checks"] = _checks_done(item, github, required)
-        if item["review_rounds"] and phase != Phase.ready_to_merge.value:
+        if item["review_rounds"]:
             facts["asks"], facts["asker"] = _asked(github.get_pr_comments(*where))
     except QueueError:
         pass
@@ -92,14 +120,39 @@ def _ready(item, context, text) -> str:
     return " · ".join(parts)
 
 
-def _merge_facts(item, context) -> dict:
+def _merge_facts(item, context, text) -> dict:
     """What the merge dialog says about a pull request that is ready."""
     details = context.get("details")
+    required = context.get("required", 0)
+    checks = context.get("merge_checks")
+    if context.get("github_unavailable") or (required and checks is None):
+        key = "merge.checksUnavailable" if context.get("github_unavailable") else "merge.checking"
+        checks_text, tone, ready = text(key), "warning", False
+    elif not required:
+        checks_text, tone, ready = text("settings.checksNone"), "", True
+    else:
+        passed, total = checks["passed"], checks["total"]
+        key = "merge.checksOne" if total == 1 else "merge.checks"
+        template = text(key if passed == total else "merge.checksPartial")
+        checks_text = template.replace("{passed}", str(passed)).replace("{total}", str(total))
+        parts = [checks_text]
+        if checks["missing"]:
+            parts.append(
+                text("merge.checksMissing").replace("{checks}", _quoted(checks["missing"]))
+            )
+        if checks["failed"]:
+            parts.append(text("merge.checksFailed").replace("{checks}", _quoted(checks["failed"])))
+        checks_text = " · ".join(parts)
+        ready = passed == total
+        tone = "" if ready else "warning"
     return {
         "base": details.base_ref if details else "",  # Empty until GitHub can say it.
         "approvedBy": context.get("approver", ""),
         "round": item["review_rounds"] + 1,
-        "checks": context.get("required", 0),
+        "checks": required,
+        "checksText": checks_text,
+        "checksTone": tone,
+        "ready": ready,
     }
 
 
@@ -138,7 +191,7 @@ def show(item, live, context, text, now) -> None:
     item["asksHeading"] = heading if item["asks"] else ""
     item["statusLine"] = _status_line(item, live, context, text, now)
     if item["phase"] == Phase.ready_to_merge.value:
-        item["merge"] = _merge_facts(item, context)
+        item["merge"] = _merge_facts(item, context, text)
 
 
 def _closed_at(pr) -> datetime:

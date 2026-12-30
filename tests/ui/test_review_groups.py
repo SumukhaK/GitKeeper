@@ -8,12 +8,17 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from PySide6.QtTest import QTest
 
+from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from tests.ui.test_reviews_viewmodel import (
     BLOCKED_LINES,
+    HEAD,
+    REPO,
     STOPPED,
+    Check,
+    Checks,
     live_step,
     make,
     set_live,
@@ -70,13 +75,103 @@ def test_a_ready_row_names_the_approver():
 
 def test_a_ready_row_carries_what_the_merge_dialog_shows():
     item, view_model, relay = shown(M, rounds=0)
-    merge = {"base": "develop", "approvedBy": "step-5", "round": 1, "checks": 2}
+    merge = {
+        "base": "develop",
+        "approvedBy": "step-5",
+        "round": 1,
+        "checks": 2,
+        "checksText": "2 of 2 checks passed",
+        "checksTone": "",
+        "ready": True,
+    }
     assert item["merge"] == merge
+    relay.get_check_state.side_effect = GitHubUnavailable()
+    view_model.refresh()
+    relay.get_check_state.side_effect = None
+    view_model.mergeOpened(REPO, 56)
+    assert view_model.items[0]["merge"]["checksText"] == "2 of 2 checks passed"
+    assert view_model.items[0]["merge"]["ready"] is True
     relay.get_pr_details.side_effect = GitHubUnavailable()
     relay.last_model.return_value = HY4
     view_model._facts, view_model._required_checks = {}, {}
     view_model.refresh()
-    assert view_model.items[0]["merge"] == {"base": "", "approvedBy": "", "round": 1, "checks": 0}
+    assert view_model.items[0]["merge"] == {
+        "base": "",
+        "approvedBy": "",
+        "round": 1,
+        "checks": 0,
+        "checksText": "GitHub can't be reached",
+        "checksTone": "warning",
+        "ready": False,
+    }
+
+
+def test_a_ready_row_names_the_checks_that_never_ran_or_failed():
+    relay, view_model = make(
+        M,
+        required_checks={REPO: ("unit-tests", "detekt", "lint", "deploy", "No such check")},
+    )
+    relay.list_active.return_value = [replace(relay.record, title="T")]
+    relay.get_check_state.return_value = Checks(
+        HEAD,
+        (
+            Check("unit-tests", "1", HEAD, CheckConclusion.success),
+            Check("detekt", "2", HEAD, CheckConclusion.success),
+            Check("lint", "3", HEAD, CheckConclusion.success),
+            Check("deploy", "4", HEAD, CheckConclusion.success),
+        ),
+    )
+    view_model.refresh()
+    merge = view_model.items[0]["merge"]
+    assert merge["checksText"] == '4 of 5 passed · "No such check" never ran'
+    assert (merge["checksTone"], merge["ready"]) == ("warning", False)
+
+    relay.get_check_state.return_value = Checks(
+        HEAD,
+        (
+            Check("unit-tests", "1", HEAD, CheckConclusion.success),
+            Check("detekt", "2", HEAD, CheckConclusion.failure),
+            Check("lint", "3", HEAD, CheckConclusion.success),
+            Check("deploy", "4", HEAD, CheckConclusion.success),
+            Check("No such check", "5", HEAD, CheckConclusion.success),
+        ),
+    )
+    view_model.refresh()
+    merge = view_model.items[0]["merge"]
+    assert merge["checksText"] == '4 of 5 passed · "detekt" failed'
+    assert (merge["checksTone"], merge["ready"]) == ("warning", False)
+
+
+def test_a_ready_row_says_when_github_cannot_be_reached():
+    relay, view_model = make(M)
+    relay.list_active.return_value = [replace(relay.record, title="T")]
+    relay.get_check_state.side_effect = GitHubUnavailable()
+    view_model.refresh()
+    merge = view_model.items[0]["merge"]
+    assert merge["checksText"] == "GitHub can't be reached"
+    assert (merge["checksTone"], merge["ready"]) == ("warning", False)
+    assert merge["base"] == "develop"
+
+
+def test_opening_the_merge_window_forgets_checks_that_passed_before():
+    _, vm, relay = shown(M)
+    relay.get_check_state.return_value = relay.checks._replace(results=relay.checks.results[:1])
+    vm.mergeOpened(REPO, 56)
+    merge = vm.items[0]["merge"]
+    assert merge["checksText"] == '1 of 2 passed · "detekt" never ran' and not merge["ready"]
+
+
+def test_opening_the_merge_window_says_checking_until_its_read_answers():
+    _, vm, relay = shown(M)
+    answer = threading.Event()
+    relay.get_check_state.side_effect = lambda *a: (answer.wait(5), relay.checks)[1]
+    vm._refresh_async = True
+    vm.mergeOpened(REPO, 56)
+    merge = vm.items[0]["merge"]
+    assert merge["checksText"] == "Checking…" and merge["ready"] is False
+    answer.set()
+    while vm._facts_thread is not None:
+        QTest.qWait(10)
 
 
 def test_a_blocked_row_says_why():
