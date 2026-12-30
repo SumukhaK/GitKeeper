@@ -77,6 +77,8 @@ class SarvamCodeEngine(CliEngine):
     login_hint = (
         "wsl -d Ubuntu --exec bash -lc 'sarvam-code login'"  # The owner runs it in PowerShell.
     )
+    # Sarvam has no public page for it (30 Dec 2026), and it has to be inside Ubuntu.
+    install_url = "https://github.com/SumukhaK/GitKeeper#path-b-another-engine-sarvam-code"
     min_version = (0, 69, 1)
     extra_limit_patterns = ("not found. Choose from",)
     review_only = False

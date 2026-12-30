@@ -740,6 +740,9 @@ class SettingsViewModel(QObject):
     def _load_catalog(self) -> None:
         try:
             catalog = model_catalog.list_models(run=self._run)
+        except FileNotFoundError:
+            self._catalog_loaded.emit([], "OpenCode is not installed.")
+            return
         except (OSError, ValueError) as error:
             self._catalog_loaded.emit([], str(error))
             return
@@ -1028,7 +1031,10 @@ class SettingsViewModel(QObject):
             return
         self._validation_error = ""
         try:
-            catalog = model_catalog.Catalog(tuple(self._catalog))
+            known = self._catalog
+            if (opencode := self._engine_statuses.get("opencode")) and not opencode.installed:
+                known = [*known, *self._saved_worker]  # only OpenCode could say what is in its list
+            catalog = model_catalog.Catalog(tuple(known))
             ladder.save_ladders(self._store, self._review, self._worker, catalog)
         except ConfigError as error:
             self._validation_error = translated_error(error, self._translator)
