@@ -1838,6 +1838,7 @@ def test_blocked_review_can_be_reset_from_the_page():
 def test_review_waiting_badge_is_named_and_visible_with_motion_restricted(motion_mode):
     application, _, window, _ = open_reviews()
     window.setProperty("motionMode", motion_mode)
+    window.setProperty("panelVisible", False)  # The badge is on the start screen.
     application.processEvents()
     badge = window.findChild(QObject, "reviewWaitingBadge")
     assert badge is not None
@@ -2521,6 +2522,59 @@ def test_setup_screen_has_named_controls(tmp_path):
         "The PR author GitKeeper watches. Settings follows the signed-in GitHub "
         "account, not the repository owner."
     )
+    engine.deleteLater()
+
+
+def read_aloud(window):
+    """The object name of everything that a screen reader finds in the window."""
+    names = set()
+
+    def walk(item):
+        if item.state().invisible:  # Windows leaves these out.
+            return
+        names.add(item.object().objectName())
+        for at in range(item.childCount()):
+            walk(item.child(at))
+
+    walk(QAccessible.queryAccessibleInterface(window))
+    return names
+
+
+START_SCREEN = {"foxPetButton", "launchGithubButton"}
+
+
+def test_each_setup_field_is_read_with_its_visible_label(tmp_path):
+    _, engine, window, *_ = load_main_window(
+        setup_view_model=SetupViewModel(tmp_path / "config.toml")
+    )
+    for field in ("Owner", "Repository", "Checks"):
+        box = QAccessible.queryAccessibleInterface(find_control(window, f"setup{field}Input"))
+        label = find_control(window, f"setup{field}Label").property("text")
+        assert label and box.text(QAccessible.Text.Name) == label
+    button = find_control(window, "setupSave")
+    name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
+    assert name == "Save and restart: Save the first configuration"
+    engine.deleteLater()
+
+
+def test_a_covered_start_screen_is_not_read(tmp_path):
+    application, engine, window, *_ = load_main_window()
+    assert read_aloud(window) >= START_SCREEN
+
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    names = read_aloud(window)
+    assert "settingsTabButton" in names and not START_SCREEN & names
+
+    window.findChild(QObject, "handscrollCloseButton").click()
+    application.processEvents()
+    assert read_aloud(window) >= START_SCREEN
+    engine.deleteLater()
+
+    setup = SetupViewModel(tmp_path / "config.toml")
+    _, engine, window, *_ = load_main_window(setup_view_model=setup)
+    names = read_aloud(window)
+    assert "setupOwnerInput" in names and not START_SCREEN & names
     engine.deleteLater()
 
 
