@@ -56,6 +56,20 @@ def test_clicking_the_icon_toggles_the_window():
     assert view.isVisible()
 
 
+@pytest.mark.parametrize("visible", [False, True])
+def test_a_double_click_leaves_the_window_visible_and_in_front(visible):
+    view = window()
+    view.setVisible(visible)
+    view.requestActivate = Mock()
+    tray = TrayIcon(view)
+
+    for reason in ("Trigger", "DoubleClick"):  # The order in which Windows sends them.
+        tray.activated.emit(QSystemTrayIcon.ActivationReason[reason])
+
+    assert view.isVisible()
+    view.requestActivate.assert_called_with()
+
+
 MAXIMIZED = Qt.WindowState.WindowMaximized
 MINIMIZED = Qt.WindowState.WindowMinimized
 NORMAL = Qt.WindowState.WindowNoState
