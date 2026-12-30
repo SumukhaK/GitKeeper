@@ -44,9 +44,10 @@ class LiveStep:
     started_at: datetime
     at: datetime
     took_over_from: str
+    running: bool = False  # A tool, or an engine that reports no steps, is at work.
 
     def stale(self, now: datetime) -> bool:
-        return now - self.at >= _STALE_AFTER
+        return not self.running and now - self.at >= _STALE_AFTER
 
 
 _lock = threading.Lock()
@@ -69,10 +70,16 @@ def begin_run(role, kind, model, repository, number, title) -> None:
     begin(role, kind=kind, model=model, repository=repository, number=number, title=title)
 
 
-def step(role: str, text: str) -> None:
+def step(role: str, text: str, running: bool | None = None) -> None:
+    """A sign of life; an empty text or no `running` keeps what the slot has."""
     with _lock:
         if (slot := _slots.get(role)) is not None:
-            _slots[role] = replace(slot, text=text, at=datetime.now(timezone.utc))
+            _slots[role] = replace(
+                slot,
+                text=text or slot.text,
+                at=datetime.now(timezone.utc),
+                running=slot.running if running is None else running,
+            )
 
 
 def end(role: str) -> None:

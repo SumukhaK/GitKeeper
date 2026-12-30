@@ -27,6 +27,8 @@ _VERSION = re.compile(r"v?(\d+)\.\d+\.\d+")
 _VERSION_TIMEOUT_S = 30
 # OpenCode logs a failure as error="…" or error.error="…"; a cause="…" after it repeats the stack.
 _LOGGED_ERROR = re.compile(r' error(?:\.error)?="((?:[^"\\]|\\.)*)"')
+# OpenCode's JSON names a tool only when it has ended; its log has this line when one starts.
+_TOOL_STARTS = re.compile(r" message=evaluated permission=.* action\.action=allow(?:\s|$)")
 # The event OpenCode prints when only its log knows the reason.
 _SEE_LOG = "Unexpected server error."
 AGENT = "gitkeeper-review"
@@ -307,12 +309,21 @@ def _safe(callback, value, warned) -> None:
             logging.getLogger(__name__).warning("live step callback: %s", error, exc_info=True)
 
 
-def _on_line(line: str, on_step: Callable[[str], None], warned) -> None:
+def _on_log(line: str, on_step: Callable[..., None], warned) -> None:
+    if _TOOL_STARTS.search(line):
+        _safe(partial(on_step, running=True), "Running a tool", warned)
+
+
+def _on_line(line: str, on_step: Callable[..., None], warned) -> None:
     try:
         event = json.loads(line)
     except (ValueError, TypeError):
         return
-    if isinstance(event, dict) and (text := step_text(event)):
+    if not isinstance(event, dict):
+        return
+    if event.get("type") == "step_finish":  # Tools can run side by side; now all have ended.
+        _safe(partial(on_step, running=False), "", warned)
+    elif text := step_text(event):
         _safe(on_step, text, warned)
 
 
@@ -346,9 +357,14 @@ def run_process(
     cut: threading.Event | None = None,
     input: str | None = None,
     stop_when: Callable[[str], bool] | None = None,
+    on_log: Callable[[str], None] | None = None,
+    on_exit: Callable[[], None] = lambda: None,
     **_: Any,
 ) -> subprocess.CompletedProcess[str]:
-    """Run one CLI command; end it early once stop_when accepts a line of its stderr."""
+    """Run one CLI command; end it early once stop_when accepts a line of its stderr.
+
+    on_exit is called when the process has gone, though its output may still be open.
+    """
     command = list(argv)
     if command:
         command[0] = _resolve_executable(command[0])
@@ -375,6 +391,7 @@ def run_process(
         with log:
             for line in log:
                 errors.append(line)
+                _safe(on_log, line, warned)
                 if stop_when is not None and stop_when(line):
                     _kill_tree(process)
 
@@ -391,6 +408,7 @@ def run_process(
     _send_input(process, input)
     try:
         process.wait(timeout=timeout)
+        on_exit()
         for reader in (out_reader, log_reader):
             reader.join(max(0, deadline - time.monotonic()))
             if reader.is_alive():
@@ -437,7 +455,7 @@ def run_opencode(
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     limit_patterns: Sequence[str] = AutopilotConfig().limit_patterns,
     env: Mapping[str, str] | None = None,
-    on_step: Callable[[str], None] | None = None,
+    on_step: Callable[..., None] | None = None,
     by_hand: bool = False,
 ) -> RunResult:
     """Run one model. Stop ends it as `interrupted`, whatever it had printed by then."""
@@ -452,7 +470,10 @@ def run_opencode(
 def _run_model(argv, timeout_s, execute, limit_patterns, env, on_step) -> RunResult:
     extra = {} if env is None else {"env": env}
     if on_step is not None:
-        extra["on_line"] = partial(_on_line, on_step=on_step, warned=[False])
+        warned = [False]
+        extra["on_line"] = partial(_on_line, on_step=on_step, warned=warned)
+        extra["on_log"] = partial(_on_log, on_step=on_step, warned=warned)
+        extra["on_exit"] = partial(_safe, partial(on_step, running=False), "", warned)
     try:
         completed = execute(
             list(argv),
@@ -503,13 +524,14 @@ class OpenCodeEngine:
     # PowerShell would pick npm's opencode.ps1, which Windows blocks by default; cmd never does.
     login_hint = "cmd /c opencode auth login"
     review_only = False
+    reports_steps = True
 
     def prepare(self, request: Run) -> None:
         if request.read_only:
             config = json.dumps(review_agent_config(), indent=2)
             (request.directory / "opencode.json").write_text(config, encoding="utf-8")
 
-    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
+    def run(self, request: Run, on_step: Callable[..., None] | None = None) -> RunResult:
         self.prepare(request)
         argv = build_argv(
             request.model,
