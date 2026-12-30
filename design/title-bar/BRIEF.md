@@ -10,7 +10,7 @@ else in the repository.
 > switching between them, brainstorm it first let kimi do the designs and effects"
 
 So: dark, glossy, little of it, slow. You have the creative freedom. The katana and the slow fire are the
-owner's examples; make them your own, and bring a third idea that he didn't think of.
+owner's examples; make them your own, and bring a third idea that they didn't think of.
 
 ## The canvas
 
