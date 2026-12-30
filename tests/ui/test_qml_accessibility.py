@@ -1649,24 +1649,14 @@ def test_the_merge_dialog_is_a_plain_sheet_with_four_facts():
     assert find_control(window, "reviewMergeDialogSheet").property("radius") == 14
     click(window, "reviewMergeCancel56Button")
 
-    for checks, line in ((0, "No required checks, your choice"), (1, "1 check passed")):
-        known = {
-            "base": "",
-            "approvedBy": "step-5",
-            "round": 1,
-            "checks": checks,
-            "checksText": line,
-            "checksTone": "",
-            "ready": True,
-        }
-        reviews._items = [reviews.items[0] | {"merge": known}]
-        reviews.changed.emit()
+    for required, line in (
+        ({}, "No required checks, your choice"),
+        ({REPO: ("unit-tests",)}, "1 check passed"),
+    ):
+        reviews._required_checks = required
+        reviews.refresh()
         click(window, "reviewMerge56Button")
-        assert merge_dialog_texts(window) == MERGE_FACTS | {
-            "Title": "Merge #56?",
-            "Review": "Approved by step-5 in round 1",
-            "Ci": line,
-        }
+        assert merge_dialog_texts(window) == MERGE_FACTS | {"Ci": line}
         click(window, "reviewMergeCancel56Button")
 
 
@@ -1716,6 +1706,23 @@ def test_the_merge_dialog_names_missing_and_failed_checks_and_disables_merge():
     click(window, "reviewMerge56Button")
     assert merge_dialog_texts(window)["Ci"] == "GitHub can't be reached"
     assert find_control(window, "reviewMergeConfirm56Button").property("enabled") is False
+    click(window, "reviewMergeCancel56Button")
+
+
+def test_the_open_merge_dialog_shows_the_answer_when_it_arrives():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    reviews._refresh_async = True
+    answer, asked, relay = threading.Event(), threading.Event(), reviews._github
+    relay.get_check_state.side_effect = lambda *a: (asked.set(), answer.wait(5), relay.checks)[2]
+    click(window, "reviewMerge56Button")
+    assert asked.wait(5)
+    go = find_control(window, "reviewMergeConfirm56Button").property
+    assert (merge_dialog_texts(window)["Ci"], go("enabled")) == ("Checking…", False)
+    answer.set()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and merge_dialog_texts(window)["Ci"] == "Checking…":
+        QTest.qWait(10)
+    assert (merge_dialog_texts(window)["Ci"], go("enabled")) == ("2 of 2 checks passed", True)
     click(window, "reviewMergeCancel56Button")
 
 

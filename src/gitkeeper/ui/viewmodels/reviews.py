@@ -501,6 +501,22 @@ class ReviewsViewModel(QObject):
         self.changed.emit()
         self.prOpened.emit()
 
+    @Slot(str, int)
+    def mergeOpened(self, repository: str, number: int) -> None:
+        key = f"{repository}#{number}"
+        item = next((dict(i) for i in self._items if i["id"] == key), None)
+        if item is not None:
+            for name in ("merge_checks", "github_unavailable"):
+                self._facts.get(key, {}).pop(name, None)
+            self._apply_owners()
+            midnight = review_groups.local_midnight(datetime.now(timezone.utc))
+            work = ([item], list(self._finished_facts), midnight, self._finished_facts)
+            if self._facts_thread is not None and self._facts_next is not None:
+                older = self._facts_next
+                items = [i for i in older[0] if i["id"] != key]
+                work = ([*items, item], *older[1:])
+            self._load_facts(*work)
+
     def _apply_focus(self) -> None:
         """The pull request opened from Home is on top until it closes, then the stored one."""
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}

@@ -126,20 +126,15 @@ def _merge_facts(item, context, text) -> dict:
     required = context.get("required", 0)
     checks = context.get("merge_checks")
     if context.get("github_unavailable") or (required and checks is None):
-        checks_text, tone, ready = text("merge.checksUnavailable"), "warning", False
+        key = "merge.checksUnavailable" if context.get("github_unavailable") else "merge.checking"
+        checks_text, tone, ready = text(key), "warning", False
     elif not required:
         checks_text, tone, ready = text("settings.checksNone"), "", True
     else:
         passed, total = checks["passed"], checks["total"]
-        if passed == total:
-            key = "merge.checksOne" if total == 1 else "merge.checks"
-            checks_text = text(key).replace("{passed}", str(passed)).replace("{total}", str(total))
-        else:
-            checks_text = (
-                text("merge.checksPartial")
-                .replace("{passed}", str(passed))
-                .replace("{total}", str(total))
-            )
+        key = "merge.checksOne" if total == 1 else "merge.checks"
+        template = text(key if passed == total else "merge.checksPartial")
+        checks_text = template.replace("{passed}", str(passed)).replace("{total}", str(total))
         parts = [checks_text]
         if checks["missing"]:
             parts.append(

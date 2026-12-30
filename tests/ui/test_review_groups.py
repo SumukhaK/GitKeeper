@@ -85,6 +85,12 @@ def test_a_ready_row_carries_what_the_merge_dialog_shows():
         "ready": True,
     }
     assert item["merge"] == merge
+    relay.get_check_state.side_effect = GitHubUnavailable()
+    view_model.refresh()
+    relay.get_check_state.side_effect = None
+    view_model.mergeOpened(REPO, 56)
+    assert view_model.items[0]["merge"]["checksText"] == "2 of 2 checks passed"
+    assert view_model.items[0]["merge"]["ready"] is True
     relay.get_pr_details.side_effect = GitHubUnavailable()
     relay.last_model.return_value = HY4
     view_model._facts, view_model._required_checks = {}, {}
@@ -145,6 +151,27 @@ def test_a_ready_row_says_when_github_cannot_be_reached():
     assert merge["checksText"] == "GitHub can't be reached"
     assert (merge["checksTone"], merge["ready"]) == ("warning", False)
     assert merge["base"] == "develop"
+
+
+def test_opening_the_merge_window_forgets_checks_that_passed_before():
+    _, vm, relay = shown(M)
+    relay.get_check_state.return_value = relay.checks._replace(results=relay.checks.results[:1])
+    vm.mergeOpened(REPO, 56)
+    merge = vm.items[0]["merge"]
+    assert merge["checksText"] == '1 of 2 passed · "detekt" never ran' and not merge["ready"]
+
+
+def test_opening_the_merge_window_says_checking_until_its_read_answers():
+    _, vm, relay = shown(M)
+    answer = threading.Event()
+    relay.get_check_state.side_effect = lambda *a: (answer.wait(5), relay.checks)[1]
+    vm._refresh_async = True
+    vm.mergeOpened(REPO, 56)
+    merge = vm.items[0]["merge"]
+    assert merge["checksText"] == "Checking…" and merge["ready"] is False
+    answer.set()
+    while vm._facts_thread is not None:
+        QTest.qWait(10)
 
 
 def test_a_blocked_row_says_why():
