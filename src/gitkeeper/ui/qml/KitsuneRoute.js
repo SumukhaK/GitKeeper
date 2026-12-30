@@ -1,9 +1,10 @@
 "use strict";
 
-function route(from, to, lines, random) {
+function route(from, to, lines, random, body) {
     var steps = [];
     var current = { x: from.x, y: from.y };
     var currentLineId = null;
+    var clear = 0.9 * body; // a hop takes her whole body off the line she stands on
     var direction = random() < 0.5 ? -1 : 1;
     var runRemaining = 3 + Math.floor(random() * 2);
 
@@ -21,7 +22,7 @@ function route(from, to, lines, random) {
             }
 
             var dy = line.y - current.y;
-            if (dy * goalDelta <= 0 || Math.abs(dy) > Math.abs(goalDelta)) {
+            if (dy * goalDelta <= 0 || Math.abs(dy) > Math.abs(goalDelta) || Math.abs(dy) < clear) {
                 continue;
             }
 
@@ -49,6 +50,7 @@ function route(from, to, lines, random) {
 
         current = { x: best.x, y: best.line.y };
         currentLineId = best.line.id;
+        clear = body + best.line.height;
         steps.push({ kind: "step", x: current.x, y: current.y, lineId: currentLineId });
         --runRemaining;
         if (runRemaining === 0) {

@@ -6,8 +6,7 @@ Item {
     property Item builderCard: null
     property Item reviewerCard: null
     property Item activityPanel: null
-    property Item headlineText: null
-    property Item usageCard: null
+    property Item headlineText: null; property Item usageCard: null
     property var obstacleRoot: null
     property var randomSource: Math.random
     property bool active: true
@@ -36,7 +35,7 @@ Item {
     property real pounceStartX: 0; property real pounceStartY: 0
     property var routeLines: []; property var climbSteps: []; property int routeIndex: 0; property var routeStep: null
     property int routeElapsed: 0; property int lastClimbAt: -60000; property int climbDirection: 1
-    property var escapeTarget: null; property var lineWatchers: []; property var climbStart: null; property var activeDips: []; property real travelTilt: 0
+    property var escapeTarget: null; property var climbStart: null; property var activeDips: []; property real travelTilt: 0
     property real headTilt: 0; property real tailRootAngle: 0; property real climbEarAngle: 0
     property real foxX: 0
     property real foxY: 0
@@ -86,13 +85,13 @@ Item {
         return spans.filter(span => span.end > span.start)
     }
     function verticalOverlap(y, height, block) { return y < block.y + block.height && y + height > block.y }
-    function obstacles(ignoreDips, ignoredItem) {
+    function obstacles(controlsOnly) {
         var found = []
         function visit(item) {
             if (item !== obstacleRoot && (!item.visible || item.opacity === 0)) return
             var mark = item.objectName.endsWith("Dot") || item.objectName.endsWith("Ring")
             var words = item.text !== undefined && (item.text !== "" || item.pressed !== undefined)
-            if (item !== root && item !== ignoredItem && (mark || words) && !(ignoreDips && item.kitsuneDip > 0)) {
+            if (item !== root && (controlsOnly ? item.pressed !== undefined : mark || words)) {
                 var point = item.mapToItem(root, 0, 0)
                 var width = item.width
                 if (item.text !== undefined && item.text !== "" && item.pressed === undefined
@@ -162,7 +161,11 @@ Item {
     }
     function visibleLine(item) {
         if (!item || item.text === undefined || item.text === "" || item.width <= 0 || item.height <= 0) return false
-        for (var current = item; current; current = current.parent) if (!current.visible || current.opacity === 0 || current.pressed !== undefined) return false
+        for (var current = item; current; current = current.parent) {
+            if (!current.visible || current.opacity === 0 || current.pressed !== undefined) return false
+            var top = item.mapToItem(current, 0, 0).y
+            if (current.clip && (top < 0 || top + item.height > current.height)) return false
+        }
         var scene = item.mapToItem(null, 0, 0)
         return scene.x + item.width > 0 && scene.x < root.Window.width && scene.y + item.height > 0 && scene.y < root.Window.height
     }
@@ -182,44 +185,29 @@ Item {
         return found
     }
     function lineById(lineId) {
-        for (var line of routeLines) if (line.id === lineId) return line
-        return null
+        return routeLines.find(line => line.id === lineId)
     }
     function lineChanged(line) {
         if (!line || !line.item || !visibleLine(line.item)) return true
         var point = line.item.mapToItem(root, 0, 0)
-        return Math.abs(point.x - line.x) > 0.01 || Math.abs(point.y - line.y) > 0.01 || Math.abs(line.item.width - line.itemWidth) > 0.01 || Math.abs(line.item.height - line.height) > 0.01
+        return Math.abs(point.x - line.x) > 0.01 || Math.abs(point.y - (line.item.kitsuneDip || 0) - line.y) > 0.01 || Math.abs(line.item.width - line.itemWidth) > 0.01 || Math.abs(line.item.height - line.height) > 0.01
     }
-    function unwatchLines() {
-        for (var watcher of lineWatchers) for (var signal of watcher.signals) signal.disconnect(watcher.callback)
-        lineWatchers = []
+    function resetClimb() {
+        routeLines = []; climbSteps = []; routeStep = null; routeIndex = 0; routeElapsed = 0; escapeTarget = null; travelTilt = 0; headTilt = 0; tailRootAngle = 0; climbEarAngle = 0
     }
-    function watchLine(line) {
-        if (!line || !line.item || lineWatchers.some(watcher => watcher.line.id === line.id)) return
-        var callback = function() { abortClimb(line.id) }, signals = []
-        for (var name of ["xChanged", "yChanged", "widthChanged", "heightChanged", "visibleChanged"]) { line.item[name].connect(callback); signals.push(line.item[name]) }
-        line.item.Component.destruction.connect(callback); signals.push(line.item.Component.destruction); lineWatchers.push({ line: line, callback: callback, signals: signals })
-    }
-    function clearRoute() { unwatchLines(); routeLines = []; climbSteps = []; routeStep = null; routeIndex = 0; routeElapsed = 0 }
-    function resetClimb() { clearRoute(); escapeTarget = null; travelTilt = 0; headTilt = 0; tailRootAngle = 0; climbEarAngle = 0 }
-    function clearDips() {
-        for (var dip of activeDips) if (dip.line.item) dip.line.item.kitsuneDip = 0; activeDips = []
-    }
+    function clearDips() { for (var dip of activeDips) if (dip.line.item) dip.line.item.kitsuneDip = 0; activeDips = [] }
     function dipLine(lineId) {
         var line = lineById(lineId)
         if (!line || !line.item || line.item.kitsuneDip === undefined) return
         line.item.kitsuneDip = 0; activeDips.push({ line: line, elapsed: 0 })
     }
     function advanceDips(milliseconds) {
-        for (var i = activeDips.length - 1; i >= 0; --i) {
-            var dip = activeDips[i]; if (!dip.line.item) { activeDips.splice(i, 1); continue }
-            dip.elapsed += milliseconds
-            if (dip.elapsed >= 700) { dip.line.item.kitsuneDip = 0; activeDips.splice(i, 1) }
-            else if (dip.elapsed <= 80) { var t = dip.elapsed / 80; dip.line.item.kitsuneDip = 3 * (1 - (1 - t) * (1 - t)) }
-            else {
-                var t = (dip.elapsed - 80) / 620, elastic = 1 + Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * Math.PI * 2 / 3)
-                dip.line.item.kitsuneDip = 3 * (1 - elastic)
-            }
+        activeDips = activeDips.filter(dip => dip.line.item && dip.elapsed < 700)
+        for (var dip of activeDips) {
+            dip.elapsed = Math.min(700, dip.elapsed + milliseconds)
+            var down = Math.min(1, dip.elapsed / 80), back = Math.max(0, dip.elapsed - 80) / 620
+            dip.line.item.kitsuneDip = dip.elapsed === 700 ? 0 : back === 0 ? 3 * (1 - (1 - down) * (1 - down))
+                : -3 * Math.pow(2, -10 * back) * Math.sin((back * 10 - 0.75) * Math.PI * 2 / 3)
         }
     }
     function nearestSafeEdge() {
@@ -236,26 +224,20 @@ Item {
     }
     function startClimbEscape() {
         if (activity === "climbEscape") return
-        var target = nearestSafeEdge(); clearRoute(); clearDips()
-        if (!target) { resetClimb(); rest(); return }
+        var target = nearestSafeEdge(); resetClimb(); clearDips()
+        if (!target) { rest(); return }
         escapeTarget = target; card = null; beginUrgentSegment("climbEscape", "escape", target.x, target.y)
     }
-    function abortClimb(lineId) {
-        if (activity === "climb" && (!lineId || lineWatchers.some(watcher => watcher.line.id === lineId)))
-            startClimbEscape()
-    }
     function climbPosition(step, progress) {
-        var targetY = step.y - footOffset, x = climbStart.x + (step.x - climbStart.x) * (step.kind === "step"
-            ? (1 - Math.cos(Math.PI * progress)) / 2 : progress), y = climbStart.y + (targetY - climbStart.y) * progress
-        if (step.kind === "step") y -= (climbDirection < 0 ? 15 : 9) * Math.sin(Math.PI * Math.min(1, progress / 0.75))
-        else y -= 28 * Math.sin(Math.PI * progress)
-        return { x: x, y: y }
+        var hop = step.kind === "step", t = hop ? Math.min(1, progress / 0.75) : progress // she lands early and stands
+        return { x: climbStart.x + (step.x - climbStart.x) * (hop ? (1 - Math.cos(Math.PI * t)) / 2 : t),
+            y: climbStart.y + (step.y - footOffset - climbStart.y) * t
+                - (climbDirection > 0 ? 9 : hop ? 15 : 28) * Math.sin(Math.PI * t) }
     }
     function stepIsSafe(step) {
-        var destination = lineById(step.lineId)
         for (var progress of [0, 0.33, 0.66, 1]) {
             var position = climbPosition(step, progress)
-            for (var block of obstacles(true, destination ? destination.item : null))
+            for (var block of obstacles(true))
                 if (verticalOverlap(position.y, footOffset, block) && position.x - bodyInset < block.x + block.width
                         && position.x - bodyInset + bodyWidth > block.x) return false
         }
@@ -267,20 +249,14 @@ Item {
         tailRootAngle = (climbDirection < 0 ? 12 : -10) * remaining; climbEarAngle = (climbDirection < 0 ? 8 : 12) * remaining
     }
     function beginClimbStep() {
-        if (routeIndex >= climbSteps.length) { finishClimb(); return }
+        if (routeIndex >= climbSteps.length) { resetClimb(); activity = ""; card = null; chooseActivity(); return }
         routeStep = climbSteps[routeIndex]; routeStep.contacted = false
         foxFacing = routeStep.x === foxX ? foxFacing : routeStep.x > foxX ? 1 : -1
-        routeStep.duration = routeStep.kind === "step" ? 440 : Math.max(1, Math.ceil(1000 * Math.max(Math.abs(routeStep.x - foxX), Math.abs(routeStep.y - footOffset - foxY)) / runSpeed))
+        var distance = Math.hypot(routeStep.x - foxX, routeStep.y - footOffset - foxY)
+        routeStep.duration = routeStep.kind === "step" ? 440 : Math.ceil(330 * Math.sqrt(Math.max(1, distance / 100))) // like a fall
         routeElapsed = 0; climbStart = { x: foxX, y: foxY }
-        if (routeStep.kind === "step") {
-            var line = lineById(routeStep.lineId)
-            if (lineChanged(line) || !stepIsSafe(routeStep)) { startClimbEscape(); return }
-            watchLine(line)
-        }
-        updateClimbPose()
-    }
-    function finishClimb() {
-        resetClimb(); activity = ""; card = null; chooseActivity()
+        if (routeStep.kind === "step" && !stepIsSafe(routeStep)) startClimbEscape()
+        else updateClimbPose()
     }
     function startClimb() {
         if (!canAnimate || needsOwner || activity === "climb" || activity === "climbEscape" || now - lastClimbAt < 60000) return false
@@ -297,7 +273,7 @@ Item {
             if (x === null) return false
             goal = { x: x, y: cardTop(chosen) }
         }
-        var lines = snapshotLines(), steps = Route.route(from, goal, lines, randomSource); if (!steps.length) return false
+        var lines = snapshotLines(), steps = Route.route(from, goal, lines, randomSource, footOffset); if (!steps.some(step => step.kind === "step")) return false
         resetClimb(); lastClimbAt = now; lastActivity = "climb"; routeLines = lines; climbSteps = steps
         climbDirection = goal.y < from.y ? -1 : 1; foxX = from.x; foxY = from.y - footOffset
         card = null; activity = "climb"; beginClimbStep(); return true
@@ -305,9 +281,10 @@ Item {
     function advanceClimb(milliseconds) {
         var left = milliseconds
         while (left > 0 && activity === "climb") {
+            if (routeStep.kind === "step" && lineChanged(lineById(routeStep.lineId))) { startClimbEscape(); return }
             var step = Math.min(left, routeStep.duration - routeElapsed); routeElapsed += step
             var position = climbPosition(routeStep, routeElapsed / routeStep.duration); foxX = position.x; foxY = position.y
-            if (routeStep.kind === "step" && routeElapsed >= 330 && !routeStep.contacted) { routeStep.contacted = true; foxY = routeStep.y - footOffset; dipLine(routeStep.lineId) }
+            if (routeStep.kind === "step" && routeElapsed >= 330 && !routeStep.contacted) { routeStep.contacted = true; dipLine(routeStep.lineId) }
             updateClimbPose(); left -= step; if (routeElapsed < routeStep.duration) break
             foxX = routeStep.x; foxY = routeStep.y - footOffset; ++routeIndex; beginClimbStep()
         }
@@ -585,7 +562,7 @@ Item {
     }
     function snapToEdge() {
         if (needsOwner) return startUrgent()
-        if (activity === "climb") { abortClimb(null); return }
+        if (activity === "climb") return startClimbEscape()
         if (activity === "climbEscape" || !canAnimate || activity === "rest") return
         if (activity === "stroll") return startStroll(card)
         if (activity === "yawn") activity = "perch"
@@ -615,10 +592,7 @@ Item {
     onCanAnimateChanged: if (activity !== "") {
         if (needsOwner) startUrgent()
         else if (canAnimate) { if (activity === "rest") activity = ""; chooseActivity() }
-        else {
-            if (activity === "climb" || activity === "climbEscape") resetClimb()
-            clearDips(); rest()
-        }
+        else { resetClimb(); clearDips(); rest() }
     }
     Component.onCompleted: {
         [builderCard, reviewerCard, activityPanel].forEach(watch)

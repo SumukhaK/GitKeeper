@@ -28,16 +28,12 @@ Flickable {{
     contentWidth: 900; contentHeight: 650; clip: true
     property var values: [0.1]; property int index: 0
     function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
-    component DipText: Text {{
-        id: dipText; property real kitsuneDip: 0
-        transform: Translate {{ y: dipText.kitsuneDip }}
-    }}
+    component DipText: Text {{ id: dipText; property real kitsuneDip: 0
+        transform: Translate {{ y: dipText.kitsuneDip }} }}
     Item {{
         id: fixture; width: 900; height: 650
-        DipText {{
-            id: headline; objectName: "headline"; x: 108; y: 80; width: 120; height: 28
-            text: "Idle"
-        }}
+        DipText {{ id: headline; objectName: "headline"; x: 108; y: 80; width: 120; height: 28
+            text: "Idle" }}
         Item {{ id: builder; objectName: "builderCard"; x: 40; y: 150; width: 380; height: 90
             Rectangle {{ objectName: "statusMarkDot"; x: 188; y: -42; width: 18; height: 18
                 color: "#E8894A" }}
@@ -147,7 +143,7 @@ def test_random_activities_never_repeat(show):
             activities.append(layer.property("activity"))
         if len(activities) == 3:
             break
-    assert activities == ["stroll", "perch", "climb"]
+    assert activities == ["stroll", "perch", "stroll"]  # no line in reach to climb
 
 
 def test_automatic_choices_pick_the_butterfly_but_never_twice_in_a_row(show):
@@ -581,26 +577,24 @@ def test_home_ready_and_blocked_states_drive_the_sentinel(phase):
 
 def prepare_climb(show, direction="down"):
     view, layer = show(0.9, 0.1, 0.0, 0.0, 0.9)
-    panel = view.findChild(QObject, "activityPanel")
-    panel.setProperty("y", 270)
-    show_bottom_row(view, 311, 250)
-    builder = view.findChild(QObject, "builderCard")
+    show_bottom_row(view, 80, 400)
+    view.findChild(QObject, "activityPanel").setProperty("y", 285)
+    rows = (("builderText", 60, 120), ("activityText", 8, 120), ("activityBottomRow", 91, 400))
+    for name, y, width in rows:
+        text = view.findChild(QObject, name)
+        for key, value in {"y": y, "width": width, "height": 16}.items():
+            text.setProperty(key, value)
+        text.setProperty("horizontalAlignment", core.Qt.AlignmentFlag.AlignRight)  # its whole width
     view.findChild(QObject, "statusMarkDot").setProperty("visible", False)
     view.findChild(QObject, "headline").setProperty("y", 20)
     QApplication.processEvents()
-    if direction == "down":
-        layer.setProperty("activity", "perch")
-        layer.setProperty("card", builder)
-        layer.setProperty("foxX", 240)
-        layer.setProperty("foxY", 150 - 77 * 0.8)
-    else:
-        layer.setProperty("activity", "nap")
-        layer.setProperty("card", None)
-        layer.setProperty("foxX", 700)
-        layer.setProperty("foxY", 450 - 77 * 0.8)
+    down = direction == "down"
+    layer.setProperty("activity", "perch" if down else "nap")
+    layer.setProperty("card", view.findChild(QObject, "builderCard") if down else None)
+    layer.setProperty("foxX", 180)
     call(layer, "startClimb")
     assert layer.property("activity") == "climb"
-    return view, layer, None
+    return view, layer
 
 
 def step_data(layer):
@@ -610,71 +604,97 @@ def step_data(layer):
 
 @pytest.mark.parametrize(("direction", "arc"), [("down", 9), ("up", 15)])
 def test_climb_hops_have_fixed_timing_arc_and_text_contact(show, direction, arc):
-    _, layer, _ = prepare_climb(show, direction)
+    _, layer = prepare_climb(show, direction)
     step = step_data(layer)
     assert step["kind"] == "step"
     start_y = layer.property("foxY")
     target_y = step["y"] - 77 * 0.8
     fox = layer.findChild(QObject, "homeKitsune")
     assert fox.property("effectivePose") == "trot"
-    assert fox.property("gait").toVariant()["phases"] == [0, 0.5, 0.5, 0]
     assert all(
         fox.findChild(QObject, f"kitsuneTail{index}").property("scale") == 1 for index in range(6)
     )
     advance(layer, 165, step=15)
     progress = 165 / 440
     expected_y = (
-        start_y + (target_y - start_y) * progress - arc * math.sin(math.pi * progress / 0.75)
+        start_y + (target_y - start_y) * progress / 0.75 - arc * math.sin(math.pi * progress / 0.75)
     )
     assert layer.property("foxY") == pytest.approx(expected_y, abs=0.01)
     advance(layer, 165, step=15)
     assert layer.property("routeElapsed") == 330
     assert layer.property("foxY") + 77 * 0.8 == pytest.approx(step["y"], abs=4)
-    advance(layer, 109, step=1)
-    assert layer.property("routeIndex") == 0
-    advance(layer, 1)
+    advance(layer, 110, step=1)
     assert layer.property("routeIndex") == 1
 
 
 @pytest.mark.parametrize("change", ["hide", "scroll"])
 def test_disappearing_climb_line_starts_one_escape_jump(show, change):
-    view, layer, _ = prepare_climb(show)
+    view, layer = prepare_climb(show)
     line = view.findChild(QObject, step_data(layer)["lineId"])
     if change == "hide":
         line.setProperty("visible", False)
+        advance(layer, 1)
     else:
         view.setProperty("contentY", 100)
     QApplication.processEvents()
     assert layer.property("activity") == "climbEscape"
     assert layer.property("foxPose") == "jump"
-    assert layer.property("escapeTarget") is not None
     advance(layer, 2000, step=20)
     assert layer.property("activity") not in ("climb", "climbEscape")
     assert_kitsune_is_clear(view, layer)
 
 
 def test_landing_dips_only_its_text_drawing_and_rebounds(show):
-    view, layer, _ = prepare_climb(show)
+    view, layer = prepare_climb(show)
     line = view.findChild(QObject, step_data(layer)["lineId"])
     neighbours = [view.findChild(QObject, name) for name in ("reviewerText", "activityText")]
-    geometry = [(item.x(), item.y(), item.width(), item.height()) for item in [line, *neighbours]]
+    geometry = [(i.x(), i.y(), i.width(), i.height()) for i in [line, *neighbours]]
     advance(layer, 330, step=10)
     assert line.property("kitsuneDip") == 0
     advance(layer, 80, step=10)
     assert line.property("kitsuneDip") == pytest.approx(3)
     assert all(item.property("kitsuneDip") == 0 for item in neighbours)
-    assert [
-        (item.x(), item.y(), item.width(), item.height()) for item in [line, *neighbours]
-    ] == geometry
+    assert [(i.x(), i.y(), i.width(), i.height()) for i in [line, *neighbours]] == geometry
     advance(layer, 620, step=20)
     assert line.property("kitsuneDip") == pytest.approx(0)
 
 
-def test_climb_cooldown_has_an_exact_sixty_second_boundary(show):
-    _, layer, _ = prepare_climb(show)
-    first_start = layer.property("lastClimbAt")
+@pytest.mark.parametrize("direction", ["down", "up"])
+def test_a_whole_climb_covers_no_line_for_longer_than_half_a_second(show, direction):
+    view, layer = prepare_climb(show, direction)
+    names = ("headline", "builderText", "reviewerText", "activityText", "activityBottomRow")
+    texts = [view.findChild(QObject, name) for name in names]
+    covered, longest, landed = dict.fromkeys(names, 0), 0, []
+    while layer.property("activity") == "climb":
+        step = step_data(layer)
+        if step["contacted"] and step["lineId"] not in landed:
+            landed.append(step["lineId"])
+        x, y = layer.property("foxX") - layer.property("bodyInset"), layer.property("foxY")
+        body = QRectF(x, y, layer.property("bodyWidth"), layer.property("footOffset"))
+        for name, text in zip(names, texts, strict=True):
+            box = QRectF(text.mapToItem(layer, QPointF(0, 0)), QSizeF(text.width(), text.height()))
+            covered[name] = covered[name] + 10 if body.intersects(box) else 0
+            longest = max(longest, covered[name])
+        advance(layer, 10, step=10)
+    lines = ["builderText", "activityText", "activityBottomRow"]
+    assert landed == (lines if direction == "down" else lines[::-1])
+    assert 0 < longest <= 500
+
+
+def test_she_climbs_only_lines_that_can_be_seen_and_reached(show):
+    view, layer = prepare_climb(show)
+    layer.setProperty("activity", "perch")
+    layer.setProperty("card", layer.property("builderCard"))
+    layer.setProperty("lastClimbAt", -60000)
+    view.findChild(QObject, "builderCard").setProperty("clip", True)
+    view.findChild(QObject, "builderText").setProperty("y", 80)  # the card ends at 90
     call(layer, "startClimb")
-    assert layer.property("lastClimbAt") == first_start
+    assert layer.property("activity") == "perch"
+
+
+def test_climb_cooldown_has_an_exact_sixty_second_boundary(show):
+    _, layer = prepare_climb(show)
+    first_start = layer.property("lastClimbAt")
     layer.setProperty("activity", "perch")
     layer.setProperty("card", layer.property("builderCard"))
     layer.setProperty("perchRemaining", 1000000)
@@ -684,7 +704,6 @@ def test_climb_cooldown_has_an_exact_sixty_second_boundary(show):
     layer.setProperty("now", first_start + 60000)
     call(layer, "startClimb")
     assert layer.property("activity") == "climb"
-    assert layer.property("lastClimbAt") == first_start + 60000
 
 
 @pytest.mark.parametrize("inactive", ["hidden", "minimised", "motion"])

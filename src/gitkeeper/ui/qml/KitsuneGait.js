@@ -15,13 +15,7 @@ var gaits = {
         duty: 0.40,
         phases: [0, 0.55, 0.12, 0.67]
     },
-    trot: {
-        duration: 0.44,
-        stride: 20,
-        lift: 9,
-        duty: 0.62,
-        phases: [0, 0.5, 0.5, 0]
-    }
+    trot: { duration: 0.44, stride: 20, lift: 9, duty: 0.62, phases: [0, 0.5, 0.5, 0] }
 };
 
 function paw(phase, stride, lift, duty) {

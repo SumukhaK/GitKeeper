@@ -14,6 +14,7 @@ Item {
     property bool puffing: true; property real puffProgress: 0.5; property real poseProgress: 0
     property real phase: 0
     property real travelTilt: 0; property real headTilt: 0; property real tailRootAngle: 0
+    readonly property bool leaning: crouching || effectivePose === "trot"
     property real eyelid: 1
     property real earAngle: 0
     readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep"]
@@ -206,11 +207,8 @@ Item {
         Item {
             visible: root.standing || root.effectivePose === "sit"
             y: root.crouch + (root.jumping ? -3 : root.stretching ? -7 : 0)
-            transform: Rotation {
-                origin.x: root.crouching || root.effectivePose === "trot" ? 27 : 0
-                origin.y: root.crouching || root.effectivePose === "trot" ? 55 : 0
-                angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : root.travelTilt
-            }
+            transform: Rotation { origin.x: root.leaning ? 27 : 0; origin.y: root.leaning ? 55 : 0
+                angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : root.travelTilt }
             Leg {
                 objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
                 fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 48 : root.crouching ? 39 : 4; fixedKnee: root.jumping ? -18 : root.crouching ? -24 : -10; fixedPaw: root.jumping ? 10 : root.crouching ? 8 : 0
