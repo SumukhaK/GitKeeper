@@ -120,6 +120,13 @@ def test_random_activities_never_repeat(show):
     assert activities == ["stroll", "perch", "nap"]
 
 
+def test_automatic_choices_never_pick_the_butterfly(show):
+    _, layer = show(*[value / 1000 for value in range(1000)])
+    for _ in range(1000):
+        call(layer, "chooseActivity")
+        assert layer.property("activity") != "butterfly"
+
+
 def test_stroll_speed_matches_the_gait_and_she_turns_at_the_edge(show):
     _, layer = show(0.1, 0.1)
     start_x = layer.property("foxX")
@@ -221,7 +228,6 @@ def test_yawn_is_perched_and_emits_one_puff_at_the_random_boundary(show):
     advance(layer, 490)
     assert layer.property("activity") == "perch"
     assert layer.property("puffCount") == 1
-
     _, boundary = show(0.9, 0.9, 0.0, 0.0, 1 / 3)
     assert boundary.property("activity") == "perch"
     assert boundary.property("puffCount") == 0
@@ -276,7 +282,6 @@ def test_nap_bounds_and_exactly_one_stretch(show):
     assert shortest.property("activity") not in ("nap", "stretch")
     advance(shortest, 100)
     assert shortest.property("activity") != "stretch"
-
     _, longest = show(0.1, 0.99999)
     call(longest, "startNap")
     assert longest.property("activityRemaining") == 60000
