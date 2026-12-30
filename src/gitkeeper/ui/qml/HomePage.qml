@@ -16,6 +16,7 @@ Flickable {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
+    readonly property bool needsOwner: reviewer.card.state === "ready" || reviewer.card.state === "blocked"
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
@@ -221,5 +222,6 @@ Flickable {
         obstacleRoot: page
         active: root.active
         motionEnabled: root.motionEnabled
+        needsOwner: root.needsOwner
     }
 }

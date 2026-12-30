@@ -10,6 +10,7 @@ Item {
     property bool moving: true
     property bool motionEnabled: true
     property bool active: true
+    property bool externalClock: false
     property bool puffing: true; property real puffProgress: 0.5; property real poseProgress: 0
     property real phase: 0
     property real eyelid: 1
@@ -172,7 +173,8 @@ Item {
     }
 
     NumberAnimation on phase {
-        running: root.animating && ((root.moving && root.gaitPose) || root.effectivePose === "perch" || root.effectivePose === "yawn")
+        running: root.animating && !root.externalClock
+            && ((root.moving && root.gaitPose) || root.effectivePose === "perch" || root.effectivePose === "yawn")
         loops: Animation.Infinite; from: 0; to: 1
         duration: root.gaitPose ? root.gait.duration * 1000 : 3600; easing.type: Easing.Linear
     }
