@@ -159,6 +159,37 @@ def test_account_and_sign_out_parse_the_cli_without_echoing_output() -> None:
         assert _STDERR_SECRET not in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        # Both texts are from gh 2.89.0, behind a proxy that isn't there.
+        (1, 'Get "https://api.github.com/user": proxyconnect tcp: connect: connection refused\n'),
+        (1, "error connecting to api.github.com\ncheck your internet connection or https://x\n"),
+        subprocess.TimeoutExpired(_GH_USER, 10),
+    ],
+)
+def test_no_answer_from_github_is_not_a_missing_sign_in(outcome) -> None:
+    if isinstance(outcome, tuple):
+        outcome = subprocess.CompletedProcess(_GH_USER, outcome[0], "", outcome[1])
+    status = connection_status(account=lambda: gh_account(FakeRun([outcome])), used=())
+    assert (status["github_offline"], status["github_error"]) == (True, "GitHub is unavailable.")
+    assert (status["github"], status["account"]) == ("not signed in", "")
+
+
+@pytest.mark.parametrize(
+    ("code", "said"),
+    [
+        (4, "To get started with GitHub CLI, please run:  gh auth login\n"),
+        (1, "gh: Bad credentials (HTTP 401)\n"),
+    ],
+)
+def test_a_refused_sign_in_is_not_offline(code, said) -> None:
+    refused = subprocess.CompletedProcess(_GH_USER, code, "", said)
+    status = connection_status(account=lambda: gh_account(FakeRun([refused])), used=())
+    assert status["github_offline"] is False
+    assert status["github_error"] == "GitHub token is missing or expired."
+
+
 def test_status_keeps_the_cli_account_and_opencode_errors_apart(monkeypatch) -> None:
     monkeypatch.setattr(OpenCodeEngine, "detect", lambda _self: EngineStatus(True, "1.0.7", ""))
     ok = connection_status(account=lambda: "Octo-Dev", catalog=lambda: _CATALOG)

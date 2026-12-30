@@ -160,6 +160,7 @@ def load_main_window(
     assert not any("TypeError" in message for message in warnings), warnings
     window = engine.rootObjects()[0]
     window._home_view_model = home_view_model
+    window._reviews_view_model = reviews_view_model
     window.show()
     application.processEvents()
     return (
@@ -2650,6 +2651,33 @@ def test_launch_account_control(account, text):
             assert window.activeFocusItem().objectName() == expected
     button.click()
     assert opened and "gh auth login" in opened[0]
+    engine.deleteLater()
+
+
+def test_the_start_screen_offline_asks_for_no_sign_in_and_recovers_by_itself():
+    answers = [_launch_status(github_offline=True), _launch_status(github_offline=True)]
+    online = _launch_status(github="signed in", account="Octo-Dev", github_offline=False)
+    application, engine, window, *_ = load_main_window(
+        home_connection_check=lambda: answers.pop() if answers else online
+    )
+    retry = window.findChild(QObject, "launchRetry")
+    assert retry.property("running") is False
+    window._home_view_model.refreshConnections()
+
+    status, button = (find_control(window, f"launchGithub{end}") for end in ("Status", "Button"))
+    pill = find_control(window, "idleStatusText")
+    assert status.property("text") == "GitHub can't be reached"
+    assert (button.isVisible(), pill.property("text")) == (False, "offline")
+
+    assert (retry.property("running"), retry.property("repeat")) == (True, True)
+    retry.setProperty("interval", 1)
+    for _ in range(200):
+        if window._home_view_model.githubAccount:
+            break
+        QTest.qWait(5)
+    assert status.property("text") == "GitHub: @Octo-Dev"
+    assert (button.isVisible(), pill.property("text")) == (True, "no reviews waiting")
+    assert retry.property("running") is False
     engine.deleteLater()
 
 
