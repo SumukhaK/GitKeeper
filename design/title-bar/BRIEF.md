@@ -1,6 +1,6 @@
-# Design brief: the living title bar (GitKeeper v0.2.1), second version
+# Design brief: the living title bar (GitKeeper v0.2.1), third version
 
-For Kimi K3.1 Pro. This is a design task. You write three drawings into this folder and change nothing
+For Kimi K3.1 Pro. This is a design task. You write moving drawings into this folder and change nothing
 else in the repository.
 
 ## What the owner wants (30 Dec 2026)
@@ -13,8 +13,13 @@ After seeing a plain orange gradient with a white light sliding across it:
 > "pale colors and the white light walked around like a zombie, look up glossy water drop animations and
 > effects on dribble or some other top ui/ux sites, this is not windows xp era"
 
-So: **black, wet, glossy, alive.** It should look like a close-up film of a real material: lacquer, ink, water,
-steel, molten glass. You have creative freedom in what it is and what it does. The bar is the front page of a design site.
+The owner then saw the example `Drops` in the real header: "awesome, i love the quality of work". That is the level to beat: "the quality of work, amazing, keep that". And:
+
+> "it doesnt always have to be water drop, use japene katana with dragon skin edges that glows in our saffron color we have in our app,
+> kitsune breathing fire, take few more samples and keep rotating them on the title bar"
+
+So: **black, glossy, alive, and a small collection that takes turns.** Each should look like a close-up film of a real material: steel, scales, fire, water,
+lacquer. You have creative freedom in how. The bar is the front page of a design site.
 
 ## References
 
@@ -58,20 +63,30 @@ Colours: ink black `#050505` to `#1E1E1C`; ember `#FF6B2C` (the logo), `#E4633F`
 paper white `#ECE7DC` only for the smallest highlights. **No pastels, no beige or grey patches, no greens and no plain red**: green means
 working and red means a problem in GitKeeper, and red drips look like blood.
 
-## Three styles, one family
+## Five styles that take turns
 
-GitKeeper picks the style by what it is doing and cross-fades in about 1.5 s. All three share the same black, the same lamps and the
-same speed of time, so that the change looks like one material that wakes up. The owner may also fix one style, so each must be good all day.
+GitKeeper shows one for about four minutes, then melts into the next in about 2 s, round and round. It doesn't matter what GitKeeper is doing. The owner may
+also fix one in Settings, so each must be good all day. They share the same black, the same lamps and the same slow sense of time.
 
-| File | When | Mood |
+| File | What | Must have |
 | --- | --- | --- |
-| `Rest` | Nothing runs, or it waits | Blade-steel and still black water. Almost nothing happens; when it does, you are glad you saw it. |
-| `Work` | A model builds, fixes or reviews | Slow fire inside black glass, at the pace of a sleeper's breath. |
-| `Turn` | The owner is needed, or a pull request is ready | Yours to invent. It invites and doesn't alarm. |
+| `Katana` | A blade lies along the strip in the dark, seen very close | Polished steel that mirrors a lamp as it turns by a degree or two; the wavy temper line; along its back or edge a skin of **dragon scales, whose rims glow in saffron**, scale after scale, like embers when someone breathes on them. The light must come from the steel's curve and grain, never a bar that slides along it. |
+| `Breath` | Kitsune breathes slow fire | A long, soft tongue of flame that curls, thins and dies in black air, with a hot core and a few sparks. The fire is the hero. She may be there, see below. |
+| `Water` | Clear drops, or whatever water does best | Further than `Drops`: weight, necks, one ring on black water. |
+| `Wild1`, `Wild2` | Two you invent; give the files good names | Different from the rest and from each other. Not a third liquid. |
+
+**Saffron** is GitKeeper's `#FF6B2C`: that hue in the glow, up to `#F2B544` only where it is hottest, down to a deep burnt orange in the dark.
+
+**Kitsune in `Breath`.** GitKeeper has its own fox, who walks about on the page just below. If you draw her here, she must be recognisably the same one: orange fur `#E8894A`,
+darker `#CF7238`, cream `#F6E3C5`, dark brown nose and paws, tall pointed ears, a slim muzzle, a full tail. Her drawing is in `src/gitkeeper/ui/qml/Kitsune.qml` (look at `Head`, and copy its
+curves if you like, it is ours). In the band she stays in the dark: a head in profile with a rim of firelight, nearly still, eyes half closed. She must not draw the eye away from the one below. With 25 px of height, a close-up
+that is cut off by the window's edge says more than a tiny whole fox. If she doesn't come out beautiful, show only her breath. A poor fox is worse than none.
+
+**The dragon scales** are your own pattern, built from simple curves. Don't trace one.
 
 ## Two working examples
 
-Open these first. They are **technique, not design**: don't hand in a variation of them, go further.
+Open these first. They show the **technique and the level**: go further, don't hand in a variation of them.
 
 - `Surface.frag`: a height field, its slope, and two lamps seen in it. That is all it takes to get folds of black lacquer.
 - `Drops.frag`: clear drops over that surface, with refraction, colour split, a dark rim, a shadow, and two drops that join.
@@ -81,29 +96,31 @@ Open these first. They are **technique, not design**: don't hand in a variation 
 1. **Text wins.** Behind the words of the header (the lower 48 px, x 0 to 400 and the last 320 px) and behind the window buttons,
    nothing brighter than `#3A3633` at any moment. The stage and the free middle may shine.
 2. **Quiet.** No flashing: nothing gets bright and dark again within half a second. An animated fox, Kitsune, walks about just below.
-   She is the star. Draw no animal, no person and no object with a face here.
-3. **Cheap.** One pass, one `ShaderEffect` per style, no textures, no loops longer than 8, no noise with more than 3 octaves. At most
+   She is the star. Besides her in `Breath`, draw no animal and no person here.
+3. **Cheap.** One pass, one `ShaderEffect` per style, no textures, no loops longer than 8, no noise with more than 3 octaves. (One exception: up to 32 steps for her outline, skipped for every pixel outside a box around her.) At most
    about 25 evaluations of your height or distance functions per pixel, as in `Drops.frag`. It must look good at 24 steps a second.
 4. **Original.** Nothing copied, traced or named after a film, series, game or brand.
 5. No text, no mouse or key handling, no Timer or Animation: everything comes from `clock`.
 
 ## How a style is built
 
-`Rest.frag` with `Rest.qml`, and the same for Work and Turn. Keep the uniform block and the QML exactly as in the examples: `clock` in seconds,
+`Katana.frag` with `Katana.qml`, and so on. Keep the uniform block and the QML exactly as in the examples: `clock` in seconds,
 `size` in pixels. GitKeeper moves the clock. In the QML you set:
 
 - `loopSeconds`: 20 to 40. The picture at the end equals the picture at 0. Use whole multiples of the loop in every sine, and close every one-time event.
 - `stillAt`: the most beautiful moment. It is the only picture when motion is off.
-- `moving(t)`: false while nothing changes at `t`, so that GitKeeper stops drawing. In `Rest`, that is at least half of the loop.
+- `moving(t)`: false while nothing changes at `t`, so that GitKeeper stops drawing. A blade may rest for half of its loop; fire never does.
 
-GLSL 440, Vulkan style. Compile: `pyside6-qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o Rest.frag.qsb Rest.frag`. Draw it under a stand-in for the header:
-`python preview.py Rest.qml out`. If PySide6 isn't installed where you are, don't install it: write carefully, and leave the `.qsb` files out. They will be
+GLSL 440, Vulkan style. Compile: `pyside6-qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o Katana.frag.qsb Katana.frag`. Draw it under a stand-in for the header:
+`python preview.py Katana.qml out`. If PySide6 isn't installed where you are, don't install it: write carefully, and leave the `.qsb` files out. They will be
 compiled and looked at elsewhere, and you get the errors and pictures back for a second round.
 
-## What to hand in
+## What to hand in, in two runs
 
-1. `IDEAS.md`: the brainstorm first, eight to ten ideas in one or two sentences each, wild ones too. Then the three you chose and why, what happens second by second in
-   one loop, and up to three ideas for later.
-2. `Rest.frag`, `Rest.qml`, `Work.frag`, `Work.qml`, `Turn.frag`, `Turn.qml`. Up to about 130 lines for a shader, with short comments.
+**Run 1:** `IDEAS.md`, `Katana` and `Breath`. `IDEAS.md` starts with the brainstorm: eight to ten ideas in one or two sentences each, wild ones too. Then the two you want as `Wild1` and `Wild2`
+and why, and what happens second by second in one loop of each of the five.
 
-Before you finish, go through the six points under References for each style, in writing, at the end of `IDEAS.md`. Then stop. Don't edit any other file.
+**Run 2:** `Water` and the two wild ones, after you have seen pictures of run 1.
+
+Each style is a `.frag` and a `.qml`, up to about 150 lines for a shader, with short comments. Before you finish a run, go through the six points under References for each new style, in writing,
+at the end of `IDEAS.md`. Then stop. Don't edit any other file.
