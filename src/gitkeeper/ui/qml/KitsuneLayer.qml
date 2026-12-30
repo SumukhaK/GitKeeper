@@ -195,7 +195,7 @@ Item {
     function chooseActivity() {
         if (!canAnimate) return rest()
         if (activity === "") return randomSource() < 0.5 ? startStroll() : startPerch()
-        var choices = ["stroll", "perch", "butterfly", "nap"].filter(name => name !== lastActivity)
+        var choices = ["stroll", "perch", "nap"].filter(name => name !== lastActivity)
         var first = Math.floor(randomSource() * choices.length);
         for (var i = 0; i < choices.length; ++i) {
             var next = choices[(first + i) % choices.length]
