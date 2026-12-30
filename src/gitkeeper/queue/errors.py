@@ -12,6 +12,7 @@ class ErrorCategory(str, Enum):
     github_authorization = "github_authorization"
     github_response = "github_response"
     pull_request_not_found = "pull_request_not_found"
+    repository_not_found = "repository_not_found"
     merge_refused = "merge_refused"
     stale_head = "stale_head"
 
@@ -23,6 +24,7 @@ _ERROR_MESSAGES = {
     ErrorCategory.github_authorization: "GitHub authorization failed.",
     ErrorCategory.github_response: "GitHub returned an invalid response.",
     ErrorCategory.pull_request_not_found: "The pull request was not found.",
+    ErrorCategory.repository_not_found: "The repository was not found.",
     ErrorCategory.merge_refused: "GitHub refused the pull request merge.",
     ErrorCategory.stale_head: "The pull request head is stale.",
 }
@@ -101,6 +103,20 @@ class PullRequestNotFound(GitHubResponseError):
 
     def __init__(self) -> None:
         QueueError.__init__(self, self.category)
+
+
+class RepositoryNotFound(GitHubResponseError):
+    """A repository endpoint answered 404: the name is wrong or access is gone."""
+
+    category = ErrorCategory.repository_not_found
+
+    def __init__(self, repository: str = "") -> None:
+        if repository and not isinstance(repository, str):
+            raise ValueError("A repository name must be text.")
+        self.repository = repository
+        QueueError.__init__(self, self.category)
+        if repository:
+            self.args = (f"GitHub returned 404 for {repository}",)
 
 
 class MergeRefused(GitHubResponseError):

@@ -6,7 +6,7 @@
 - `src/gitkeeper/__main__.py`: Compose and run the local GitKeeper review relay. `def bundled_templates`, `def load_templates`, `class Composition`, `def compose`, `def main`
 - `src/gitkeeper/queue/__init__.py`: Public queue domain contracts used by the v1 relay.
 - `src/gitkeeper/queue/checks.py`: Frozen check and pull-request snapshot contracts used by the v1 relay. `def is_repository_name`, `class CheckConclusion`, `class CheckResult`, `class CheckState`, `class PullRequestSnapshot`
-- `src/gitkeeper/queue/errors.py`: Fixed-category operational failures for the queue control plane. `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class MergeRefused`, `class StaleHead`
+- `src/gitkeeper/queue/errors.py`: Fixed-category operational failures for the queue control plane. `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class RepositoryNotFound`, `class MergeRefused`, `class StaleHead`
 - `src/gitkeeper/queue/github.py`: GitHub control-plane REST adapter. `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`: GitKeeper relay package.
 - `src/gitkeeper/relay/actions.py`: Relay-layer owner actions shared by manual and autopilot callers. `class RelayActions`

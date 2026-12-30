@@ -120,7 +120,7 @@ Popup {
                 font.pixelSize: 11
                 text: {
                     var p = sheet.problem
-                    var place = p.repository ? p.repository.split("/").pop() + " #" + p.number : ""
+                    var place = p.repository ? p.repository.split("/").pop() + (p.number ? " #" + p.number : "") : ""
                     var seen = p.count > 1 ? t["details.seen"].replace("{n}", p.count) : ""
                     return [p.time, place, p.models, seen].filter(Boolean).join(" · ")
                 }

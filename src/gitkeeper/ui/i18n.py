@@ -624,6 +624,10 @@ _ENGLISH = {
     "problem.github.unavailable.step": (
         "Check your internet connection. GitKeeper tries again on its own."
     ),
+    "problem.github.repository_missing.title": "{repository} can't be found",
+    "problem.github.repository_missing.step": (
+        "Correct the name under Settings, Repositories, or remove it."
+    ),
     "problem.github.stale_head.title": "The pull request got new commits in the meantime",
     "problem.github.stale_head.step": (
         "Wait for its checks to finish. GitKeeper then reviews the newest commit."
@@ -1338,6 +1342,10 @@ _SPANISH = {
     "problem.github.unavailable.title": "No se pudo contactar con GitHub",
     "problem.github.unavailable.step": (
         "Comprueba tu conexión a internet. GitKeeper lo reintenta solo."
+    ),
+    "problem.github.repository_missing.title": "No se encuentra {repository}",
+    "problem.github.repository_missing.step": (
+        "Corrige el nombre en Ajustes, Repositorios, o elimínalo."
     ),
     "problem.github.stale_head.title": "El PR recibió commits nuevos mientras tanto",
     "problem.github.stale_head.step": (
@@ -2068,6 +2076,10 @@ _FRENCH = {
     "problem.github.unavailable.step": (
         "Vérifiez votre connexion internet. GitKeeper réessaie tout seul."
     ),
+    "problem.github.repository_missing.title": "Impossible de trouver {repository}",
+    "problem.github.repository_missing.step": (
+        "Corrigez le nom dans Paramètres, Dépôts, ou supprimez-le."
+    ),
     "problem.github.stale_head.title": "La PR a reçu de nouveaux commits entre-temps",
     "problem.github.stale_head.step": (
         "Attendez la fin de ses vérifications. GitKeeper relit ensuite le dernier commit."
@@ -2787,6 +2799,10 @@ _GERMAN = {
     "problem.github.unavailable.step": (
         "Prüfe deine Internetverbindung. GitKeeper versucht es von selbst erneut."
     ),
+    "problem.github.repository_missing.title": "{repository} wurde nicht gefunden",
+    "problem.github.repository_missing.step": (
+        "Korrigiere den Namen unter Einstellungen, Repositories, oder entferne es."
+    ),
     "problem.github.stale_head.title": "Der PR hat inzwischen neue Commits bekommen",
     "problem.github.stale_head.step": (
         "Warte, bis seine Checks fertig sind. Danach prüft GitKeeper den neuesten Commit."
@@ -3418,6 +3434,8 @@ _CHINESE = {
     "problem.github.auth.step": "请重新登录 GitHub，然后点击“开始”。",
     "problem.github.unavailable.title": "无法连接 GitHub",
     "problem.github.unavailable.step": "请检查网络连接。GitKeeper 会自动重试。",
+    "problem.github.repository_missing.title": "找不到 {repository}",
+    "problem.github.repository_missing.step": "请在“设置 → 仓库”中更正名称，或将其移除。",
     "problem.github.stale_head.title": "PR 在此期间有了新提交",
     "problem.github.stale_head.step": "请等待检查完成。之后 GitKeeper 会审查最新的提交。",
     "problem.github.merge_refused.title": "GitHub 拒绝了合并",

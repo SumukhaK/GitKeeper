@@ -121,7 +121,7 @@ class ProblemsViewModel(QObject):
         words = _in_words(problem.detail, text)
         return {
             "id": problem.id,
-            "title": text(explanation.title_key),
+            "title": text(explanation.title_key).replace("{repository}", problem.repository),
             "step": text(explanation.step_key),
             "action": explanation.action,
             "source": problem.source,
@@ -164,7 +164,9 @@ class ProblemsViewModel(QObject):
     def _row(self, problem: Problem) -> dict:
         text, place, seen = self._translator.text, "", ""
         if problem.repository:
-            place = f"{problem.repository.rsplit('/', 1)[-1]} #{problem.number}"
+            place = problem.repository.rsplit("/", 1)[-1]
+            if problem.number:
+                place += f" #{problem.number}"
         if problem.count > 1:
             seen = text("details.seen").replace("{n}", str(problem.count))
         word = problem.severity
@@ -174,7 +176,9 @@ class ProblemsViewModel(QObject):
             "id": problem.id,
             "severity": problem.severity,
             "word": text(f"details.severity.{word}"),
-            "sentence": text(explain(problem.code).title_key),
+            "sentence": text(explain(problem.code).title_key).replace(
+                "{repository}", problem.repository
+            ),
             "meta": " · ".join(filter(None, (place, self._time(problem.last_at), seen))),
         }
 
