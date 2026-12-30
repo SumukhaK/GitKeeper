@@ -19,6 +19,7 @@ Item {
     property real foxY: 0
     property int foxFacing: 1
     readonly property real foxScale: 0.8
+    readonly property real drawnScale: activity === "rest" && card === null ? 0.6 : foxScale
     // The walking tail reaches 37 px beyond the 96 px sprite in either direction.
     readonly property real bodyInset: 37 * foxScale
     readonly property real bodyWidth: 170 * foxScale
@@ -29,7 +30,7 @@ Item {
     readonly property string foxPose: ({ "perch": "perch", "stroll": "walk" })[activity] || "sit"
     readonly property rect bodyBox: activity === "perch"
         ? Qt.rect(foxX, foxY, 96 * foxScale, footOffset)
-        : Qt.rect(foxX - bodyInset, foxY, bodyWidth, footOffset)
+        : Qt.rect(foxX - 37 * drawnScale, foxY, 170 * drawnScale, 77 * drawnScale)
     readonly property rect tailBox: activity === "perch"
         ? Qt.rect(foxX + (foxFacing > 0 ? 22 : 55) * foxScale,
         foxY + 70 * foxScale, 18 * foxScale, 57 * foxScale) : Qt.rect(0, 0, 0, 0)
@@ -47,7 +48,11 @@ Item {
             var words = item.text !== undefined && (item.text !== "" || item.pressed !== undefined)
             if (item !== root && (mark || words)) {
                 var point = item.mapToItem(root, 0, 0)
-                found.push(Qt.rect(point.x, point.y, item.width, item.height))
+                var width = item.width
+                if (item.text !== undefined && item.text !== "" && item.pressed === undefined
+                        && item.contentWidth !== undefined && item.horizontalAlignment === Text.AlignLeft)
+                    width = Math.min(width, item.contentWidth)
+                found.push(Qt.rect(point.x, point.y, width, item.height))
             }
             for (var i = 0; i < item.children.length; ++i) visit(item.children[i])
         }
@@ -112,6 +117,10 @@ Item {
         }
         if (spans.length === 0) {
             activity = "rest"
+            card = null
+            foxX = 37 * drawnScale
+            foxY = 0
+            foxFacing = 1
             return
         }
         foxFacing = chosen === builderCard ? 1 : -1
@@ -178,7 +187,7 @@ Item {
         y: root.foxY
         width: 96
         height: 86
-        scale: root.foxScale
+        scale: root.drawnScale
         transformOrigin: Item.TopLeft
         pose: root.foxPose
         facing: root.foxFacing
