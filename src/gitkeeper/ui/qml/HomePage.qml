@@ -99,6 +99,7 @@ Flickable {
                     }
                     Label {
                         id: homeStatus
+                        property real kitsuneDip: 0; transform: Translate { y: homeStatus.kitsuneDip }
                         objectName: "homeStatus"; color: theme.ink; font.pixelSize: theme.fontTitle
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, Math.max(0, statusContent.width - 20))
@@ -200,6 +201,7 @@ Flickable {
                 onQueueRequested: root.queueRequested()
             }
             QuotaPanel {
+                id: quotaPanel
                 objectName: "quotaPanel"
                 homeViewModel: root.homeViewModel
                 motionEnabled: root.motionEnabled
@@ -219,6 +221,8 @@ Flickable {
         builderCard: builder
         reviewerCard: reviewer
         activityPanel: activityPanel
+        headlineText: homeStatus
+        usageCard: quotaPanel
         obstacleRoot: page
         active: root.active
         motionEnabled: root.motionEnabled

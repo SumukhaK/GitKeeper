@@ -16,6 +16,7 @@ Rectangle {
     implicitHeight: column.implicitHeight + 32
 
     Theme { id: theme }
+    component DipText: Text { id: dipText; property real kitsuneDip: 0; transform: Translate { y: dipText.kitsuneDip } }
 
     function barColor(percent) {
         return percent >= 90 ? theme.fail : percent >= 70 ? theme.waiting : theme.pass
@@ -157,7 +158,7 @@ Rectangle {
                             modelData.tokens, modelData.cost, modelData.resting].filter(Boolean).join(", ")
                         Accessible.name: accessibleLabel
                         RowLayout {
-                            Text {
+                            DipText {
                                 Layout.fillWidth: true; text: modelData.model; elide: Text.ElideRight
                                 color: theme.ink2; font.family: theme.sans; font.pixelSize: 13
                             }

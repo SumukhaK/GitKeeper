@@ -30,6 +30,7 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: accessibleLabel
     Theme { id: theme }
+    component DipLabel: Label { id: dipLabel; property real kitsuneDip: 0; transform: Translate { y: dipLabel.kitsuneDip } }
 
     Rectangle {
         objectName: "roleCardEdge"
@@ -57,7 +58,7 @@ Item {
             spacing: 3
             RowLayout {
                 spacing: 8
-                Label { text: root.roleName; color: theme.muted; font.pixelSize: 13 }
+                DipLabel { text: root.roleName; color: theme.muted; font.pixelSize: 13 }
                 Rectangle {
                     id: chip
                     objectName: "roleCardChip"
@@ -70,7 +71,7 @@ Item {
                     implicitHeight: modelText.implicitHeight + 2
                     radius: 6
                     color: theme.s3
-                    Label {
+                    DipLabel {
                         id: modelText
                         objectName: "roleCardModel"
                         anchors.fill: parent
@@ -81,7 +82,7 @@ Item {
                         color: theme.text; font.family: theme.mono; font.pixelSize: 12
                     }
                 }
-                Label {
+                DipLabel {
                     objectName: "roleCardNote"
                     Layout.fillWidth: true
                     Layout.preferredWidth: chip.named ? 0 : -1
@@ -99,7 +100,7 @@ Item {
                     repository: root.card.repository || ""
                     repositories: root.repositories
                 }
-                Label {
+                DipLabel {
                     objectName: "roleCardHeadline"
                     Layout.fillWidth: true
                     text: root.card.headline || ""
@@ -108,7 +109,7 @@ Item {
                     maximumLineCount: 1; elide: Text.ElideRight
                 }
             }
-            Label {
+            DipLabel {
                 objectName: "roleCardLine"
                 Layout.fillWidth: true
                 text: root.card.line || ""
@@ -132,7 +133,7 @@ Item {
             }
         }
 
-        Label {
+        DipLabel {
             objectName: "roleCardTimer"
             visible: text !== ""
             text: root.card.timer || ""
