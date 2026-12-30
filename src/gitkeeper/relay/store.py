@@ -268,8 +268,9 @@ class RelayStore:
         row = self._db.execute(
             "SELECT repository, number, detail FROM events WHERE rowid = ("
             "SELECT MAX(rowid) FROM events"
-            " WHERE kind IN ('builder_start', 'builder_failed', 'builder_no_commit'))"
-            " AND kind != 'builder_start'"
+            " WHERE kind IN ('builder_start', 'builder_failed', 'builder_no_commit',"
+            " 'builder_pr', 'builder_stopped'))"
+            " AND kind IN ('builder_failed', 'builder_no_commit')"
         ).fetchone()
         return tuple(row) if row is not None else None
 
