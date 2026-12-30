@@ -451,7 +451,7 @@ Item {
     }
     Timer {
         objectName: "kitsuneClock"
-        interval: 100
+        interval: ["perch", "guard", "nap", "rest"].includes(root.activity) ? 100 : 40
         repeat: true
         running: root.canAnimate && root.clockEnabled
         onTriggered: root.now += interval

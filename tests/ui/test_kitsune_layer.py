@@ -505,6 +505,18 @@ def test_shared_clock_drives_the_gait_phase(show):
     assert fox.property("phase") == pytest.approx(0.5)
 
 
+def test_clock_runs_at_40_ms_and_guards_at_100_ms_without_stride_skips(show):
+    view, layer = show(0.1, 0.1, 0.9)
+    clock = layer.findChild(QObject, "kitsuneClock")
+    set_owner(layer, True)
+    assert layer.property("activity") == "urgentRun"
+    assert clock.property("interval") == 40
+    reach_sentinel(view, layer)
+    assert layer.property("activity") == "guard"
+    assert clock.property("interval") == 100
+    assert 840 % 40 == 0 and 400 % 40 == 0
+
+
 def test_activity_return_remembers_the_card_entry(show):
     _, layer = show(0.1, 0.1, 0.9)
     entry = layer.property("foxX"), layer.property("foxY")
