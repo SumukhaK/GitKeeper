@@ -125,9 +125,21 @@ def _task(translate, next_task, first, wait_key) -> dict:
     return _card(**values, line=_text(translate, key, **args))
 
 
-def builder_card(translate, now, live, *, next_task=None, **known) -> dict:
-    """The Builder card, with what is known about the queue in every state."""
-    card = _builder_state(translate, now, live, next_task=next_task, **known)
+def builds_off_line(translate, off) -> str:
+    engine, reason = off
+    return _text(translate, f"builder.off.{reason}", engine=engine)
+
+
+def builder_card(translate, now, live, *, next_task=None, builds_off=None, **known) -> dict:
+    """The Builder card, with what is known about the queue in every state.
+
+    `builds_off` is the engine that builds need, and why it can't run.
+    """
+    if builds_off and (live is None or live.kind != "build"):
+        line = builds_off_line(translate, builds_off)
+        card = _card(state="off", headline=translate("builder.off"), line=line)
+    else:
+        card = _builder_state(translate, now, live, next_task=next_task, **known)
     count = next_task.queue_count if next_task else 0
     if count and card["state"] in ("building", "stuck"):
         count -= 1  # the task being built isn't waiting
@@ -253,7 +265,11 @@ def _up_next(translate, data, now, waiting) -> dict:
     context = dict(points=data.points.get((waiting.repository, waiting.number), []))
     if time := back_at(models, data.resting):
         context |= dict(restingKey="reviews.owner.restingFix", restingTime=time)
+    if fix and data.builds_off:
+        context |= dict(restingKey="reviews.owner.noBuildModel", restingTime="")
     line = _owner_line(translate, now, waiting, context)
+    if fix and data.builds_off:
+        return _pr_card(translate, waiting, "upNext", "reviewer.waitsFix", line)
     key = "reviewer.nextFix" if fix else "reviewer.nextReview"
     return _pr_card(translate, waiting, "upNext", key, line, model=_first(models))
 

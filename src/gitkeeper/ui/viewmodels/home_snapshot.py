@@ -23,6 +23,7 @@ class HomeSnapshot:
     worker: tuple[str, ...] = ()
     no_models: bool = False
     no_build_models: bool = False
+    builds_off: tuple[str, str] | None = None  # the engine that builds need, and why it can't run
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
     failure_problem: Problem | None = None
@@ -61,6 +62,7 @@ def read_snapshot(
         no_review, no_build = (
             bool(m) and ladder.all_unavailable(m, store) for m in (review, worker)
         )
+        builds_off = ladder.builds_off(worker, store)
         by_pr = {(pr.repository, pr.number): pr for pr in active}
         return HomeSnapshot(
             active=active,
@@ -77,8 +79,9 @@ def read_snapshot(
             focus=store.focus_pr(),
             review=review,
             worker=worker,
-            no_models=no_review or no_build,
+            no_models=no_review or (no_build and not builds_off),
             no_build_models=no_build,
+            builds_off=builds_off,
             resting=store.resting_models(now),
             failure=failure,
             failure_problem=_build_problem(store, failure),

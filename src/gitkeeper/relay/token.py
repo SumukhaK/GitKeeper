@@ -125,14 +125,27 @@ def _engine_status(name: str) -> dict[str, object]:
     }
 
 
+def _engines_off(status: dict) -> dict[str, str]:
+    """Why each engine can't run; a check that failed says nothing about it."""
+    off = {engine["name"]: "missing" for engine in status["engines"] if not engine["installed"]}
+    if status["opencode"] == "not signed in" and not status["opencode_error"]:
+        off["opencode"] = "signedOut"
+    return off
+
+
 def status_reader(config: Config, database: Path) -> Callable[[], dict[str, object]]:
-    """Reads the status of the engines in today's model lists; call it off the UI thread."""
+    """Reads the status of the engines in today's model lists; call it off the UI thread.
+
+    `reviewing` names those that reviews need, and the store keeps those that can't run.
+    """
 
     def read() -> dict[str, object]:
         with closing(RelayStore(database)) as store:
-            used = engines.used(
-                ladder.review_models(config, store), ladder.worker_models(config, store)
-            )
-        return connection_status(used=used)
+            review = ladder.review_models(config, store)
+            used = engines.used(review, ladder.worker_models(config, store))
+        status = connection_status(used=used) | {"reviewing": engines.used(review, ())}
+        with closing(RelayStore(database)) as store:
+            ladder.save_engines_off(store, _engines_off(status))
+        return status
 
     return read
