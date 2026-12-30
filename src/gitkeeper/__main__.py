@@ -215,7 +215,7 @@ class Composition:
             )
 
     def _sync_blocks(self, store: RelayStore) -> None:
-        """Save why each pull request is blocked; both loops can block one."""
+        """Save why each pull request is blocked; both loops and the owner can block one."""
         with self._syncing:
             ProblemRecorder(store, self._text).sync_blocks()
 
@@ -429,6 +429,8 @@ def compose(
         actions_async=reviews_async,
         translator=translator,
         ladders=ladders,
+        # Autopilot's loops, which save why a pull request is blocked, rest while it is off.
+        verdict_recorded=lambda store: composition._sync_blocks(store),
     )
     settings = SettingsViewModel(
         store,
