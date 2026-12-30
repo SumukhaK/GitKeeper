@@ -2146,7 +2146,7 @@ _FRENCH = {
     "reviewer.round": "ronde {n} sur {max}",
     "reviewer.buildModel": "corrige avec un modèle de construction",
     "reviewer.stuckLine": "Aucun signe de vie depuis 5 min",
-    "step.none": "En cours · {engine} n’indique pas ses étapes",
+    "step.none": "En cours · {engine} n'indique pas ses étapes",
     "reviewer.idle": "Aucune PR ouverte",
     "reviewer.idleLine": "Les revues commencent quand la CI passe",
     "reviewer.ready": "#{n} est prête à fusionner",
