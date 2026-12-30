@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject
 
 from gitkeeper.queue.errors import GitHubAuthorizationError, GitHubUnavailable
 from gitkeeper.relay.diagnostics import ProblemRecorder
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.relay.tasks import TasksUnavailable
 from gitkeeper.ui.viewmodels.home_snapshot import read_snapshot
@@ -151,3 +151,35 @@ def test_the_mark_beside_the_headline_has_its_colour(known, color):
     assert mark.property("tint").name() == color
     assert find_control(window, "homeStatus").property("text") == quiet.headline
     engine.deleteLater()
+
+
+def test_a_build_that_opened_its_pr_leaves_the_waiting_mark_yellow(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        store.put(
+            PrRecord(
+                repository="SumukhaK/GitKeeper",
+                number=1071,
+                head_sha="abc123",
+                phase=Phase.ci_pending,
+                review_rounds=0,
+                ci_attempts=0,
+                reviewed_sha=None,
+                blocked_reason=None,
+                title="Fix it",
+            )
+        )
+        store.record_event("SumukhaK/GitKeeper", 1068, "builder_failed", "Out of time")
+        store.record_event(
+            "SumukhaK/GitKeeper", 1068, "builder_pr", "https://github.com/x/pull/1071"
+        )
+        application, engine, window, *_ = load_main_window(home_store=store)
+        window.findChild(QObject, "foxPetButton").click()
+        mark = find_control(window, "homeStatusDot").parentItem()
+        assert find_control(window, "homeStatus").property("text") == "Waiting · CI on #1071"
+        assert mark.property("mood") == "waiting"
+        assert mark.property("tint").name() == WAITING
+        assert mark.property("filled") is False
+        engine.deleteLater()
+    finally:
+        store.close()
