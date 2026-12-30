@@ -69,7 +69,7 @@ Item {
         readonly property real pawY: 77 - hipY - root.crouch + foot.y
         readonly property real pawDistance: Math.sqrt(pawX * pawX + pawY * pawY)
         readonly property var angles: Gait.joints(0, 0, pawX, pawY, bend)
-        x: hipX; y: hipY + root.crouch; rotation: fixed ? fixedHip : angles.hip
+        x: hipX; y: hipY; rotation: fixed ? fixedHip : angles.hip
         Oval { cx: 0; cy: -1; rx: leg.hipX === 27 ? 6.5 : 4.6; ry: 5; ink: leg.ink }
         Ink {
             ink: leg.ink
@@ -189,18 +189,18 @@ Item {
         width: 96; height: 86
         transform: Scale { objectName: "kitsuneMirror"; origin.x: 48; xScale: root.facing }
         Oval { visible: root.effectivePose !== "perch" && root.effectivePose !== "yawn"; cx: 46; cy: 79.5; rx: 32; ry: 2.2; ink: "#241A14" }
-        Leg {
-            objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
-            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 48 : 4; fixedKnee: root.jumping ? -18 : -10; fixedPaw: root.jumping ? 10 : 0
-        }
-        Leg {
-            objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238"
-            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -52 : -58; fixedKnee: root.jumping ? 22 : 12; fixedPaw: root.jumping ? 20 : 44
-        }
         Item {
             visible: root.standing || root.effectivePose === "sit"
             y: root.crouch + (root.jumping ? -3 : root.stretching ? 3 : 0)
             transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? -13 : root.stretching ? 11 : 0 }
+            Leg {
+                objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
+                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 48 : 4; fixedKnee: root.jumping ? -18 : -10; fixedPaw: root.jumping ? 10 : 0
+            }
+            Leg {
+                objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238"
+                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -52 : -58; fixedKnee: root.jumping ? 22 : 12; fixedPaw: root.jumping ? 20 : 44
+            }
             Item {
                 x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
                 rotation: root.effectivePose === "sit" ? 4 : 9
@@ -227,14 +227,14 @@ Item {
                 visible: root.standing; x: 55; y: 42
                 transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? 9 : root.stretching ? -16 : 0 }
             }
-        }
-        Leg {
-            objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
-            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 58 : 12; fixedKnee: root.jumping ? -22 : -14; fixedPaw: root.jumping ? 10 : -6
-        }
-        Leg {
-            objectName: "kitsuneLeg1"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[1]; bend: -1
-            fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -64 : -66; fixedKnee: root.jumping ? 20 : 14; fixedPaw: root.jumping ? 20 : 50
+            Leg {
+                objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
+                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 58 : 12; fixedKnee: root.jumping ? -22 : -14; fixedPaw: root.jumping ? 10 : -6
+            }
+            Leg {
+                objectName: "kitsuneLeg1"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[1]; bend: -1
+                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -64 : -66; fixedKnee: root.jumping ? 20 : 14; fixedPaw: root.jumping ? 20 : 50
+            }
         }
         Item {
             visible: root.effectivePose === "sit"

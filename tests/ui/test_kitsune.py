@@ -81,6 +81,21 @@ def test_every_pose_draws_a_distinct_picture_without_qml_warnings(show):
     assert len(set(pictures.values())) == len(POSES)
 
 
+@pytest.mark.parametrize("pose", ["jump", "stretch"])
+def test_every_hip_starts_inside_the_drawn_body(show, pose):
+    view, root = show(pose, motionEnabled=False)
+    legs = [part(root, f"kitsuneLeg{index}") for index in range(4)]
+    hips = [leg.mapToItem(root, QPointF(0, 0)).toPoint() for leg in legs]
+    for leg in legs:
+        leg.setProperty("visible", False)
+    part(root, "kitsuneTail0").setProperty("visible", False)
+    image = view.grabWindow()
+    for index, hip in enumerate(hips):
+        assert image.pixelColor(hip).name() in {"#e8894a", "#f6e3c5"}, (
+            f"{pose} leg {index} hip at {hip.x()}, {hip.y()} is outside the body"
+        )
+
+
 def test_an_unknown_pose_draws_sit(show):
     unknown, _ = show("dance", motionEnabled=False)
     sitting, _ = show("sit", motionEnabled=False)
