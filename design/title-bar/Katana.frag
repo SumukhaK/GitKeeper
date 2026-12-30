@@ -1,6 +1,6 @@
 #version 440
-// The title bar is a katana, edge up. The edge that meets the dark is a dragon's back: uneven scales that lean away
-// from the point, catch the lamp on their rims and warm up one by one. The point lies at the lower right.
+// The title bar is a katana, edge up. The edge that meets the dark is a dragon's back: uneven scales that lean
+// back, catch the lamp on their rims and warm up one by one. The blade is longer than the window: no point, no handle.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -80,15 +80,14 @@ void main() {
     vec2 p = qt_TexCoord0 * size;
     float t = clock * TAU / LOOP;
     float back = size.y - 2.0;
-    // The point: long enough to leave the window buttons in the dark above it.
-    float end = clamp((p.x - size.x + 310.0) / 304.0, 0.0, 1.0);
+    // Behind the window buttons the blade goes on, but in the shade.
+    float shade = smoothstep(size.x - 215.0, size.x - 135.0, p.x) * smoothstep(38.0, 30.0, p.y);
     float s = p.x / size.x;
     float bow = 5.0 * (s - 0.45) * (s - 0.45);
-    float edge = 1.2 + bow + (back - 2.5) * pow(end, 1.35);
-    float ridge = mix(31.0 + bow, back - 1.0, pow(end, 1.15));
+    float edge = 1.2 + bow;
+    float ridge = 31.0 + bow;
     float depth = p.y - edge;                                   // how far below the cutting edge
-    float small = mix(1.0, 0.30, end);                          // everything narrows towards the point
-    float temper = 18.6 * small + 3.2 * (soft(p.x * 0.030) - 0.5) + 3.0 * (soft(p.x * 0.085 + 7.0) - 0.5) + 1.0 * (soft(p.x * 0.27) - 0.5);
+    float temper = 18.6 + 3.2 * (soft(p.x * 0.030) - 0.5) + 3.0 * (soft(p.x * 0.085 + 7.0) - 0.5) + 1.0 * (soft(p.x * 0.27) - 0.5);
     float grain = (soft(p.x * 0.021 + p.y * 0.9) - 0.5) + 0.5 * (soft(p.x * 0.06 - p.y * 2.3) - 0.5);
 
     float turn = 0.34 * sin(t) + 0.10 * sin(2.0 * t + 0.6);
@@ -97,7 +96,7 @@ void main() {
     vec3 flat_ = mirror(u * 0.7 + turn + 0.35 + grain * 0.010 + (p.y - ridge) * 0.006);
 
     // The bevel, from the edge down to the ridge: hollow, so its light gathers towards the ridge.
-    float across = clamp((depth - 11.0 * small) / max(ridge - edge - 11.0 * small, 1.0), 0.0, 1.0);
+    float across = clamp((depth - 11.0) / max(ridge - edge - 11.0, 1.0), 0.0, 1.0);
     vec3 steel = vec3(0.020, 0.021, 0.026) + bevel * (0.30 + 0.45 * across * across);
     float cloud = smoothstep(temper + 1.6, temper - 0.8, depth);
     vec3 frost = vec3(0.080, 0.076, 0.080) * (0.6 + 1.1 * dot(bevel, vec3(0.6))) + bevel * 0.40;
@@ -106,26 +105,21 @@ void main() {
     // The broad side below the ridge lies in the shade: the words stand on it.
     vec3 side = vec3(0.013, 0.013, 0.016) + flat_ * 0.13 * mix(1.0, 0.45, smoothstep(ridge, back, p.y));
     steel = mix(steel, side, smoothstep(ridge - 0.5, ridge + 0.7, p.y));
-    steel += vec3(0.24, 0.21, 0.20) * exp(-pow((p.y - ridge) / 0.55, 2.0)) * (0.10 + dot(flat_, vec3(0.8))) * (1.0 - end);
-    // The point has its own polish: a line where it begins, and less light.
-    float quiet = mix(1.0, 0.12, smoothstep(0.0, 0.42, end));
-    steel *= quiet;
-
+    steel += vec3(0.24, 0.21, 0.20) * exp(-pow((p.y - ridge) / 0.55, 2.0)) * (0.10 + dot(flat_, vec3(0.8)));
     // The scales lie over the steel, throw a shadow on it and light it.
     float glow = heat(p.x, 0.25);
-    float under = depth / small - 12.0;
+    float under = depth - 12.0;
     steel *= mix(0.35, 1.0, smoothstep(0.0, 4.0, under));
-    steel += SAFFRON * 0.30 * glow * exp(-max(under, 0.0) / 4.5) * quiet;
-    vec4 scales = skin(p.x, depth / small, dot(bevel, vec3(0.6)));
-    scales.rgb *= mix(1.0, 0.13, smoothstep(0.05, 0.58, end));
+    steel += SAFFRON * 0.30 * glow * exp(-max(under, 0.0) / 4.5);
+    vec4 scales = skin(p.x, depth, dot(bevel, vec3(0.6)));
 
     vec3 night = mix(vec3(0.012, 0.012, 0.013), PAGE, smoothstep(26.0, size.y, p.y));
-    float body = smoothstep(9.8, 11.2, depth / small);
+    float body = smoothstep(9.8, 11.2, depth);
     steel = mix(steel, scales.rgb, scales.a);
-    float inside = max(body, scales.a) * smoothstep(size.x - 4.0, size.x - 8.0, p.x);
+    float inside = max(body, scales.a);
     vec3 colour = mix(night, steel, inside);
-    // Behind the words nothing may be brighter than this, wherever the blade passes.
+    // Behind the words and the buttons nothing may be brighter than this, wherever the blade passes.
     float peak = max(colour.r, max(colour.g, colour.b));
-    colour *= mix(1.0, min(1.0, 0.20 / max(peak, 0.001)), smoothstep(32.0, 37.0, p.y));
+    colour *= mix(1.0, min(1.0, 0.20 / max(peak, 0.001)), max(smoothstep(32.0, 37.0, p.y), shade)) * mix(1.0, 0.62, shade);
     fragColor = vec4(colour, 1.0) * qt_Opacity;
 }
