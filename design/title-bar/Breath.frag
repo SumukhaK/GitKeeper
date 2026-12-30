@@ -7,10 +7,10 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float clock;       // seconds
     vec2 size;         // the band in pixels
+    vec4 page;         // the colour of the page under it
 };
 
 const float TAU = 6.2831853;
-const vec3 PAGE = vec3(0.0549, 0.0549, 0.0510);
 const vec3 SAFFRON = vec3(1.0, 0.36, 0.09);
 
 const float LOOP = 28.0;
@@ -81,7 +81,7 @@ void main() {
     }
 
     vec3 night = vec3(0.010, 0.010, 0.011);
-    vec3 ground = mix(night, PAGE, smoothstep(24.0, size.y - 6.0, p.y));
+    vec3 ground = mix(night, page.rgb, smoothstep(24.0, size.y - 6.0, p.y));
     ground += vec3(0.16, 0.035, 0.006) * b.y * exp(-abs(p.y - 13.0) / 16.0) * smoothstep(1.1, 0.0, s) * 0.45;
     float free = smoothstep(400.0, 470.0, p.x) * smoothstep(size.x - 320.0, size.x - 380.0, p.x);
     float calm = mix(1.0, mix(0.10, 1.0, free), smoothstep(21.0, 30.0, p.y));

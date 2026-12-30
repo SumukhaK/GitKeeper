@@ -4,8 +4,9 @@ Your ideas for `Katana` and `Breath` stay. The first drawings (now in `kimi-run-
 so Claude redrew both from your ideas: `Katana.frag`, `Breath.frag`, pictures `katana.png`, `breath.png`.
 They are finished for this run: don't change them. Read them as the level to reach.
 
-**Draw now:** `Water`, `Kintsugi`, `Eclipse`, each as `Name.frag` and `Name.qml`, as you described them in `IDEAS.md`.
-`BRIEF.md` still holds for everything else. Read only `BRIEF.md`, `IDEAS.md`, this file, `Katana.frag`, `Drops.frag`.
+**Draw now, in this order:** `Kintsugi`, `Eclipse`, `Pool` (your water; the name `Water` is taken by Claude's drops), each as `Name.frag` and `Name.qml`, as you described them in `IDEAS.md`.
+`BRIEF.md` still holds for everything else. Read only `BRIEF.md`, `IDEAS.md`, this file, `Katana.frag`, `Water.frag`.
+New since the brief: take the page colour from the uniform `vec4 page`, as these two do. Leave `moving(t)` out.
 
 ## What went wrong in run 1, so that it doesn't happen again
 
@@ -29,7 +30,7 @@ Sumukha likes a style that takes over the whole title bar: "the whole titlebar l
 So in `Katana` the bar itself is the blade, not a picture of one inside it. Do the same: the whole band is the water's
 surface, the glazed ceramic, the sky around the disc. Keep the words' ground dark, as `Katana.frag` does.
 
-- **Water** must not be `Drops` again. One dark surface seen from very low, with a slow swell and one drop
+- **Pool** must not be the drops of `Water.frag` again. It replaces them only if it is better. One dark surface seen from very low, with a slow swell and one drop
   falling now and then: its rings bend the warm lamp's reflection as they pass.
 - **Kintsugi:** few seams (3 to 5 across the whole width), 2 to 4 px wide, raised like poured metal with their own
   highlight. The glaze between them is black and mirrors one broad soft window of light that bends at every seam.
