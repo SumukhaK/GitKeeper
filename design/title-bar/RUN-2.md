@@ -23,6 +23,10 @@ They are finished for this run: don't change them. Read them as the level to rea
 
 ## The three
 
+Sumukha likes a style that takes over the whole title bar: "the whole titlebar looking like katana would be nicer".
+So in `Katana` the bar itself is the blade, not a picture of one inside it. Do the same: the whole band is the water's
+surface, the glazed ceramic, the sky around the disc. Keep the words' ground dark, as `Katana.frag` does.
+
 - **Water** must not be `Drops` again. One dark surface seen from very low, with a slow swell and one drop
   falling now and then: its rings bend the warm lamp's reflection as they pass.
 - **Kintsugi:** few seams (3 to 5 across the whole width), 2 to 4 px wide, raised like poured metal with their own
