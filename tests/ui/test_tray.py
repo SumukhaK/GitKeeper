@@ -7,7 +7,7 @@ from unittest.mock import ANY, Mock
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QWindow
+from PySide6.QtGui import QFont, QWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from gitkeeper.ui import app as ui_app
@@ -120,6 +120,9 @@ def test_the_window_gets_a_tray_icon(monkeypatch):
 
     factory.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
     ui_app.taskbar.apply.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
+    # Without it, Windows takes the characters of one Chinese sentence from two fonts.
+    for family in ("Segoe UI Variable Text", "Segoe UI", "Cascadia Mono", "Consolas"):
+        assert QFont.substitutes(family) == ["microsoft yahei ui"]
     tray.show.assert_called_once_with()
     instance.listen.assert_called_once_with(tray.reveal)
 

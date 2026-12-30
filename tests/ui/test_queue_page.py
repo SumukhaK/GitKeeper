@@ -138,6 +138,29 @@ def test_the_filter_and_the_chips_hide_rows_and_keep_their_positions(queue, open
     assert note(window) == "No task matches the filter."
 
 
+def test_the_queue_shows_no_number_while_it_loads(queue, held_back, open_window):  # noqa: F811
+    model = queue.make(run_async=True)
+    window = open_window(model)
+    subtitle = find_control(window, "queueSubtitle")
+    assert (model.loading, subtitle.property("text")) == (True, "Loading")
+    held_back.set()
+    wait_for(lambda: not model.loading)
+    assert subtitle.property("text") == "4 waiting in 2 repositories"
+
+
+def test_the_ring_of_the_parked_line_is_whole_without_rows(queue, open_window):  # noqa: F811
+    window = open_window(queue.make())
+    find_control(window, "queueFilter").forceActiveFocus()
+    for key in "zzz":
+        QTest.keyClick(window, key)
+    QTest.qWait(20)
+    assert shown_rows(window) == []
+    rows, line = find_control(window, "queueList"), find_control(window, "queueParked")
+    ring = line.findChild(QObject, "focusRing")
+    drawn = ring.mapRectToItem(rows, ring.boundingRect())
+    assert rows.boundingRect().contains(drawn), drawn
+
+
 def test_parked_starts_collapsed_and_expands(queue, open_window):  # noqa: F811
     window = open_window(queue.make())
     line = find_control(window, "queueParked")

@@ -574,7 +574,10 @@ def test_repositories_edit_the_config_and_focus_prs(tmp_path):
         ("SumukhaK/Setu-mobile", "build, test"),
         ("other/repo", "build, test"),
     ]
-    assert "Restart GitKeeper" in view_model.repositoryNotice
+    said = "Saved other/repo. Focused PR #9. Restart GitKeeper to apply."
+    assert view_model.repositoryNotice == said
+    view_model.addRepository("other/repo", "")
+    assert view_model.repositoryNotice == "Saved other/repo. Restart GitKeeper to apply."
     view_model.removeRepository("SumukhaK/Setu-mobile")
     assert load_config(path).repositories == ("other/repo",)
 
