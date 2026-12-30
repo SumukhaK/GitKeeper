@@ -98,6 +98,6 @@ class SingleInstance:
 
 
 def tell_no_answer(text: str) -> None:
-    application = QApplication([])
+    application = QApplication.instance() or QApplication([])
     application.setWindowIcon(window_icon())
     QMessageBox.warning(None, "GitKeeper", text)

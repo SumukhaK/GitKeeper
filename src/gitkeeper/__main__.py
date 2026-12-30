@@ -32,7 +32,7 @@ from gitkeeper.relay.config import (
     load_config,
     store_path,
 )
-from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
+from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, redact, setup_logging
 from gitkeeper.relay.explain import RELAY_BLOCKS, classify, explain
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import OpenCodeEngine, allow_runs, interrupt_runs, stop_all
@@ -598,7 +598,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         instance.release()
 
 
+def _cannot_start(error: Exception, config_file: Path | None) -> int:
+    if isinstance(error, ConfigError) and config_file is not None:
+        about = config_file
+    else:
+        filename = getattr(error, "filename", None)
+        about = Path(filename) if filename else store_path()
+    reason = redact(str(error))
+    translator = Translator()
+    translator.set_language(_saved_language())
+    message = translator.message("start.failed", {"reason": reason, "file": about})
+    _log.error("GitKeeper could not start: %s (%s)", reason, about)
+    tell_no_answer(message)
+    return 2
+
+
 def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
+    path: Path | None = None
     try:
         _start_log()
         if instance.problem:
@@ -624,8 +640,7 @@ def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
                     store.close()
         composition = compose(load_config(path), database=store_path())
     except (ConfigError, QueueError, OSError, ValueError) as error:
-        print(f"GitKeeper could not start: {error}", file=sys.stderr)
-        return 2
+        return _cannot_start(error, path)
     try:
         composition.start()
         composition.settings.refreshCatalog()
