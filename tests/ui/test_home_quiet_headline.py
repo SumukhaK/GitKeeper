@@ -76,9 +76,9 @@ def test_a_running_build_comes_before_the_failed_one():
     assert home.headline == "Working · building #591 with hy4 · 0:00"
 
 
-def test_the_fox_droops_after_a_failed_build_and_waits_for_github():
-    assert quiet_home(failed=True).mascotPose == "droop"
-    assert quiet_home(offline=True).mascotPose == "clock"
+def test_the_fox_sleeps_after_a_failed_build_and_while_waiting_for_github():
+    assert quiet_home(failed=True).mascotPose == "sleep"
+    assert quiet_home(offline=True).mascotPose == "sleep"
 
 
 @pytest.mark.parametrize(

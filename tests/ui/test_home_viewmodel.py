@@ -46,20 +46,22 @@ def record(
     [
         ("idle", "", 0, "sleep"),
         ("idle", "", 2, "sit"),
-        ("authenticating", "", 0, "tilt"),
-        ("working", "Autopilot resumed", 0, "stretch"),
-        ("working", "#57: reviewing", 0, "scroll"),
-        ("working", "#57: fix run", 0, "wrench"),
-        ("working", "#57: CI failed", 0, "gear"),
-        ("working", "review models resting", 0, "clock"),
-        ("working", "#57: merged at abc", 0, "leap"),
-        ("error", "database is locked", 0, "droop"),
-        ("working", "#57: blocked: ci_infrastructure", 0, "droop"),
-        ("paused", "", 0, "sleepy"),
-        ("paused", "#57: merged", 0, "sleepy"),
-        ("paused", "#57: done", 0, "sleepy"),
-        ("paused", "review models resting", 0, "sleepy"),
+        ("authenticating", "", 0, "sit"),
+        ("working", "Autopilot resumed", 0, "walk"),
+        ("working", "#57: reviewing", 0, "walk"),
+        ("working", "#57: fix run", 0, "walk"),
+        ("working", "#57: CI failed", 0, "walk"),
+        ("working", "review models resting", 0, "sleep"),
+        ("working", "#57: merged at abc", 0, "sit"),
+        ("error", "database is locked", 0, "sit"),
+        ("working", "Your turn · #57 is blocked", 0, "sit"),
+        ("working", "Waiting · CI on #57", 1, "sleep"),
+        ("paused", "", 0, "sleep"),
+        ("paused", "#57: merged", 0, "sleep"),
+        ("paused", "#57: done", 0, "sleep"),
+        ("paused", "review models resting", 0, "sleep"),
         ("working", "#57: done", 0, "sleep"),
+        ("stopped", "Autopilot stopped", 0, "sleep"),
     ],
 )
 def test_mascot_pose_maps_every_state(state, stage, queue, pose):
@@ -390,13 +392,13 @@ def test_idle_status_ends_a_run(setup):
 @pytest.mark.parametrize(
     ("setup", "state", "pose"),
     [
-        (building_home, "working", "gear"),
-        (reviewing_home, "working", "scroll"),
-        (fixing_home, "working", "wrench"),
-        (lambda: headline_home([record(604, Phase.blocked)]), "working", "droop"),
+        (building_home, "working", "walk"),
+        (reviewing_home, "working", "walk"),
+        (fixing_home, "working", "walk"),
+        (lambda: headline_home([record(604, Phase.blocked)]), "working", "sit"),
         (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working", "sit"),
-        (lambda: headline_home(autopilot_on=False), "paused", "sleepy"),
-        (headline_home, "working", "sit"),
+        (lambda: headline_home(autopilot_on=False), "paused", "sleep"),
+        (headline_home, "working", "sleep"),
     ],
 )
 def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
@@ -408,8 +410,8 @@ def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
 @pytest.mark.parametrize(
     ("status", "headline", "pose"),
     [
-        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00", "scroll"),
-        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00", "wrench"),
+        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00", "walk"),
+        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00", "walk"),
     ],
 )
 def test_the_fox_stays_awake_while_a_run_ends_after_stop(status, headline, pose):
@@ -422,7 +424,7 @@ def test_the_fox_stays_awake_while_a_build_ends_after_stop():
     home = headline_home(autopilot_on=False)
     home._builder_line("#591: building with hy4")
     assert home.headline == "Working · building #591 with hy4 · 0:00"
-    assert (home.mascotPose, home.state) == ("gear", "paused")
+    assert (home.mascotPose, home.state) == ("walk", "paused")
 
 
 def test_models_are_back_when_the_first_of_them_is():
@@ -435,7 +437,7 @@ def test_models_are_back_when_the_first_of_them_is():
 def test_error_sign_in_and_stopped_headlines_stay():
     bad = make(store=FakeStore(fail=True))
     bad.start()
-    assert (bad.state, bad.headline, bad.mascotPose) == ("error", "Error · read only", "droop")
+    assert (bad.state, bad.headline, bad.mascotPose) == ("error", "Error · read only", "sit")
     auth = make("gh: not logged in")
     auth.start()
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
