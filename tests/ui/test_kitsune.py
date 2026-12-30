@@ -167,6 +167,15 @@ def test_full_tail_may_leave_the_box_without_body_crossing_right_edge(show, pose
     assert min(leftmost) < -8
 
 
+def test_perched_tail_swings_as_a_chain(show):
+    _, root = show("perch")
+    tail = part(root, "kitsuneHangingTail")
+    tails = [tail, tail.childItems()[-1], tail.childItems()[-1].childItems()[-1]]
+    QTest.qWait(100)
+    assert root.property("phase") > 0
+    assert len({tail.property("rotation") for tail in tails}) == 3
+
+
 def test_kitsune_is_decoration_not_an_input_control(show):
     view, root = show()
     assert QAccessible.queryAccessibleInterface(view).childCount() == 0

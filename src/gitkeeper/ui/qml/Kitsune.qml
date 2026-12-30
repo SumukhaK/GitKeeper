@@ -148,7 +148,8 @@ Item {
     }
     component HangingPart: Item {
         id: part
-        property real radius: 8
+        property real radius: 8; property int segment: parent.segment !== undefined ? parent.segment + 1 : 0
+        rotation: Math.sin((root.phase - segment * 0.08) * Math.PI * 2) * 7
         property color ink: "#E8894A"
         readonly property real ry: Math.min(radius, 5)
         Ink {
@@ -163,9 +164,9 @@ Item {
     }
 
     NumberAnimation on phase {
-        running: root.animating && root.moving && root.gaitPose
+        running: root.animating && ((root.moving && root.gaitPose) || root.effectivePose === "perch" || root.effectivePose === "yawn")
         loops: Animation.Infinite; from: 0; to: 1
-        duration: root.gait.duration * 1000; easing.type: Easing.Linear
+        duration: root.gaitPose ? root.gait.duration * 1000 : 3600; easing.type: Easing.Linear
     }
     SequentialAnimation on eyelid {
         id: blink
@@ -246,7 +247,7 @@ Item {
             Item {
                 x: 31; y: 72
                 HangingPart {
-                    radius: 4.5
+                    objectName: "kitsuneHangingTail"; radius: 4.5
                     HangingPart { y: 6.6; radius: 6
                         HangingPart { y: 6.6; radius: 7.25
                             HangingPart { y: 6.6; radius: 8
