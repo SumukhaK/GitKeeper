@@ -112,7 +112,7 @@ Your budget is short. **Read little:** this brief, `Sample.js`, `src/gitkeeper/u
 pictures in `now/`. Leave everything else named above alone. Don't search the repository, and don't run its tests.
 Decide once, write each file once, run `preview.py` once and fix only what it reports.
 
-**Run 1: your opinion, the rules and Home.** Write in this order, so that whatever is finished is useful if the budget ends:
+**Run 1: your opinion, the rules, the plan of every page, and Home.** Write in this order, so that whatever is finished is useful if the budget ends:
 
 1. `OPINION.md`, at most one page. What is weakest, in order; where we are wrong above; what is good and must not be lost. Then two or three directions for the whole app in two sentences each, a wild one too,
    and which one you take and why.
