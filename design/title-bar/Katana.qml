@@ -1,5 +1,6 @@
 import QtQuick
 
+// Katana, after Kimi's idea.
 ShaderEffect {
     property real clock: 0
     readonly property real loopSeconds: 32

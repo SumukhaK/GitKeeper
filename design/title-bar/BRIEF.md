@@ -120,7 +120,7 @@ compiled and looked at elsewhere, and you get the errors and pictures back for a
 **Run 1:** `IDEAS.md`, `Katana` and `Breath`. `IDEAS.md` starts with the brainstorm: eight to ten ideas in one or two sentences each, wild ones too. Then the two you want as `Wild1` and `Wild2`
 and why, and what happens second by second in one loop of each of the five.
 
-**Run 2:** `Water` and the two wild ones, after you have seen pictures of run 1.
+**Run 2:** `Water` and the two wild ones, after you have seen pictures of run 1. Superseded by `RUN-2.md`.
 
 Each style is a `.frag` and a `.qml`, up to about 150 lines for a shader, with short comments. Before you finish a run, go through the six points under References for each new style, in writing,
 at the end of `IDEAS.md`. Then stop. Don't edit any other file.
