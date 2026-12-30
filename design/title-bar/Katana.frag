@@ -22,13 +22,33 @@ float soft(float x) {
     return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f));
 }
 
-// Where the breath of heat is: it wanders along the back, gathers and fades.
+// The dragon breathes, six times in a loop: a slow swell that runs along its back.
+float breath(float x) {
+    float b = 0.5 + 0.5 * sin(clock * TAU * 6.0 / LOOP - x * 0.011);
+    return b * b * (3.0 - 2.0 * b);
+}
+
+// How hot a scale is: embers that wander along the back, and a little more with every breath.
 float heat(float x, float seed) {
     float t = clock * TAU / LOOP;
     float at = size.x * (0.44 + 0.34 * sin(t));
-    float near = exp(-pow((x - at) / 150.0, 2.0));
-    float far = exp(-pow((x - size.x * (0.40 - 0.36 * sin(t + 0.9))) / 90.0, 2.0)) * 0.55;
-    return clamp((near + far) * (0.55 + 0.45 * sin(t * 4.0 + seed * TAU)) + 0.05, 0.0, 1.0);
+    float near = exp(-pow((x - at) / 170.0, 2.0));
+    float far = exp(-pow((x - size.x * (0.40 - 0.36 * sin(t + 0.9))) / 100.0, 2.0)) * 0.6;
+    float b = breath(x);
+    float ember = (near + far) * (0.50 + 0.30 * sin(t * 4.0 + seed * TAU) + 0.45 * b);
+    // The skin holds its breath while the edge lights up.
+    float a = mod(clock - 8.0, LOOP * 0.5);
+    float hush = 1.0 - 0.62 * smoothstep(-0.0, 1.2, a) * smoothstep(7.0, 5.0, a);
+    return clamp((ember + b * (0.10 + 0.34 * seed * seed)) * hush + 0.03, 0.0, 1.0);
+}
+
+// Every 16 seconds the edge lights up from one end to the other, scale by scale, and cools down behind.
+float run(float x) {
+    float a = mod(clock - 8.0, LOOP * 0.5) / 6.0;
+    if (a > 1.0) return 0.0;
+    float head = mix(-40.0, size.x + 420.0, a * (0.55 + 0.45 * a));
+    float behind = head - x;
+    return smoothstep(-22.0, 4.0, behind) * exp(-max(behind, 0.0) / 120.0);
 }
 
 // One scale: a pointed shield. Returns how far from its rim (0 at the rim, 1 in the middle).
@@ -47,12 +67,15 @@ vec4 skin(float x, float y, float light) {
         float wide = 21.0;
         float u = x / wide + 0.5 * float(row);
         float id = floor(u) + 71.0 * float(row);
-        float tall = 10.6 - 3.4 * hash(id + 5.0);                // no two alike
+        float mid = (floor(u) + 0.5 - 0.5 * float(row)) * wide;
+        float b = breath(mid);
+        float g = run(mid);
+        float tall = 8.9 - 2.8 * hash(id + 5.0) + 2.2 * max(b, g);  // no two alike, and they rise with the breath
         vec2 q = vec2((fract(u) - 0.5) * wide, 11.4 + float(row) * 3.4 - y);
-        q.x += 0.55 * max(q.y, 0.0);                             // they lean back
+        q.x += (0.62 - 0.30 * b) * max(q.y, 0.0);                             // they lean back
         float d = shield(q, vec2(11.6, tall));
         if (d <= 0.0) continue;
-        float h = heat(x, hash(id));
+        float h = heat(mid, hash(id));
         float dome = clamp(d * 1.4, 0.0, 1.0);
         vec2 n = vec2(q.x / 10.5, q.y / tall);
         float lamp = smoothstep(0.60, 0.05, length((n - vec2(-0.18, 0.50)) * vec2(0.6, 1.5)));
@@ -63,6 +86,7 @@ vec4 skin(float x, float y, float light) {
         plate += vec3(0.62, 0.55, 0.50) * crisp * (0.10 + 1.25 * light) * (0.75 + 0.5 * hash(id + 2.0));
         plate += SAFFRON * rim * (0.03 + 1.05 * h * h) + vec3(1.0, 0.62, 0.22) * crisp * h * h * h;
         plate += SAFFRON * 0.16 * h * (1.0 - 0.7 * dome);
+        plate += (SAFFRON * (1.25 * rim + 0.16) + vec3(1.0, 0.76, 0.46) * crisp * 1.2 * g) * g;
         c = mix(c, vec4(plate, 1.0), smoothstep(0.0, 0.13, d) * smoothstep(-2.5, 1.0, q.y));
     }
     return c;
@@ -111,6 +135,8 @@ void main() {
     float under = depth - 12.0;
     steel *= mix(0.35, 1.0, smoothstep(0.0, 4.0, under));
     steel += SAFFRON * 0.30 * glow * exp(-max(under, 0.0) / 4.5);
+    float g = run(p.x);
+    steel += SAFFRON * 0.62 * g * exp(-max(under, 0.0) / 6.5);
     vec4 scales = skin(p.x, depth, dot(bevel, vec3(0.6)));
 
     vec3 night = mix(vec3(0.012, 0.012, 0.013), PAGE, smoothstep(26.0, size.y, p.y));
@@ -120,6 +146,6 @@ void main() {
     vec3 colour = mix(night, steel, inside);
     // Behind the words and the buttons nothing may be brighter than this, wherever the blade passes.
     float peak = max(colour.r, max(colour.g, colour.b));
-    colour *= mix(1.0, min(1.0, 0.20 / max(peak, 0.001)), max(smoothstep(32.0, 37.0, p.y), shade)) * mix(1.0, 0.62, shade);
+    colour *= mix(1.0, min(1.0, 0.20 / max(peak, 0.001)), max(smoothstep(32.0, 37.0, p.y), shade)) * mix(1.0, mix(0.62, 1.0, g), shade);
     fragColor = vec4(colour, 1.0) * qt_Opacity;
 }
