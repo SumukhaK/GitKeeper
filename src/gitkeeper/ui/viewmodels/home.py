@@ -337,6 +337,9 @@ class HomeViewModel(QObject):
     mainAction = Property(str, lambda self: self._main_action(), notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
+    githubOffline = Property(
+        bool, lambda self: self._status_map.get("github_offline", False), notify=changed
+    )
     authCommands = Property(str, lambda self: auth_commands(self._status_map), notify=changed)
     # The pose looks for English words, so that it is the same in every language.
     mascotPose = Property(
