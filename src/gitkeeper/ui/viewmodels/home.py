@@ -21,7 +21,13 @@ from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.role_cards import PICK_MODELS, builder_card, on_its_way, reviewer_card
+from gitkeeper.ui.viewmodels.role_cards import (
+    PICK_MODELS,
+    builder_card,
+    builds_off_line,
+    on_its_way,
+    reviewer_card,
+)
 
 _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
@@ -773,7 +779,10 @@ class HomeViewModel(QObject):
         waiting = translate("headline.waiting")
         if ci := _waiting_pr(translate, active, ((state.Phase.ci_pending,), "headline.ci")):
             return waiting + ci, "waiting"
-        if self._data.failure:
+        if self._data.builds_off:
+            if fix := _waiting_pr(translate, active, (_FIX_PHASES, "reviewer.waitsFix")):
+                return waiting + fix, "waiting"
+        elif self._data.failure:
             return translate("headline.buildFailed").format(n=self._data.failure[1]), "problem"
         if self._offline():
             return f"{waiting} · {translate('headline.offline')}", "waiting"
@@ -890,6 +899,7 @@ class HomeViewModel(QObject):
             wait_key=self._build_wait(),
             error=self._next_task_error,
             offline=self._offline(),
+            builds_off=self._data.builds_off,
         )
         self._reviewer_card = reviewer_card(
             self.translate,
@@ -972,23 +982,28 @@ class HomeViewModel(QObject):
         return self._apply_connection(status, error) or self._not_ready(status)
 
     def _not_ready(self, status: dict) -> str:
-        """Why GitHub or a used engine cannot run; a status without engines says nothing."""
+        """Why GitHub or an engine that reviews cannot run; a status without engines says nothing.
+
+        An engine that only builds stops nothing: the Builder card says that builds are off.
+        """
         if "engines" not in status:
             return ""
         if status["github"] != "signed in":
             return status.get("github_error") or status["github"]
-        problems = []
-        for engine in status["engines"]:
-            problem = ""
-            if not engine["installed"]:
-                problem = self.translate("settings.engineMissing")
-            elif engine["name"] == "opencode" and status["opencode"] != "signed in":
-                problem = status.get("opencode_error") or self.translate(
-                    "home.engineNoModels"
-                ).format(command=engine["login_hint"])
-            if problem:
-                problems.append(f"{engine['label']}: {problem}")
-        return " · ".join(problems)
+        return " · ".join(
+            f"{engine['label']}: {problem}"
+            for engine in status["engines"]
+            if engine["name"] in status.get("reviewing", (engine["name"],))
+            and (problem := self._engine_problem(engine, status))
+        )
+
+    def _engine_problem(self, engine: dict, status: dict) -> str:
+        if not engine["installed"]:
+            return self.translate("settings.engineMissing")
+        if engine["name"] == "opencode" and status["opencode"] != "signed in":
+            hint = self.translate("home.engineNoModels").format(command=engine["login_hint"])
+            return status.get("opencode_error") or hint
+        return ""
 
     @Slot()
     def checkAuth(self) -> None:
@@ -1007,7 +1022,9 @@ class HomeViewModel(QObject):
         if not self._apply_sign_in(error):
             message = "GitHub and OpenCode are signed in."
             if engines := self._status_map.get("engines"):
-                names = ", ".join(engine["label"] for engine in engines)
+                status = self._status_map
+                ready = (e["label"] for e in engines if not self._engine_problem(e, status))
+                names = ", ".join(ready)
                 message = self.translate("home.enginesReady").format(engines=names)
             self.append("OK", message)
             self._append_model_notices()
@@ -1019,8 +1036,13 @@ class HomeViewModel(QObject):
         try:
             catalog = ladder.saved_catalog(self._store)
             review, worker = self._ladders(self._store)
+            builds_off = ladder.builds_off(worker, self._store)
         except sqlite3.Error:
             return
+        if builds_off:
+            line = builds_off_line(self.translate, builds_off)
+            self.append("INFO", f"{self.translate('builder.off')} · {line}")
+            worker = ()
         engines = self._status_map.get("engines", [])
         blocked = {engine["name"] for engine in engines if engine["state"] != "ready"}
         catalog = catalog or model_catalog.Catalog((), "not read yet")

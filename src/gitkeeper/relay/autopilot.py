@@ -98,7 +98,8 @@ class Autopilot:
             notice = self._clear_stale_focus(records)
             blocked, resting = self._blocked_kinds(), self._resting_kinds(now)
             chosen, reserved = self._reserve_review(records, blocked, resting)
-            waiting = self._next_action(records, set()) is not None
+            waiting = self._next_action(records, set())
+            builds_off = ladder.builds_off(self._ladders()["fix"], self.store)
         except _HANDLED as error:
             if reserved is not None:
                 self._reviews_in_progress.discard(reserved)
@@ -106,6 +107,8 @@ class Autopilot:
             return f"autopilot error: {error}"
         if chosen is None:
             status = ladder.PICK_MODELS if waiting else self._waiting_status(records)
+            if builds_off and waiting and waiting[0] == "fix":
+                status = f"#{waiting[1].number} waits for a build model"
             return f"{removal}{notice}{status}"
         kind, record = chosen
         try:
@@ -179,6 +182,7 @@ class Autopilot:
             kind
             for kind, models in self._ladders().items()
             if ladder.all_unavailable(models, self.store)
+            or (kind == "fix" and ladder.builds_off(models, self.store))
         }
 
     def _resting_kinds(self, now: datetime) -> set[str]:

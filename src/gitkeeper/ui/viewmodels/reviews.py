@@ -120,6 +120,8 @@ def _owner_context(items, store, now, ladders, required_checks, templates):
         if times and unavailable.get(kind):
             resting_key = f"reviews.owner.resting{'Fix' if kind == 'fix' else 'Review'}"
             resting_time = f"{min(times).astimezone():%H:%M}"
+        if kind == "fix" and ladder.builds_off(fix, store):
+            resting_key = "reviews.owner.noBuildModel"
         repository, number = item["repository"], item["pr_number"]
         problem = next(iter(store.problems(repository=repository, number=number, limit=1)), None)
         item["problem"] = problem.id if problem else 0
