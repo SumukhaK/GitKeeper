@@ -18,6 +18,8 @@ They are finished for this run: don't change them. Read them as the level to rea
 5. **Hard ends.** Nothing starts or stops in the open: it comes from outside the window, or fades into the dark.
 6. **A grey step above the line under the header.** Fade the ground from near-black to the page colour over
    y 24 to 67, as `Katana.frag` does.
+They also disliked a straight bright line along the top ("looks linear") and liked the uneven dragon's back.
+So a bright outline is never a ruler line: let the material shape it.
 7. **Too little happens.** In seven pictures spread over the loop, each must differ from the one before at a glance.
    Slow, never sliding across at a constant speed.
 

@@ -1,6 +1,6 @@
 #version 440
-// The title bar is a katana, edge up: the cutting edge runs along the top of the window,
-// the point lies at the lower right, and the back at the bottom is dragon skin that warms up scale by scale.
+// The title bar is a katana, edge up. The edge that meets the dark is a dragon's back: uneven scales that lean away
+// from the point, catch the lamp on their rims and warm up one by one. The point lies at the lower right.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -35,31 +35,35 @@ float heat(float x, float seed) {
 float shield(vec2 p, vec2 half_) {
     p.x = abs(p.x) / half_.x;
     p.y = p.y / half_.y;
-    float w = p.y < 0.0 ? 1.0 : sqrt(max(1.0 - p.y * p.y * 0.98, 0.0)) * (1.0 - 0.18 * p.y);
+    float w = p.y < 0.0 ? 1.0 : pow(max(1.0 - p.y, 0.0), 0.62) * (1.0 + 0.25 * p.y);
     return min(w - p.x, 1.0 - p.y);
 }
 
-// The skin on the back: two rows of scales, tips up, the lower row lying on the upper one.
-// rgb is the colour, a says how much of the steel it covers.
-vec4 skin(vec2 p, float foot) {
+// The dragon's back: two rows of scales, tips up, the lower row lying on the upper one.
+// y counts down from the outline. light is what the lamp gives here. a says how much is covered.
+vec4 skin(float x, float y, float light) {
     vec4 c = vec4(0.0);
     for (int row = 0; row < 2; row++) {
-        float wide = 20.0;
-        float u = p.x / wide + 0.5 * float(row);
+        float wide = 21.0;
+        float u = x / wide + 0.5 * float(row);
         float id = floor(u) + 71.0 * float(row);
-        vec2 q = vec2((fract(u) - 0.5) * wide, foot + float(row) * 5.5 - p.y);
-        float d = shield(q, vec2(10.8, 9.5));
+        float tall = 10.6 - 3.4 * hash(id + 5.0);                // no two alike
+        vec2 q = vec2((fract(u) - 0.5) * wide, 11.4 + float(row) * 3.4 - y);
+        q.x += 0.55 * max(q.y, 0.0);                             // they lean back
+        float d = shield(q, vec2(11.6, tall));
         if (d <= 0.0) continue;
-        float h = heat(p.x, hash(id));
+        float h = heat(x, hash(id));
         float dome = clamp(d * 1.4, 0.0, 1.0);
-        vec2 n = vec2(q.x / 10.0, q.y / 9.5);
-        float lamp = smoothstep(0.55, 0.05, length((n - vec2(-0.16, 0.60)) * vec2(0.75, 1.7)));
-        float in_ = max(d - 0.10, 0.0);          // the rim glows just inside the smoothed outline
+        vec2 n = vec2(q.x / 10.5, q.y / tall);
+        float lamp = smoothstep(0.60, 0.05, length((n - vec2(-0.18, 0.50)) * vec2(0.6, 1.5)));
+        float in_ = max(d - 0.10, 0.0);                          // the rim glows just inside the smoothed outline
         float rim = exp(-in_ * 8.0);
-        vec3 plate = vec3(0.012, 0.011, 0.012) + lamp * vec3(0.13, 0.108, 0.102) * dome;
-        plate += SAFFRON * rim * (0.05 + 1.10 * h * h) + vec3(1.0, 0.62, 0.22) * exp(-in_ * 24.0) * h * h * h;
+        float crisp = exp(-in_ * 22.0);
+        vec3 plate = vec3(0.012, 0.011, 0.013) + lamp * dome * vec3(0.11, 0.094, 0.088) * (0.4 + 1.3 * light);
+        plate += vec3(0.62, 0.55, 0.50) * crisp * (0.10 + 1.25 * light) * (0.75 + 0.5 * hash(id + 2.0));
+        plate += SAFFRON * rim * (0.03 + 1.05 * h * h) + vec3(1.0, 0.62, 0.22) * crisp * h * h * h;
         plate += SAFFRON * 0.16 * h * (1.0 - 0.7 * dome);
-        c = mix(c, vec4(plate, 1.0), smoothstep(0.0, 0.13, d));
+        c = mix(c, vec4(plate, 1.0), smoothstep(0.0, 0.13, d) * smoothstep(-2.5, 1.0, q.y));
     }
     return c;
 }
@@ -81,9 +85,10 @@ void main() {
     float s = p.x / size.x;
     float bow = 5.0 * (s - 0.45) * (s - 0.45);
     float edge = 1.2 + bow + (back - 2.5) * pow(end, 1.35);
-    float ridge = mix(27.0 + bow, back - 1.0, pow(end, 1.15));
+    float ridge = mix(31.0 + bow, back - 1.0, pow(end, 1.15));
     float depth = p.y - edge;                                   // how far below the cutting edge
-    float temper = 7.6 + 3.2 * (soft(p.x * 0.030) - 0.5) + 3.0 * (soft(p.x * 0.085 + 7.0) - 0.5) + 1.0 * (soft(p.x * 0.27) - 0.5);
+    float small = mix(1.0, 0.30, end);                          // everything narrows towards the point
+    float temper = 18.6 * small + 3.2 * (soft(p.x * 0.030) - 0.5) + 3.0 * (soft(p.x * 0.085 + 7.0) - 0.5) + 1.0 * (soft(p.x * 0.27) - 0.5);
     float grain = (soft(p.x * 0.021 + p.y * 0.9) - 0.5) + 0.5 * (soft(p.x * 0.06 - p.y * 2.3) - 0.5);
 
     float turn = 0.34 * sin(t) + 0.10 * sin(2.0 * t + 0.6);
@@ -92,7 +97,7 @@ void main() {
     vec3 flat_ = mirror(u * 0.7 + turn + 0.35 + grain * 0.010 + (p.y - ridge) * 0.006);
 
     // The bevel, from the edge down to the ridge: hollow, so its light gathers towards the ridge.
-    float across = clamp(depth / max(ridge - edge, 1.0), 0.0, 1.0);
+    float across = clamp((depth - 11.0 * small) / max(ridge - edge - 11.0 * small, 1.0), 0.0, 1.0);
     vec3 steel = vec3(0.020, 0.021, 0.026) + bevel * (0.30 + 0.45 * across * across);
     float cloud = smoothstep(temper + 1.6, temper - 0.8, depth);
     vec3 frost = vec3(0.080, 0.076, 0.080) * (0.6 + 1.1 * dot(bevel, vec3(0.6))) + bevel * 0.40;
@@ -103,20 +108,24 @@ void main() {
     steel = mix(steel, side, smoothstep(ridge - 0.5, ridge + 0.7, p.y));
     steel += vec3(0.24, 0.21, 0.20) * exp(-pow((p.y - ridge) / 0.55, 2.0)) * (0.10 + dot(flat_, vec3(0.8))) * (1.0 - end);
     // The point has its own polish: a line where it begins, and less light.
-    float quiet = mix(1.0, 0.16, smoothstep(0.0, 0.42, end));
+    float quiet = mix(1.0, 0.12, smoothstep(0.0, 0.42, end));
     steel *= quiet;
 
-    // The heat runs through the steel: along the very edge, and up from the scales.
+    // The scales lie over the steel, throw a shadow on it and light it.
     float glow = heat(p.x, 0.25);
-    float cut = exp(-pow((depth - 0.7) / 0.75, 2.0));
-    steel += (vec3(0.40, 0.36, 0.34) * (0.25 + dot(bevel, vec3(0.5))) + SAFFRON * 0.95 * glow) * cut * mix(1.0, 0.15, smoothstep(0.1, 0.55, end));
-    steel += SAFFRON * 0.13 * glow * exp(-depth / 6.0) * quiet;
-    steel += SAFFRON * 0.10 * glow * exp(-max(size.y - 13.0 - p.y, 0.0) / 7.0) * quiet;
-
-    vec4 scales = skin(p, size.y - 1.5);
-    steel = mix(steel, scales.rgb, scales.a * smoothstep(0.66, 0.30, end));
+    float under = depth / small - 12.0;
+    steel *= mix(0.35, 1.0, smoothstep(0.0, 4.0, under));
+    steel += SAFFRON * 0.30 * glow * exp(-max(under, 0.0) / 4.5) * quiet;
+    vec4 scales = skin(p.x, depth / small, dot(bevel, vec3(0.6)));
+    scales.rgb *= mix(1.0, 0.13, smoothstep(0.05, 0.58, end));
 
     vec3 night = mix(vec3(0.012, 0.012, 0.013), PAGE, smoothstep(26.0, size.y, p.y));
-    float inside = smoothstep(-0.6, 0.6, depth) * smoothstep(size.x - 4.0, size.x - 8.0, p.x);
-    fragColor = vec4(mix(night, steel, inside), 1.0) * qt_Opacity;
+    float body = smoothstep(9.8, 11.2, depth / small);
+    steel = mix(steel, scales.rgb, scales.a);
+    float inside = max(body, scales.a) * smoothstep(size.x - 4.0, size.x - 8.0, p.x);
+    vec3 colour = mix(night, steel, inside);
+    // Behind the words nothing may be brighter than this, wherever the blade passes.
+    float peak = max(colour.r, max(colour.g, colour.b));
+    colour *= mix(1.0, min(1.0, 0.20 / max(peak, 0.001)), smoothstep(32.0, 37.0, p.y));
+    fragColor = vec4(colour, 1.0) * qt_Opacity;
 }
