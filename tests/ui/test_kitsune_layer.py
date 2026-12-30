@@ -21,10 +21,10 @@ Item {{
     id: fixture; width: 900; height: 500
     property var values: [0.1]; property int index: 0
     function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
-    Item {{ id: home; x: 8; y: 20; width: 96; height: 86 }}
-    Text {{ objectName: "headline"; x: 108; y: 80; width: 160; height: 28; text: "Idle" }}
+    Text {{ objectName: "headline"; x: 108; y: 80; width: 120; height: 28; text: "Idle" }}
     Item {{ id: builder; objectName: "builderCard"; x: 40; y: 150; width: 380; height: 90
-        Rectangle {{ objectName: "statusMarkDot"; x: 228; y: -42; width: 18; height: 18 }}
+        Rectangle {{ objectName: "statusMarkDot"; x: 188; y: -42; width: 18; height: 18
+            color: "#E8894A" }}
         Text {{ objectName: "builderText"; x: 40; y: 20; width: 180; text: "Builder" }}
         Button {{ x: 280; y: 15; width: 80; height: 32; text: "Start" }} }}
     Item {{ id: reviewer; objectName: "reviewerCard"; x: 440; y: 150; width: 380; height: 90
@@ -32,7 +32,7 @@ Item {{
         Button {{ x: 280; y: 15; width: 80; height: 32; text: "Review" }} }}
     UI.KitsuneLayer {{
         objectName:"kitsuneLayer"; anchors.fill:parent; builderCard:builder; reviewerCard:reviewer
-        homeAnchor:home; obstacleRoot:fixture; randomSource:fixture.nextRandom; clockEnabled:false
+        obstacleRoot:fixture; randomSource:fixture.nextRandom; clockEnabled:false
     }}
 }}
 """
@@ -104,42 +104,29 @@ def test_random_activities_never_repeat(show):
     assert activities == ["stroll", "perch", "stroll"]
 
 
-def test_stroll_speed_and_jump_match_the_gait(show):
+def test_stroll_speed_matches_the_gait_and_she_turns_at_the_edge(show):
     _, layer = show(0.1, 0.1)
     start_x = layer.property("foxX")
     advance(layer, 1000)
     assert layer.property("foxX") - start_x == pytest.approx(29.2, abs=0.2)
-    assert layer.property("runSpeed") == pytest.approx(155, abs=1)
     for _ in range(400):
-        if layer.property("foxPose") == "jump":
-            break
         advance(layer, 50)
-    assert layer.property("foxPose") == "jump"
-    start, end = layer.property("jumpStartX"), layer.property("jumpEndX")
-    duration = layer.property("jumpDuration")
-    assert (end - start) / (duration / 1000) == pytest.approx(155, abs=1)
-    advance(layer, duration // 2)
-    assert start < layer.property("foxX") < end
-    assert layer.property("foxY") < layer.property("jumpBaseY")
-    advance(layer, duration)
-    assert layer.property("foxX") >= 440
-    assert layer.property("foxY") == pytest.approx(150 - 77 * 0.8)
+        assert layer.property("foxPose") != "jump"
+        if layer.property("foxFacing") == -1:
+            break
+    assert layer.property("foxFacing") == -1
 
 
-def test_strolls_and_jump_stay_clear_of_the_headline_in_both_directions(show):
-    view, layer = show(0.1, 0.1, 0.9, 0.0, 0.1)
+def test_strolls_stay_clear_of_the_headline_in_both_directions(show):
+    view, layer = show(0.1, 0.1)
     facings = set()
-    jumped = False
-    for _ in range(600):
+    for _ in range(400):
         advance(layer, 50)
         assert_kitsune_is_clear(view, layer)
-        if layer.property("activity") == "stroll":
-            facings.add(layer.property("foxFacing"))
-        jumped = jumped or layer.property("foxPose") == "jump"
-        if facings == {1, -1} and jumped:
+        facings.add(layer.property("foxFacing"))
+        if facings == {1, -1}:
             break
     assert facings == {1, -1}
-    assert jumped
 
 
 def test_perch_chooses_random_free_places(show):
@@ -152,21 +139,16 @@ def test_perch_chooses_random_free_places(show):
 
 def test_status_mark_counts_as_a_perch_obstacle(show):
     view, layer = show(0.9, 0.1, 0.0, 0.0)
-    assert layer.property("perchCardName") == "builderCard"
-    mark = view.findChild(QObject, "statusMarkDot")
-    point = mark.mapToItem(layer, QPointF(0, 0))
-    mark_box = QRectF(point, QSizeF(mark.width(), mark.height()))
-    assert not layer.property("bodyBox").intersects(mark_box)
-    assert not layer.property("tailBox").intersects(mark_box)
+    assert layer.property("card").objectName() == "builderCard"
+    assert_kitsune_is_clear(view, layer)
 
 
 def test_without_motion_she_sits_still_in_a_free_place(show):
     view, layer = show(0.1, 0.1)
     layer.setProperty("motionEnabled", False)
     QApplication.processEvents()
-    assert layer.property("activity") == "rest"
-    assert layer.property("foxPose") == "sit"
-    assert not layer.property("clockRunning")
+    state = layer.property("activity"), layer.property("foxPose"), layer.property("canAnimate")
+    assert state == ("rest", "sit", False)
     assert layer.property("foxY") == pytest.approx(150 - 77 * 0.8)
     assert_kitsune_is_clear(view, layer)
     position = layer.property("foxX"), layer.property("foxY")
@@ -194,7 +176,7 @@ def test_perch_uses_the_other_card_or_strolls_when_neither_has_room(show):
         QApplication.processEvents()
 
     block(view.findChild(QObject, "builderCard"))
-    assert layer.property("perchCardName") == "reviewerCard"
+    assert layer.property("card").objectName() == "reviewerCard"
     assert_kitsune_is_clear(view, layer)
     block(view.findChild(QObject, "reviewerCard"))
     assert layer.property("activity") == "stroll"
