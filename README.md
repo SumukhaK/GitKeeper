@@ -50,8 +50,8 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 **Other AI tools beside OpenCode**
 - **Every model runs on its own tool**, called an engine. OpenCode stays the default, and **Sarvam Code** is the
   first new one. It reviews for now; it can't build or fix yet.
-- **Reviews can run on Sarvam Code alone.** GitKeeper still needs OpenCode installed and signed in, because the
-  Build and fix list needs at least one model, and only OpenCode can build and fix.
+- **Reviews can run on Sarvam Code alone.** In v0.2.0 itself, **Start** still asks for OpenCode. From v0.2.1 on,
+  reviews don't need it.
 - **Home and Settings name the engines your two lists use** in their messages and sign-in commands.
 - **When a review model reaches its limit, the next one can be on another engine**, so one used-up plan no longer
   stops every review.
@@ -167,7 +167,8 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 Sarvam Code is Sarvam's own coding tool. It can only **review** for now, so Settings doesn't let you add it to
 **Build and fix**. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
-You still need OpenCode from Path A, for the **Build and fix** list.
+**Reviews don't need OpenCode.** Without it you can leave the **Build and fix** list as it is: Home says that builds
+are off, and a pull request that needs a fix waits for a build model.
 
 1. Install Sarvam Code 0.69.1 or later inside Ubuntu.
 2. In Settings → **Models**, press **Check again** in the **Engines** card. Sarvam Code should say that it's

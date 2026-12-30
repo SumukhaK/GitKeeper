@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -162,6 +163,15 @@ def test_a_review_is_read_only_and_sarvam_code_can_build():
         for item in ended
         if item["type"] in ("file_change", "command_execution")
     ] == [("file_change", "failed")] * 2 + [("command_execution", "declined")]
+
+
+def test_how_to_install_opens_the_steps_in_the_readme():
+    page, _, section = SarvamCodeEngine.install_url.partition("#")
+    readme = Path(__file__).parents[2].joinpath("README.md").read_text(encoding="utf-8")
+    assert page == "https://github.com/SumukhaK/GitKeeper"
+    heading = "### Path B: another engine, Sarvam Code\n"
+    assert heading in readme
+    assert section == re.sub(r"[:,\n#]", "", heading).strip().lower().replace(" ", "-")
 
 
 def test_the_prompt_holds_the_message_and_the_packet(monkeypatch, tmp_path):

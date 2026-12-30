@@ -175,6 +175,8 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code, for reviews, fixes and builds.
 - **Reviews and builds on Sarvam Code alone.** OpenCode must still be installed and signed in for a model that
   runs on it. Home and Settings name the engines my lists use.
+- **Reviews don't need OpenCode** (from v0.2.1). When the tool that builds isn't there, only builds are off. Home
+  says why, and a pull request that needs a fix waits for a build model.
 - **Settings shows the engines**, and a model on a new engine is tested before I can add it.
 - **A review that changed a file doesn't count**, whichever engine ran it.
 - **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.
