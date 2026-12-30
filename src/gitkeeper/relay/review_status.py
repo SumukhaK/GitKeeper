@@ -6,7 +6,7 @@ from typing import Literal
 
 CONTEXT = "gitkeeper/review"
 MAX_DESCRIPTION = 140
-_FORMATTING = "*_`>#"
+_FORMATTING = "*_>#"
 _LIST_MARKER = re.compile(r"^(?:\d+[.)]|[-*+])\s+")
 
 
@@ -32,7 +32,8 @@ def _first_line(text: str) -> str:
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "VERDICT:", "FOLLOW-UPS:", "```")):
             continue
-        words = _LIST_MARKER.sub("", stripped).split()
+        # A backtick can stand inside a word, such as `x.py`, with a comma after it.
+        words = _LIST_MARKER.sub("", stripped).replace("`", "").split()
         return " ".join(word.strip(_FORMATTING) for word in words if word.strip(_FORMATTING))
     return ""
 
