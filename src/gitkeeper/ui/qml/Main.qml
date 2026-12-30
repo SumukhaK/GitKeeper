@@ -17,6 +17,9 @@ ApplicationWindow {
     property string motionPreference: "reduced"
     readonly property var t: i18n.strings
     readonly property string account: typeof appHomeViewModel !== "undefined" && appHomeViewModel ? appHomeViewModel.githubAccount : ""
+    readonly property bool offline: typeof appHomeViewModel !== "undefined" && appHomeViewModel ? appHomeViewModel.githubOffline : false
+    // Only a new look can tell that GitHub answers again.
+    Timer { objectName: "launchRetry"; interval: 30000; repeat: true; running: window.offline; onTriggered: appHomeViewModel.refreshConnections() }
     Timer { interval: 50; running: true; repeat: false; onTriggered: if (typeof appHomeViewModel !== "undefined" && appHomeViewModel) appHomeViewModel.refreshConnections() }
 
     Theme { id: theme }
@@ -65,6 +68,7 @@ ApplicationWindow {
                 spacing: 9
 
                 Rectangle {
+                    visible: !window.offline
                     width: 6
                     height: 6
                     radius: 3
@@ -80,7 +84,7 @@ ApplicationWindow {
                         }
                         var waiting = appReviewsViewModel.items.length
                         if (waiting === 0) {
-                            return t["reviews.none"]
+                            return window.offline ? t["reviews.offline"] : t["reviews.none"]
                         }
                         return (waiting === 1 ? t["reviews.one"] : t["reviews.many"])
                             .replace("{n}", waiting)
@@ -98,12 +102,15 @@ ApplicationWindow {
 
             Text {
                 objectName: "launchGithubStatus"; visible: text !== ""
-                text: window.account ? "GitHub: @" + window.account : ""
-                color: theme.muted; font.family: theme.mono; font.pixelSize: 11
+                text: window.offline ? t["headline.offline"]
+                    : window.account ? "GitHub: @" + window.account : ""
+                color: window.offline ? theme.waiting : theme.muted
+                font.family: theme.mono; font.pixelSize: 11
                 Accessible.name: text
             }
             GkButton {
                 objectName: "launchGithubButton"
+                visible: !window.offline
                 text: window.account ? t["app.switchAccount"] : t["settings.github"] + t["settings.signIn"]
                 tone: "ghost"; compact: true
                 implicitHeight: 32; activeFocusOnTab: true
