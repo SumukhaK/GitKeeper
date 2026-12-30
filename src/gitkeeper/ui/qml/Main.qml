@@ -24,6 +24,7 @@ ApplicationWindow {
     ColumnLayout {
         anchors.centerIn: parent
         spacing: 0
+        visible: !handscrollPanel.visible && !setupPage.visible  // Both cover it completely.
 
         FoxPet {
             Layout.alignment: Qt.AlignHCenter
@@ -129,6 +130,7 @@ ApplicationWindow {
     }
 
     SetupPage {
+        id: setupPage
         anchors.fill: parent
         setupViewModel: typeof appSetupViewModel !== "undefined" ? appSetupViewModel : null
     }
