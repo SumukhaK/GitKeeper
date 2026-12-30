@@ -1,14 +1,14 @@
 """Draw a title bar style at chosen moments: python preview.py Style.qml out-folder [seconds ...]
 
-Needs PySide6. Without seconds, it draws the still picture and eight moments of one loop.
+Needs PySide6 and a real drawing backend: shaders stay invisible with the "offscreen" platform.
+On Linux without a screen: xvfb-run -a -s "-screen 0 3400x800x24" python preview.py ...
+Without seconds, it draws the still picture and eight moments of one loop.
 """
 
 import os
 import sys
 from pathlib import Path
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QT_QUICK_BACKEND", "software")
 os.environ.setdefault("QT_SCALE_FACTOR", "2")
 
 from PySide6.QtCore import QUrl  # noqa: E402
