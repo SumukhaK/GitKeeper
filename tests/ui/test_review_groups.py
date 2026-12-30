@@ -8,12 +8,17 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from PySide6.QtTest import QTest
 
+from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import RelayStore
 from tests.ui.test_reviews_viewmodel import (
     BLOCKED_LINES,
+    HEAD,
+    REPO,
     STOPPED,
+    Check,
+    Checks,
     live_step,
     make,
     set_live,
@@ -70,13 +75,76 @@ def test_a_ready_row_names_the_approver():
 
 def test_a_ready_row_carries_what_the_merge_dialog_shows():
     item, view_model, relay = shown(M, rounds=0)
-    merge = {"base": "develop", "approvedBy": "step-5", "round": 1, "checks": 2}
+    merge = {
+        "base": "develop",
+        "approvedBy": "step-5",
+        "round": 1,
+        "checks": 2,
+        "checksText": "2 of 2 checks passed",
+        "checksTone": "",
+        "ready": True,
+    }
     assert item["merge"] == merge
     relay.get_pr_details.side_effect = GitHubUnavailable()
     relay.last_model.return_value = HY4
     view_model._facts, view_model._required_checks = {}, {}
     view_model.refresh()
-    assert view_model.items[0]["merge"] == {"base": "", "approvedBy": "", "round": 1, "checks": 0}
+    assert view_model.items[0]["merge"] == {
+        "base": "",
+        "approvedBy": "",
+        "round": 1,
+        "checks": 0,
+        "checksText": "GitHub can't be reached",
+        "checksTone": "warning",
+        "ready": False,
+    }
+
+
+def test_a_ready_row_names_the_checks_that_never_ran_or_failed():
+    relay, view_model = make(
+        M,
+        required_checks={REPO: ("unit-tests", "detekt", "lint", "deploy", "No such check")},
+    )
+    relay.list_active.return_value = [replace(relay.record, title="T")]
+    relay.get_check_state.return_value = Checks(
+        HEAD,
+        (
+            Check("unit-tests", "1", HEAD, CheckConclusion.success),
+            Check("detekt", "2", HEAD, CheckConclusion.success),
+            Check("lint", "3", HEAD, CheckConclusion.success),
+            Check("deploy", "4", HEAD, CheckConclusion.success),
+        ),
+    )
+    view_model.refresh()
+    merge = view_model.items[0]["merge"]
+    assert merge["checksText"] == '4 of 5 passed · "No such check" never ran'
+    assert (merge["checksTone"], merge["ready"]) == ("warning", False)
+
+    relay.get_check_state.return_value = Checks(
+        HEAD,
+        (
+            Check("unit-tests", "1", HEAD, CheckConclusion.success),
+            Check("detekt", "2", HEAD, CheckConclusion.failure),
+            Check("lint", "3", HEAD, CheckConclusion.success),
+            Check("deploy", "4", HEAD, CheckConclusion.success),
+            Check("No such check", "5", HEAD, CheckConclusion.success),
+        ),
+    )
+    view_model.refresh()
+    merge = view_model.items[0]["merge"]
+    assert merge["checksText"] == '4 of 5 passed · "detekt" failed'
+    assert (merge["checksTone"], merge["ready"]) == ("warning", False)
+
+
+def test_a_ready_row_says_when_github_cannot_be_reached():
+    relay, view_model = make(M)
+    relay.list_active.return_value = [replace(relay.record, title="T")]
+    relay.get_check_state.side_effect = GitHubUnavailable()
+    view_model.refresh()
+    merge = view_model.items[0]["merge"]
+    assert merge["checksText"] == "GitHub can't be reached"
+    assert (merge["checksTone"], merge["ready"]) == ("warning", False)
+    assert merge["base"] == "develop"
 
 
 def test_a_blocked_row_says_why():
