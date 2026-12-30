@@ -1,0 +1,120 @@
+# Design brief: the whole app at the level of its title bar (GitKeeper v0.2.1)
+
+For Kimi K3.1 Pro. This is a design task, and you lead it. You write design pages into this folder and change nothing
+else in the repository. The owner asked for your opinion, so we want your eye, not agreement with ours.
+
+## What the owner wants (30 Dec 2026)
+
+> "make sure UI/UX of whole app stays consistent, it wont be nice to have amazing title bar and a drop in quality with rest of
+> the app s UI/UX, if quality is less in rest of the app, improve it to match titlebar"
+
+> "take kimis opinion for creative and ui/ux work"
+
+GitKeeper gets a living title bar: black, wet and glossy, with an ember light and an indigo counterlight, like a close-up film of
+lacquer. The owner said "awesome, i love the quality of work". Of an earlier try they said "pale colors ... this is not windows xp era".
+Everything below the title bar is still flat. Your job is to make one app of it.
+
+GitKeeper is a Windows desktop app. AI models build code, review it and fix it, and the owner watches, answers and merges.
+It is open for hours beside other work. So: **the front page of a design site when you look at it, silent when you don't.**
+
+## The app as it is
+
+Look at every picture first. They are the real app with sample data, at twice the size.
+
+| Picture | What |
+| --- | --- |
+| `now/now-home-under-title-bar.png` | **Start here.** The title bar sample above today's Home. The drop in quality is right there at the line. |
+| `now/now-home.png` | Home in four situations |
+| `now/two-row-cards.png` | Home's two cards as they are planned: two jobs in each. Draw these, not the ones in the picture above. |
+| `now/now-reviews-queue.png` | Reviews and Queue |
+| `now/now-settings.png` | Settings |
+| `now/now-diagnostics-start.png` | Diagnostics, a problem's sheet, the start screen, the first setup |
+| `now/now-popups.png` | Popups |
+
+The code is in `src/gitkeeper/ui/qml/` (`Theme.qml` has every colour and size). The approved design of 19 December is in
+`docs/design/final/`. The title bar's brief is `design/title-bar/BRIEF.md` on the branch `claude/project-thread-mglmk0`.
+
+## What we found. Do you agree?
+
+Measured or seen in the pictures. **Tell us where we are wrong, and what we don't see.**
+
+1. **No light.** The title bar has two lamps and every form in it catches them. Below it, a surface is one flat fill. Page `#0E0E0D`,
+   card `#161615` and popup `#1E1E1C` are only 1.07 and 1.08 to 1 apart, so depth has to come from outlines. There isn't one gradient,
+   shadow or lit edge in the app.
+2. **Dusty colours.** Green `#9DBB86`, salmon `#EC7B70`, the four pastel letter tiles: exactly the "pale colors" the owner dislikes. The bar's
+   ember is deep and saturated, in thin places. Beside a bright green outline, the orange button of the same card fights with it.
+3. **Every button is the same outlined box.** Stop, Queue, Back, Refresh, Arrange, four times Details. "More" stands seven times in a list.
+   Nothing says what matters. "Chosen" is shown in three ways: an underline, an outline, a grey fill.
+4. **State is told three times:** a dot, a coloured outline round the whole card, and the text.
+5. **No hierarchy in the type.** Nearly everything is 12 or 13 px. The one sentence the owner opens the app for ("Your turn · #606 is ready to merge") is 20 px
+   in an empty strip 84 px high. Sizes from 9 to 23 px are written by hand all over the code, and so are 16 different gaps.
+6. **Space is spent wrongly.** On Home titles are cut off ("Show a pai…") above an Activity panel that is mostly empty. Lists end in the middle of a row at the footer.
+   In Diagnostics two lists are squeezed into one page.
+7. **Standard parts.** The switch, whose black knob is bigger than its track, and the 28 px check box are Qt's own.
+8. **Nothing answers.** Pages and states jump. Hovering changes a fill, pressing hardly anything. Only the popups fade in, and they are the best finished part.
+9. **The first impression is the oldest page.** The start screen has a flat logo, spaced typewriter letters and a pill. Setup has its own small fields.
+10. A plain bug: the sitting fox covers the mark and the first letter of Home's headline. Give her a place of her own.
+
+## What you decide
+
+Surfaces, depth, light, edges, the shades of every colour, type sizes and weights, spacing, alignment, corners, buttons, fields, switches, lists, how state is shown,
+what is emphasised, how Home divides its space, what the empty parts look like, small answers to the mouse, and how pages change.
+
+You may contradict the approved design in looks. List each difference plainly, because the owner approved it and has to agree again.
+
+## What stays
+
+- **What is there and what it's called:** three tabs, Queue and Diagnostics as pages with Back, two cards with two rows each on Home, the groups in Reviews, five sections in Settings.
+  All words come from `Sample.js`. If something should go, move or merge, say so in `OPINION.md`, and draw it as an extra page if it matters to you.
+- **One meaning per colour:** green is working or passed, a second, brighter green is ready to merge, orange is a button or question that waits for the owner, yellow is waiting, red is a problem.
+  The shades are yours. State is never told by colour alone.
+- **Only the stuck row is marked as a problem,** never the whole card. Both cards are always equally high, and nothing below them jumps.
+- **Dark only.** Not a theme with neon, not a game, not a dashboard with charts nobody asked for.
+- **Kitsune,** the owner's fox. She is the star of the page and later walks over the cards and sits on their upper edges (so cards need a clear top edge she can sit on). Load her from
+  `src/gitkeeper/ui/qml/Kitsune.qml` and don't redraw her: `Kitsune { pose: "sit"; motionEnabled: false }`, 96 x 86. `poses` in that file lists the rest.
+
+## Rules
+
+1. **Text wins.** Text has at least 4.5 to 1 against what lies behind it, at every point of a gradient, and marks and borders that carry a meaning 3 to 1. Nothing under 12 px. Never text on a highlight.
+2. **Calm.** The title bar and Kitsune are the only things that move by themselves, besides the small ring of a working job. The page has *still* light. Everything else moves only as an answer to the owner
+   or to a change, for at most 250 ms, once. With `motion: false` nothing moves, and every state is still complete.
+3. **Cheap.** The title bar redraws the window 24 times a second on a laptop's built-in graphics. So: at most one full-page layer behind everything, no blur of what lies behind a panel, no particles.
+   Gradients, 1 px lit edges and drawn shadows are nearly free. `MultiEffect` or a `ShaderEffect` only for small parts or one still background, and the page must still look right without it, because
+   some PCs draw without a graphics chip.
+4. **The same scene.** The title bar has a warm ember lamp above, a little to the left, and an indigo to violet counterlight from below and behind, always much dimmer. Ember shows there as thin lines along folds,
+   never as a filled area. Your surfaces stand in that same light. The band ends in the page's colour:
+   if you change the page's black, name one value. Ember is GitKeeper's `#FF6B2C`.
+5. **Real parts.** Every control has: rest, hover, pressed, keyboard focus, disabled. A click target is at least 32 px high.
+6. **It fits:** from 720 x 500 (cards one below the other under 760 px) to a wide screen, and with German words, about a third longer. Titles may be cut with "…", buttons never.
+7. **Fonts on the PC:** Segoe UI and Consolas (Cascadia Mono if it's there). No other font may be needed. If you want one, argue for it in `OPINION.md`: open licence, and what it gains.
+8. **Original.** Nothing copied, traced or named after another app or brand. No picture files.
+9. **Few rules.** One builder with little time will build this in small steps. Six surfaces and four text sizes that are used strictly beat twenty beautiful exceptions.
+
+## How to draw
+
+QML, Qt 6.12, QtQuick, QtQuick.Shapes and QtQuick.Effects only. Put every value in `Look.qml` and every part in its own file, so that a page holds only layout.
+
+- `Sample.js` has all words and states: `Sample.home[situation]`, `Sample.reviews`, `Sample.queue`, `Sample.settings`, `Sample.merge`. A row with an empty headline stays empty and keeps its height.
+- Each page is an `Item` with `property string situation`, `property bool motion: false`, and fills whatever size it gets.
+- The top 73 px are the title bar: 25 for the window's own buttons, then 48 for the header. Put the picture `band-900.png` (or `-720`, `-1280`, whichever is next) behind them, stretched to the width. The words, tabs, switch and Close in those 48 px are yours,
+  and they must stay readable while the band moves: behind words at x 0 to 400 and in the last 320 px it never gets brighter than `#3A3633`, and in between it may shine. If you move words out of those places, say so in `LOOK.md`.
+  Keep the last 145 px of the upper 25 free. That strip is up to 32 px high on other PCs, so make it one value.
+- Check: `python design/app-look/preview.py out` draws Home in all situations and sizes without opening a window, and prints QML errors. There, shaders and `MultiEffect` are invisible. **Never use `--screen` and never open a window: the owner is working on that PC.**
+  If PySide6 isn't installed where you are, don't install it. Write carefully; the pages are drawn elsewhere, and you get errors and pictures back.
+
+## What to hand in, in two runs
+
+**Run 1: your opinion, the rules and Home**
+
+1. `OPINION.md`, at most two pages. First your honest judgement: what is weakest, in order, what we got wrong above, what is good and must not be lost. Then two or three different directions for the whole app in a few sentences each, wild ones too,
+   and which one you take and why.
+2. `LOOK.md`: the rules in tables. Surfaces and what each is for, light and edges, colours with their contrast, type, spacing, corners, the parts with their five states, motion, and what never to do. End with the list of differences from the approved design.
+3. `Look.qml`, the parts, and `Home.qml` for all five situations in `Sample.home`.
+4. `Parts.qml`: one page with every surface, text size and control in each of its states.
+
+Then go through this list in writing at the end of `LOOK.md`: Would someone who sees only the lower half of the window guess what the title bar looks like? Where does the eye land first in each situation, and is it the right place?
+What did you leave out? What is still weaker than the title bar?
+
+**Run 2, after you have seen pictures of run 1:** `Reviews.qml`, `Queue.qml`, `Settings.qml`, `Merge.qml` (the popup over Reviews), `Start.qml` (the first screen: the fox, the name, one way in), and what the pictures of Home taught you.
+
+After a run, stop. Don't edit any file that you didn't write.
