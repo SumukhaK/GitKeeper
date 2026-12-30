@@ -8,11 +8,12 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from gitkeeper.queue.checks import CheckConclusion, CheckState, PullRequestSnapshot
-from gitkeeper.queue.errors import QueueError, StorageUnavailable
+from gitkeeper.queue.errors import QueueError, RepositoryNotFound, StorageUnavailable
 from gitkeeper.queue.github import GitHubRestClient
 from gitkeeper.relay.cadence import FAST, next_delay
 from gitkeeper.relay.check_outcome import check_outcome, missing_checks
 from gitkeeper.relay.ci_log import infra_signature
+from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance
 from gitkeeper.relay.store import RelayStore
@@ -30,6 +31,8 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 _CHECKOUT_TEXT = re.compile(
     r"couldn't find remote ref|/usr/bin/git' failed with exit code 128", re.IGNORECASE
 )
+_MISSING_REPOSITORY = "github.repository_missing"
+_MISSING_TITLE = "problem.github.repository_missing.title"
 
 
 class _Config(Protocol):
@@ -51,6 +54,7 @@ class PollResult:
     error: QueueError | None = None
     ignored: dict[str, tuple[str, ...]] = field(default_factory=dict)
     merged: tuple[tuple[str, int], ...] = ()
+    missing: tuple[str, ...] = ()
 
 
 def _eligible(pr: PullRequestSnapshot, repository: str, owner: str) -> bool:
@@ -143,6 +147,10 @@ class RelayPoller:
         self._hurried = False
         self._first_seen: dict[tuple[str, int, str], float] = {}
         self._job_logs: dict[tuple[str, int], str] = {}
+        self._problems = ProblemRecorder(
+            store,
+            lambda key: "{repository} can't be found" if key == _MISSING_TITLE else key,
+        )
 
     def set_owner(self, owner: str) -> None:
         """Follow a GitHub account switch without rebuilding the poller."""
@@ -229,16 +237,50 @@ class RelayPoller:
                     merged.append((repo, number))
         return updates, merged
 
+    def _sync_missing(self, missing: Sequence[str]) -> None:
+        """Record a problem for each missing repository, and close the ones found again."""
+        store = self._store
+        if not (
+            callable(getattr(store, "record_problem", None))
+            and callable(getattr(store, "resolve_problems", None))
+        ):
+            return
+        for repository in missing:
+            self._problems.record(
+                "Watching GitHub",
+                reason=str(RepositoryNotFound(repository)),
+                severity="warning",
+                code=_MISSING_REPOSITORY,
+                repository=repository,
+            )
+        missing_repositories = set(missing)
+        for problem in store.problems():
+            if (
+                problem.code == _MISSING_REPOSITORY
+                and problem.repository not in missing_repositories
+            ):
+                self._problems.resolve(_MISSING_REPOSITORY, repository=problem.repository)
+
+    def _list_pulls(
+        self,
+    ) -> tuple[dict[str, list[PullRequestSnapshot]], list[str]]:
+        pulls: dict[str, list[PullRequestSnapshot]] = {}
+        missing: list[str] = []
+        for repo in self._config.repositories:
+            try:
+                pulls[repo] = self._github.list_open_pull_requests(repo)
+            except RepositoryNotFound:
+                missing.append(repo)
+        return pulls, missing
+
     def poll_once(self) -> PollResult:
         previous = {(item.repository, item.number): item for item in self._store.list_active()}
         try:
-            pulls = {
-                repo: self._github.list_open_pull_requests(repo)
-                for repo in self._config.repositories
-            }
+            pulls, missing = self._list_pulls()
             seen = {(repo, pr.pr_number) for repo, items in pulls.items() for pr in items}
             updates, baselines = self._open_updates(pulls)
-            closed, merged = self._closed_updates(previous, seen)
+            visible = {key: item for key, item in previous.items() if key[0] not in missing}
+            closed, merged = self._closed_updates(visible, seen)
             updates.extend(closed)
         except QueueError as error:
             if isinstance(error, StorageUnavailable):
@@ -246,6 +288,7 @@ class RelayPoller:
             self._failures = min(self._failures + 1, 5)
             active = any(item.phase is not Phase.done for item in previous.values())
             return PollResult((), active, min(300, 30 * 2 ** (self._failures - 1)), error)
+        self._sync_missing(missing)
 
         changed: list[PrRecord] = []
         activity, self._hurried = self._hurried, False
@@ -275,6 +318,7 @@ class RelayPoller:
             self._delay,
             ignored=_ignored_authors(pulls, self._owner),
             merged=tuple(key for key in merged if key in changed_keys),
+            missing=tuple(missing),
         )
         self._failures = 0
         if result.merged:

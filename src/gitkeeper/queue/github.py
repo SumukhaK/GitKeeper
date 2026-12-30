@@ -35,6 +35,7 @@ from gitkeeper.queue.errors import (
     GitHubUnavailable,
     MergeRefused,
     PullRequestNotFound,
+    RepositoryNotFound,
 )
 from gitkeeper.relay.github_reads import GitHubReads
 from gitkeeper.relay.http import https_open, https_open_no_redirect
@@ -122,7 +123,7 @@ class GitHubRestClient(GitHubReads):
         while url is not None:
             _guard_page(url, visited)
             observed_at = _now()
-            payload, headers = self._get(url)
+            payload, headers = self._get(url, repository=repository)
             if not isinstance(payload, list):
                 raise GitHubResponseError()
             for item in payload:
@@ -321,7 +322,13 @@ class GitHubRestClient(GitHubReads):
         )
         return _requested_sha(_response_string(_decode_json(raw), "sha"))
 
-    def _get(self, url: str, *, not_found_is_missing: bool = False) -> tuple[object, object]:
+    def _get(
+        self,
+        url: str,
+        *,
+        not_found_is_missing: bool = False,
+        repository: str | None = None,
+    ) -> tuple[object, object]:
         with self._remembered_lock:
             remembered = self._remembered.get(url)
         try:
@@ -329,6 +336,7 @@ class GitHubRestClient(GitHubReads):
                 url,
                 method="GET",
                 not_found_is_missing=not_found_is_missing,
+                repository=repository,
                 if_none_match=remembered.etag if remembered else None,
             )
         except _NotModified:
@@ -369,6 +377,7 @@ class GitHubRestClient(GitHubReads):
         method: str,
         body: bytes | None = None,
         not_found_is_missing: bool = False,
+        repository: str | None = None,
         accept: str | None = None,
         merge_refused: bool = False,
         if_none_match: str | None = None,
@@ -386,7 +395,7 @@ class GitHubRestClient(GitHubReads):
         except HTTPError as error:
             if if_none_match is not None and getattr(error, "code", None) == 304:
                 raise _NotModified() from None
-            self._raise_http_error(error, not_found_is_missing, merge_refused)
+            self._raise_http_error(error, not_found_is_missing, merge_refused, repository)
         except (URLError, TimeoutError, ConnectionError):
             raise GitHubUnavailable() from None
         return _read_body(response), getattr(response, "headers", None)
@@ -409,6 +418,7 @@ class GitHubRestClient(GitHubReads):
         error: HTTPError,
         not_found_is_missing: bool,
         merge_refused: bool = False,
+        repository: str | None = None,
     ) -> NoReturn:
         code = getattr(error, "code", None)
         if code == 429 or (code == 403 and _is_rate_limit(error)):
@@ -416,6 +426,8 @@ class GitHubRestClient(GitHubReads):
         if code in (401, 403):
             raise GitHubAuthorizationError(f"HTTP {code}") from None
         if code == 404:
+            if repository is not None:
+                raise RepositoryNotFound(repository) from None
             if not_found_is_missing:
                 raise PullRequestNotFound() from None
             raise GitHubResponseError() from None

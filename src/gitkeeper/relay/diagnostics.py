@@ -78,8 +78,13 @@ class ProblemRecorder:
     def __init__(self, store: RelayStore, text: Callable[[str], str] = str) -> None:
         self._store, self._text = store, text
 
-    def title(self, error: BaseException | None = None, reason: str = "") -> str:
-        return self._text(explain(classify(error, reason)).title_key)
+    def title(
+        self, error: BaseException | None = None, reason: str = "", repository: str = ""
+    ) -> str:
+        return self._word(explain(classify(error, reason)), repository)
+
+    def _word(self, explanation, repository: str) -> str:
+        return self._text(explanation.title_key).replace("{repository}", repository)
 
     def record(
         self,
@@ -102,7 +107,7 @@ class ProblemRecorder:
         """
         code = code or classify(error, reason)
         code = otherwise if code == "unknown" else code
-        summary = self._text(explain(code).title_key)
+        summary = self._word(explain(code), repository)
         detail = redact("".join(traceback.format_exception(error)) if error else reason)
         if isinstance(error, QueueError) and error.cause:
             detail = f"{detail.rstrip()}\nCause: {error.cause}"

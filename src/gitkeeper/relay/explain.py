@@ -11,6 +11,7 @@ from gitkeeper.queue.errors import (
     GitHubResponseError,
     GitHubUnavailable,
     MergeRefused,
+    RepositoryNotFound,
     StaleHead,
     StorageUnavailable,
 )
@@ -39,6 +40,7 @@ _ACTION_FOR = {
     "ci.checkout": "open_pr",
     "github.auth": "sign_in",
     "github.unavailable": "none",
+    "github.repository_missing": "none",
     "github.stale_head": "none",
     "github.merge_refused": "open_pr",
     "workspace.error": "open_logs",
@@ -56,6 +58,7 @@ _ERRORS: tuple[tuple[type[BaseException], str], ...] = (
     (MergeRefused, "github.merge_refused"),
     (StaleHead, "github.stale_head"),
     (GitHubUnavailable, "github.unavailable"),
+    (RepositoryNotFound, "github.repository_missing"),
     (GitHubResponseError, "github.unavailable"),
     (WorkspaceError, "workspace.error"),
     (StorageUnavailable, "storage.error"),
