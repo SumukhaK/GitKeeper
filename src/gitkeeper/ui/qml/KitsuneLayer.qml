@@ -10,6 +10,15 @@ Item {
     property bool active: true
     property bool motionEnabled: true
     property bool clockEnabled: true
+    property bool needsOwner: false
+    property string urgentStage: ""
+    property real urgentTargetX: 0
+    property var urgentStart: null
+    property var urgentEnd: null
+    property var activityReturn: null
+    property int urgentElapsed: 0
+    property int urgentDuration: 0
+    property real urgentArc: 0
     property int now: 0
     property int handledNow: 0
     property string activity: ""
@@ -35,16 +44,19 @@ Item {
     readonly property real runSpeed: 31 / (0.40 * 0.40) * foxScale
     readonly property bool canAnimate: active && motionEnabled && visible
         && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
-    readonly property string foxPose: activity === "butterfly"
+    readonly property string foxPose: activity === "guard" ? "perch"
+        : activity === "gapJump" ? "jump"
+        : activity === "urgentRun" ? "run"
+        : activity === "butterfly"
         ? (butterflyStage === "chase" ? "run" : butterflyStage === "enter" ? "crouch" : "sit")
         : ({ "perch": "perch", "yawn": "yawn", "stroll": "walk", "crouch": "crouch",
         "pounce": "jump", "nap": "sleep", "stretch": "stretch" })[activity] || "sit"
-    readonly property rect bodyBox: activity === "perch" || activity === "yawn"
+    readonly property rect bodyBox: activity === "perch" || activity === "yawn" || activity === "guard"
         ? Qt.rect(foxX + (activity === "yawn" && foxFacing < 0 ? -36 : 0) * foxScale,
         foxY, (activity === "yawn" ? 132 : 96) * foxScale, footOffset)
         : activity === "nap" ? Qt.rect(foxX, foxY, 96 * foxScale, 91 * foxScale)
         : Qt.rect(foxX - 37 * drawnScale, foxY, 170 * drawnScale, 77 * drawnScale)
-    readonly property rect tailBox: activity === "perch" || activity === "yawn" ? Qt.rect(
+    readonly property rect tailBox: activity === "perch" || activity === "yawn" || activity === "guard" ? Qt.rect(
         foxX + (foxFacing > 0 ? 22 : 55) * foxScale, foxY + 70 * foxScale, 18 * foxScale, 57 * foxScale) : bodyBox
     readonly property bool puffing: activity === "yawn" && 1250 - activityRemaining >= 420 && 1250 - activityRemaining < 760
     readonly property real puffProgress: Math.max(0, Math.min(1, (830 - activityRemaining) / 340))
@@ -119,6 +131,101 @@ Item {
         var pick = randomSource() * spans.length
         var span = spans[Math.floor(pick)]
         return span.start + (span.end - span.start) * (pick % 1)
+    }
+    function nearestPerch(card) {
+        var spans = freeSpans(card, true), best = null
+        for (var span of spans) {
+            var x = Math.max(span.start, Math.min(span.end, foxX))
+            if (best === null || Math.abs(x - foxX) < Math.abs(best - foxX)) best = x
+        }
+        return best
+    }
+    function nearestSpan(spans, fromX) {
+        var nearest = null, distance = Infinity
+        for (var span of spans) {
+            var x = Math.max(span.start, Math.min(span.end, fromX))
+            if (Math.abs(x - fromX) < distance) { nearest = span; distance = Math.abs(x - fromX) }
+        }
+        return nearest
+    }
+    function nearestRunX(card, fromX) {
+        var span = nearestSpan(freeSpans(card, false), fromX)
+        return span === null ? null : Math.max(span.start, Math.min(span.end, fromX))
+    }
+    function runEndpoint(card, fromX, toward) {
+        var nearest = nearestSpan(freeSpans(card, false), fromX)
+        return nearest === null ? null : toward > 0 ? nearest.end : nearest.start
+    }
+    function beginUrgentSegment(kind, stage, x, y) {
+        activity = kind; urgentStage = stage
+        urgentStart = { x: foxX, y: foxY }; urgentEnd = { x: x, y: y }
+        urgentElapsed = 0
+        urgentDuration = Math.max(1, Math.ceil(1000 * Math.max(Math.abs(x - foxX), Math.abs(y - foxY)) / runSpeed))
+        urgentArc = kind === "gapJump" ? activityReturn.arc : 0
+        foxFacing = x === foxX ? -1 : x > foxX ? 1 : -1
+    }
+    function startGuard() {
+        activity = "guard"; urgentStage = "guard"; card = reviewerCard
+        foxX = urgentTargetX; foxY = cardTop(reviewerCard) - footOffset; foxFacing = -1
+        butterflyStage = ""
+    }
+    function startGapJump() {
+        beginUrgentSegment("gapJump", "landing", activityReturn.x, activityReturn.y)
+    }
+    function startUrgent() {
+        if (!needsOwner) return false
+        var target = nearestPerch(reviewerCard); if (target === null) { rest(); return false }
+        urgentTargetX = target
+        if (activity === "guard") { startGuard(); return true }
+        if (!canAnimate) { startGuard(); return true }
+        if (card === null && ["butterfly", "crouch", "pounce", "nap", "stretch"].includes(activity)) {
+            if (activityReturn !== null && activityReturn.card) {
+                card = activityReturn.card; foxX = activityReturn.x; foxY = activityReturn.y
+                activityReturn = null
+                return startUrgent()
+            }
+            startGuard(); return true
+        }
+        if (card === reviewerCard) {
+            var reviewerStart = nearestRunX(reviewerCard, foxX)
+            if (reviewerStart === null) { startGuard(); return true }
+            foxX = reviewerStart; foxY = cardTop(reviewerCard) - footOffset
+            beginUrgentSegment("urgentRun", "perch", target, foxY)
+            return true
+        }
+        if (card === builderCard) {
+            var toward = cardLeft(reviewerCard) >= cardLeft(builderCard) ? 1 : -1
+            var takeoff = runEndpoint(builderCard, foxX, toward)
+            var arrival = runEndpoint(reviewerCard, takeoff, -toward)
+            if (takeoff === null || arrival === null) { startGuard(); return true }
+            var builderStart = nearestRunX(builderCard, foxX)
+            if (builderStart === null) { startGuard(); return true }
+            activityReturn = { x: arrival, y: cardTop(reviewerCard) - footOffset, arc: 28 }
+            foxX = builderStart; foxY = cardTop(builderCard) - footOffset
+            beginUrgentSegment("urgentRun", "gap", takeoff, foxY)
+            return true
+        }
+        startGuard(); return true
+    }
+    function advanceUrgent(milliseconds) {
+        var left = milliseconds
+        while (left > 0 && needsOwner && activity !== "guard") {
+            var step = Math.min(left, urgentDuration - urgentElapsed)
+            urgentElapsed += step
+            var progress = urgentElapsed / urgentDuration
+            foxX = urgentStart.x + (urgentEnd.x - urgentStart.x) * progress
+            foxY = urgentStart.y + (urgentEnd.y - urgentStart.y) * progress
+                - (activity === "gapJump" ? urgentArc * Math.sin(progress * Math.PI) : 0)
+            left -= step
+            if (urgentElapsed < urgentDuration) return
+            foxX = urgentEnd.x; foxY = urgentEnd.y
+            if (urgentStage === "gap") startGapJump()
+            else if (urgentStage === "landing") {
+                card = reviewerCard
+                beginUrgentSegment("urgentRun", "perch", urgentTargetX, foxY)
+            } else if (urgentStage === "perch") startGuard()
+            else return
+        }
     }
     function startPerch(preferred, fallback) {
         var chosen = preferred || (activity === "stroll" && card ? card
@@ -196,6 +303,7 @@ Item {
         for (var span of ordered) {
             var startX = activitySide > 0 ? span.start : span.end, place = butterflyPlace(startX, span)
             if (place === null) continue
+            if (card) activityReturn = { card: card, x: foxX, y: foxY }
             chaseSpan = span; foxX = startX; foxY = panelBottom() - footOffset; card = null
             butterflyX = foxX + foxFacing * 90; butterflyY = place.y; butterflyExitX = place.exitX
             butterflyStage = "enter"; activity = "butterfly"; activityRemaining = 900; pounceCount = 0
@@ -213,6 +321,7 @@ Item {
     function startNap() {
         var spans = panelSpans(true); if (!spans.length) return false
         activitySide = randomSource() < 0.5 ? -1 : 1; var span = activitySide < 0 ? spans[0] : spans[spans.length - 1]
+        if (card) activityReturn = { card: card, x: foxX, y: foxY }
         foxX = activitySide < 0 ? span.start : span.end; foxFacing = -activitySide; foxY = panelBottom() - 91 * foxScale
         card = null; lastActivity = "nap"
         activity = "nap"; activityRemaining = 20000 + Math.floor(randomSource() * 40001); return true
@@ -225,6 +334,7 @@ Item {
         activity = "stretch"; activityRemaining = 1400; return true
     }
     function chooseActivity() {
+        if (needsOwner) return startUrgent()
         if (!canAnimate) return rest()
         if (activity === "") return randomSource() < 0.5 ? startStroll() : startPerch()
         var choices = ["stroll", "perch", "butterfly", "nap"].filter(name => name !== lastActivity)
@@ -241,6 +351,11 @@ Item {
         activity = "rest"
     }
     function advance(milliseconds) {
+        if (needsOwner) {
+            if (!["urgentRun", "gapJump", "guard"].includes(activity)) startUrgent()
+            advanceUrgent(milliseconds)
+            return
+        }
         if (activity === "perch") {
             perchRemaining -= milliseconds
             if (perchRemaining <= 0) chooseActivity()
@@ -298,6 +413,7 @@ Item {
         foxFacing = -foxFacing
     }
     function snapToEdge() {
+        if (needsOwner) return startUrgent()
         if (!canAnimate || activity === "rest") return
         if (activity === "stroll") return startStroll(card)
         if (activity === "yawn") activity = "perch"
@@ -317,15 +433,25 @@ Item {
         if (now > handledNow && canAnimate) advance(now - handledNow)
         handledNow = now
     }
+    onNeedsOwnerChanged: {
+        if (needsOwner) startUrgent()
+        else if (["urgentRun", "gapJump", "guard"].includes(activity)) {
+            activity = ""; urgentStage = ""; activityReturn = null; card = null
+            canAnimate ? chooseActivity() : rest()
+        }
+    }
     onCanAnimateChanged: if (activity !== "") {
-        if (canAnimate) { if (activity === "rest") activity = ""; chooseActivity() } else rest()
+        if (needsOwner) startUrgent()
+        else if (canAnimate) { if (activity === "rest") activity = ""; chooseActivity() }
+        else rest()
     }
     Component.onCompleted: {
         [builderCard, reviewerCard, activityPanel].forEach(watch)
-        canAnimate ? chooseActivity() : rest()
+        needsOwner ? startUrgent() : canAnimate ? chooseActivity() : rest()
     }
     Timer {
-        interval: 33
+        objectName: "kitsuneClock"
+        interval: 100
         repeat: true
         running: root.canAnimate && root.clockEnabled
         onTriggered: root.now += interval
@@ -339,6 +465,9 @@ Item {
         scale: root.drawnScale
         transformOrigin: Item.TopLeft
         pose: root.foxPose
+        externalClock: true
+        phase: root.canAnimate ? root.foxPose === "run" ? (root.now % 400) / 400
+            : root.foxPose === "walk" ? (root.now % 840) / 840 : (root.now % 3600) / 3600 : 0
         facing: root.foxFacing
         moving: root.activity === "stroll" || root.foxPose === "run"
         puffing: root.puffing

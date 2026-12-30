@@ -1,5 +1,6 @@
 """KitsuneLayer.qml uses real card geometry and a deterministic activity clock."""
 
+import math
 import os
 from pathlib import Path
 
@@ -7,11 +8,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 import PySide6.QtCore as core
 import pytest
-from PySide6.QtCore import QObject, QPointF, QRectF, QSizeF, QUrl, qInstallMessageHandler
+from PySide6.QtCore import Q_ARG, QObject, QPointF, QRectF, QSizeF, QUrl, qInstallMessageHandler
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import QApplication
 
 import gitkeeper.ui
+from gitkeeper.relay.state import Phase
+from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
+from tests.ui.test_home_viewmodel import record as home_record
+from tests.ui.test_qml_accessibility import find_control, load_main_window
 
 QML_DIR = Path(gitkeeper.ui.__file__).parent / "qml"
 HARNESS = """
@@ -110,7 +115,7 @@ def assert_kitsune_is_clear(view, layer):
         obstacle = QRectF(point, QSizeF(width, child.height()))
         for actor, box in boxes:
             assert not box.intersects(obstacle), f"{actor} overlaps {name}"
-        if layer.property("activity") in ("perch", "yawn", "nap"):
+        if layer.property("activity") in ("perch", "yawn", "nap", "guard"):
             assert tail.isValid()
             assert not tail.intersects(obstacle), f"tail overlaps {name}"
 
@@ -439,3 +444,142 @@ def test_scrolling_keeps_her_on_the_card_and_clear_of_text(show):
     assert card.mapToItem(layer, QPointF(0, 0)).y() == pytest.approx(before)
     assert layer.property("foxY") == pytest.approx(before - 77 * 0.8)
     assert_kitsune_is_clear(view, layer)
+
+
+def set_owner(layer, needed):
+    layer.setProperty("needsOwner", needed)
+    QApplication.processEvents()
+
+
+def reach_sentinel(view, layer):
+    for _ in range(100):
+        if layer.property("activity") == "guard":
+            return
+        assert_kitsune_is_clear(view, layer)
+        advance(layer, 50)
+    assert layer.property("activity") == "guard"
+
+
+@pytest.mark.parametrize("antic", ["stroll", "perch", "yawn", "butterfly", "nap", "stretch"])
+def test_owner_signal_preempts_antics_holds_and_returns_to_roaming(show, antic):
+    random_values = (0.9, 0.9, 0.9) if antic in ("perch", "yawn") else (0.1, 0.1, 0.9)
+    view, layer = show(*random_values)
+    if antic in ("perch", "yawn"):
+        assert core.QMetaObject.invokeMethod(
+            layer, "startPerch", Q_ARG("QVariant", None), Q_ARG("QVariant", False)
+        )
+        QApplication.processEvents()
+        if antic == "yawn" and layer.property("activity") == "perch":
+            call(layer, "startYawn")
+    elif antic == "butterfly":
+        call(layer, "startButterfly")
+    elif antic in ("nap", "stretch"):
+        call(layer, "startNap")
+        if antic == "stretch":
+            layer.setProperty("activityRemaining", 1)
+            advance(layer, 1)
+    assert layer.property("activity") == antic
+
+    set_owner(layer, True)
+    reach_sentinel(view, layer)
+    assert layer.property("card").objectName() == "reviewerCard"
+    assert layer.property("foxPose") == "perch"
+    assert len(layer.findChildren(QObject, "homeKitsune")) == 1
+    assert_kitsune_is_clear(view, layer)
+    position = layer.property("foxX"), layer.property("foxY")
+    advance(layer, 60000)
+    assert layer.property("activity") == "guard"
+    assert position == (layer.property("foxX"), layer.property("foxY"))
+
+    set_owner(layer, False)
+    assert layer.property("activity") not in ("guard", "urgentRun", "returnRun", "gapJump")
+    advance(layer, 100)
+    assert layer.property("activity") != "guard"
+
+
+def test_shared_clock_drives_the_gait_phase(show):
+    _, layer = show(0.1, 0.1, 0.9)
+    fox = layer.findChild(QObject, "homeKitsune")
+    assert fox.property("externalClock") is True
+    advance(layer, 420)
+    assert fox.property("phase") == pytest.approx(0.5)
+
+
+def test_activity_return_remembers_the_card_entry(show):
+    _, layer = show(0.1, 0.1, 0.9)
+    entry = layer.property("foxX"), layer.property("foxY")
+    call(layer, "startNap")
+    activity_return = layer.property("activityReturn")
+    assert activity_return.property("x").toNumber() == entry[0]
+    assert activity_return.property("y").toNumber() == entry[1]
+
+
+def test_urgent_gap_jump_keeps_running_speed_and_rises_28_pixels(show):
+    view, layer = show(0.1, 0.1, 0.9)
+    set_owner(layer, True)
+    saw_run = False
+    for _ in range(100):
+        saw_run |= layer.property("activity") == "urgentRun"
+        if layer.property("activity") == "gapJump":
+            break
+        advance(layer, 50)
+    assert saw_run and layer.property("activity") == "gapJump"
+    start = layer.property("urgentStart").toVariant()
+    end = layer.property("urgentEnd").toVariant()
+    duration = layer.property("urgentDuration")
+    halfway = duration // 2
+    advance(layer, halfway - layer.property("urgentElapsed"), step=10)
+    progress = halfway / duration
+    assert layer.property("foxX") == pytest.approx(
+        start["x"] + (end["x"] - start["x"]) * progress, abs=0.01
+    )
+    assert layer.property("foxY") == pytest.approx(
+        start["y"] + (end["y"] - start["y"]) * progress - 28 * math.sin(math.pi * progress),
+        abs=0.01,
+    )
+    assert_kitsune_is_clear(view, layer)
+    reach_sentinel(view, layer)
+
+
+@pytest.mark.parametrize("phase", [Phase.ready_to_merge, Phase.blocked])
+def test_home_ready_and_blocked_states_drive_the_sentinel(phase):
+    store = HomeFakeStore([home_record(56, phase)])
+    application, engine, window, *_ = load_main_window(home_store=store)
+    window.findChild(QObject, "foxPetButton").click()
+    layer = find_control(window, "kitsuneLayer")
+    layer.setProperty("clockEnabled", False)
+    application.processEvents()
+    assert layer.property("needsOwner") is True
+    reach_sentinel(window, layer)
+
+    store.active.clear()
+    window._home_view_model.refreshStore()
+    application.processEvents()
+    assert layer.property("needsOwner") is False
+    assert layer.property("activity") != "guard"
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("inactive", ["hidden", "minimised", "motion"])
+def test_inactive_owner_signal_is_a_static_sentinel_without_clocks(show, inactive):
+    view, layer = show(0.1, 0.1, 0.9)
+    window = view.window()
+    if inactive == "hidden":
+        window.hide()
+    elif inactive == "minimised":
+        window.showMinimized()
+    else:
+        layer.setProperty("motionEnabled", False)
+    set_owner(layer, True)
+    fox = layer.findChild(QObject, "homeKitsune")
+    clock = layer.findChild(QObject, "kitsuneClock")
+    assert layer.property("activity") == "guard"
+    assert layer.property("foxPose") == "perch"
+    assert layer.property("canAnimate") is False
+    assert clock is not None and clock.property("running") is False
+    assert fox.property("animating") is False
+    assert fox.findChild(QObject, "kitsuneBlink").property("running") is False
+    assert fox.findChild(QObject, "kitsuneEarFlick").property("running") is False
+    state = fox.property("phase"), layer.property("foxX"), layer.property("foxY")
+    advance(layer, 500)
+    assert state == (fox.property("phase"), layer.property("foxX"), layer.property("foxY"))
