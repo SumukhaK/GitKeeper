@@ -5,6 +5,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+import PySide6.QtCore as core
 import pytest
 from PySide6.QtCore import QObject, QPointF, QRectF, QSizeF, QUrl, qInstallMessageHandler
 from PySide6.QtQuick import QQuickView
@@ -17,22 +18,29 @@ HARNESS = """
 import QtQuick
 import QtQuick.Controls
 import "{qml_dir}" as UI
-Item {{
-    id: fixture; width: 900; height: 500
+Flickable {{
+    id: scroller; objectName: "homePage"; width: 900; height: 500
+    contentWidth: 900; contentHeight: 650; clip: true
     property var values: [0.1]; property int index: 0
     function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
-    Text {{ objectName: "headline"; x: 108; y: 80; width: 120; height: 28; text: "Idle" }}
-    Item {{ id: builder; objectName: "builderCard"; x: 40; y: 150; width: 380; height: 90
-        Rectangle {{ objectName: "statusMarkDot"; x: 188; y: -42; width: 18; height: 18
-            color: "#E8894A" }}
-        Text {{ objectName: "builderText"; x: 40; y: 20; width: 180; text: "Builder" }}
-        Button {{ x: 280; y: 15; width: 80; height: 32; text: "Start" }} }}
-    Item {{ id: reviewer; objectName: "reviewerCard"; x: 440; y: 150; width: 380; height: 90
-        Text {{ objectName: "reviewerText"; x: 40; y: 20; width: 180; text: "Reviewer" }}
-        Button {{ x: 280; y: 15; width: 80; height: 32; text: "Review" }} }}
-    UI.KitsuneLayer {{
-        objectName:"kitsuneLayer"; anchors.fill:parent; builderCard:builder; reviewerCard:reviewer
-        obstacleRoot:fixture; randomSource:fixture.nextRandom; clockEnabled:false
+    Item {{
+        id: fixture; width: 900; height: 650
+        Text {{ objectName: "headline"; x: 108; y: 80; width: 120; height: 28; text: "Idle" }}
+        Item {{ id: builder; objectName: "builderCard"; x: 40; y: 150; width: 380; height: 90
+            Rectangle {{ objectName: "statusMarkDot"; x: 188; y: -42; width: 18; height: 18
+                color: "#E8894A" }}
+            Text {{ objectName: "builderText"; x: 40; y: 20; width: 180; text: "Builder" }}
+            Button {{ x: 280; y: 15; width: 80; height: 32; text: "Start" }} }}
+        Item {{ id: reviewer; objectName: "reviewerCard"; x: 440; y: 150; width: 380; height: 90
+            Text {{ objectName: "reviewerText"; x: 40; y: 20; width: 180; text: "Reviewer" }}
+            Button {{ x: 280; y: 15; width: 80; height: 32; text: "Review" }} }}
+        Item {{ id: activity; objectName: "activityPanel"; x: 40; y: 300; width: 780; height: 180
+            Text {{ x: 20; y: 20; width: 180; text: "Activity" }}
+            Button {{ x: 660; y: 15; width: 80; height: 32; text: "Details" }} }}
+        UI.KitsuneLayer {{
+            objectName:"kitsuneLayer";anchors.fill:parent;builderCard:builder;reviewerCard:reviewer
+            activityPanel:activity;obstacleRoot:fixture;randomSource:scroller.nextRandom;clockEnabled:false
+        }}
     }}
 }}
 """
@@ -51,7 +59,7 @@ def show(tmp_path):
         views.append(view)
         view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         view.resize(900, 500)
-        view.setInitialProperties({"values": list(random_values)})
+        view.setInitialProperties({"values": list(random_values) or [0.1]})
         view.setSource(QUrl.fromLocalFile(str(path)))
         assert not view.errors()
         view.show()
@@ -74,6 +82,11 @@ def advance(layer, milliseconds, step=50):
     QApplication.processEvents()
 
 
+def call(layer, method):
+    assert core.QMetaObject.invokeMethod(layer, method)
+    QApplication.processEvents()
+
+
 def assert_kitsune_is_clear(view, layer):
     body, tail = layer.property("bodyBox"), layer.property("tailBox")
     assert body.isValid()
@@ -90,7 +103,7 @@ def assert_kitsune_is_clear(view, layer):
             width = min(width, child.property("contentWidth"))
         obstacle = QRectF(point, QSizeF(width, child.height()))
         assert not body.intersects(obstacle), f"body overlaps {name}"
-        if layer.property("activity") == "perch":
+        if layer.property("activity") in ("perch", "yawn", "nap"):
             assert tail.isValid()
             assert not tail.intersects(obstacle), f"tail overlaps {name}"
 
@@ -104,7 +117,7 @@ def test_random_activities_never_repeat(show):
             activities.append(layer.property("activity"))
         if len(activities) == 3:
             break
-    assert activities == ["stroll", "perch", "stroll"]
+    assert activities == ["stroll", "perch", "nap"]
 
 
 def test_stroll_speed_matches_the_gait_and_she_turns_at_the_edge(show):
@@ -133,15 +146,15 @@ def test_strolls_stay_clear_of_the_headline_in_both_directions(show):
 
 
 def test_perch_chooses_random_free_places(show):
-    first_view, first = show(0.9, 0.1, 0.0, 0.0)
-    second_view, second = show(0.9, 0.1, 0.9, 0.0)
+    first_view, first = show(0.9, 0.1, 0.0, 0.0, 0.9)
+    second_view, second = show(0.9, 0.1, 0.9, 0.0, 0.9)
     assert first.property("foxX") != second.property("foxX")
     assert_kitsune_is_clear(first_view, first)
     assert_kitsune_is_clear(second_view, second)
 
 
 def test_status_mark_counts_as_a_perch_obstacle(show):
-    view, layer = show(0.9, 0.1, 0.0, 0.0)
+    view, layer = show(0.9, 0.1, 0.0, 0.0, 0.9)
     assert layer.property("card").objectName() == "builderCard"
     assert_kitsune_is_clear(view, layer)
 
@@ -161,7 +174,7 @@ def test_without_motion_she_sits_still_in_a_free_place(show):
 
 @pytest.mark.parametrize("card_choice", [0.1, 0.9])
 def test_perch_body_and_hanging_tail_avoid_every_text_and_button(show, card_choice):
-    view, layer = show(0.9, card_choice, 0.0)
+    view, layer = show(0.9, card_choice, 0.0, 0.0, 0.9)
     assert layer.property("activity") == "perch" and layer.property("perchRemaining") == 5000
     if card_choice > 0.5:
         assert layer.property("tailBox").left() > layer.property("foxX") + 38.4
@@ -169,7 +182,7 @@ def test_perch_body_and_hanging_tail_avoid_every_text_and_button(show, card_choi
 
 
 def test_perch_uses_the_other_card_or_strolls_when_neither_has_room(show):
-    view, layer = show(0.9, 0.1, 0.0)
+    view, layer = show(0.9, 0.1, 0.0, 0.9)
 
     def block(card):
         text = card.findChild(QObject, card.objectName().replace("Card", "Text"))
@@ -187,11 +200,141 @@ def test_perch_uses_the_other_card_or_strolls_when_neither_has_room(show):
 
 
 def test_resize_puts_a_perch_back_on_the_new_edge(show):
-    view, layer = show(0.9, 0.1, 0.5)
+    view, layer = show(0.9, 0.1, 0.5, 0.9)
     builder = view.findChild(QObject, "builderCard")
     builder.setProperty("x", 70)
     builder.setProperty("y", 220)
     builder.setProperty("width", 340)
     QApplication.processEvents()
     assert layer.property("foxY") == pytest.approx(220 - 77 * 0.8)
+    assert_kitsune_is_clear(view, layer)
+
+
+def test_yawn_is_perched_and_emits_one_puff_at_the_random_boundary(show):
+    _, layer = show(0.9, 0.9, 0.0, 0.0, 0.32)
+    assert layer.property("activity") == "yawn"
+    assert layer.property("puffCount") == 1
+    advance(layer, 420)
+    assert layer.property("puffing") is True
+    advance(layer, 340)
+    assert layer.property("puffing") is False
+    advance(layer, 490)
+    assert layer.property("activity") == "perch"
+    assert layer.property("puffCount") == 1
+
+    _, boundary = show(0.9, 0.9, 0.0, 0.0, 1 / 3)
+    assert boundary.property("activity") == "perch"
+    assert boundary.property("puffCount") == 0
+    boundary.setProperty("activity", "stroll")
+    call(boundary, "startYawn")
+    assert boundary.property("activity") == "stroll"
+
+
+def test_butterfly_chase_has_two_missed_pounces_then_ends(show):
+    view, layer = show(0.1, 0.1)
+    call(layer, "startButterfly")
+    panel = view.findChild(QObject, "activityPanel")
+    bottom = panel.mapToItem(layer, QPointF(0, panel.height())).y()
+    floor = bottom - 77 * 0.8
+    assert layer.property("foxY") == pytest.approx(floor)
+    assert layer.property("foxPose") == "crouch"
+    seen = set()
+    for _ in range(400):
+        activity = layer.property("activity")
+        if activity not in ("butterfly", "crouch", "pounce"):
+            break
+        seen.add(activity)
+        assert layer.property("butterflyVisible") is True
+        direction = layer.property("foxFacing")
+        assert (layer.property("butterflyX") - layer.property("foxX")) * direction > 0
+        assert layer.property("foxY") <= floor + 0.001
+        if activity == "crouch":
+            assert_kitsune_is_clear(view, layer)
+        advance(layer, 50)
+    assert {"butterfly", "crouch", "pounce"} <= seen
+    assert layer.property("pounceCount") == 2
+    assert layer.property("butterflyVisible") is False
+
+
+def test_nap_bounds_and_exactly_one_stretch(show):
+    shortest_view, shortest = show(0.1, 0.0)
+    call(shortest, "startNap")
+    assert shortest.property("activity") == "nap"
+    assert shortest.property("activityRemaining") == 20000
+    advance(shortest, 19999)
+    assert shortest.property("activity") == "nap"
+    advance(shortest, 1)
+    assert shortest.property("activity") == "stretch"
+    assert shortest.property("activityRemaining") == 1400
+    assert_kitsune_is_clear(shortest_view, shortest)
+    shortest.setProperty("activityRemaining", 700)
+    shortest_view.findChild(QObject, "activityPanel").setProperty("x", 50)
+    QApplication.processEvents()
+    assert shortest.property("activity") == "stretch"
+    assert shortest.property("activityRemaining") == 700
+    advance(shortest, 1400)
+    assert shortest.property("activity") not in ("nap", "stretch")
+    advance(shortest, 100)
+    assert shortest.property("activity") != "stretch"
+
+    _, longest = show(0.1, 0.99999)
+    call(longest, "startNap")
+    assert longest.property("activityRemaining") == 60000
+
+
+def test_crouch_pounce_and_stretch_keep_the_full_tail(show):
+    _, layer = show()
+    fox = layer.findChild(QObject, "homeKitsune")
+    tails = [fox.findChild(QObject, f"kitsuneTail{index}") for index in range(6)]
+    for activity, pose in (("crouch", "crouch"), ("pounce", "jump"), ("stretch", "stretch")):
+        layer.setProperty("activity", activity)
+        assert fox.property("effectivePose") == pose
+        assert all(tail is not None and tail.property("scale") == 1 for tail in tails)
+        assert layer.property("bodyBox").isValid()
+        assert layer.property("tailBox").isValid()
+
+
+def test_failed_perch_on_narrow_cards_chooses_a_new_activity(show):
+    view, layer = show(0.1, 0.1)
+    for name in ("builderCard", "reviewerCard"):
+        card = view.findChild(QObject, name)
+        card.setProperty("width", 60)
+    layer.setProperty("activity", "stroll")
+    layer.setProperty("lastActivity", "stroll")
+    call(layer, "chooseActivity")
+    assert layer.property("activity") not in ("stroll", "perch")
+
+
+def test_hidden_minimised_and_motion_off_freeze_the_butterfly(show):
+    view, layer = show()
+    window = view.window()
+    call(layer, "startButterfly")
+    advance(layer, 100)
+    names = ("activityRemaining", "butterflyX", "butterflyY")
+
+    def state():
+        return tuple(layer.property(name) for name in names)
+
+    for hide in (window.hide, window.showMinimized):
+        hide()
+        before = state()
+        advance(layer, 500)
+        assert before == state()
+        if hide == window.hide:
+            window.show()
+    window.showNormal()
+    layer.setProperty("motionEnabled", False)
+    state = layer.property("activityRemaining"), layer.property("butterflyX")
+    advance(layer, 500)
+    assert state == (layer.property("activityRemaining"), layer.property("butterflyX"))
+
+
+def test_scrolling_keeps_her_on_the_card_and_clear_of_text(show):
+    view, layer = show(0.9, 0.1, 0.0, 0.0, 0.9)
+    card = layer.property("card")
+    before = card.mapToItem(layer, QPointF(0, 0)).y()
+    view.setProperty("contentY", 100)
+    QApplication.processEvents()
+    assert card.mapToItem(layer, QPointF(0, 0)).y() == pytest.approx(before)
+    assert layer.property("foxY") == pytest.approx(before - 77 * 0.8)
     assert_kitsune_is_clear(view, layer)

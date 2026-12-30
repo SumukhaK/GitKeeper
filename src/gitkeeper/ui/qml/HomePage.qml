@@ -188,6 +188,7 @@ Flickable {
         RowLayout {
             spacing: 14
             ActivityPanel {
+                id: activityPanel
                 objectName: "homeActivityPanel"
                 homeViewModel: root.homeViewModel
                 Layout.fillWidth: true; Layout.fillHeight: true
@@ -216,6 +217,7 @@ Flickable {
         z: 5
         builderCard: builder
         reviewerCard: reviewer
+        activityPanel: activityPanel
         obstacleRoot: page
         active: root.active
         motionEnabled: root.motionEnabled

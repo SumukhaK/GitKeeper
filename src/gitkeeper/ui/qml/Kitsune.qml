@@ -10,17 +10,21 @@ Item {
     property bool moving: true
     property bool motionEnabled: true
     property bool active: true
+    property bool puffing: true; property real puffProgress: 0.5; property real poseProgress: 0
     property real phase: 0
     property real eyelid: 1
     property real earAngle: 0
-    readonly property var poses: ["walk", "run", "jump", "stretch", "sit", "perch", "yawn", "sleep"]
+    readonly property var poses: ["walk", "run", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep"]
     readonly property string effectivePose: poses.indexOf(pose) < 0 ? "sit" : pose
     readonly property bool gaitPose: effectivePose === "walk" || effectivePose === "run"
     readonly property bool jumping: effectivePose === "jump"
     readonly property bool stretching: effectivePose === "stretch"
-    readonly property bool standing: gaitPose || jumping || stretching
+    readonly property bool crouching: effectivePose === "crouch"
+    readonly property bool standing: gaitPose || jumping || stretching || crouching
     readonly property var gait: Gait.gaits[effectivePose] || Gait.gaits.walk
-    readonly property real crouch: effectivePose === "run" ? 4 : 0
+    readonly property real crouch: crouching ? 7 : effectivePose === "run" ? 4 : 0
+    readonly property real poseEarAngle: crouching ? 12 : effectivePose === "yawn" ? -8
+        : stretching && poseProgress < 0.5 ? -12 : 0
     readonly property bool animating: motionEnabled && active && visible
         && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
     implicitWidth: 96; implicitHeight: 86
@@ -118,7 +122,7 @@ Item {
         }
         Oval { cx: 36.8; cy: -0.6; rx: 2.3; ry: 2.3; ink: "#3A2A22" }
         Item {
-            transform: Rotation { origin.x: -4; origin.y: -12; angle: root.earAngle }
+            transform: Rotation { origin.x: -4; origin.y: -12; angle: root.earAngle + root.poseEarAngle }
             Ink { d: "M-4-12L-7.5-30Q2-27 7-15.5Z" }
             Ink { ink: "#F6E3C5"; d: "M-2.6-14.5L-5-25.5Q1-23 4-15.5Z" }
         }
@@ -132,8 +136,12 @@ Item {
             d: "M13.6-6Q17-3.6 20-6.4"
         }
         Item {
-            visible: head.yawning; x: -22; y: -40
-            transform: Rotation { origin.x: 56; origin.y: 45; angle: 6 }
+            visible: head.yawning && root.puffing; x: -22; y: -40
+            opacity: 1 - root.puffProgress
+            transform: [
+                Rotation { origin.x: 56; origin.y: 45; angle: 6 },
+                Scale { origin.x: 56; origin.y: 45; xScale: 0.35 + root.puffProgress * 0.65; yScale: 0.35 + root.puffProgress * 0.65 }
+            ]
             Ink { ink: "#E4633F"; d: "M56 45c7-9 16-9 21-14-1 6 4 7 10 5-4 4-3 7 4 9-8 1-8 4-5 9-6-3-10-1-11 4-4-6-12-6-19-13z" }
             Ink { ink: "#F2B544"; d: "M58 45c6-5 11-5 16-8 0 4 3 5 6 4-2 3-1 4 2 5-5 1-5 3-4 5-4-2-6-1-7 2-3-4-8-4-13-8z" }
             Ink { ink: "#FBE9B0"; d: "M59 45c4-2 7-3 10-4 0 3 2 3 4 3-2 2-2 3-1 4-4-1-9 0-13-3z" }
@@ -179,7 +187,8 @@ Item {
     SequentialAnimation on earAngle {
         id: earFlick
         objectName: "kitsuneEarFlick"
-        running: root.animating; loops: Animation.Infinite
+        running: root.animating && !root.crouching && !root.stretching && root.effectivePose !== "yawn"
+        loops: Animation.Infinite
         PauseAnimation { duration: 5500 }
         NumberAnimation { to: -16; duration: 120 }
         PauseAnimation { duration: 80 }
@@ -193,18 +202,19 @@ Item {
         Item {
             visible: root.standing || root.effectivePose === "sit"
             y: root.crouch + (root.jumping ? -3 : root.stretching ? 3 : 0)
-            transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? -13 : root.stretching ? 11 : 0 }
+            transform: Rotation { origin.x: root.crouching ? 27 : 0; origin.y: root.crouching ? 55 : 0
+                angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : 0 }
             Leg {
                 objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
-                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 48 : 4; fixedKnee: root.jumping ? -18 : -10; fixedPaw: root.jumping ? 10 : 0
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 48 : root.crouching ? 38 : 4; fixedKnee: root.jumping ? -18 : root.crouching ? -24 : -10; fixedPaw: root.jumping ? 10 : root.crouching ? 8 : 0
             }
             Leg {
                 objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238"
-                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -52 : -58; fixedKnee: root.jumping ? 22 : 12; fixedPaw: root.jumping ? 20 : 44
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -52 : root.crouching ? -42 : -58; fixedKnee: root.jumping ? 22 : root.crouching ? 26 : 12; fixedPaw: root.jumping ? 20 : root.crouching ? 12 : 44
             }
             Item {
                 x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
-                rotation: root.effectivePose === "sit" ? 4 : 9
+                rotation: root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9
                 TailPart {
                     objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
                     TailPart {
@@ -226,15 +236,16 @@ Item {
             Ink { visible: root.standing; ink: "#F6E3C5"; d: "M70 44C75 50 72 58 66.5 60.5 60 63.5 53 61 46 59.4 56 59 64 54 70 44Z" }
             Head {
                 visible: root.standing; x: 55; y: 42
-                transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? 9 : root.stretching ? -16 : 0 }
+                sleeping: root.stretching && root.poseProgress < 0.5
+                transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? 9 : root.stretching ? -16 : root.crouching ? 12 : 0 }
             }
             Leg {
                 objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
-                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? 58 : 12; fixedKnee: root.jumping ? -22 : -14; fixedPaw: root.jumping ? 10 : -6
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 58 : root.crouching ? 18 : 12; fixedKnee: root.jumping ? -22 : root.crouching ? -18 : -14; fixedPaw: root.jumping ? 10 : root.crouching ? -4 : -6
             }
             Leg {
                 objectName: "kitsuneLeg1"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[1]; bend: -1
-                fixed: root.jumping || root.stretching; fixedHip: root.jumping ? -64 : -66; fixedKnee: root.jumping ? 20 : 14; fixedPaw: root.jumping ? 20 : 50
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -64 : root.crouching ? -48 : -66; fixedKnee: root.jumping ? 20 : root.crouching ? 28 : 14; fixedPaw: root.jumping ? 20 : root.crouching ? 18 : 50
             }
         }
         Item {
@@ -271,8 +282,8 @@ Item {
             Ink { d: "M18 70C16 56 32 49 50 50 68 51 80 59 78 70 77 77 66 78 48 78 30 78 19 77 18 70Z" }
             Ink { ink: "transparent"; stroke: "#CF7238"; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
             Head { x: 52; y: 64; rotation: 13; scale: 0.86; sleeping: true }
-            Ink { d: "M19 66C24 76 50 77 72 72 80 71 88 71 92 68 88 80 72 87 50 86 28 86 14 82 20 69Z" }
-            Ink { ink: "#F6E3C5"; d: "M72 72C80 71 88 71 92 68 89 78 79 84 66 85.2 70 82 72 78 72 72Z" }
+            Ink { d: "M18 66C28 78 54 80 76 70C84 66 89 61 88 57C96 66 88 78 74 83C50 91 20 84 18 66Z" }
+            Ink { ink: "#F6E3C5"; d: "M76 70C84 66 89 61 88 57C96 66 88 78 74 83C79 79 81 74 76 70Z" }
         }
     }
 }
