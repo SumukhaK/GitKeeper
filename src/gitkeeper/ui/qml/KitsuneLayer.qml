@@ -169,6 +169,7 @@ Item {
         return true
     }
     function butterflyPlace(startX, span) {
+        // The 211 px exit distance is firstX offset 90 + ≈ 121 px of butterfly travel.
         var exitX = Math.max(span.start - bodyInset,
             Math.min(span.end - bodyInset + bodyWidth - 22, startX + foxFacing * 211))
         var firstX = startX + foxFacing * 90
@@ -185,7 +186,11 @@ Item {
         return null
     }
     function startButterfly() {
-        var spans = panelSpans(false).filter(span => span.end - span.start >= 170); if (!spans.length) return false
+        var spans = panelSpans(false), pounceY = panelBottom() - footOffset - 24
+        for (var block of obstacles()) if (verticalOverlap(pounceY, footOffset + 24, block))
+            spans = cutSpans(spans, block.x + bodyInset - bodyWidth, block.x + block.width + bodyInset)
+        // The 170 px minimum covers ≈ 164 px: 99.8 run + 26 pounce + 12.4 run + 26 pounce.
+        spans = spans.filter(span => span.end - span.start >= 170); if (!spans.length) return false
         activitySide = randomSource() < 0.5 ? 1 : -1; foxFacing = activitySide
         var ordered = activitySide > 0 ? spans : spans.slice().reverse()
         for (var span of ordered) {
