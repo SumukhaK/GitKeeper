@@ -115,13 +115,15 @@ def assert_kitsune_is_clear(view, layer):
             assert not tail.intersects(obstacle), f"tail overlaps {name}"
 
 
-def show_bottom_row(view, x, width):
+def show_bottom_row(view, x, width, y=140):
     row = view.findChild(QObject, "activityBottomRow")
     row.setProperty("x", x)
+    row.setProperty("y", y)
     row.setProperty("width", width)
     row.setProperty("text", "Activity row " * 20)
     row.setProperty("visible", True)
     QApplication.processEvents()
+    return row
 
 
 def test_random_activities_never_repeat(show):
@@ -287,6 +289,38 @@ def test_butterfly_chase_has_two_missed_pounces_then_ends(show, direction, row_x
     assert {"butterfly", "crouch", "pounce"} <= seen
     assert layer.property("pounceCount") == 2
     assert layer.property("butterflyVisible") is False
+
+
+def assert_chase_is_clear(view, layer):
+    for _ in range(400):
+        if layer.property("activity") not in ("butterfly", "crouch", "pounce"):
+            break
+        assert_kitsune_is_clear(view, layer)
+        advance(layer, 50)
+    assert layer.property("pounceCount") == 2
+
+
+def row_bottom_distance(view, layer, row):
+    panel = view.findChild(QObject, "activityPanel")
+    panel_bottom = panel.mapToItem(layer, QPointF(0, panel.height())).y()
+    row_bottom = row.mapToItem(layer, QPointF(0, row.height())).y()
+    return panel_bottom - row_bottom
+
+
+def test_butterfly_rejects_a_row_in_the_raised_pounce_zone(show):
+    view, layer = show(0.1, 0.1)
+    row = show_bottom_row(view, 20, 250, 90)
+    assert row_bottom_distance(view, layer, row) == pytest.approx(70)
+    call(layer, "startButterfly")
+    assert_chase_is_clear(view, layer)
+
+
+def test_butterfly_allows_a_row_above_the_raised_pounce_zone(show):
+    view, layer = show(0.1, 0.1)
+    row = show_bottom_row(view, 20, 250, 74)
+    assert row_bottom_distance(view, layer, row) == pytest.approx(86)
+    call(layer, "startButterfly")
+    assert_chase_is_clear(view, layer)
 
 
 @pytest.mark.parametrize(("row_x", "chases"), [(305, False), (306, True)])
