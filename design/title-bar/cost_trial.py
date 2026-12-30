@@ -108,6 +108,20 @@ if sys.platform == "win32":
         hit = user32.SendMessageW(int(window.winId()), 0x0084, 0, where)  # WM_NCHITTEST
         print(f"a click on {name}: {HITS.get(hit, hit)}")
 window.grabWindow().save(str(out / "cost-trial.png"))
+if style.stem == "Story":
+    # Each part of the story by itself, at 24 pictures a second, started at the same moment twice.
+    window.setProperty("fps", 24)
+    for part, start in (("fire", 0), ("forge", 6), ("katana", 18), ("rain", 31), ("water", 42), ("dry", 53)):  # fmt: skip
+        window.setProperty("clock", start)
+        wait(0.3)
+        cpu, wall = time.process_time(), time.monotonic()
+        wait(3.5)
+        used = 100 * (time.process_time() - cpu) / (time.monotonic() - wall)
+        window.setProperty("clock", start)
+        chip = graphics(2) if sys.platform == "win32" else None
+        print(f"{part}, 24 pictures a second: {used:.1f}% of one core, graphics chip {chip}%")
+    window.close()
+    sys.exit()
 for shown, fps in ((False, 24), (True, 0), (True, 12), (True, 24), (True, 30), (True, 60)):
     window.setProperty("shown", shown)
     window.setProperty("fps", fps)
