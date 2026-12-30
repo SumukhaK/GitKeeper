@@ -1242,6 +1242,30 @@ def test_a_broken_config_is_explained_and_left_unchanged(monkeypatch, tmp_path):
     assert ui_app.main.call_count == 0
 
 
+def test_a_damaged_database_is_explained_and_left_unchanged(monkeypatch, tmp_path):
+    import gitkeeper.__main__ as entrypoint
+
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    database = tmp_path / "relay.sqlite3"
+    database.write_bytes(b"not a database")
+    before = database.read_bytes()
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: database)
+    monkeypatch.setattr(entrypoint, "gh_token_provider", lambda: lambda: "")
+    told = []
+    monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
+    monkeypatch.setattr(ui_app, "main", Mock())
+
+    assert entrypoint.main([]) == 2
+
+    assert len(told) == 1
+    assert "file is not a database" in told[0]
+    assert str(database) in told[0]
+    assert database.read_bytes() == before
+    assert ui_app.main.call_count == 0
+
+
 @pytest.mark.parametrize(
     "error",
     [

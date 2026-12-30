@@ -639,7 +639,7 @@ def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
                 if store is not None:
                     store.close()
         composition = compose(load_config(path), database=store_path())
-    except (ConfigError, QueueError, OSError, ValueError) as error:
+    except (ConfigError, QueueError, sqlite3.Error, OSError, ValueError) as error:
         return _cannot_start(error, path)
     try:
         composition.start()
