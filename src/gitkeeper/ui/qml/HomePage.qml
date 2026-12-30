@@ -102,7 +102,7 @@ Flickable {
                         objectName: "homeStatus"; color: theme.ink; font.pixelSize: theme.fontTitle
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, Math.max(0, statusContent.width - 20))
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                         text: root.homeViewModel ? root.homeViewModel.headline : "Idle"
                     }
                 }

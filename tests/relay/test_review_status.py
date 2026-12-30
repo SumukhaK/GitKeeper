@@ -45,6 +45,13 @@ def test_an_approval_counts_its_follow_ups(review, count, description):
     assert (status.state, status.description) == ("success", description)
 
 
+def test_the_reason_keeps_no_lone_backtick():
+    prompt = "In `src/gitkeeper/__main__.py`, accept `--version`."
+    status = verdict_status(False, "", prompt, COMMENT)
+    said = "Changes requested: In src/gitkeeper/__main__.py, accept --version."
+    assert status.description == said
+
+
 def test_changes_requested_gives_the_first_instruction_as_the_reason():
     status = verdict_status(False, "Two fixes.", "\n1. Stop the host.\n2. Add a test.", COMMENT)
     assert status == ReviewStatus("failure", "Changes requested: Stop the host.", COMMENT)

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QObject
+from PySide6.QtTest import QTest
 
 from gitkeeper.queue.errors import GitHubAuthorizationError, GitHubUnavailable
 from gitkeeper.relay.diagnostics import ProblemRecorder
@@ -150,6 +151,23 @@ def test_the_mark_beside_the_headline_has_its_colour(known, color):
     mark = find_control(window, "homeStatusDot").parentItem()
     assert mark.property("tint").name() == color
     assert find_control(window, "homeStatus").property("text") == quiet.headline
+    engine.deleteLater()
+
+
+def test_the_french_headline_can_be_read_whole_in_the_smallest_window():
+    waiting = headline_home([record(1071)], autopilot_on=False)
+    application, engine, window, *_ = load_main_window(home_store=waiting._store)
+    window.resize(720, 500)
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    home._state = waiting._state
+    home._translator.set_language("fr")
+    QTest.qWait(20)
+    headline = find_control(window, "homeStatus")
+    said = "Pilote automatique désactivé · #1071 attend une revue"
+    assert headline.property("text") == said
+    assert headline.property("truncated") is False
+    assert headline.height() <= find_control(window, "homeStatusStage").height()
     engine.deleteLater()
 
 
