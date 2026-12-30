@@ -4,6 +4,7 @@ import threading
 import time
 from contextlib import closing
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -145,3 +146,38 @@ def test_a_block_by_the_autopilots_step_is_saved_without_the_next_poll(store):
         while not open_problems(store):
             assert time.monotonic() < deadline
             QApplication.processEvents()
+
+
+@pytest.mark.parametrize("own_thread", [False, True])
+def test_a_verdict_by_hand_that_blocks_is_explained_with_autopilot_off(store, own_thread):
+    QApplication.instance() or QApplication([])
+    waiting = PrRecord(REPO, 7, "a" * 40, Phase.awaiting_verdict, 2, 0, None, None, "Title")
+    client = github_client()
+    client.list_open_pull_requests.return_value = []
+    client.get_pr_details.return_value = Mock(
+        number=7, title="Title", is_open=True, is_merged=False, head_sha="a" * 40, head_ref="fix"
+    )
+    client.post_pr_comment.return_value = "https://github.com/o/r/pull/7#issuecomment-1"
+    config = Config("o", (REPO,), {REPO: ("build",)}, AutopilotConfig(enabled=False))
+    with closing(
+        compose(config, github=client, store=store, database=store.path, reviews_async=own_thread)
+    ) as app:
+        store.put(waiting)
+        done = []
+        app.reviews.actionCompleted.connect(lambda *_: done.append(open_problems(store)))
+        app.reviews.submit_verdict(
+            REPO, 7, "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the fox."
+        )
+        deadline = time.monotonic() + 5
+        while not done:
+            assert time.monotonic() < deadline
+            QApplication.processEvents()
+
+        assert app.reviews.error_message == ""
+        assert done == [[(7, "review.rounds", 1)]]
+        app.problems.open(store.problems()[0].id)
+        while not app.problems.current:
+            assert time.monotonic() < deadline
+            QApplication.processEvents()
+        assert app.problems.current["title"] == "Reviews still ask for changes after 3 rounds"
+        assert app.problems.current["action"] == "reset"
