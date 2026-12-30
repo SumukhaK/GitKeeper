@@ -70,8 +70,7 @@ class TrayIcon(QSystemTrayIcon):
             application.quit()
 
     def _on_activated(self, reason) -> None:
-        if reason in (
-            QSystemTrayIcon.ActivationReason.Trigger,
-            QSystemTrayIcon.ActivationReason.DoubleClick,
-        ):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
             self.toggle()
+        elif reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            self.reveal()  # Windows sent a click first, and that one has toggled already.
