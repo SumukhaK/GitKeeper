@@ -4,8 +4,8 @@ from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QObject, QPointF, Qt, QUrl, Slot
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtCore import QCoreApplication, QObject, QPoint, QPointF, Qt, QUrl, Slot
+from PySide6.QtGui import QContextMenuEvent, QDesktopServices, QGuiApplication
 from PySide6.QtTest import QTest
 
 from gitkeeper.queue.errors import GitHubAuthorizationError, StorageUnavailable
@@ -248,7 +248,14 @@ def test_focus_stays_in_view_in_a_long_queue(queue, open_window):  # noqa: F811
     assert top >= 0 and top + row.height() <= rows.height()
 
 
-@pytest.mark.parametrize("way", ["More", "Shift+F10"])
+def ask_for_menu(window, row=None):
+    """What Windows sends for Shift+F10 and after the Menu key, or for a right click on a row."""
+    reason = QContextMenuEvent.Reason.Mouse if row else QContextMenuEvent.Reason.Keyboard
+    at = row.mapToScene(QPointF(300, 10)).toPoint() if row else QPoint()  # as Qt does on Windows
+    QCoreApplication.sendEvent(window, QContextMenuEvent(reason, at, at))
+
+
+@pytest.mark.parametrize("way", ["More", "Shift+F10", "right click"])
 def test_the_menu_opens_the_issue_and_copies_the_prompt(queue, open_window, browser, way):  # noqa: F811
     model = queue.make(prompt=lambda found: f"Do {found.title}")
     window = open_window(model)
@@ -256,20 +263,47 @@ def test_the_menu_opens_the_issue_and_copies_the_prompt(queue, open_window, brow
     def choose(entry):
         if way == "More":
             find_control(window, f"queueMore{A}#3").click()
+        elif way == "right click":
+            ask_for_menu(window, find_control(window, f"queueRow{A}#3"))
         else:
             find_control(window, "queueList").forceActiveFocus()
-            QTest.keyClick(window, Qt.Key.Key_F10, Qt.ShiftModifier)
+            ask_for_menu(window)
         menu = window.findChild(QObject, "queueMenu")
         assert menu.property("visible")
         window.findChild(QObject, entry).triggered.emit()
         menu.close()
 
-    number = 3 if way == "More" else 1
+    number = 1 if way == "Shift+F10" else 3
     choose("queueMenuOpen")
     assert browser == [f"https://github.com/{A}/issues/{number}"]
     choose("queueMenuCopy")
     assert QGuiApplication.clipboard().text() == f"Do Task {number}"
     assert find_control(window, "queueNotice").property("text") == "Worker prompt copied"
+
+
+def test_the_menu_key_opens_the_menu_once(queue, open_window):  # noqa: F811
+    window = open_window(queue.make())
+    find_control(window, "queueList").forceActiveFocus()
+    opened = []
+    menu = window.findChild(QObject, "queueMenu")
+    menu.aboutToShow.connect(lambda: opened.append(menu.property("task")["number"]))
+
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    QTest.keyClick(window, Qt.Key.Key_Menu)
+    ask_for_menu(window)
+
+    assert opened == [2] and menu.property("visible")
+
+
+def test_shift_f10_on_a_repository_heading_opens_no_menu(queue, open_window):  # noqa: F811
+    model = queue.make()
+    window = open_window(model)
+    model.setMode("grouped")
+    find_control(window, f"queueGroup{A}").forceActiveFocus()
+
+    ask_for_menu(window)
+
+    assert not window.findChild(QObject, "queueMenu").property("visible")
 
 
 def test_esc_closes_an_open_menu_and_not_the_page(queue, open_window):  # noqa: F811
