@@ -105,22 +105,26 @@ QML, Qt 6.12, QtQuick, QtQuick.Shapes and QtQuick.Effects only. Put every value 
 
 ## What to hand in, in two runs
 
-Your budget is short, so run 1 is only what the owner needs to choose a direction. **Read little:** this brief, `Sample.js`, `src/gitkeeper/ui/qml/Theme.qml`, and these four
-pictures in `now/`: `now-home-under-title-bar`, `two-row-cards`, `now-reviews-queue`, `now-popups`. Everything else named above is for run 2. Don't search the repository, and don't run its tests.
+**You are the creative brain, and another model builds.** The owner wants your plan first, so good that a plain coding model can carry it out without taste of its own. So every decision needs an exact value (px, hex, weight, ms)
+and one short reason. Words like "subtle", "slightly" or "elegant" are no instruction. Where two readings are possible, choose one.
+
+Your budget is short. **Read little:** this brief, `Sample.js`, `src/gitkeeper/ui/qml/Theme.qml`, and the
+pictures in `now/`. Leave everything else named above alone. Don't search the repository, and don't run its tests.
 Decide once, write each file once, run `preview.py` once and fix only what it reports.
 
 **Run 1: your opinion, the rules and Home.** Write in this order, so that whatever is finished is useful if the budget ends:
 
 1. `OPINION.md`, at most one page. What is weakest, in order; where we are wrong above; what is good and must not be lost. Then two or three directions for the whole app in two sentences each, a wild one too,
    and which one you take and why.
-2. `Look.qml` with every value, and `LOOK.md`, at most one page: what each surface, text size and colour is for, how state is shown, the five states of a button in one table, motion, what never to do,
-   and the list of differences from the approved design. Don't repeat the values there.
-3. `Home.qml` and only the parts it needs. All situations in `Sample.home` come from the data, so don't draw them one by one.
+2. `Look.qml` with every value, and `LOOK.md`, at most two pages: what each surface, text size and colour is for and why, how state is shown, one table with the exact five states of each control (button, quiet button, tab, field, switch, check box, list row),
+   motion, what never to do, and the list of differences from the approved design. Name the values as in `Look.qml`.
+3. `PAGES.md`, at most two pages: Home, Reviews, Queue, Settings, Diagnostics with its sheet, popups, the start screen and setup. For each: what the eye meets first, second and third; the layout in px from top to bottom; which surface and part each thing uses;
+   what changes from today and why; what happens at 720 px. Someone who never saw the pictures must be able to draw it.
+4. `Home.qml` and only the parts it needs. All situations in `Sample.home` come from the data, so don't draw them one by one.
 
 End `LOOK.md` with four answers of one sentence each: Would someone who sees only the lower half of the window guess what the title bar looks like? Where does the eye land first in "your turn"?
 What did you leave out? What is still weaker than the title bar?
 
-**Run 2, after the owner has chosen and you have seen pictures of run 1:** corrections to Home, `Parts.qml` (every control in each of its states), `Reviews.qml`, `Merge.qml` (the popup over Reviews) and `Start.qml`
-(the first screen: the fox, the name, one way in). Queue, Settings and Diagnostics follow from your rules; Claude draws those and you don't need to.
+**Run 2, only if it's needed:** after the owner has chosen, you may get pictures of all pages, drawn by Claude from your plan, and correct the plan where they fall short.
 
 After a run, stop. Don't edit any file that you didn't write.
