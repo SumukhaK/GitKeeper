@@ -23,7 +23,7 @@ from gitkeeper.queue.checks import CheckConclusion, CheckResult, CheckState, Pul
 from gitkeeper.queue.errors import GitHubUnavailable, QueueError, SchemaMismatch, StorageUnavailable
 from gitkeeper.relay.autopilot import Autopilot
 from gitkeeper.relay.builder import claim
-from gitkeeper.relay.config import EXAMPLE, Config, load_config
+from gitkeeper.relay.config import EXAMPLE, Config, ConfigError, load_config
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.github_reads import TaskCandidate
 from gitkeeper.relay.ladder import short_name
@@ -1200,6 +1200,7 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
     path = tmp_path / "config.toml"
     app_main = Mock(return_value=17)
     monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "tell_no_answer", Mock())
     monkeypatch.setattr(ui_app, "main", app_main)
     setup = Mock()
     monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
@@ -1216,6 +1217,161 @@ def test_entry_point_shows_setup_only_when_the_config_is_missing(monkeypatch, tm
 
     path.write_text("not = [valid", encoding="utf-8")
     assert main([]) == 2
+
+
+def test_a_broken_config_is_explained_and_left_unchanged(monkeypatch, tmp_path):
+    import gitkeeper.__main__ as entrypoint
+
+    path = tmp_path / "config.toml"
+    path.write_text(
+        'owner = "SumukhaK\nrepositories = ["SumukhaK/Setu-mobile"]\n', encoding="utf-8"
+    )
+    before = path.read_bytes()
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    told = []
+    monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
+    monkeypatch.setattr(ui_app, "main", Mock())
+
+    assert entrypoint.main([]) == 2
+
+    assert len(told) == 1
+    assert "Invalid TOML" in told[0]
+    assert str(path) in told[0]
+    assert path.read_bytes() == before
+    assert ui_app.main.call_count == 0
+
+
+def test_a_damaged_database_is_explained_and_left_unchanged(monkeypatch, tmp_path):
+    import gitkeeper.__main__ as entrypoint
+
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    database = tmp_path / "relay.sqlite3"
+    database.write_bytes(b"not a database")
+    before = database.read_bytes()
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: database)
+    monkeypatch.setattr(entrypoint, "gh_token_provider", lambda: lambda: "")
+    told = []
+    monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
+    monkeypatch.setattr(ui_app, "main", Mock())
+
+    assert entrypoint.main([]) == 2
+
+    assert len(told) == 1
+    assert "file is not a database" in told[0]
+    assert str(database) in told[0]
+    assert database.read_bytes() == before
+    assert ui_app.main.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SchemaMismatch(),
+        OSError("disk full"),
+        ValueError("Relay database must be outside a git checkout."),
+        ConfigError("bad config value"),
+    ],
+)
+def test_a_start_failure_shows_its_reason_and_file(monkeypatch, tmp_path, error):
+    import gitkeeper.__main__ as entrypoint
+
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    told = []
+    monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
+    monkeypatch.setattr(entrypoint, "compose", Mock(side_effect=error))
+    monkeypatch.setattr(ui_app, "main", Mock())
+
+    assert entrypoint.main([]) == 2
+
+    assert len(told) == 1
+    assert str(error) in told[0]
+    about = path if isinstance(error, ConfigError) else tmp_path / "relay.sqlite3"
+    assert str(about) in told[0]
+    assert ui_app.main.call_count == 0
+
+
+def test_a_start_failure_is_written_to_the_log_without_tokens(monkeypatch, tmp_path):
+    import logging
+    import sys
+    import threading
+    from logging.handlers import RotatingFileHandler
+
+    import gitkeeper.__main__ as entrypoint
+    from gitkeeper.relay.diagnostics import setup_logging
+
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    token = "ghp_" + "a1B2" * 9
+    told = []
+    monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
+    monkeypatch.setattr(
+        entrypoint, "compose", Mock(side_effect=ValueError(f"unknown value {token}"))
+    )
+    app_hook, thread_hook = sys.excepthook, threading.excepthook
+    monkeypatch.setattr(
+        entrypoint, "_start_log", lambda: setup_logging(tmp_path / "logs", secrets=())
+    )
+    logger = logging.getLogger("gitkeeper")
+    try:
+        assert entrypoint.main([]) == 2
+        text = (tmp_path / "logs" / "gitkeeper.log").read_text(encoding="utf-8")
+    finally:
+        for handler in list(logger.handlers):
+            if isinstance(handler, RotatingFileHandler):
+                logger.removeHandler(handler)
+                handler.close()
+        sys.excepthook, threading.excepthook = app_hook, thread_hook
+
+    assert "unknown value" in text
+    assert str(tmp_path / "relay.sqlite3") in text
+    assert token not in text
+    assert token not in told[0]
+    assert "[redacted]" in told[0]
+
+
+def test_the_start_failure_message_exists_in_all_five_languages():
+    english = Translator().text("start.failed")
+    assert english.strip()
+    for code in ("es", "fr", "de", "zh"):
+        translator = Translator()
+        translator.set_language(code)
+        assert translator.text("start.failed").strip()
+        assert translator.text("start.failed") != english
+
+
+@pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
+def test_the_start_failure_uses_the_saved_language(monkeypatch, tmp_path, code):
+    import gitkeeper.__main__ as entrypoint
+
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.set_setting("language", code)
+    store.close()
+    path = tmp_path / "config.toml"
+    path.write_text(EXAMPLE, encoding="utf-8")
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
+    told = []
+    monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
+    monkeypatch.setattr(entrypoint, "compose", Mock(side_effect=SchemaMismatch()))
+
+    assert entrypoint.main([]) == 2
+
+    translator = Translator()
+    translator.set_language(code)
+    assert told == [
+        translator.message(
+            "start.failed",
+            {"reason": str(SchemaMismatch()), "file": tmp_path / "relay.sqlite3"},
+        )
+    ]
 
 
 def test_a_saved_language_reaches_the_first_run_setup(monkeypatch, tmp_path):

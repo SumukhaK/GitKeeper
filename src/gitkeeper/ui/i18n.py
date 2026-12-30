@@ -468,6 +468,10 @@ _ENGLISH = {
     "tray.show": "Show GitKeeper",
     "tray.quit": "Quit GitKeeper",
     "start.noAnswer": "GitKeeper is already running but doesn't answer. Try again in a moment.",
+    "start.failed": (
+        "GitKeeper could not start.\n\n{reason}\n\nFile: {file}\n\n"
+        "Fix or restore this file, then start GitKeeper again."
+    ),
     "notify.approvedBy": "CI passed and {model} approved it.",
     "notify.approved": "CI passed and the review approved it.",
     "notify.reviewLimit": "Every review model is at its limit",
@@ -1188,6 +1192,10 @@ _SPANISH = {
     "tray.show": "Mostrar GitKeeper",
     "tray.quit": "Salir de GitKeeper",
     "start.noAnswer": "GitKeeper ya está abierto, pero no responde. Prueba en un momento.",
+    "start.failed": (
+        "GitKeeper no pudo iniciarse.\n\n{reason}\n\nArchivo: {file}\n\n"
+        "Corrige o restaura este archivo y vuelve a iniciar GitKeeper."
+    ),
     "notify.approvedBy": "La CI pasó y {model} lo aprobó.",
     "notify.approved": "La CI pasó y la revisión lo aprobó.",
     "notify.reviewLimit": "Todos los modelos de revisión llegaron a su límite",
@@ -1915,6 +1923,10 @@ _FRENCH = {
     "tray.show": "Afficher GitKeeper",
     "tray.quit": "Quitter GitKeeper",
     "start.noAnswer": "GitKeeper est déjà ouvert, mais ne répond pas. Réessayez dans un instant.",
+    "start.failed": (
+        "GitKeeper n'a pas pu démarrer.\n\n{reason}\n\nFichier : {file}\n\n"
+        "Corrigez ou restaurez ce fichier, puis relancez GitKeeper."
+    ),
     "notify.approvedBy": "La CI est passée et {model} l'a approuvée.",
     "notify.approved": "La CI est passée et la revue l'a approuvée.",
     "notify.reviewLimit": "Tous les modèles de revue ont atteint leur limite",
@@ -2646,6 +2658,10 @@ _GERMAN = {
     "tray.show": "GitKeeper anzeigen",
     "tray.quit": "GitKeeper beenden",
     "start.noAnswer": "GitKeeper läuft bereits, antwortet aber nicht. Versuch es gleich noch mal.",
+    "start.failed": (
+        "GitKeeper konnte nicht starten.\n\n{reason}\n\nDatei: {file}\n\n"
+        "Repariere oder stelle diese Datei wieder her und starte GitKeeper dann erneut."
+    ),
     "notify.approvedBy": "Die CI ist grün und {model} hat ihn genehmigt.",
     "notify.approved": "Die CI ist grün und das Review hat ihn genehmigt.",
     "notify.reviewLimit": "Alle Review-Modelle sind an ihrem Limit",
@@ -3317,6 +3333,10 @@ _CHINESE = {
     "tray.show": "显示 GitKeeper",
     "tray.quit": "退出 GitKeeper",
     "start.noAnswer": "GitKeeper 已在运行，但没有响应。请稍后再试。",
+    "start.failed": (
+        "GitKeeper 无法启动。\n\n{reason}\n\n文件：{file}\n\n"
+        "请修复或恢复此文件，然后重新启动 GitKeeper。"
+    ),
     "notify.approvedBy": "CI 已通过，{model} 已批准。",
     "notify.approved": "CI 已通过，审查已批准。",
     "notify.reviewLimit": "所有审查模型都已达到限额",
