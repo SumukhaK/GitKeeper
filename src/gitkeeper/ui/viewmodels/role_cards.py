@@ -286,7 +286,7 @@ def reviewer_card(translate, now, live, data, home_state="working"):
     record = next((r for r in data.active if (r.repository, r.number) == key), None)
     models = data.review if live.kind == "review" else data.worker
     state, count, limit = "fixing", "reviewer.round", MAX_REVIEW_ROUNDS
-    done = record.review_rounds if record else 1
+    done = max(1, record.review_rounds) if record else 1  # Reset sets the rounds to 0.
     args = dict(n=live.number, title=live.title)
     if live.kind == "review":
         state, done = "reviewing", record.review_rounds + 1 if record else 1
