@@ -22,8 +22,9 @@ Item {{
     property var values: [0.1]; property int index: 0
     function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
     Item {{ id: home; x: 8; y: 20; width: 96; height: 86 }}
-    Text {{ x: 120; y: 100; width: 300; height: 30; text: "Idle" }}
+    Text {{ objectName: "headline"; x: 108; y: 80; width: 160; height: 28; text: "Idle" }}
     Item {{ id: builder; objectName: "builderCard"; x: 40; y: 150; width: 380; height: 90
+        Rectangle {{ objectName: "statusMarkDot"; x: 228; y: -42; width: 18; height: 18 }}
         Text {{ objectName: "builderText"; x: 40; y: 20; width: 180; text: "Builder" }}
         Button {{ x: 280; y: 15; width: 80; height: 32; text: "Start" }} }}
     Item {{ id: reviewer; objectName: "reviewerCard"; x: 440; y: 150; width: 380; height: 90
@@ -73,15 +74,22 @@ def advance(layer, milliseconds, step=50):
     QApplication.processEvents()
 
 
-def assert_perch_is_clear(view, layer):
+def assert_kitsune_is_clear(view, layer):
     body, tail = layer.property("bodyBox"), layer.property("tailBox")
-    assert body.isValid() and tail.isValid()
+    assert body.isValid()
     for child in view.findChildren(QObject):
-        if hasattr(child, "isVisible") and child.isVisible() and child.property("text"):
-            point = child.mapToItem(layer, QPointF(0, 0))
-            obstacle = QRectF(point, QSizeF(child.width(), child.height()))
-            assert not body.intersects(obstacle), f"body overlaps {child.objectName()}"
-            assert not tail.intersects(obstacle), f"tail overlaps {child.objectName()}"
+        name = child.objectName()
+        is_mark = name.endswith(("Dot", "Ring"))
+        if not hasattr(child, "isVisible") or not child.isVisible():
+            continue
+        if not (child.property("text") or is_mark):
+            continue
+        point = child.mapToItem(layer, QPointF(0, 0))
+        obstacle = QRectF(point, QSizeF(child.width(), child.height()))
+        assert not body.intersects(obstacle), f"body overlaps {name}"
+        if layer.property("activity") == "perch":
+            assert tail.isValid()
+            assert not tail.intersects(obstacle), f"tail overlaps {name}"
 
 
 def test_random_activities_never_repeat(show):
@@ -118,13 +126,61 @@ def test_stroll_speed_and_jump_match_the_gait(show):
     assert layer.property("foxY") == pytest.approx(150 - 77 * 0.8)
 
 
+def test_strolls_and_jump_stay_clear_of_the_headline_in_both_directions(show):
+    view, layer = show(0.1, 0.1, 0.9, 0.0, 0.1)
+    facings = set()
+    jumped = False
+    for _ in range(600):
+        advance(layer, 50)
+        assert_kitsune_is_clear(view, layer)
+        if layer.property("activity") == "stroll":
+            facings.add(layer.property("foxFacing"))
+        jumped = jumped or layer.property("foxPose") == "jump"
+        if facings == {1, -1} and jumped:
+            break
+    assert facings == {1, -1}
+    assert jumped
+
+
+def test_perch_chooses_random_free_places(show):
+    first_view, first = show(0.9, 0.1, 0.0, 0.0)
+    second_view, second = show(0.9, 0.1, 0.9, 0.0)
+    assert first.property("foxX") != second.property("foxX")
+    assert_kitsune_is_clear(first_view, first)
+    assert_kitsune_is_clear(second_view, second)
+
+
+def test_status_mark_counts_as_a_perch_obstacle(show):
+    view, layer = show(0.9, 0.1, 0.0, 0.0)
+    assert layer.property("perchCardName") == "builderCard"
+    mark = view.findChild(QObject, "statusMarkDot")
+    point = mark.mapToItem(layer, QPointF(0, 0))
+    mark_box = QRectF(point, QSizeF(mark.width(), mark.height()))
+    assert not layer.property("bodyBox").intersects(mark_box)
+    assert not layer.property("tailBox").intersects(mark_box)
+
+
+def test_without_motion_she_sits_still_in_a_free_place(show):
+    view, layer = show(0.1, 0.1)
+    layer.setProperty("motionEnabled", False)
+    QApplication.processEvents()
+    assert layer.property("activity") == "rest"
+    assert layer.property("foxPose") == "sit"
+    assert not layer.property("clockRunning")
+    assert layer.property("foxY") == pytest.approx(150 - 77 * 0.8)
+    assert_kitsune_is_clear(view, layer)
+    position = layer.property("foxX"), layer.property("foxY")
+    advance(layer, 500)
+    assert position == (layer.property("foxX"), layer.property("foxY"))
+
+
 @pytest.mark.parametrize("card_choice", [0.1, 0.9])
 def test_perch_body_and_hanging_tail_avoid_every_text_and_button(show, card_choice):
     view, layer = show(0.9, card_choice, 0.0)
     assert layer.property("activity") == "perch" and layer.property("perchRemaining") == 5000
     if card_choice > 0.5:
         assert layer.property("tailBox").left() > layer.property("foxX") + 38.4
-    assert_perch_is_clear(view, layer)
+    assert_kitsune_is_clear(view, layer)
 
 
 def test_perch_uses_the_other_card_or_strolls_when_neither_has_room(show):
@@ -139,7 +195,7 @@ def test_perch_uses_the_other_card_or_strolls_when_neither_has_room(show):
 
     block(view.findChild(QObject, "builderCard"))
     assert layer.property("perchCardName") == "reviewerCard"
-    assert_perch_is_clear(view, layer)
+    assert_kitsune_is_clear(view, layer)
     block(view.findChild(QObject, "reviewerCard"))
     assert layer.property("activity") == "stroll"
 
@@ -152,4 +208,4 @@ def test_resize_puts_a_perch_back_on_the_new_edge(show):
     builder.setProperty("width", 340)
     QApplication.processEvents()
     assert layer.property("foxY") == pytest.approx(220 - 77 * 0.8)
-    assert_perch_is_clear(view, layer)
+    assert_kitsune_is_clear(view, layer)
