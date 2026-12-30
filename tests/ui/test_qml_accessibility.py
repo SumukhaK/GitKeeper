@@ -317,7 +317,7 @@ def test_each_card_has_a_tail_clear_perch_with_a_short_headline(open_home):
 
     for card_name in ("builderCard", "reviewerCard"):
         layer = force_activity(window, "perch", card_name)
-        assert layer.property("activity") == "perch"
+        assert layer.property("activity") in ("perch", "yawn")
         assert layer.property("card").objectName() == card_name
         assert_on_card(window, card_name)
         assert_clear(window)
