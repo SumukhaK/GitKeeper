@@ -28,25 +28,32 @@ Flickable {{
     contentWidth: 900; contentHeight: 650; clip: true
     property var values: [0.1]; property int index: 0
     function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
+    component DipText: Text {{
+        id: dipText; property real kitsuneDip: 0
+        transform: Translate {{ y: dipText.kitsuneDip }}
+    }}
     Item {{
         id: fixture; width: 900; height: 650
-        Text {{ objectName: "headline"; x: 108; y: 80; width: 120; height: 28; text: "Idle" }}
+        DipText {{
+            id: headline; objectName: "headline"; x: 108; y: 80; width: 120; height: 28
+            text: "Idle"
+        }}
         Item {{ id: builder; objectName: "builderCard"; x: 40; y: 150; width: 380; height: 90
             Rectangle {{ objectName: "statusMarkDot"; x: 188; y: -42; width: 18; height: 18
                 color: "#E8894A" }}
-            Text {{ objectName: "builderText"; x: 40; y: 20; width: 180; text: "Builder" }}
+            DipText {{ objectName: "builderText"; x: 40; y: 20; width: 180; text: "Builder" }}
             Button {{ x: 280; y: 15; width: 80; height: 32; text: "Start" }} }}
         Item {{ id: reviewer; objectName: "reviewerCard"; x: 440; y: 150; width: 380; height: 90
-            Text {{ objectName: "reviewerText"; x: 40; y: 20; width: 180; text: "Reviewer" }}
+            DipText {{ objectName: "reviewerText"; x: 40; y: 20; width: 180; text: "Reviewer" }}
             Button {{ x: 280; y: 15; width: 80; height: 32; text: "Review" }} }}
         Item {{ id: activity; objectName: "activityPanel"; x: 40; y: 300; width: 780; height: 180
-            Text {{ x: 20; y: 20; width: 180; text: "Activity" }}
-            Text {{ id: bottomRow; objectName: "activityBottomRow"; visible: false
+            DipText {{ objectName: "activityText"; x: 20; y: 20; width: 180; text: "Activity" }}
+            DipText {{ id: bottomRow; objectName: "activityBottomRow"; visible: false
                 x: 311; y: 140; width: 250; height: 20; text: "A bottom activity row" }}
             Button {{ x: 660; y: 15; width: 80; height: 32; text: "Details" }} }}
         UI.KitsuneLayer {{
             objectName:"kitsuneLayer";anchors.fill:parent;builderCard:builder;reviewerCard:reviewer
-            activityPanel:activity;obstacleRoot:fixture;randomSource:scroller.nextRandom;clockEnabled:false
+            activityPanel:activity;headlineText:headline;obstacleRoot:fixture;randomSource:scroller.nextRandom;clockEnabled:false
         }}
     }}
 }}
@@ -140,7 +147,7 @@ def test_random_activities_never_repeat(show):
             activities.append(layer.property("activity"))
         if len(activities) == 3:
             break
-    assert activities == ["stroll", "perch", "nap"]
+    assert activities == ["stroll", "perch", "climb"]
 
 
 def test_automatic_choices_pick_the_butterfly_but_never_twice_in_a_row(show):
@@ -570,6 +577,114 @@ def test_home_ready_and_blocked_states_drive_the_sentinel(phase):
     assert layer.property("needsOwner") is False
     assert layer.property("activity") != "guard"
     engine.deleteLater()
+
+
+def prepare_climb(show, direction="down"):
+    view, layer = show(0.9, 0.1, 0.0, 0.0, 0.9)
+    panel = view.findChild(QObject, "activityPanel")
+    panel.setProperty("y", 270)
+    show_bottom_row(view, 311, 250)
+    builder = view.findChild(QObject, "builderCard")
+    view.findChild(QObject, "statusMarkDot").setProperty("visible", False)
+    view.findChild(QObject, "headline").setProperty("y", 20)
+    QApplication.processEvents()
+    if direction == "down":
+        layer.setProperty("activity", "perch")
+        layer.setProperty("card", builder)
+        layer.setProperty("foxX", 240)
+        layer.setProperty("foxY", 150 - 77 * 0.8)
+    else:
+        layer.setProperty("activity", "nap")
+        layer.setProperty("card", None)
+        layer.setProperty("foxX", 700)
+        layer.setProperty("foxY", 450 - 77 * 0.8)
+    call(layer, "startClimb")
+    assert layer.property("activity") == "climb"
+    return view, layer, None
+
+
+def step_data(layer):
+    value = layer.property("routeStep")
+    return value.toVariant() if hasattr(value, "toVariant") else value
+
+
+@pytest.mark.parametrize(("direction", "arc"), [("down", 9), ("up", 15)])
+def test_climb_hops_have_fixed_timing_arc_and_text_contact(show, direction, arc):
+    _, layer, _ = prepare_climb(show, direction)
+    step = step_data(layer)
+    assert step["kind"] == "step"
+    start_y = layer.property("foxY")
+    target_y = step["y"] - 77 * 0.8
+    fox = layer.findChild(QObject, "homeKitsune")
+    assert fox.property("effectivePose") == "trot"
+    assert fox.property("gait").toVariant()["phases"] == [0, 0.5, 0.5, 0]
+    assert all(
+        fox.findChild(QObject, f"kitsuneTail{index}").property("scale") == 1 for index in range(6)
+    )
+    advance(layer, 165, step=15)
+    progress = 165 / 440
+    expected_y = (
+        start_y + (target_y - start_y) * progress - arc * math.sin(math.pi * progress / 0.75)
+    )
+    assert layer.property("foxY") == pytest.approx(expected_y, abs=0.01)
+    advance(layer, 165, step=15)
+    assert layer.property("routeElapsed") == 330
+    assert layer.property("foxY") + 77 * 0.8 == pytest.approx(step["y"], abs=4)
+    advance(layer, 109, step=1)
+    assert layer.property("routeIndex") == 0
+    advance(layer, 1)
+    assert layer.property("routeIndex") == 1
+
+
+@pytest.mark.parametrize("change", ["hide", "scroll"])
+def test_disappearing_climb_line_starts_one_escape_jump(show, change):
+    view, layer, _ = prepare_climb(show)
+    line = view.findChild(QObject, step_data(layer)["lineId"])
+    if change == "hide":
+        line.setProperty("visible", False)
+    else:
+        view.setProperty("contentY", 100)
+    QApplication.processEvents()
+    assert layer.property("activity") == "climbEscape"
+    assert layer.property("foxPose") == "jump"
+    assert layer.property("escapeTarget") is not None
+    advance(layer, 2000, step=20)
+    assert layer.property("activity") not in ("climb", "climbEscape")
+    assert_kitsune_is_clear(view, layer)
+
+
+def test_landing_dips_only_its_text_drawing_and_rebounds(show):
+    view, layer, _ = prepare_climb(show)
+    line = view.findChild(QObject, step_data(layer)["lineId"])
+    neighbours = [view.findChild(QObject, name) for name in ("reviewerText", "activityText")]
+    geometry = [(item.x(), item.y(), item.width(), item.height()) for item in [line, *neighbours]]
+    advance(layer, 330, step=10)
+    assert line.property("kitsuneDip") == 0
+    advance(layer, 80, step=10)
+    assert line.property("kitsuneDip") == pytest.approx(3)
+    assert all(item.property("kitsuneDip") == 0 for item in neighbours)
+    assert [
+        (item.x(), item.y(), item.width(), item.height()) for item in [line, *neighbours]
+    ] == geometry
+    advance(layer, 620, step=20)
+    assert line.property("kitsuneDip") == pytest.approx(0)
+
+
+def test_climb_cooldown_has_an_exact_sixty_second_boundary(show):
+    _, layer, _ = prepare_climb(show)
+    first_start = layer.property("lastClimbAt")
+    call(layer, "startClimb")
+    assert layer.property("lastClimbAt") == first_start
+    layer.setProperty("activity", "perch")
+    layer.setProperty("card", layer.property("builderCard"))
+    layer.setProperty("perchRemaining", 1000000)
+    layer.setProperty("now", first_start + 59999)
+    call(layer, "startClimb")
+    assert layer.property("activity") == "perch"
+    layer.setProperty("now", first_start + 60000)
+    call(layer, "startClimb")
+    assert layer.property("activity") == "climb"
+    assert layer.property("lastClimbAt") == first_start + 60000
 
 
 @pytest.mark.parametrize("inactive", ["hidden", "minimised", "motion"])

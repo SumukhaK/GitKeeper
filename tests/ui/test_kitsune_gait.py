@@ -33,6 +33,13 @@ EXPECTED_GAITS = {
         "duty": 0.4,
         "phases": [0, 0.55, 0.12, 0.67],
     },
+    "trot": {
+        "duration": 0.44,
+        "stride": 20,
+        "lift": 9,
+        "duty": 0.62,
+        "phases": [0, 0.5, 0.5, 0],
+    },
 }
 
 
@@ -57,7 +64,7 @@ def paw(engine, phase, gait):
     )
 
 
-def test_the_two_gaits_are_data(engine):
+def test_the_gaits_are_data(engine):
     assert evaluate(engine, "gaits") == EXPECTED_GAITS
 
 

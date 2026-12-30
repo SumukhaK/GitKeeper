@@ -13,17 +13,18 @@ Item {
     property bool externalClock: false
     property bool puffing: true; property real puffProgress: 0.5; property real poseProgress: 0
     property real phase: 0
+    property real travelTilt: 0; property real headTilt: 0; property real tailRootAngle: 0
     property real eyelid: 1
     property real earAngle: 0
-    readonly property var poses: ["walk", "run", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep"]
+    readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep"]
     readonly property string effectivePose: poses.indexOf(pose) < 0 ? "sit" : pose
-    readonly property bool gaitPose: effectivePose === "walk" || effectivePose === "run"
+    readonly property bool gaitPose: effectivePose === "walk" || effectivePose === "run" || effectivePose === "trot"
     readonly property bool jumping: effectivePose === "jump"
     readonly property bool stretching: effectivePose === "stretch"
     readonly property bool crouching: effectivePose === "crouch"
     readonly property bool standing: gaitPose || jumping || stretching || crouching
     readonly property var gait: Gait.gaits[effectivePose] || Gait.gaits.walk
-    readonly property real crouch: effectivePose === "run" ? 4 : 0
+    readonly property real crouch: effectivePose === "run" ? 4 : effectivePose === "trot" ? 1 : 0
     readonly property real poseEarAngle: crouching ? 12 : effectivePose === "yawn" ? -8
         : stretching && poseProgress < 0.5 ? -12 : 0
     readonly property bool animating: motionEnabled && active && visible
@@ -189,7 +190,8 @@ Item {
     SequentialAnimation on earAngle {
         id: earFlick
         objectName: "kitsuneEarFlick"
-        running: root.animating && !root.crouching && !root.stretching && root.effectivePose !== "yawn"
+        running: root.animating && !root.crouching && !root.stretching
+            && root.effectivePose !== "yawn" && root.effectivePose !== "trot"
         loops: Animation.Infinite
         PauseAnimation { duration: 5500 }
         NumberAnimation { to: -16; duration: 120 }
@@ -204,8 +206,11 @@ Item {
         Item {
             visible: root.standing || root.effectivePose === "sit"
             y: root.crouch + (root.jumping ? -3 : root.stretching ? -7 : 0)
-            transform: Rotation { origin.x: root.crouching ? 27 : 0; origin.y: root.crouching ? 55 : 0
-                angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : 0 }
+            transform: Rotation {
+                origin.x: root.crouching || root.effectivePose === "trot" ? 27 : 0
+                origin.y: root.crouching || root.effectivePose === "trot" ? 55 : 0
+                angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : root.travelTilt
+            }
             Leg {
                 objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
                 fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 48 : root.crouching ? 39 : 4; fixedKnee: root.jumping ? -18 : root.crouching ? -24 : -10; fixedPaw: root.jumping ? 10 : root.crouching ? 8 : 0
@@ -216,7 +221,7 @@ Item {
             }
             Item {
                 x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
-                rotation: root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9
+                rotation: (root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9) + root.tailRootAngle
                 TailPart {
                     objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
                     TailPart {
@@ -239,7 +244,8 @@ Item {
             Head {
                 visible: root.standing; x: 55; y: 42
                 sleeping: root.stretching && root.poseProgress < 0.5
-                transform: Rotation { origin.x: 0; origin.y: 0; angle: root.jumping ? 9 : root.stretching ? -16 : root.crouching ? 12 : 0 }
+                transform: Rotation { origin.x: 0; origin.y: 0
+                    angle: (root.jumping ? 9 : root.stretching ? -16 : root.crouching ? 12 : 0) + root.headTilt }
             }
             Leg {
                 objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
