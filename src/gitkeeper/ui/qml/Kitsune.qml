@@ -22,7 +22,7 @@ Item {
     readonly property bool crouching: effectivePose === "crouch"
     readonly property bool standing: gaitPose || jumping || stretching || crouching
     readonly property var gait: Gait.gaits[effectivePose] || Gait.gaits.walk
-    readonly property real crouch: crouching ? 7 : effectivePose === "run" ? 4 : 0
+    readonly property real crouch: effectivePose === "run" ? 4 : 0
     readonly property real poseEarAngle: crouching ? 12 : effectivePose === "yawn" ? -8
         : stretching && poseProgress < 0.5 ? -12 : 0
     readonly property bool animating: motionEnabled && active && visible
@@ -201,16 +201,16 @@ Item {
         Oval { visible: root.effectivePose !== "perch" && root.effectivePose !== "yawn"; cx: 46; cy: 79.5; rx: 32; ry: 2.2; ink: "#241A14" }
         Item {
             visible: root.standing || root.effectivePose === "sit"
-            y: root.crouch + (root.jumping ? -3 : root.stretching ? 3 : 0)
+            y: root.crouch + (root.jumping ? -3 : root.stretching ? -7 : 0)
             transform: Rotation { origin.x: root.crouching ? 27 : 0; origin.y: root.crouching ? 55 : 0
                 angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : 0 }
             Leg {
                 objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
-                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 48 : root.crouching ? 38 : 4; fixedKnee: root.jumping ? -18 : root.crouching ? -24 : -10; fixedPaw: root.jumping ? 10 : root.crouching ? 8 : 0
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 48 : root.crouching ? 39 : 4; fixedKnee: root.jumping ? -18 : root.crouching ? -24 : -10; fixedPaw: root.jumping ? 10 : root.crouching ? 8 : 0
             }
             Leg {
                 objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238"
-                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -52 : root.crouching ? -42 : -58; fixedKnee: root.jumping ? 22 : root.crouching ? 26 : 12; fixedPaw: root.jumping ? 20 : root.crouching ? 12 : 44
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -52 : root.crouching ? -61 : -58; fixedKnee: root.jumping ? 22 : root.crouching ? 21 : 12; fixedPaw: root.jumping ? 20 : root.crouching ? 12 : 44
             }
             Item {
                 x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
@@ -241,11 +241,11 @@ Item {
             }
             Leg {
                 objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
-                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 58 : root.crouching ? 18 : 12; fixedKnee: root.jumping ? -22 : root.crouching ? -18 : -14; fixedPaw: root.jumping ? 10 : root.crouching ? -4 : -6
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 58 : root.crouching ? 38 : 12; fixedKnee: root.jumping ? -22 : root.crouching ? -24 : -14; fixedPaw: root.jumping ? 10 : root.crouching ? -4 : -6
             }
             Leg {
                 objectName: "kitsuneLeg1"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[1]; bend: -1
-                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -64 : root.crouching ? -48 : -66; fixedKnee: root.jumping ? 20 : root.crouching ? 28 : 14; fixedPaw: root.jumping ? 20 : root.crouching ? 18 : 50
+                fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -64 : root.crouching ? -63 : -66; fixedKnee: root.jumping ? 20 : root.crouching ? 23 : 14; fixedPaw: root.jumping ? 20 : root.crouching ? 18 : 50
             }
         }
         Item {

@@ -96,6 +96,17 @@ def test_every_hip_starts_inside_the_drawn_body(show, pose):
         )
 
 
+@pytest.mark.parametrize("pose", ["stretch", "crouch"])
+def test_fixed_pose_paws_stand_on_the_ground(show, pose):
+    _, root = show(pose, motionEnabled=False)
+    for index in range(4):
+        leg = part(root, f"kitsuneLeg{index}")
+        shin = next(item for item in leg.childItems() if item.property("y") == 12)
+        paw = next(item for item in shin.childItems() if item.property("y") == 12.5)
+        lowest = paw.mapToItem(root, QPointF(1.4, 2.4)).y()
+        assert 76 <= lowest <= 80, f"{pose} leg {index} paw ends at y={lowest:.3f}"
+
+
 def test_an_unknown_pose_draws_sit(show):
     unknown, _ = show("dance", motionEnabled=False)
     sitting, _ = show("sit", motionEnabled=False)

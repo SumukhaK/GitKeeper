@@ -36,6 +36,8 @@ Flickable {{
             Button {{ x: 280; y: 15; width: 80; height: 32; text: "Review" }} }}
         Item {{ id: activity; objectName: "activityPanel"; x: 40; y: 300; width: 780; height: 180
             Text {{ x: 20; y: 20; width: 180; text: "Activity" }}
+            Text {{ id: bottomRow; objectName: "activityBottomRow"; visible: false
+                x: 311; y: 140; width: 250; height: 20; text: "A bottom activity row" }}
             Button {{ x: 660; y: 15; width: 80; height: 32; text: "Details" }} }}
         UI.KitsuneLayer {{
             objectName:"kitsuneLayer";anchors.fill:parent;builderCard:builder;reviewerCard:reviewer
@@ -90,6 +92,10 @@ def call(layer, method):
 def assert_kitsune_is_clear(view, layer):
     body, tail = layer.property("bodyBox"), layer.property("tailBox")
     assert body.isValid()
+    butterfly = layer.findChild(QObject, "kitsuneButterfly")
+    boxes = [("body", body)]
+    if layer.property("butterflyVisible"):
+        boxes.append(("butterfly", butterfly.mapRectToItem(layer, butterfly.boundingRect())))
     for child in view.findChildren(QObject):
         name = child.objectName()
         is_mark = name.endswith(("Dot", "Ring"))
@@ -102,10 +108,20 @@ def assert_kitsune_is_clear(view, layer):
         if child.property("text") and child.property("contentWidth") is not None:
             width = min(width, child.property("contentWidth"))
         obstacle = QRectF(point, QSizeF(width, child.height()))
-        assert not body.intersects(obstacle), f"body overlaps {name}"
+        for actor, box in boxes:
+            assert not box.intersects(obstacle), f"{actor} overlaps {name}"
         if layer.property("activity") in ("perch", "yawn", "nap"):
             assert tail.isValid()
             assert not tail.intersects(obstacle), f"tail overlaps {name}"
+
+
+def show_bottom_row(view, x, width):
+    row = view.findChild(QObject, "activityBottomRow")
+    row.setProperty("x", x)
+    row.setProperty("width", width)
+    row.setProperty("text", "Activity row " * 20)
+    row.setProperty("visible", True)
+    QApplication.processEvents()
 
 
 def test_random_activities_never_repeat(show):
@@ -120,11 +136,17 @@ def test_random_activities_never_repeat(show):
     assert activities == ["stroll", "perch", "nap"]
 
 
-def test_automatic_choices_never_pick_the_butterfly(show):
+def test_automatic_choices_pick_the_butterfly_but_never_twice_in_a_row(show):
     _, layer = show(*[value / 1000 for value in range(1000)])
+    activities = []
     for _ in range(1000):
+        previous = layer.property("lastActivity")
         call(layer, "chooseActivity")
-        assert layer.property("activity") != "butterfly"
+        activity = layer.property("activity")
+        if previous == "butterfly":
+            assert activity != "butterfly"
+        activities.append(activity)
+    assert "butterfly" in activities
 
 
 def test_stroll_speed_matches_the_gait_and_she_turns_at_the_edge(show):
@@ -236,8 +258,10 @@ def test_yawn_is_perched_and_emits_one_puff_at_the_random_boundary(show):
     assert boundary.property("activity") == "stroll"
 
 
-def test_butterfly_chase_has_two_missed_pounces_then_ends(show):
-    view, layer = show(0.1, 0.1)
+@pytest.mark.parametrize(("direction", "row_x"), [(0.1, 311), (0.9, 219)])
+def test_butterfly_chase_has_two_missed_pounces_then_ends(show, direction, row_x):
+    view, layer = show(direction, direction)
+    show_bottom_row(view, row_x, 250)
     call(layer, "startButterfly")
     panel = view.findChild(QObject, "activityPanel")
     bottom = panel.mapToItem(layer, QPointF(0, panel.height())).y()
@@ -245,21 +269,49 @@ def test_butterfly_chase_has_two_missed_pounces_then_ends(show):
     assert layer.property("foxY") == pytest.approx(floor)
     assert layer.property("foxPose") == "crouch"
     seen = set()
+    previous_butterfly_x = layer.property("butterflyX")
     for _ in range(400):
         activity = layer.property("activity")
         if activity not in ("butterfly", "crouch", "pounce"):
             break
         seen.add(activity)
         assert layer.property("butterflyVisible") is True
+        butterfly_x = layer.property("butterflyX")
+        assert abs(butterfly_x - previous_butterfly_x) <= 42 * 50 / 1000 + 1e-9
+        previous_butterfly_x = butterfly_x
         direction = layer.property("foxFacing")
         assert (layer.property("butterflyX") - layer.property("foxX")) * direction > 0
         assert layer.property("foxY") <= floor + 0.001
-        if activity == "crouch":
-            assert_kitsune_is_clear(view, layer)
+        assert_kitsune_is_clear(view, layer)
         advance(layer, 50)
     assert {"butterfly", "crouch", "pounce"} <= seen
     assert layer.property("pounceCount") == 2
     assert layer.property("butterflyVisible") is False
+
+
+@pytest.mark.parametrize(("row_x", "chases"), [(305, False), (306, True)])
+def test_butterfly_requires_room_for_the_whole_chase(show, row_x, chases):
+    view, layer = show(0.1, 0.1)
+    show_bottom_row(view, row_x, 300)
+    call(layer, "startButterfly")
+    assert (layer.property("activity") == "butterfly") is chases
+    assert layer.property("butterflyVisible") is chases
+    assert_kitsune_is_clear(view, layer)
+
+
+def test_butterfly_has_four_flapping_wings_and_a_slim_body(show):
+    _, layer = show(0.1, 0.1)
+    call(layer, "startButterfly")
+    butterfly = layer.findChild(QObject, "kitsuneButterfly")
+    wings = [butterfly.findChild(QObject, f"butterflyWing{index}") for index in range(4)]
+    body = butterfly.findChild(QObject, "butterflyBody")
+    assert (butterfly.width(), butterfly.height()) == (22, 18)
+    assert all(wing is not None and wing.isVisible() for wing in wings)
+    assert body is not None and body.width() < body.height()
+    closed = [wing.property("scale") for wing in wings]
+    advance(layer, 225)
+    opened = [wing.property("scale") for wing in wings]
+    assert all(later > earlier for earlier, later in zip(closed, opened, strict=True))
 
 
 def test_nap_bounds_and_exactly_one_stretch(show):
@@ -285,6 +337,16 @@ def test_nap_bounds_and_exactly_one_stretch(show):
     _, longest = show(0.1, 0.99999)
     call(longest, "startNap")
     assert longest.property("activityRemaining") == 60000
+
+
+def test_stretch_without_a_wide_free_span_chooses_another_activity(show):
+    view, layer = show(0.1, 0.0)
+    show_bottom_row(view, 100, 580)
+    call(layer, "startNap")
+    assert layer.property("activity") == "nap"
+    advance(layer, 20000)
+    assert layer.property("activity") != "stretch"
+    assert_kitsune_is_clear(view, layer)
 
 
 def test_crouch_pounce_and_stretch_keep_the_full_tail(show):

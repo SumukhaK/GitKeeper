@@ -15,11 +15,12 @@ Item {
     property string activity: ""
     property var card: null
     property var strollSpan: null
+    property var chaseSpan: null
     property int perchRemaining: 0
     property int activityRemaining: 0; property int pounceCount: 0
     property int activitySide: 1; property int puffCount: 0
     property string lastActivity: ""; property string butterflyStage: ""
-    property real butterflyX: 0; property real butterflyY: 0
+    property real butterflyX: 0; property real butterflyY: 0; property real butterflyExitX: 0
     property real pounceStartX: 0; property real pounceStartY: 0
     property real foxX: 0
     property real foxY: 0
@@ -55,6 +56,7 @@ Item {
     function cardTop(card) { return card.mapToItem(root, 0, 0).y }
     function cardRight(card) { return cardLeft(card) + card.width }
     function panelLeft() { return activityPanel.mapToItem(root, 0, 0).x }
+    function panelTop() { return activityPanel.mapToItem(root, 0, 0).y }
     function panelBottom() { return activityPanel.mapToItem(root, 0, activityPanel.height).y }
     function panelSpans(napping) {
         if (!activityPanel) return []; var offset = napping ? 0 : -bodyInset, width = napping ? 96 * foxScale : bodyWidth
@@ -166,19 +168,43 @@ Item {
         lastActivity = "stroll"
         return true
     }
+    function butterflyPlace(startX, span) {
+        var exitX = Math.max(span.start - bodyInset,
+            Math.min(span.end - bodyInset + bodyWidth - 22, startX + foxFacing * 211))
+        var firstX = startX + foxFacing * 90
+        var left = Math.min(firstX, exitX), width = Math.abs(exitX - firstX) + 22, blocks = obstacles()
+        for (var y = panelBottom() - footOffset - 20; y >= panelTop() + 4; --y) {
+            var clear = true
+            for (var block of blocks) {
+                var flight = verticalOverlap(y, 18, block) && left < block.x + block.width && left + width > block.x
+                var exit = verticalOverlap(y - 80, 98, block) && exitX < block.x + block.width && exitX + 22 > block.x
+                if (flight || exit) { clear = false; break }
+            }
+            if (clear) return { y: y, exitX: exitX }
+        }
+        return null
+    }
     function startButterfly() {
-        var spans = panelSpans(false); if (!spans.length) return false
+        var spans = panelSpans(false).filter(span => span.end - span.start >= 170); if (!spans.length) return false
         activitySide = randomSource() < 0.5 ? 1 : -1; foxFacing = activitySide
-        foxX = activitySide > 0 ? spans[0].start : spans[spans.length - 1].end; foxY = panelBottom() - footOffset
-        card = null; butterflyY = panelBottom() - 110
-        butterflyX = Math.max(panelLeft() + 12, Math.min(panelLeft() + activityPanel.width - 12, foxX + foxFacing * 110))
-        butterflyStage = "enter"; activity = "butterfly"; activityRemaining = 900; pounceCount = 0
-        lastActivity = "butterfly"; return true
+        var ordered = activitySide > 0 ? spans : spans.slice().reverse()
+        for (var span of ordered) {
+            var startX = activitySide > 0 ? span.start : span.end, place = butterflyPlace(startX, span)
+            if (place === null) continue
+            chaseSpan = span; foxX = startX; foxY = panelBottom() - footOffset; card = null
+            butterflyX = foxX + foxFacing * 90; butterflyY = place.y; butterflyExitX = place.exitX
+            butterflyStage = "enter"; activity = "butterfly"; activityRemaining = 900; pounceCount = 0
+            lastActivity = "butterfly"; return true
+        }
+        return false
     }
     function startChase() {
         butterflyStage = "chase"; activity = "butterfly"; var distance = (butterflyX - foxX) * foxFacing
-        activityRemaining = Math.max(120, Math.floor((distance - 65) / (runSpeed - 42) * 1000)) }
-    function moveButterfly(milliseconds) { butterflyX = Math.max(panelLeft() + 12, Math.min(panelLeft() + activityPanel.width - 12, butterflyX + foxFacing * 42 * milliseconds / 1000)) }
+        activityRemaining = Math.max(80, Math.floor((distance - 55) / (runSpeed - 42) * 1000)) }
+    function moveButterfly(milliseconds) {
+        var left = chaseSpan.start - bodyInset, right = chaseSpan.end - bodyInset + bodyWidth - 22
+        butterflyX = Math.max(left, Math.min(right, butterflyX + foxFacing * 42 * milliseconds / 1000))
+    }
     function startNap() {
         var spans = panelSpans(true); if (!spans.length) return false
         activitySide = randomSource() < 0.5 ? -1 : 1; var span = activitySide < 0 ? spans[0] : spans[spans.length - 1]
@@ -188,14 +214,15 @@ Item {
     }
     function startStretch() {
         if (activity !== "nap") return false; var spans = panelSpans(false)
+        if (!spans.length) { chooseActivity(); return false }
         var span = activitySide < 0 ? spans[0] : spans[spans.length - 1]
-        if (span) { foxX = activitySide < 0 ? span.start : span.end; foxY = panelBottom() - footOffset }
+        foxX = activitySide < 0 ? span.start : span.end; foxY = panelBottom() - footOffset
         activity = "stretch"; activityRemaining = 1400; return true
     }
     function chooseActivity() {
         if (!canAnimate) return rest()
         if (activity === "") return randomSource() < 0.5 ? startStroll() : startPerch()
-        var choices = ["stroll", "perch", "nap"].filter(name => name !== lastActivity)
+        var choices = ["stroll", "perch", "butterfly", "nap"].filter(name => name !== lastActivity)
         var first = Math.floor(randomSource() * choices.length);
         for (var i = 0; i < choices.length; ++i) {
             var next = choices[(first + i) % choices.length]
@@ -223,25 +250,30 @@ Item {
             return
         }
         if (activity === "crouch") {
-            moveButterfly(milliseconds); activityRemaining -= milliseconds
+            moveButterfly(Math.min(milliseconds, activityRemaining)); activityRemaining -= milliseconds
             if (activityRemaining <= 0) { activity = "pounce"; activityRemaining = 460; pounceStartX = foxX; pounceStartY = foxY }
             return
         }
         if (activity === "pounce") {
-            moveButterfly(milliseconds); var elapsed = 460 - activityRemaining, flight = Math.min(1, elapsed / 300)
-            foxX = pounceStartX + foxFacing * 34 * flight; foxY = pounceStartY - 24 * Math.sin(flight * Math.PI)
+            moveButterfly(Math.min(milliseconds, activityRemaining))
+            var elapsed = 460 - activityRemaining, flight = Math.min(1, elapsed / 300)
+            foxX = pounceStartX + foxFacing * 26 * flight; foxY = pounceStartY - 24 * Math.sin(flight * Math.PI)
             activityRemaining -= milliseconds
             if (activityRemaining <= 0) {
                 foxY = pounceStartY; pounceCount++
                 if (pounceCount < 2) startChase()
-                else { butterflyStage = "exit"; activity = "butterfly"; activityRemaining = 700 }
+                else {
+                    butterflyStage = "exit"; activity = "butterfly"; activityRemaining = 700; butterflyX = butterflyExitX
+                }
             }
             return
         }
         if (activity === "butterfly") {
-            var step = Math.min(milliseconds, activityRemaining); moveButterfly(step)
-            if (butterflyStage === "exit") butterflyY -= 80 * step / 700
-            else if (butterflyStage === "chase") foxX += foxFacing * runSpeed * step / 1000
+            var step = Math.min(milliseconds, activityRemaining)
+            if (butterflyStage !== "exit") {
+                moveButterfly(step)
+                if (butterflyStage === "chase") foxX += foxFacing * runSpeed * step / 1000
+            } else butterflyY -= 80 * step / 700
             activityRemaining -= milliseconds
             if (activityRemaining > 0) return
             if (butterflyStage === "exit") chooseActivity()
@@ -265,9 +297,12 @@ Item {
         if (activity === "stroll") return startStroll(card)
         if (activity === "yawn") activity = "perch"
         if (activity === "perch" && card) { if (!startPerch(card)) startStroll() }
-        if (["butterfly", "crouch", "pounce"].includes(activity)) startButterfly()
+        if (["butterfly", "crouch", "pounce"].includes(activity) && !startButterfly()) chooseActivity()
         if (activity === "nap") startNap()
-        if (activity === "stretch") { var remaining = activityRemaining; if (startNap()) { activity = "stretch"; activityRemaining = remaining } }
+        if (activity === "stretch") {
+            var remaining = activityRemaining; activity = "nap"
+            if (startStretch()) activityRemaining = remaining
+        }
     }
     function scheduleSnap() { if (activity !== "") Qt.callLater(snapToEdge) }
     function watch(card) {
