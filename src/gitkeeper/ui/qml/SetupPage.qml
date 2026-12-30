@@ -14,6 +14,8 @@ Rectangle {
     MouseArea { anchors.fill: parent }
 
     component Field: TextField {
+        required property string label  // The text above it, as the name for screen readers.
+        Accessible.name: label
         Layout.fillWidth: true
         color: theme.text; placeholderTextColor: theme.dim; font.pixelSize: 12
         background: Rectangle { radius: theme.radiusSmall; color: theme.inset; border.width: 1
@@ -32,7 +34,7 @@ Rectangle {
         Label { objectName: "setupOwnerLabel"; text: t["setup.owner"]; color: theme.muted
             font.pixelSize: 11 }
         Field {
-            objectName: "setupOwnerInput"; placeholderText: "SumukhaK"
+            objectName: "setupOwnerInput"; label: t["setup.owner"]; placeholderText: "SumukhaK"
             onTextChanged: root.setupViewModel.setField("owner", text)
         }
         Label { objectName: "setupOwnerHint"; text: t["settings.ownerHint"]; wrapMode: Text.Wrap
@@ -40,14 +42,15 @@ Rectangle {
         Label { objectName: "setupRepositoryLabel"; text: t["setup.repository"]; color: theme.muted
             font.pixelSize: 11 }
         Field {
-            objectName: "setupRepositoryInput"
+            objectName: "setupRepositoryInput"; label: t["setup.repository"]
             placeholderText: t["settings.repositoryPlaceholder"]
             onTextChanged: root.setupViewModel.setField("repository", text)
         }
         Label { objectName: "setupChecksLabel"; text: t["setup.checks"]; wrapMode: Text.Wrap
             Layout.fillWidth: true; color: theme.muted; font.pixelSize: 11 }
         Field {
-            objectName: "setupChecksInput"; placeholderText: t["settings.checksPlaceholder"]
+            objectName: "setupChecksInput"; label: t["setup.checks"]
+            placeholderText: t["settings.checksPlaceholder"]
             enabled: !setupNoChecks.checked
             onTextChanged: root.setupViewModel.setField("checks", text)
         }
@@ -60,7 +63,7 @@ Rectangle {
         }
         GkButton {
             objectName: "setupSave"; text: t["setup.save"]; tone: "primary"; compact: true
-            property string accessibleLabel: t["setup.saveAccessible"]
+            property string accessibleLabel: text + ": " + t["setup.saveAccessible"]
             Accessible.name: accessibleLabel
             onClicked: root.setupViewModel.save()
         }
