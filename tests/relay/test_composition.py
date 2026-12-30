@@ -1223,8 +1223,12 @@ def test_a_broken_config_is_explained_and_left_unchanged(monkeypatch, tmp_path):
     import gitkeeper.__main__ as entrypoint
 
     path = tmp_path / "config.toml"
-    path.write_text('owner = "SumukhaK\nrepositories = ["SumukhaK/Setu-mobile"]\n', encoding="utf-8")
+    path.write_text(
+        'owner = "SumukhaK\nrepositories = ["SumukhaK/Setu-mobile"]\n', encoding="utf-8"
+    )
     before = path.read_bytes()
+    monkeypatch.setattr(entrypoint, "config_path", lambda: path)
+    monkeypatch.setattr(entrypoint, "store_path", lambda: tmp_path / "relay.sqlite3")
     told = []
     monkeypatch.setattr(entrypoint, "tell_no_answer", told.append)
     monkeypatch.setattr(ui_app, "main", Mock())
