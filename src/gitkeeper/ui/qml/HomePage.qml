@@ -70,6 +70,37 @@ Flickable {
                 objectName: "homeStatusStage"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 84
+                readonly property bool canAnimate: root.motionEnabled && root.active
+                    && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
+                readonly property string pose: canAnimate
+                    ? (root.homeViewModel ? root.homeViewModel.mascotPose : "sleep") : "sit"
+                readonly property bool roaming: canAnimate && pose === "walk"
+                readonly property real foxMin: Math.min(40, Math.max(0, width - homeFox.width))
+                readonly property real foxMax: Math.max(foxMin, width - homeFox.width - 44)
+                property bool moving: false
+
+                onRoamingChanged: {
+                    moving = roaming
+                    if (!roaming) {
+                        roam.stop()
+                        homeFox.x = foxMin
+                        homeFox.facing = 1
+                    }
+                }
+                onWidthChanged: homeFox.x = Math.max(foxMin, Math.min(homeFox.x, foxMax))
+
+                Kitsune {
+                    id: homeFox
+                    objectName: "homeKitsune"
+                    width: 96; height: 86
+                    x: statusStage.foxMin; y: 0
+                    z: 1
+                    pose: statusStage.pose
+                    moving: statusStage.moving
+                    motionEnabled: root.motionEnabled
+                    active: root.active
+                }
+
                 Rectangle {
                     objectName: "homeStatusPlate"
                     z: 0
@@ -104,6 +135,58 @@ Flickable {
                         elide: Text.ElideRight
                         text: root.homeViewModel ? root.homeViewModel.headline : "Idle"
                     }
+                }
+
+                SequentialAnimation {
+                    id: roam
+                    objectName: "homeKitsuneRoam"
+                    running: statusStage.roaming
+                    loops: Animation.Infinite
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
+                    PropertyAction { target: homeFox; property: "facing"; value: 1 }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        from: statusStage.foxMin
+                        to: statusStage.foxMin + (statusStage.foxMax - statusStage.foxMin) * 0.34
+                        duration: 2400; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PauseAnimation { duration: 600 }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        to: statusStage.foxMin + (statusStage.foxMax - statusStage.foxMin) * 0.68
+                        duration: 2000; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PauseAnimation { duration: 600 }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        to: statusStage.foxMax
+                        duration: 1400; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PropertyAction { target: homeFox; property: "facing"; value: -1 }
+                    PauseAnimation { duration: 900 }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        from: statusStage.foxMax
+                        to: statusStage.foxMin + (statusStage.foxMax - statusStage.foxMin) * 0.4
+                        duration: 2600; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PauseAnimation { duration: 500 }
+                    PropertyAction { target: statusStage; property: "moving"; value: true }
+                    NumberAnimation {
+                        target: homeFox; property: "x"
+                        to: statusStage.foxMin
+                        duration: 2600; easing.type: Easing.InOutSine
+                    }
+                    PropertyAction { target: statusStage; property: "moving"; value: false }
+                    PropertyAction { target: homeFox; property: "facing"; value: 1 }
+                    PauseAnimation { duration: 1200 }
                 }
             }
             GkButton {
@@ -205,9 +288,5 @@ Flickable {
                 Layout.preferredWidth: 2
             }
         }
-    }
-
-    KitsuneLayer { objectName: "kitsuneLayer"; x: page.x; y: page.y; width: page.width; height: page.height; z: 5
-        builderCard: builder; reviewerCard: reviewer; homeAnchor: statusStage; obstacleRoot: page; active: root.active; motionEnabled: root.motionEnabled
     }
 }
