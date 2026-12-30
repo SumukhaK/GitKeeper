@@ -1719,9 +1719,9 @@ def test_the_open_merge_dialog_shows_the_answer_when_it_arrives():
     go = find_control(window, "reviewMergeConfirm56Button").property
     assert (merge_dialog_texts(window)["Ci"], go("enabled")) == ("Checking…", False)
     answer.set()
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and merge_dialog_texts(window)["Ci"] == "Checking…":
-        QTest.qWait(10)
+    reviews._facts_thread.join(5)
+    QCoreApplication.sendPostedEvents(None, QEvent.MetaCall)
+    assert find_control(window, "reviewMergeDialog").property("opened") is False
     assert (merge_dialog_texts(window)["Ci"], go("enabled")) == ("2 of 2 checks passed", True)
     click(window, "reviewMergeCancel56Button")
 

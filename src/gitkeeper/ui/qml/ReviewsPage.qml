@@ -464,7 +464,7 @@ Item {
         motionEnabled: root.motionEnabled
         seal: "合"
         function refresh() {
-            if (!opened || !item) return
+            if (!item) return
             var known = item.merge
             title = (known.base ? t["merge.title"].replace("{base}", known.base) : t["merge.titleOnly"])
                 .replace("{n}", item.pr_number)
