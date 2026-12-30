@@ -184,9 +184,7 @@ Item {
         for (var routeRoot of [headlineText, builderCard, reviewerCard, activityPanel, usageCard]) if (routeRoot) visit(routeRoot)
         return found
     }
-    function lineById(lineId) {
-        return routeLines.find(line => line.id === lineId)
-    }
+    function lineById(lineId) { return routeLines.find(line => line.id === lineId) }
     function lineChanged(line) {
         if (!line || !line.item || !visibleLine(line.item)) return true
         var point = line.item.mapToItem(root, 0, 0)
@@ -213,8 +211,7 @@ Item {
     function nearestSafeEdge() {
         var best = null
         function consider(x, y, targetCard) {
-            if (x === null) return
-            var distance = Math.hypot(x - foxX, y - foxY); if (!best || distance < best.distance) best = { x: x, y: y, card: targetCard, distance: distance }
+            var distance = Math.hypot(x - foxX, y - foxY); if (x !== null && (!best || distance < best.distance)) best = { x: x, y: y, card: targetCard, distance: distance }
         }
         for (var targetCard of [builderCard, reviewerCard]) {
             var x = nearestPerch(targetCard); consider(x === null ? nearestRunX(targetCard, foxX) : x, cardTop(targetCard) - footOffset, targetCard)
@@ -223,7 +220,6 @@ Item {
         return best
     }
     function startClimbEscape() {
-        if (activity === "climbEscape") return
         var target = nearestSafeEdge(); resetClimb(); clearDips()
         if (!target) { rest(); return }
         escapeTarget = target; card = null; beginUrgentSegment("climbEscape", "escape", target.x, target.y)
@@ -252,28 +248,26 @@ Item {
         if (routeIndex >= climbSteps.length) { resetClimb(); activity = ""; card = null; chooseActivity(); return }
         routeStep = climbSteps[routeIndex]; routeStep.contacted = false
         foxFacing = routeStep.x === foxX ? foxFacing : routeStep.x > foxX ? 1 : -1
-        var distance = Math.hypot(routeStep.x - foxX, routeStep.y - footOffset - foxY)
-        routeStep.duration = routeStep.kind === "step" ? 440 : Math.ceil(330 * Math.sqrt(Math.max(1, distance / 100))) // like a fall
+        routeStep.duration = routeStep.kind === "step" ? 440 : 360
         routeElapsed = 0; climbStart = { x: foxX, y: foxY }
-        if (routeStep.kind === "step" && !stepIsSafe(routeStep)) startClimbEscape()
+        if (routeStep.lineId && !stepIsSafe(routeStep)) startClimbEscape()
         else updateClimbPose()
     }
     function startClimb() {
         if (!canAnimate || needsOwner || activity === "climb" || activity === "climbEscape" || now - lastClimbAt < 60000) return false
         var from, goal, chosen = card
         if (chosen === builderCard || chosen === reviewerCard) {
-            from = { x: foxX, y: cardTop(chosen) }; var span = nearestSpan(panelSpans(false), foxX)
-            if (!span) return false
+            from = { x: foxX, y: cardTop(chosen) }; var span = nearestSpan(panelSpans(false), foxX); if (!span) return false
             goal = { x: Math.max(span.start, Math.min(span.end, foxX)), y: panelBottom() }
         } else {
             if (activity === "rest" || !activityPanel) return false
-            from = { x: foxX, y: panelBottom() }
-            chosen = randomSource() < 0.5 ? builderCard : reviewerCard; var x = nearestPerch(chosen)
-            if (x === null) { chosen = chosen === builderCard ? reviewerCard : builderCard; x = nearestPerch(chosen) }
-            if (x === null) return false
+            from = { x: foxX, y: panelBottom() }; chosen = randomSource() < 0.5 ? builderCard : reviewerCard; var x = nearestPerch(chosen)
+            if (x === null) { chosen = chosen === builderCard ? reviewerCard : builderCard; x = nearestPerch(chosen); if (x === null) return false }
             goal = { x: x, y: cardTop(chosen) }
         }
-        var lines = snapshotLines(), steps = Route.route(from, goal, lines, randomSource, footOffset); if (!steps.some(step => step.kind === "step")) return false
+        var lines = snapshotLines(), steps = Route.route(from, goal, lines, randomSource, { body: footOffset,
+            left: 17 * foxScale, right: 79 * foxScale, least: bodyInset, most: width - bodyWidth + bodyInset, leap: 400 })
+        if (!steps.some(step => step.kind === "step")) return false
         resetClimb(); lastClimbAt = now; lastActivity = "climb"; routeLines = lines; climbSteps = steps
         climbDirection = goal.y < from.y ? -1 : 1; foxX = from.x; foxY = from.y - footOffset
         card = null; activity = "climb"; beginClimbStep(); return true
@@ -281,10 +275,10 @@ Item {
     function advanceClimb(milliseconds) {
         var left = milliseconds
         while (left > 0 && activity === "climb") {
-            if (routeStep.kind === "step" && lineChanged(lineById(routeStep.lineId))) { startClimbEscape(); return }
+            if (routeStep.lineId && lineChanged(lineById(routeStep.lineId))) { startClimbEscape(); return }
             var step = Math.min(left, routeStep.duration - routeElapsed); routeElapsed += step
             var position = climbPosition(routeStep, routeElapsed / routeStep.duration); foxX = position.x; foxY = position.y
-            if (routeStep.kind === "step" && routeElapsed >= 330 && !routeStep.contacted) { routeStep.contacted = true; dipLine(routeStep.lineId) }
+            if (routeStep.lineId && routeElapsed >= (routeStep.kind === "step" ? 330 : 360) && !routeStep.contacted) { routeStep.contacted = true; dipLine(routeStep.lineId) }
             updateClimbPose(); left -= step; if (routeElapsed < routeStep.duration) break
             foxX = routeStep.x; foxY = routeStep.y - footOffset; ++routeIndex; beginClimbStep()
         }
@@ -297,7 +291,7 @@ Item {
         activity = kind; urgentStage = stage
         urgentStart = { x: foxX, y: foxY }; urgentEnd = { x: x, y: y }
         urgentElapsed = 0
-        urgentDuration = Math.max(1, Math.ceil(1000 * Math.max(Math.abs(x - foxX), Math.abs(y - foxY)) / runSpeed))
+        urgentDuration = kind === "climbEscape" ? 360 : Math.max(1, Math.ceil(1000 * Math.max(Math.abs(x - foxX), Math.abs(y - foxY)) / runSpeed))
         urgentArc = kind === "gapJump" || kind === "climbEscape" ? 28 : 0
         foxFacing = x === foxX ? -1 : x > foxX ? 1 : -1
     }
@@ -353,7 +347,7 @@ Item {
             var progress = urgentElapsed / urgentDuration
             foxX = urgentStart.x + (urgentEnd.x - urgentStart.x) * progress
             foxY = urgentStart.y + (urgentEnd.y - urgentStart.y) * progress
-                - (activity === "gapJump" ? urgentArc * Math.sin(progress * Math.PI) : 0)
+                - urgentArc * Math.sin(progress * Math.PI)
             left -= step
             if (urgentElapsed < urgentDuration) return
             foxX = urgentEnd.x; foxY = urgentEnd.y

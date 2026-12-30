@@ -1,10 +1,11 @@
 "use strict";
 
-function route(from, to, lines, random, body) {
+function route(from, to, lines, random, fox) {
+    fox = fox || { body: 0, left: 0, right: 0, least: -Infinity, most: Infinity, leap: 130 };
     var steps = [];
     var current = { x: from.x, y: from.y };
     var currentLineId = null;
-    var clear = 0.9 * body; // a hop takes her whole body off the line she stands on
+    var clear = 0.9 * fox.body; // a hop takes her whole body off the line she stands on
     var direction = random() < 0.5 ? -1 : 1;
     var runRemaining = 3 + Math.floor(random() * 2);
 
@@ -26,11 +27,13 @@ function route(from, to, lines, random, body) {
                 continue;
             }
 
-            var minimumX = line.x + 0.15 * line.width;
-            var maximumX = line.x + 0.95 * line.width;
+            // all paws on the text, the whole drawing on the page
+            var minimumX = Math.max(fox.least, line.x + 0.15 * line.width - fox.right, line.x - fox.left);
+            var maximumX = Math.min(fox.most, line.x + 0.95 * line.width - fox.left, line.x + line.width - fox.right);
+            if (minimumX > maximumX) continue;
             var x = Math.max(minimumX, Math.min(maximumX, current.x + direction * 36));
             var dx = x - current.x;
-            if (Math.hypot(dx, dy) > 130) {
+            if (Math.hypot(dx, dy) > (steps.length || Math.abs(dy) > 130 ? 130 : fox.leap)) {
                 continue;
             }
 
@@ -39,7 +42,7 @@ function route(from, to, lines, random, body) {
             if (best === null || vertical < best.vertical
                     || (vertical === best.vertical && (horizontal < best.horizontal
                     || (horizontal === best.horizontal && line.id < best.line.id)))) {
-                best = { line: line, x: x, vertical: vertical, horizontal: horizontal };
+                best = { line: line, x: x, vertical: vertical, horizontal: horizontal, far: Math.hypot(dx, dy) > 130 };
             }
         }
 
@@ -50,8 +53,8 @@ function route(from, to, lines, random, body) {
 
         current = { x: best.x, y: best.line.y };
         currentLineId = best.line.id;
-        clear = body + best.line.height;
-        steps.push({ kind: "step", x: current.x, y: current.y, lineId: currentLineId });
+        clear = fox.body + best.line.height;
+        steps.push({ kind: best.far ? "jump" : "step", x: current.x, y: current.y, lineId: currentLineId });
         --runRemaining;
         if (runRemaining === 0) {
             direction = -direction;

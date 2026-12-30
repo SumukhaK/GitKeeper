@@ -35,13 +35,13 @@ def line(identifier, x, y, width=1000, height=20, visible=True):
     }
 
 
-def route(engine, start, goal, lines, random_values=(0.9, 0.0), gap=0):
+def route(engine, start, goal, lines, random_values=(0.9, 0.0)):
     expression = f"""
         (function() {{
             var values = {json.dumps(random_values)};
             var index = 0;
             return route({json.dumps(start)}, {json.dumps(goal)}, {json.dumps(lines)},
-                function() {{ return values[Math.min(index++, values.length - 1)]; }}, {gap});
+                function() {{ return values[Math.min(index++, values.length - 1)]; }});
         }})()
     """
     return evaluate(engine, expression)
@@ -211,7 +211,10 @@ def test_route_is_repeatable_and_does_not_mutate_its_inputs(engine):
     assert evaluate(engine, expression) == {"same": True, "unchanged": True}
 
 
-def test_lines_closer_than_the_gap_are_stepped_over(engine):
-    rows = [line(f"row{index}", 0, 100 + 25 * index) for index in range(8)]
-    steps = route(engine, {"x": 300, "y": 60}, {"x": 300, "y": 400}, rows, gap=55)
-    assert [step["lineId"] for step in steps] == ["row1", "row4", "row7", None]
+def test_lines_closer_than_her_body_are_stepped_over(engine):
+    rows = json.dumps([line(f"row{index}", 0, 100 + 25 * index) for index in range(8)])
+    fox = "{ body: 60, left: 14, right: 63, least: 30, most: 900, leap: 400 }"
+    ends = "{ x: 1200, y: 60 }, { x: 300, y: 400 }"
+    steps = evaluate(engine, f"route({ends}, {rows}, () => 0.9, {fox})")
+    assert [step["lineId"] for step in steps] == ["row1", "row5", None]
+    assert [step["kind"] for step in steps] == ["jump", "step", "jump"]  # far away: she leaps on

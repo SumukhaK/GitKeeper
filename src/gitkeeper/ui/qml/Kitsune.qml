@@ -191,8 +191,7 @@ Item {
     SequentialAnimation on earAngle {
         id: earFlick
         objectName: "kitsuneEarFlick"
-        running: root.animating && !root.crouching && !root.stretching
-            && root.effectivePose !== "yawn" && root.effectivePose !== "trot"
+        running: root.animating && !root.leaning && !root.stretching && root.effectivePose !== "yawn"
         loops: Animation.Infinite
         PauseAnimation { duration: 5500 }
         NumberAnimation { to: -16; duration: 120 }
