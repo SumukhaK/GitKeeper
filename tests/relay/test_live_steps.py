@@ -93,3 +93,18 @@ def test_take_over_by_a_different_model_on_the_same_task(changes, expected):
 def test_stale_five_minutes_after_the_last_step(delta, expected):
     slot = live_steps.LiveStep("build", "m1", "o/r", 7, "T", "Starting", AT, AT, "")
     assert slot.stale(AT + delta) is expected
+
+
+def test_a_running_tool_is_not_stale_until_it_ends():
+    live_steps.begin("builder", **task())
+    live_steps.step("builder", "Running a tool", running=True)
+    live_steps.step("builder", "Running tests")
+    s = live_steps.current("builder")
+    assert (s.text, s.running, s.stale(s.at + timedelta(minutes=29))) == (
+        "Running tests",
+        True,
+        False,
+    )
+    live_steps.step("builder", "", running=False)
+    s = live_steps.current("builder")
+    assert (s.text, s.stale(s.at + timedelta(minutes=5))) == ("Running tests", True)

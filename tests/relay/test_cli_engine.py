@@ -73,7 +73,7 @@ def test_a_fake_engine_sends_the_prompt_on_stdin_and_not_in_argv(real_process):
     result = engine.run(request, lambda text: None)
 
     ((argv, options),) = real_process
-    assert set(options) == {"input", "timeout", "env", "cut", "on_line", "stop_when"}
+    assert set(options) == {"input", "timeout", "env", "cut", "on_line", "stop_when", "on_exit"}
     assert options["input"] == PROMPT
     assert options["timeout"] == 7
     assert options["env"] == request.env
@@ -314,6 +314,8 @@ def test_run_registration_is_shared_with_opencode(monkeypatch):
 
 def test_a_subclass_turns_an_output_line_into_a_live_step(monkeypatch):
     class Stepping(FakeEngine):
+        reports_steps = True
+
         def step(self, line):
             return "Reading " + line.strip() if line.startswith("file:") else ""
 
@@ -325,6 +327,22 @@ def test_a_subclass_turns_an_output_line_into_a_live_step(monkeypatch):
     on_line("file: x.txt\n")
     on_line("nothing\n")
     assert steps == ["Reading file: x.txt"]
+
+
+def test_an_engine_without_steps_says_when_its_process_runs(monkeypatch):
+    seen = []
+
+    def run(argv, **kwargs):
+        seen.append("started")
+        kwargs["on_exit"]()
+        seen.append("answer read")
+        return completed("done\n")
+
+    monkeypatch.setattr(cli_engine, "run_process", run)
+    FakeEngine().run(
+        Run("m/1", PROMPT, Path(".")), lambda text, running=None: seen.append((text, running))
+    )
+    assert seen == [("", True), "started", ("", False), "answer read"]
 
 
 def test_opencode_still_parses_through_the_shared_helpers():
