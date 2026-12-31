@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "titlebar"
 
 Rectangle {
     id: root
@@ -116,6 +117,16 @@ Rectangle {
         interval: 1000; repeat: true
         running: root.panelVisible && pageStack.currentIndex !== 0
         onTriggered: root.homeModel?.followRun()
+    }
+
+    TitleBand {
+        objectName: "titleBand"
+        readonly property real strip: root.Window.window?.strip ?? 0
+        y: -strip; width: parent.width; height: strip + 48
+        style: strip > 0 ? "Katana" : ""
+        page: theme.canvas
+        motionEnabled: homePage.motionEnabled
+        active: root.panelVisible
     }
 
     ColumnLayout {
