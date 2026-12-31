@@ -2,6 +2,18 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2027-01-01
+
+- v0.2.1 prepared from `develop` (b31333d) and tested as the packaged Windows app, on copies of the data folder, with
+  free OpenCode models: a build, its review, a fix asked for by hand and the second review (#1168, closed without
+  merging). Also Stop during a build, a check that never ran, a third refusal, a broken settings file and a broken
+  database, no connection, no OpenCode, a repository that isn't there, notifications, tray, Queue, and 9 pages in 5
+  languages at two window sizes. The title bar ran for 21 minutes, and v0.2.0 opens the data of v0.2.1.
+- Nothing had to be fixed first. Can wait: Kitsune needs 3 to 8% of one processor core while Home is in front (#1156),
+  her outline is a little jagged on Windows (#1162), and some small texts (#1169).
+- Not tested: OpenCode Go's models, because the month's allowance was used up; Sarvam Code's models; GitKeeper's own
+  Merge button on a real pull request; Windows 11. Peek, teapot and the flames at night were only seen in the tests.
+
 ## 2026-12-29
 
 - v0.2.0 prepared from `develop` (35456be) and tested as the packaged Windows app, on copies of the data folder, with

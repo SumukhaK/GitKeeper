@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2026-12-29 (v0.2.0). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2027-01-01 (v0.2.1). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -328,8 +328,13 @@ which takes the hash algorithm from the server, so they need no change.
 - **Home** (first tab): Kitsune, the headline, Start/Stop, the Builder and Reviewer cards, the activity log and the usage card
   (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
   fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
-  (CI or resting models), idle. Kitsune's pose follows the headline; the status dot shows the
+  (CI or resting models), idle. Kitsune goes to the Reviewer card on the owner's turn and otherwise
+  chooses what she does herself; the status dot shows the
   most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
+- **Kitsune** (`KitsuneLayer.qml`): one for each repository, with her colour. `kitsune.steps/<owner>/<repo>` in the
+  store's settings counts its finished steps; 10, 30, 60, 100, 150, 210, 280 and 360 of them give the next tail.
+- **Title bar** (`qml/titlebar/`): GitKeeper draws the strip behind Windows' own buttons with compiled shaders. With
+  the animation off, the next start uses Windows' bar.
 - **Reviews page:** four groups, Needs you, On its way, In progress and Finished today. Each PR is one row with its
   step strip, status line and main action, such as Merge (a dialog with the target branch, approval, checks and
   head SHA). The hand tools are under **More**: Copy review packet · paste box + Record verdict · Copy worker prompt.

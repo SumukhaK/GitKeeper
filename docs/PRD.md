@@ -172,21 +172,31 @@ Documentation changes only when a decision changes, and always inside the PR tha
 
 ## Shipped in v0.2.0 (2026-12-29)
 
-- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code, for reviews, fixes and builds.
-- **Reviews and builds on Sarvam Code alone.** OpenCode must still be installed and signed in for a model that
-  runs on it. Home and Settings name the engines my lists use.
-- **Reviews don't need OpenCode** (from v0.2.1). When the tool that builds isn't there, only builds are off. Home
-  says why, and a pull request that needs a fix waits for a build model.
+- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code. Sarvam Code only reviews in this
+  version. Home and Settings name the engines my lists use.
 - **Settings shows the engines**, and a model on a new engine is tested before I can add it.
 - **A review that changed a file doesn't count**, whichever engine ran it.
 - **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.
 - **Home and Why? tell the truth:** a failed build, GitHub out of reach and the reason of a block are said in words.
 - **Less waiting:** a fix starts while the reviewers rest.
 
+## Shipped in v0.2.1 (2027-01-01)
+
+- **Kitsune is a real fox:** she walks around Home, climbs its text, naps, and waits at the Reviewer card when it's
+  my turn. She never covers a button and stands still when I turn motion off.
+- **She grows with the work:** each repository has its own Kitsune with her own colour, and she goes from one tail to
+  nine as builds, reviews, fixes and merges finish.
+- **GitKeeper's own title bar**, with five pictures to choose from. I can turn it off.
+- **Sarvam Code does all the work:** builds and fixes as well as reviews. OpenCode is only needed for a model that runs
+  on it.
+- **Reviews don't need OpenCode.** When the tool that builds isn't there, only builds are off. Home says why, and a
+  pull request that needs a fix waits for a build model.
+- **It says what is wrong:** settings or data that can't be read, a repository that isn't there, GitHub out of reach,
+  and a check that never ran.
+
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: Kitsune as a real fox who walks around
-Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
+#762 lists every open issue in the order it is built. In short: Telegram in v0.3.0. Design of the screens:
 [`design/final/`](design/final/README.md).
 
 ## Upcoming: Telegram remote control (planned 2026-12-10)
