@@ -4,6 +4,8 @@ from datetime import datetime
 
 import pytest
 from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, QRectF
+from PySide6.QtQml import QQmlExpression, qmlContext
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
@@ -223,6 +225,32 @@ def test_the_fan_shows_her_tails_and_stays_in_her_clear_space(show, tails, edge)
 def test_she_has_one_to_nine_tails(show_fox, asked, shown):  # noqa: F811
     _, root = show_fox("celebrate", tails=asked, motionEnabled=False)
     assert len(fan(root)) == shown
+
+
+def wait_until(met):
+    for _ in range(200):
+        if met():
+            return True
+        QTest.qWait(5)
+    return False
+
+
+@pytest.mark.parametrize(("part", "rest"), [("eyelid", 1), ("earAngle", 0)])
+def test_a_show_that_starts_in_a_blink_lets_it_end(show_fox, part, rest):  # noqa: F811
+    _, root = show_fox("sit")
+    movement = "blink" if part == "eyelid" else "earFlick"
+    # Without the long pause between two movements, and with only one of them.
+    script = f"{movement}.animations[0].duration = 1; {movement}.loops = 1; "
+    script += f"{movement}.restart()"
+    expression = QQmlExpression(qmlContext(root), root, script)
+    expression.evaluate()
+    assert not expression.hasError(), expression.error()
+    assert wait_until(lambda: root.property(part) != rest)
+    root.setProperty("pose", "celebrate")
+    assert wait_until(lambda: root.property(part) == rest)
+    QTest.qWait(50)
+    root.setProperty("pose", "sit")
+    assert root.property(part) == rest
 
 
 @pytest.mark.parametrize("size", [(900, 620), (1200, 760)])
