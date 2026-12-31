@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // What happened, who did it and when; the newest line is last.
-Rectangle {
+CardSurface {
     id: root
     property var homeViewModel: null
     signal problemWanted(int id)
@@ -12,7 +12,6 @@ Rectangle {
     readonly property var t: i18n.strings
     readonly property var names: ({ builder: t["home.builder"], reviewer: t["home.reviewer"], ci: "CI" })
     readonly property var tones: ({ OK: theme.pass, WARN: theme.waiting, ERROR: theme.problem })
-    color: theme.s1; radius: theme.radiusCard
 
     Theme { id: theme }
     component DipLabel: Label { id: dipLabel; property real kitsuneDip: 0; transform: Translate { y: dipLabel.kitsuneDip } }
