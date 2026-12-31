@@ -208,7 +208,7 @@ Item {
     SequentialAnimation on eyelid {
         id: blink
         objectName: "kitsuneBlink"
-        running: root.animating && !root.celebrating; loops: Animation.Infinite
+        running: root.animating; loops: Animation.Infinite
         PauseAnimation { duration: 4700 }
         NumberAnimation { to: 0.08; duration: 90 }
         NumberAnimation { to: 1; duration: 130 }
@@ -216,7 +216,7 @@ Item {
     SequentialAnimation on earAngle {
         id: earFlick
         objectName: "kitsuneEarFlick"
-        running: root.animating && !root.leaning && !root.stretching && !root.celebrating && root.effectivePose !== "yawn"
+        running: root.animating && !root.leaning && !root.stretching && root.effectivePose !== "yawn"
         loops: Animation.Infinite
         PauseAnimation { duration: 5500 }
         NumberAnimation { to: -16; duration: 120 }
