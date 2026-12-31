@@ -60,9 +60,20 @@ def test_fox_fire_floats_around_her_only_at_night(show, hour, minute, night):  #
     flames = drawn(magic, "kitsuneFlame")
     assert len(flames) == (3 if night else 0)
     assert layer.property("foxPose") == "walk"
-    # The flames stay inside the space that a stroll keeps clear of text and buttons.
-    for flame in flames:
-        assert layer.property("bodyBox").contains(flame.mapRectToItem(layer, flame.childrenRect()))
+    assert_kitsune_is_clear(view, layer)
+
+
+@pytest.mark.parametrize("card", ["builderCard", "reviewerCard"])
+def test_the_flames_stay_in_her_clear_space_in_both_directions(show, card):  # noqa: F811
+    view, layer = show(0.1)
+    set_clock(view, 22)
+    go(layer, "startStroll", layer.property(card))
+    assert layer.property("foxFacing") == (1 if card == "builderCard" else -1)
+    for _ in range(12):
+        advance(layer, 200)
+        for flame in drawn(layer.findChild(QObject, "kitsuneMagic"), "kitsuneFlame"):
+            box = flame.mapRectToItem(layer, QRectF(-7, -12, 14, 20))
+            assert layer.property("bodyBox").contains(box)
     assert_kitsune_is_clear(view, layer)
 
 
@@ -180,10 +191,12 @@ def test_a_hidden_merge_waits_and_one_without_motion_passes(show):  # noqa: F811
     assert shows(layer, 8000)[1] == 0
 
 
+@pytest.mark.parametrize("edge", ["builderCard", "reviewerCard"])
 @pytest.mark.parametrize("tails", [1, 5, 9])
-def test_the_fan_shows_the_tails_she_has_and_stays_in_her_clear_space(show, tails):  # noqa: F811
+def test_the_fan_shows_her_tails_and_stays_in_her_clear_space(show, tails, edge):  # noqa: F811
     view, layer = show(0.1)
     layer.setProperty("tails", tails)
+    go(layer, "startStroll", layer.property(edge))
     merge(layer)
     advance(layer, 700)
     fox = layer.findChild(QObject, "homeKitsune")
@@ -199,6 +212,8 @@ def test_the_fan_shows_the_tails_she_has_and_stays_in_her_clear_space(show, tail
         for tail in fan(fox)
         for part in drawn(tail, "kitsuneTail5")
     ]
+    glow = drawn(magic, "kitsuneGlow")[0]
+    tips.append(glow.mapRectToItem(layer, glow.boundingRect()))
     for box in [*tips, *(spark.mapRectToItem(layer, QRectF(-3, -5, 6, 10)) for spark in sparks)]:
         assert layer.property("bodyBox").contains(box)
     assert_kitsune_is_clear(view, layer)
