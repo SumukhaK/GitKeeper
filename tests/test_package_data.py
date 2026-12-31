@@ -13,6 +13,15 @@ UI = ROOT / "src" / "gitkeeper" / "ui"
 SPEC = ROOT / "packaging" / "gitkeeper.spec"
 
 
+def _needed(path: Path, folder: Path) -> bool:
+    """Every file under qml, whatever its ending, except the source of a compiled shader."""
+    if (folder / "qml") not in path.parents:
+        return path.suffix in {".qml", ".js", ".png"}
+    return path.is_file() and not (
+        path.suffix == ".frag" and path.with_name(path.name + ".qsb").exists()
+    )
+
+
 def _not_shipped(folder: Path) -> list[str]:
     """The window's files under `folder` that no package-data pattern matches."""
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -22,7 +31,7 @@ def _not_shipped(folder: Path) -> list[str]:
         for pattern in patterns
         for match in glob.glob(pattern, root_dir=folder, recursive=True)
     }
-    files = (path for path in folder.rglob("*") if path.suffix in {".qml", ".js", ".png"})
+    files = (path for path in folder.rglob("*") if _needed(path, folder))
     return sorted(path.relative_to(folder).as_posix() for path in files if path not in shipped)
 
 
@@ -38,6 +47,18 @@ def test_subfolders_scripts_and_pictures_are_shipped_but_not_from_anywhere(tmp_p
     (tmp_path / "assets" / "kitsune.png").touch()
     (tmp_path / "stray.png").touch()
     assert _not_shipped(tmp_path) == ["stray.png"]
+
+
+def test_compiled_shaders_are_shipped_and_a_new_file_type_is_noticed(tmp_path):
+    (tmp_path / "qml" / "titlebar").mkdir(parents=True)
+    for name in ("Any.frag", "Any.frag.qsb", "Uncompiled.frag", "Any.ttf"):
+        (tmp_path / "qml" / "titlebar" / name).touch()
+    assert _not_shipped(tmp_path) == ["qml/titlebar/Any.ttf", "qml/titlebar/Uncompiled.frag"]
+
+
+def test_the_window_asks_for_a_qt_that_can_draw_behind_the_windows_buttons():
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "PySide6>=6.9" in pyproject["project"]["optional-dependencies"]["ui"]
 
 
 def _calls(tree: ast.AST, name: str) -> list[ast.Call]:
