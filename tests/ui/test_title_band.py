@@ -24,8 +24,11 @@ def band_of(window):
     return window.findChild(QObject, "titleBand")
 
 
-def art_of(window):
-    return window.findChild(QObject, "titleArt").property("item")
+def art_of(window, style=None):
+    """The picture that is loaded for a style, or for the one that is there."""
+    style = style or band_of(window).property("shown")
+    slots = (window.findChild(QObject, name) for name in ("titleArt0", "titleArt1"))
+    return next((slot.property("item") for slot in slots if slot.property("style") == style), None)
 
 
 def moves(window):
@@ -62,7 +65,9 @@ def test_an_empty_style_shows_nothing(window):
 @pytest.mark.parametrize("style", LOOPS)
 def test_every_style_loads_repeats_and_has_a_still_picture(window, style):
     band = band_of(window)
-    band.setProperty("style", style)
+    set_strip(window, 0)  # Without a picture before it, the style is there at once.
+    window.settings.setTitleBar(style)
+    set_strip(window, 25)
     art = art_of(window)
     assert art is not None and art.property("loopSeconds") == LOOPS[style]
     band.setProperty("clock", LOOPS[style] + 3)

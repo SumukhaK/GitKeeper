@@ -74,14 +74,14 @@ def test_the_row_lists_taking_turns_and_then_every_style(window):
 
 
 def test_the_band_follows_the_choice_at_once(window):
-    assert band_of(window).property("style") == "Katana"
+    assert band_of(window).property("shown") == STYLES[0]
     for index, name in enumerate(STYLES, start=1):
         choose(window, index)
         assert window.settings.titleBar == name
-        assert band_of(window).property("style") == name
+        assert name in (band_of(window).property("shown"), band_of(window).property("next"))
     choose(window, 0)
     assert window.settings.titleBar == "turns"
-    assert band_of(window).property("style") == "Katana"
+    assert band_of(window).property("style") == "turns"
 
 
 def test_a_choice_that_cannot_be_saved_goes_back(window, monkeypatch):
