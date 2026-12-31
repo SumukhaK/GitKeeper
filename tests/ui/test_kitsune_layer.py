@@ -48,7 +48,9 @@ Flickable {{
             DipText {{ id: bottomRow; objectName: "activityBottomRow"; visible: false
                 x: 311; y: 140; width: 250; height: 20; text: "A bottom activity row" }}
             Button {{ x: 660; y: 15; width: 80; height: 32; text: "Details" }} }}
+        UI.KitsunePack {{ objectName: "kitsunePack"; anchors.fill: parent; host: layer }}
         UI.KitsuneLayer {{
+            id: layer
             objectName:"kitsuneLayer";anchors.fill:parent;builderCard:builder;reviewerCard:reviewer
             activityPanel:activity;headlineText:headline;obstacleRoot:fixture;randomSource:scroller.nextRandom;clockEnabled:false
             wallClock: () => scroller.wallTime

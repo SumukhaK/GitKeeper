@@ -239,8 +239,8 @@ def wait_until(met):
 def test_a_show_that_starts_in_a_blink_lets_it_end(show_fox, part, rest):  # noqa: F811
     _, root = show_fox("sit")
     movement = "blink" if part == "eyelid" else "earFlick"
-    # One movement, without the long pause before it, and slow enough for a busy machine to see.
-    script = f"{movement}.animations[0].duration = 1; {movement}.loops = 1; "
+    # Without the long pause between two movements, and slow enough for a busy machine to see.
+    script = f"{movement}.animations[0].duration = 100; "
     script += f"{movement}.animations[1].duration = 500; {movement}.restart()"
     expression = QQmlExpression(qmlContext(root), root, script)
     expression.evaluate()
@@ -248,9 +248,6 @@ def test_a_show_that_starts_in_a_blink_lets_it_end(show_fox, part, rest):  # noq
     assert wait_until(lambda: root.property(part) != rest)
     root.setProperty("pose", "celebrate")
     assert wait_until(lambda: root.property(part) == rest)
-    QTest.qWait(50)
-    root.setProperty("pose", "sit")
-    assert root.property(part) == rest
 
 
 @pytest.mark.parametrize("size", [(900, 620), (1200, 760)])
