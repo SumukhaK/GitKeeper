@@ -6,6 +6,8 @@ from PySide6.QtTest import QTest
 from test_qml_accessibility import find_control, load_main_window
 from test_title_strip import set_strip
 
+LOOPS = {"Katana": 32, "Water": 24}
+
 
 @pytest.fixture
 def window(application):
@@ -57,11 +59,16 @@ def test_an_empty_style_shows_nothing(window):
     assert art_of(window) is None
 
 
-def test_the_clock_repeats_after_the_loop_of_the_style(window):
+@pytest.mark.parametrize("style", LOOPS)
+def test_every_style_loads_repeats_and_has_a_still_picture(window, style):
     band = band_of(window)
-    loop = art_of(window).property("loopSeconds")
-    band.setProperty("clock", loop + 3)
-    assert art_of(window).property("clock") == pytest.approx(3, abs=0.5)
+    band.setProperty("style", style)
+    art = art_of(window)
+    assert art is not None and art.property("loopSeconds") == LOOPS[style]
+    band.setProperty("clock", LOOPS[style] + 3)
+    assert art.property("clock") == pytest.approx(3, abs=0.5)
+    window.settings.set_motion_preference("reduced")
+    assert art.property("clock") == art.property("stillAt") > 0
 
 
 def test_with_motion_off_the_still_picture_shows(window):
