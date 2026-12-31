@@ -37,6 +37,8 @@ Item {
     property int routeElapsed: 0; property int lastClimbAt: -60000; property int climbDirection: 1
     property var escapeTarget: null; property var climbStart: null; property var activeDips: []; property real travelTilt: 0
     property real headTilt: 0; property real tailRootAngle: 0; property real climbEarAngle: 0
+    property int tails: 1
+    property int merges: 0; property int celebrated: 0; property int celebration: 0
     property var wallClock: Date.now; property real lastFireAt: 0
     property bool foxFire: false; property real fireLevel: 0
     property real foxX: 0
@@ -59,7 +61,7 @@ Item {
         : activity === "butterfly"
         ? (butterflyStage === "chase" ? "run" : butterflyStage === "enter" ? "crouch" : "sit")
         : ({ "perch": "perch", "yawn": "yawn", "stroll": "walk", "crouch": "crouch",
-        "pounce": "jump", "nap": "sleep", "stretch": "stretch" })[activity] || "sit"
+        "pounce": "jump", "celebrate": "celebrate", "nap": "sleep", "stretch": "stretch" })[activity] || "sit"
     readonly property rect bodyBox: activity === "perch" || activity === "yawn" || activity === "guard"
         ? Qt.rect(foxX + (activity === "yawn" && foxFacing < 0 ? -36 : 0) * foxScale,
         foxY, (activity === "yawn" ? 132 : 96) * foxScale, footOffset)
@@ -375,6 +377,39 @@ Item {
         fireLevel = Math.max(0, Math.min(1, fireLevel + (foxFire ? milliseconds : -milliseconds) / 200))
     }
     function stopFoxFire() { foxFire = false; fireLevel = 0 }
+    function celebrationPlace() {
+        // Her open tails need the room of a walk, not of a perch: nothing hangs over the card.
+        var best = null
+        for (var edge of [builderCard, reviewerCard]) {
+            var x = nearestRunX(edge, foxX); if (x === null) continue
+            var y = cardTop(edge) - footOffset, distance = Math.hypot(x - foxX, y - foxY)
+            if (!best || distance < best.distance) best = { x: x, y: y, card: edge, distance: distance }
+        }
+        return best
+    }
+    function startCelebration() {
+        var place = celebrationPlace(); if (!place) return false
+        if (place.distance > 1) {
+            resetClimb(); escapeTarget = place; card = null; beginUrgentSegment("climbEscape", "escape", place.x, place.y)
+            return true
+        }
+        foxX = place.x; foxY = place.y; card = place.card; butterflyStage = ""; activityReturn = null
+        ++celebrated; celebration = 0; activity = "celebrate"; lastActivity = "celebrate"; return true
+    }
+    function noticeMerge() {
+        if (!motionEnabled) { celebrated = merges; return }
+        if (celebrated >= merges || !canAnimate || needsOwner || ["", "climb", "climbEscape", "celebrate"].includes(activity)) return
+        if (card || !startClimb()) startCelebration()
+    }
+    function advanceCelebration(milliseconds) {
+        var second = Math.floor(celebration / 1000); celebration = Math.min(8000, celebration + milliseconds)
+        if (celebration === 8000) chooseActivity()
+        else if (Math.floor(celebration / 1000) > second) keepClear() // a text may have grown under her
+    }
+    function keepClear() {
+        var place = celebrationPlace(); if (!place) { chooseActivity(); return }
+        foxX = place.x; foxY = place.y; card = place.card
+    }
     function startPerch(preferred, fallback) {
         var chosen = preferred || (activity === "stroll" && card ? card
             : randomSource() < 0.5 ? builderCard : reviewerCard)
@@ -489,6 +524,7 @@ Item {
     function chooseActivity() {
         if (needsOwner) return startUrgent()
         if (!canAnimate) return rest()
+        if (celebrated < merges && startCelebration()) return
         if (activity === "") return randomSource() < 0.5 ? startStroll() : startPerch()
         var choices = ["stroll", "perch", "butterfly", "nap"]
         if (now - lastClimbAt >= 60000) choices.push("climb")
@@ -514,6 +550,7 @@ Item {
             return
         }
         advanceDips(milliseconds); advanceFoxFire(milliseconds)
+        if (activity === "celebrate") { advanceCelebration(milliseconds); return }
         if (activity === "climb") { advanceClimb(milliseconds); return }
         if (activity === "climbEscape") { advanceUrgent(milliseconds); return }
         if (activity === "perch") {
@@ -575,6 +612,7 @@ Item {
     function snapToEdge() {
         if (needsOwner) return startUrgent()
         if (activity === "climb") return startClimbEscape()
+        if (activity === "celebrate") return keepClear()
         if (activity === "climbEscape" || !canAnimate || activity === "rest") return
         if (activity === "stroll") return startStroll(card)
         if (activity === "yawn") activity = "perch"
@@ -594,6 +632,7 @@ Item {
         if (now > handledNow && canAnimate) advance(now - handledNow)
         handledNow = now
     }
+    onMergesChanged: noticeMerge()
     onNeedsOwnerChanged: {
         if (needsOwner) startUrgent()
         else if (["urgentRun", "gapJump", "guard"].includes(activity)) {
@@ -621,7 +660,9 @@ Item {
     KitsuneMagic {
         objectName: "kitsuneMagic"
         x: root.foxX; y: root.foxY; scale: root.drawnScale; transformOrigin: Item.TopLeft
-        facing: root.foxFacing; flamePhase: root.now % 2400 / 2400; fireLevel: root.fireLevel
+        facing: root.foxFacing; tails: root.tails
+        flamePhase: root.now % 2400 / 2400; fireLevel: root.fireLevel
+        celebrating: root.activity === "celebrate"; celebration: root.celebration
     }
     Kitsune {
         objectName: "homeKitsune"
@@ -632,6 +673,7 @@ Item {
         scale: root.drawnScale
         transformOrigin: Item.TopLeft
         pose: root.foxPose
+        tails: root.tails; celebration: root.celebration
         externalClock: true
         phase: root.canAnimate ? root.foxPose === "run" ? (root.now % 400) / 400
             : root.foxPose === "trot" ? (root.now % 440) / 440
