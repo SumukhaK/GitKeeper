@@ -10,7 +10,10 @@ Dialog {
 
     Theme { id: theme }
     modal: true; standardButtons: Dialog.NoButton
-    parent: Overlay.overlay; anchors.centerIn: parent
+    parent: Overlay.overlay
+    // In the middle of the page, which starts below the title bar.
+    x: parent ? (parent.width - width) / 2 : 0
+    y: parent ? (parent.height + parent.SafeArea.margins.top - height) / 2 : 0
     width: 460; horizontalPadding: theme.space24; verticalPadding: 0; spacing: theme.space20
     palette.window: theme.surface; palette.windowText: theme.text
     palette.text: theme.text; palette.button: theme.raised
