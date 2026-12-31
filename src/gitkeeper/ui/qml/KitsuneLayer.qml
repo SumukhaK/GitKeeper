@@ -44,8 +44,13 @@ Item {
     property string repository: ""; property var repositoryTails: ({})
     property string shownRepository: ""; property var known: ({}); property var earned: ({})
     property var kitsunes: []; property var colours: ({}); property int colour: 0
-    property int change: -1 // milliseconds into the two seconds in which another Kitsune takes over
-    readonly property real presence: change < 0 ? 1 : change < 750 ? Math.min(1, (750 - change) / 400) : Math.min(1, (change - 750) / 500)
+    property int change: -1 // milliseconds into the 1.8 seconds in which another Kitsune takes over
+    property bool leaving: false; property bool arriving: false // in smoke: she was not here before, or won't be after
+    property string previous: "" // whose Kitsune was up before this one
+    property var others: [] // the places of the sleeping ones
+    readonly property real presence: change < 0 ? 1
+        : change < 750 ? Math.max(0, Math.min(1, leaving ? (450 - change) / 350 : (750 - change) / 400))
+        : Math.max(0, Math.min(1, arriving ? (change - 870) / 400 : (change - 750) / 500))
     property var wallClock: Date.now; property real lastFireAt: 0
     property bool foxFire: false; property real fireLevel: 0
     property real foxX: 0
@@ -97,7 +102,7 @@ Item {
         return spans.filter(span => span.end > span.start)
     }
     function verticalOverlap(y, height, block) { return y < block.y + block.height && y + height > block.y }
-    function obstacles(controlsOnly) {
+    function obstacles(controlsOnly, withoutOthers) {
         var found = []
         function visit(item) {
             if (item !== obstacleRoot && (!item.visible || item.opacity === 0)) return
@@ -114,7 +119,7 @@ Item {
             for (var i = 0; i < item.children.length; ++i) visit(item.children[i])
         }
         if (obstacleRoot) visit(obstacleRoot)
-        return found
+        return withoutOthers ? found : found.concat(others)
     }
     function cutSpans(spans, left, right) {
         var kept = []
@@ -419,7 +424,7 @@ Item {
         noticeShow()
     }
     function showRepository() {
-        shownRepository = repository; tails = known[repository] || 1; colour = colours[repository] || 0
+        previous = shownRepository; shownRepository = repository; tails = known[repository] || 1; colour = colours[repository] || 0
     }
     function noticeKitsunes() {
         for (var kitsune of kitsunes) colours[kitsune.repository] = kitsune.colour
@@ -434,10 +439,10 @@ Item {
     function advanceChange(milliseconds) {
         var before = change; change += milliseconds
         if (before < 750 && change >= 750) {
-            showRepository()
-            if (!needsOwner) { resetClimb(); clearDips(); stopFoxFire(); butterflyStage = ""; activityReturn = null; activity = ""; chooseActivity() }
+            if (!needsOwner) { resetClimb(); clearDips(); stopFoxFire(); butterflyStage = ""; activityReturn = null; activity = "" }
+            showRepository(); if (!needsOwner) chooseActivity()
         }
-        if (change >= 2000) { change = -1; noticeShow() }
+        if (change >= 1800) { change = -1; noticeShow() }
     }
     function noticeShow() {
         if (!motionEnabled) { celebrated = merges; return }
@@ -725,7 +730,7 @@ Item {
         transformOrigin: Item.TopLeft
         pose: root.foxPose; colour: root.colour
         tails: root.tails; celebration: root.celebration; growing: root.growing
-        bow: root.change < 0 || root.change >= 750 ? 0 : Math.min(1, root.change / 350)
+        bow: root.change < 0 || root.change >= 750 || root.leaving ? 0 : Math.min(1, root.change / 350)
         externalClock: true
         phase: root.canAnimate ? root.foxPose === "run" ? (root.now % 400) / 400
             : root.foxPose === "trot" ? (root.now % 440) / 440

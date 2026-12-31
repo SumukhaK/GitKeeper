@@ -17,6 +17,7 @@ Item {
     readonly property bool leaning: crouching || effectivePose === "trot"
     // Each of the six has a mark on her head as well, so that nobody has to know her by colour alone.
     property int colour: 0
+    property real waking: 0 // 1 with her head up from her sleep and her eyes open
     readonly property var coats: [["#E8894A", "#CF7238"], ["#A9B7C6", "#718295"], ["#9DB98A", "#66835B"],
         ["#D99A9E", "#A9636C"], ["#D8B36A", "#9C773D"], ["#B3A3D7", "#796A9E"]]
     readonly property int coat: Math.max(0, colour) % coats.length
@@ -366,7 +367,7 @@ Item {
             MoreTails { x: 24; y: 66; from: 40; spread: 62; most: 14; curl: 15 }
             Ink { d: "M18 70C16 56 32 49 50 50 68 51 80 59 78 70 77 77 66 78 48 78 30 78 19 77 18 70Z" }
             Ink { ink: "transparent"; stroke: root.furDark; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
-            Head { x: 52; y: 64; rotation: 13; scale: 0.86; sleeping: true }
+            Head { x: 52; y: 64 - 6 * root.waking; rotation: 13 - 21 * root.waking; scale: 0.86; sleeping: root.waking < 0.5 }
             Ink { d: "M18 66C28 78 54 80 76 70C84 66 89 61 88 57C96 66 88 78 74 83C50 91 20 84 18 66Z" }
             Ink { ink: "#F6E3C5"; d: "M76 70C84 66 89 61 88 57C96 66 88 78 74 83C79 79 81 74 76 70Z" }
         }

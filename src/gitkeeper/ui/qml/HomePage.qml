@@ -212,6 +212,7 @@ Flickable {
     }
 
     KitsuneLayer {
+        id: kitsune
         objectName: "kitsuneLayer"
         x: page.x
         y: page.y
@@ -231,5 +232,10 @@ Flickable {
         kitsunes: root.homeViewModel?.kitsunes ?? []
         repository: root.homeViewModel?.kitsuneRepository ?? ""
         repositoryTails: root.homeViewModel?.kitsuneTails ?? ({})
+    }
+    KitsunePack {
+        objectName: "kitsunePack"
+        x: page.x; y: page.y; z: 5; width: page.width; height: page.height
+        host: kitsune
     }
 }
