@@ -10,10 +10,12 @@ ApplicationWindow {
     height: 620
     minimumWidth: 720
     minimumHeight: 500 + strip
-    flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint
+    readonly property bool ownTitleBar: typeof appOwnTitleBar === "undefined" || appOwnTitleBar
+    flags: !ownTitleBar ? Qt.Window
+        : Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint
         | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
     // The height of the title bar that Windows leaves to GitKeeper.
-    readonly property real strip: SafeArea.margins.top
+    readonly property real strip: ownTitleBar ? SafeArea.margins.top : 0
     property real stripBefore: 0
     onStripChanged: {
         // Not a binding on the height: the owner may have resized the window.

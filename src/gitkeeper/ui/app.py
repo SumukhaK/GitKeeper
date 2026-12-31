@@ -49,11 +49,15 @@ def main(
     _use_one_chinese_font()
     QQuickStyle.setStyle("Basic")
     application = QApplication(list(argv) if argv is not None else sys.argv)
-    application.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    # Decided once: an open window can't change its title bar cleanly.
+    own_title_bar = store is None or store.get_setting("titleBar.motion", "true") == "true"
+    if own_title_bar:
+        application.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     icon = window_icon()
     application.setWindowIcon(icon)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
+    context.setContextProperty("appOwnTitleBar", own_title_bar)
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appReviewsViewModel", reviews_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)
