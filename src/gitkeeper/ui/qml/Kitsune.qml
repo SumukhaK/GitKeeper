@@ -15,18 +15,23 @@ Item {
     property real phase: 0
     property real travelTilt: 0; property real headTilt: 0; property real tailRootAngle: 0
     readonly property bool leaning: crouching || effectivePose === "trot"
+    property int tails: 1
+    readonly property int tailCount: Math.max(1, Math.min(9, tails))
+    // Milliseconds into the eight seconds in which she opens her tails and folds them again.
+    property int celebration: 5000
     property real eyelid: 1
     property real earAngle: 0
-    readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep"]
+    readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep", "celebrate"]
     readonly property string effectivePose: poses.indexOf(pose) < 0 ? "sit" : pose
     readonly property bool gaitPose: effectivePose === "walk" || effectivePose === "run" || effectivePose === "trot"
     readonly property bool jumping: effectivePose === "jump"
     readonly property bool stretching: effectivePose === "stretch"
     readonly property bool crouching: effectivePose === "crouch"
+    readonly property bool celebrating: effectivePose === "celebrate"
     readonly property bool standing: gaitPose || jumping || stretching || crouching
     readonly property var gait: Gait.gaits[effectivePose] || Gait.gaits.walk
     readonly property real crouch: effectivePose === "run" ? 4 : effectivePose === "trot" ? 1 : 0
-    readonly property real poseEarAngle: crouching ? 12 : effectivePose === "yawn" ? -8
+    readonly property real poseEarAngle: crouching ? 12 : celebrating ? 8 : effectivePose === "yawn" ? -8
         : stretching && poseProgress < 0.5 ? -12 : 0
     readonly property bool animating: motionEnabled && active && visible
         && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
@@ -98,13 +103,33 @@ Item {
         property int segment: 0
         property real cx: -5.5; property real rx: 8.5; property real ry: 8
         property bool tip: false
+        property color fur: "#E8894A"
         rotation: (root.jumping ? -3 : root.stretching ? 9 : 0) + (root.gaitPose
-            ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5) : 0)
-        Oval { visible: !tail.tip; cx: tail.cx; rx: tail.rx; ry: tail.ry; ink: tail.segment >= 4 ? "#F6E3C5" : "#E8894A" }
+            ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5)
+            : root.celebrating ? Math.sin((root.phase - segment * 0.08) * Math.PI * 2) * 3 : 0)
+        Oval { visible: !tail.tip; cx: tail.cx; rx: tail.rx; ry: tail.ry; ink: tail.segment >= 4 ? "#F6E3C5" : tail.fur }
         Ink { visible: tail.tip; ink: "#F6E3C5"; d: "M2-5.6C-5-5.6-12-3-17 1-11 4-4 5.4 2 5.2Z" }
+    }
+    component FullTail: TailPart {
+        id: full
+        objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
+        TailPart {
+            objectName: "kitsuneTail1"; x: -7.4; y: 0.6; segment: 1; ry: 6.4; fur: full.fur
+            TailPart {
+                objectName: "kitsuneTail2"; x: -8.4; y: 0.6; segment: 2; fur: full.fur
+                TailPart {
+                    objectName: "kitsuneTail3"; x: -8.4; y: 0.6; segment: 3; ry: 8.4; fur: full.fur
+                    TailPart {
+                        objectName: "kitsuneTail4"; x: -8.4; y: -0.6; segment: 4; cx: -5.25; rx: 8.25; ry: 7
+                        TailPart { objectName: "kitsuneTail5"; x: -7.9; y: -0.6; segment: 5; tip: true }
+                    }
+                }
+            }
+        }
     }
     component Head: Item {
         id: head
+        property bool happy: false
         property bool yawning: false
         property bool sleeping: false
         Ink { ink: "#CF7238"; d: "M3-14L1-29Q8-27 12.5-17Z" }
@@ -130,13 +155,13 @@ Item {
             Ink { ink: "#F6E3C5"; d: "M-2.6-14.5L-5-25.5Q1-23 4-15.5Z" }
         }
         Oval {
-            visible: !head.yawning && !head.sleeping
+            visible: !head.yawning && !head.sleeping && !head.happy
             cx: 16.9; cy: -6.5; rx: 2.3; ry: 2.9; ink: "#3A2A22"
             transform: Scale { origin.x: 16.9; origin.y: -6.5; yScale: root.eyelid }
         }
         Ink {
-            visible: head.yawning || head.sleeping; ink: "transparent"; stroke: "#3A2A22"; strokeWidth: 1.6
-            d: "M13.6-6Q17-3.6 20-6.4"
+            visible: head.yawning || head.sleeping || head.happy; ink: "transparent"; stroke: "#3A2A22"; strokeWidth: 1.6
+            d: head.happy ? "M13.4-4.6Q16.8-9.6 20.2-5" : "M13.6-6Q17-3.6 20-6.4"
         }
         Item {
             visible: head.yawning && root.puffing; x: -22; y: -40
@@ -183,7 +208,7 @@ Item {
     SequentialAnimation on eyelid {
         id: blink
         objectName: "kitsuneBlink"
-        running: root.animating; loops: Animation.Infinite
+        running: root.animating && !root.celebrating; loops: Animation.Infinite
         PauseAnimation { duration: 4700 }
         NumberAnimation { to: 0.08; duration: 90 }
         NumberAnimation { to: 1; duration: 130 }
@@ -191,7 +216,7 @@ Item {
     SequentialAnimation on earAngle {
         id: earFlick
         objectName: "kitsuneEarFlick"
-        running: root.animating && !root.leaning && !root.stretching && root.effectivePose !== "yawn"
+        running: root.animating && !root.leaning && !root.stretching && !root.celebrating && root.effectivePose !== "yawn"
         loops: Animation.Infinite
         PauseAnimation { duration: 5500 }
         NumberAnimation { to: -16; duration: 120 }
@@ -219,22 +244,7 @@ Item {
             Item {
                 x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
                 rotation: (root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9) + root.tailRootAngle
-                TailPart {
-                    objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
-                    TailPart {
-                        objectName: "kitsuneTail1"; x: -7.4; y: 0.6; segment: 1; ry: 6.4
-                        TailPart {
-                            objectName: "kitsuneTail2"; x: -8.4; y: 0.6; segment: 2
-                            TailPart {
-                                objectName: "kitsuneTail3"; x: -8.4; y: 0.6; segment: 3; ry: 8.4
-                                TailPart {
-                                    objectName: "kitsuneTail4"; x: -8.4; y: -0.6; segment: 4; cx: -5.25; rx: 8.25; ry: 7
-                                    TailPart { objectName: "kitsuneTail5"; x: -7.9; y: -0.6; segment: 5; tip: true }
-                                }
-                            }
-                        }
-                    }
-                }
+                FullTail {}
             }
             Ink { visible: root.standing; d: "M20 47C22 38 34 38.5 44 39.5 54 40 62 36 70 38 76 42 74 54 68 59.5 60 64 52 60.5 44 59 35 58.5 28 63 22 59 18 56 18.6 51 20 47Z" }
             Ink { visible: root.standing; ink: "#F6E3C5"; d: "M70 44C75 50 72 58 66.5 60.5 60 63.5 53 61 46 59.4 56 59 64 54 70 44Z" }
@@ -257,6 +267,25 @@ Item {
             visible: root.effectivePose === "sit"
             SittingBody {}
             Head { x: 56; y: 36 }
+        }
+        Item {
+            visible: root.celebrating
+            Repeater {
+                model: root.celebrating ? root.tailCount : 0
+                Item {
+                    required property int index
+                    // One by one they rise from the tail she sits with, and fold together again.
+                    readonly property real opening: Math.max(0, Math.min(1, (root.celebration - 900 - 300 * index) / 450))
+                    readonly property real closing: Math.max(0, Math.min(1, (root.celebration - 6500) / 1400))
+                    readonly property real open: (1 - Math.pow(1 - opening, 3)) * (1 + Math.cos(Math.PI * closing)) / 2
+                    objectName: "kitsuneFanTail"
+                    x: 29; y: 71 - 5 * open
+                    rotation: 4 + open * (66 + 15 * (index - (root.tailCount - 1) / 2))
+                    FullTail { fur: index % 2 ? "#CF7238" : "#E8894A" }
+                }
+            }
+            SittingBody {}
+            Head { x: 56; y: 36; happy: true; rotation: root.celebration < 900 ? -8 * root.celebration / 900 : -8 }
         }
         Item {
             visible: root.effectivePose === "perch" || root.effectivePose === "yawn"

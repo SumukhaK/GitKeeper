@@ -227,5 +227,6 @@ Flickable {
         active: root.active
         motionEnabled: root.motionEnabled
         needsOwner: root.needsOwner
+        merges: root.homeViewModel?.merges ?? 0
     }
 }
