@@ -17,7 +17,9 @@ ApplicationWindow {
     property real stripBefore: 0
     onStripChanged: {
         // Not a binding on the height: the owner may have resized the window.
-        if (visibility !== Window.Maximized && visibility !== Window.FullScreen) height += strip - stripBefore
+        // While it is maximised or minimised the strip can differ, but not the height it returns to.
+        if ([Window.Maximized, Window.FullScreen, Window.Minimized].includes(visibility)) return
+        height += strip - stripBefore
         stripBefore = strip
     }
     visible: true

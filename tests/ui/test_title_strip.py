@@ -44,12 +44,22 @@ def test_a_strip_that_changes_on_another_screen_keeps_the_height_the_owner_chose
     assert (window.width(), window.height()) == (1000, 806)
 
 
-def test_a_maximised_window_keeps_its_size_when_the_strip_changes(window, application):
-    window.showMaximized()
-    application.processEvents()
-    height = window.height()
+@pytest.mark.parametrize(
+    ("away", "strip"), [("showMaximized", 31), ("showFullScreen", 0), ("showMinimized", 0)]
+)
+def test_a_window_comes_back_as_high_as_it_was(window, application, away, strip):
+    """Windows can leave another strip while the window is maximised or minimised."""
     set_strip(window, 25)
-    assert window.height() == height
+    for _ in range(2):
+        getattr(window, away)()
+        application.processEvents()
+        height = window.height()
+        set_strip(window, strip)
+        assert window.height() == height
+        window.showNormal()
+        application.processEvents()
+        set_strip(window, 25)
+        assert window.height() == 645
 
 
 @pytest.mark.parametrize("strip", [0, 25])
