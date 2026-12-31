@@ -513,6 +513,7 @@ class FakeStore:
         self.records = {(item.repository, item.number): item for item in records}
         self.puts = []
         self.prompt_writes = []
+        self.merges = []
 
     def get(self, repository, number):
         return self.records.get((repository, number))
@@ -521,6 +522,9 @@ class FakeStore:
         self.records[(item.repository, item.number)] = item
         self.puts.append(item)
         self.prompt_writes.append(worker_prompt)
+
+    def record_merge(self, repository, number):
+        self.merges.append((repository, number))
 
     def list_active(self):
         return [item for item in self.records.values() if item.phase is not Phase.done]
@@ -670,7 +674,7 @@ def test_missing_pr_is_reread_and_marked_done(closed, merged):
     assert store.get(REPO, 42).phase is Phase.done
     assert result.changed[0].phase is Phase.done
     assert result.active is False
-    assert result.merged == merged
+    assert tuple(store.merges) == result.merged == merged
     assert instance.poll_once().merged == ()
 
 

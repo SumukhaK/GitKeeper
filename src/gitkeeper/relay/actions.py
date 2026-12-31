@@ -263,6 +263,7 @@ class RelayActions:
             repository, pr_number, expected_head_sha=record.reviewed_sha
         )
         self.store.put(state.merged(record))
+        self.store.record_merge(repository, pr_number)
         close_issues(self.github, ((repository, pr_number),))
         return f"Merged #{pr_number} into {pr.base_ref} ({sha[:7]})"
 

@@ -735,3 +735,14 @@ def test_an_older_database_gains_problems_and_keeps_every_row(tmp_path, version:
         for table, row in rows.items():
             kept = row + ("",) if table == "run_usage" else row
             assert db.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchone() == kept
+
+
+def test_a_merge_counts_once_per_pull_request_and_survives_a_restart(tmp_path):
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        assert store.merge_count() == 0
+        for key in ((REPO, 56), (REPO, 56), (REPO, 57), ("another/repository", 56)):
+            store.record_merge(*key)
+        assert store.merge_count() == 3
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        store.record_merge(REPO, 56)
+        assert store.merge_count() == 3
