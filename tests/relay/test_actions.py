@@ -314,6 +314,7 @@ def test_a_merge_takes_the_pull_request_off_the_list_at_once():
 
     relay.get_check_state.assert_called_once_with(REPO, 56, HEAD, ("unit-tests",))
     relay.merge_pull_request.assert_called_once_with(REPO, 56, expected_head_sha=HEAD)
+    relay.record_merge.assert_called_once_with(REPO, 56)
     assert relay.record.phase is Phase.done
 
 
@@ -358,6 +359,7 @@ def test_a_refused_merge_leaves_the_pull_request_ready():
 
     assert relay.record.phase is Phase.ready_to_merge
     relay.put.assert_not_called()
+    relay.record_merge.assert_not_called()
 
 
 def pr_payload(*, body="Closes #548", base_ref="develop", is_merged=True):
