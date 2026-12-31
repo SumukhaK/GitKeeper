@@ -746,3 +746,23 @@ def test_a_merge_counts_once_per_pull_request_and_survives_a_restart(tmp_path):
     with closing(RelayStore(tmp_path / "relay.db")) as store:
         store.record_merge(REPO, 56)
         assert store.merge_count() == 3
+
+
+def test_finished_steps_count_per_repository_and_survive_a_restart(tmp_path):
+    other = "another/repository"
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        assert store.finished_steps() == {}
+        for repo in (REPO, REPO, other):
+            store.finish_step(repo)
+        store.set_setting("titleBar", "forge")
+        assert store.finished_steps() == {REPO: 2, other: 1}
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        store.finish_step(REPO)
+        assert store.finished_steps() == {REPO: 3, other: 1}
+
+
+def test_a_merge_is_one_finished_step_however_often_it_is_seen(tmp_path):
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        for number in (56, 56, 57):
+            store.record_merge(REPO, number)
+        assert store.finished_steps() == {REPO: 2}

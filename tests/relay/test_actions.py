@@ -184,6 +184,7 @@ def test_approval_posts_success_on_the_reviewed_sha_with_the_comment_link():
     actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
     assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
     assert relay.record.reviewed_sha == HEAD
+    relay.finish_step.assert_called_once_with(REPO)
 
 
 def test_changes_requested_posts_failure_with_the_reason():
@@ -192,6 +193,7 @@ def test_changes_requested_posts_failure_with_the_reason():
         REPO, 56, "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
     )
     assert posted(relay) == [(HEAD, "failure", "Changes requested: Add the test.", COMMENT_URL)]
+    relay.finish_step.assert_called_once_with(REPO)
 
 
 def test_a_manual_verdict_is_posted_with_an_owner_byline():
@@ -591,6 +593,7 @@ def test_a_refused_verdict_does_not_count_as_a_review(reviewed):
     with pytest.raises(VerdictError):
         reviewed.actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
     assert reviewed.actions.store.last_reviewed(REPO, 56) == HEAD
+    assert reviewed.actions.store.finished_steps() == {}
 
 
 def test_a_forged_review_comment_does_not_narrow_the_first_review(tmp_path):

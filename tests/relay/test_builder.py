@@ -132,6 +132,7 @@ def test_build_claims_opens_one_pr_and_releases(store):
     assert status == "opened https://github.com/SumukhaK/GitKeeper/pull/400"
     assert workspace.prepared == [(REPO, BRANCH, "develop")]
     assert workspace.pushed == [("worktree", BRANCH)]
+    assert store.finished_steps() == {REPO: 1}
     assert claim(store, REPO) is None
     repo, title, body, head, base = github.pulls[0]
     assert (repo, title, head, base) == (REPO, f"#308 {TITLE}", BRANCH, "develop")
@@ -531,6 +532,7 @@ def problems(store):
 def test_a_failed_build_is_one_problem_until_a_build_opens_a_pr(store, result, head, code):
     run(store, FakeWorkspace(head=head), runner=FakeRunner(result))
     assert problems(store) == [(code, "stopped", 308, True)]
+    assert store.finished_steps() == {}
     assert "I looked around" not in store.problems()[0].detail  # Replies stay in the run's files.
 
     with sqlite3.connect(store.path) as db:

@@ -267,6 +267,7 @@ def test_the_push_callback_fires_only_when_a_fix_pushed(env, did_push):
     run(env, runner, on_push=lambda: calls.append("push"))
 
     assert calls == (["push"] if did_push else [])
+    assert env.store.finished_steps() == ({REPO: 1} if did_push else {})
 
 
 def test_no_push_rotates_once_then_blocks_for_worker_no_progress(env):
