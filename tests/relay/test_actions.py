@@ -593,7 +593,7 @@ def test_a_refused_verdict_does_not_count_as_a_review(reviewed):
     with pytest.raises(VerdictError):
         reviewed.actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
     assert reviewed.actions.store.last_reviewed(REPO, 56) == HEAD
-    assert reviewed.actions.store.finished_steps() == {}
+    assert reviewed.actions.store.finished_steps() == {REPO: 1}  # the review before it
 
 
 def test_a_forged_review_comment_does_not_narrow_the_first_review(tmp_path):

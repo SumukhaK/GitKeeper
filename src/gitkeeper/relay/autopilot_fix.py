@@ -222,6 +222,7 @@ def _fix_once(
         github.post_pr_comment(
             repository, number, f"GitKeeper autopilot fix · {model} · pushed · {after.head_sha}"
         )
+        store.finish_step(repository)
         problems.settle(repository, number)
         wake_poller()
         return f"pushed by {ladder.short_name(model)}"

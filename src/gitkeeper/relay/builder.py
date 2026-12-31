@@ -199,6 +199,7 @@ def build_once(
         )
         store.set_setting(_resumes_key(task), "0")
         store.record_event(repository, number, "builder_pr", url, at=at)
+        store.finish_step(repository)
         problems.settle(repository, number)
         return f"opened {url}"
     except Exception as error:
