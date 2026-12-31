@@ -19,7 +19,7 @@ from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
-from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 
 NOW = datetime(2026, 12, 7, 10, 0, 0)
 
@@ -40,33 +40,6 @@ def record(
         title="Clearer headline on Home",
         blocked_reason=None,
     )
-
-
-@pytest.mark.parametrize(
-    ("state", "stage", "queue", "pose"),
-    [
-        ("idle", "", 0, "sleep"),
-        ("idle", "", 2, "sit"),
-        ("authenticating", "", 0, "sit"),
-        ("working", "Autopilot resumed", 0, "walk"),
-        ("working", "#57: reviewing", 0, "walk"),
-        ("working", "#57: fix run", 0, "walk"),
-        ("working", "#57: CI failed", 0, "walk"),
-        ("working", "review models resting", 0, "sleep"),
-        ("working", "#57: merged at abc", 0, "sit"),
-        ("error", "database is locked", 0, "sit"),
-        ("working", "Your turn · #57 is blocked", 0, "sit"),
-        ("working", "Waiting · CI on #57", 1, "sleep"),
-        ("paused", "", 0, "sleep"),
-        ("paused", "#57: merged", 0, "sleep"),
-        ("paused", "#57: done", 0, "sleep"),
-        ("paused", "review models resting", 0, "sleep"),
-        ("working", "#57: done", 0, "sleep"),
-        ("stopped", "Autopilot stopped", 0, "sleep"),
-    ],
-)
-def test_mascot_pose_maps_every_state(state, stage, queue, pose):
-    assert mascot_pose(state, stage, queue) == pose
 
 
 LADDERS = (("opencode-go/step-5",), ("opencode-go/hy4",))
@@ -263,7 +236,7 @@ def test_headline_matches_every_situation(setup, expected):
 @every_situation
 def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, expected, code):
     home = setup()
-    pose, changes = home.mascotPose, []
+    changes = []
     home.changed.connect(lambda: changes.append(home.headline))
 
     home._translator.set_language(code)
@@ -271,7 +244,6 @@ def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, exp
     kept = {"0:00", "read only", "Something went wrong."}  # A timer, or an error's own words.
     assert not set(home.headline.split(" · ")) & set(expected.split(" · ")) - kept
     assert changes == [home.headline] == [home.footer]
-    assert home.mascotPose == pose
 
 
 @pytest.mark.parametrize(
@@ -401,41 +373,39 @@ def test_idle_status_ends_a_run(setup):
 
 
 @pytest.mark.parametrize(
-    ("setup", "state", "pose"),
+    ("setup", "state"),
     [
-        (building_home, "working", "walk"),
-        (reviewing_home, "working", "walk"),
-        (fixing_home, "working", "walk"),
-        (lambda: headline_home([record(604, Phase.blocked)]), "working", "sit"),
-        (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working", "sit"),
-        (lambda: headline_home(autopilot_on=False), "paused", "sleep"),
-        (headline_home, "working", "sleep"),
+        (building_home, "working"),
+        (reviewing_home, "working"),
+        (fixing_home, "working"),
+        (lambda: headline_home([record(604, Phase.blocked)]), "working"),
+        (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working"),
+        (lambda: headline_home(autopilot_on=False), "paused"),
+        (headline_home, "working"),
     ],
 )
-def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
-    home = setup()
-    assert home.state == state
-    assert home.mascotPose == pose
+def test_dot_state_follows_the_headline(setup, state):
+    assert setup().state == state
 
 
 @pytest.mark.parametrize(
-    ("status", "headline", "pose"),
+    ("status", "headline"),
     [
-        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00", "walk"),
-        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00", "walk"),
+        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00"),
+        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00"),
     ],
 )
-def test_the_fox_stays_awake_while_a_run_ends_after_stop(status, headline, pose):
+def test_the_headline_stays_while_a_run_ends_after_stop(status, headline):
     home = headline_home([record(604, R)], autopilot_on=False)
     home.autopilotStatus(status)
-    assert (home.headline, home.mascotPose, home.state) == (headline, pose, "paused")
+    assert (home.headline, home.state) == (headline, "paused")
 
 
-def test_the_fox_stays_awake_while_a_build_ends_after_stop():
+def test_the_headline_stays_while_a_build_ends_after_stop():
     home = headline_home(autopilot_on=False)
     home._builder_line("#591: building with hy4")
     assert home.headline == "Working · building #591 with hy4 · 0:00"
-    assert (home.mascotPose, home.state) == ("walk", "paused")
+    assert home.state == "paused"
 
 
 def test_models_are_back_when_the_first_of_them_is():
@@ -448,7 +418,7 @@ def test_models_are_back_when_the_first_of_them_is():
 def test_error_sign_in_and_stopped_headlines_stay():
     bad = make(store=FakeStore(fail=True))
     bad.start()
-    assert (bad.state, bad.headline, bad.mascotPose) == ("error", "Error · read only", "sit")
+    assert (bad.state, bad.headline) == ("error", "Error · read only")
     auth = make("gh: not logged in")
     auth.start()
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")

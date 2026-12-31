@@ -173,25 +173,6 @@ def default_run_command(command: str, timeout: int):
     return process.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
 
 
-def mascot_pose(state: str, stage: str, queue: int) -> str:
-    """Map the Home state and autopilot stage to one kitsune pose."""
-    text = stage.lower()
-    if text.startswith("working"):
-        return "walk"
-    if state in ("paused", "stopped"):
-        return "sleep"
-    if text.startswith("your turn") or "merged" in text:
-        return "sit"
-    if (
-        (state == "idle" and queue == 0)
-        or text.startswith(("waiting", "idle", "stopped"))
-        or "resting" in text
-        or "done" in text
-    ):
-        return "sleep"
-    return "walk" if state == "working" else "sit"
-
-
 def actor(message: str) -> str:
     """Whose line this is in Activity; empty for GitKeeper itself."""
     if message.startswith("Builder"):
@@ -307,7 +288,6 @@ class HomeViewModel(QObject):
         self._builder_state = "idle"
         self._builder_message = ""
         self._builder_started = None
-        self._english = Translator().text
         self._run_followed = False
         self._translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -352,12 +332,6 @@ class HomeViewModel(QObject):
         bool, lambda self: self._status_map.get("github_offline", False), notify=changed
     )
     authCommands = Property(str, lambda self: auth_commands(self._status_map), notify=changed)
-    # The pose looks for English words, so that it is the same in every language.
-    mascotPose = Property(
-        str,
-        lambda self: mascot_pose(self._state, self._headline_text(self._english), self._queue),
-        notify=changed,
-    )
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
     quotaStale = Property(
@@ -849,8 +823,8 @@ class HomeViewModel(QObject):
         if self._state == "paused":
             self.nothing_runs.emit(_NOTHING_RUNS)
 
-    def _headline_text(self, translate=None) -> str:
-        return self._headline(translate or self.translate)[0]
+    def _headline_text(self) -> str:
+        return self._headline(self.translate)[0]
 
     def _headline(self, translate) -> tuple[str, str]:
         """The headline and its mood; "none" where the cards' moods say it all."""

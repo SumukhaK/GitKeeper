@@ -18,6 +18,7 @@ from tests.ui.test_qml_accessibility import load_main_window
 
 application, engine, window, *_ = load_main_window()
 window.findChild(QObject, "foxPetButton").click()
+window.resize(1600, 900)  # Room for one stroll through all of this, also with Windows' wider texts.
 window.show()
 layer = window.findChild(QObject, "kitsuneLayer")
 fox = layer.findChild(QObject, "homeKitsune")
