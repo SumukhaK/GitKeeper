@@ -262,7 +262,7 @@ def test_without_motion_she_changes_at_once(layer, when):
 def test_the_real_home_page_shows_the_work_of_its_repositories(size):
     store = FakeStore()
     store.steps = {A: 359, B: 0}
-    store.settings["kitsune.repository"] = A
+    store.queued = (A, B)
     application, engine, window, *_ = load_main_window(home_store=store)
     window.findChild(QObject, "foxPetButton").click()
     window.resize(*size)
