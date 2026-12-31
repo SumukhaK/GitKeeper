@@ -6,7 +6,7 @@ from PySide6.QtTest import QTest
 from test_qml_accessibility import find_control, load_main_window
 from test_title_strip import set_strip
 
-LOOPS = {"Katana": 32, "Water": 24, "Breath": 28}
+LOOPS = {"Katana": 32, "Water": 24, "Breath": 28, "Kintsugi": 36}
 
 
 @pytest.fixture
