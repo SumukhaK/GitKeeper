@@ -239,9 +239,9 @@ def wait_until(met):
 def test_a_show_that_starts_in_a_blink_lets_it_end(show_fox, part, rest):  # noqa: F811
     _, root = show_fox("sit")
     movement = "blink" if part == "eyelid" else "earFlick"
-    # Without the long pause between two movements, and with only one of them.
+    # One movement, without the long pause before it, and slow enough for a busy machine to see.
     script = f"{movement}.animations[0].duration = 1; {movement}.loops = 1; "
-    script += f"{movement}.restart()"
+    script += f"{movement}.animations[1].duration = 500; {movement}.restart()"
     expression = QQmlExpression(qmlContext(root), root, script)
     expression.evaluate()
     assert not expression.hasError(), expression.error()
