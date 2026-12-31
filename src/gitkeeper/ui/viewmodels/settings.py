@@ -37,7 +37,7 @@ from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
 # The pictures behind the title bar, by their file in qml/titlebar, in the order they take turns.
-TITLE_STYLES = ("Breath", "Katana", "Water", "Kintsugi")
+TITLE_STYLES = ("Breath", "Katana", "Water", "Kintsugi", "Eclipse")
 _NOTICE_KEYS = {
     "no_review": "settings.noReviewModels",
     "no_worker": "settings.noWorkerModels",
