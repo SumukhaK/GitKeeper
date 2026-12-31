@@ -9,10 +9,13 @@ Item {
     property real fireLevel: 0
     property bool celebrating: false
     property int celebration: 0
+    property int showLength: 8000
+    property bool growing: false
     property int tails: 1
-    // Comes with the first tail, goes while the fan closes.
+    // Comes with the first tail, or with the new one, and goes while the fan closes.
+    readonly property int glowAt: !growing ? 900 : tails > 8 ? 2400 : 1200
     readonly property real glow: celebrating
-        ? Math.max(0, Math.min(1, (celebration - 900) / 450)) * Math.max(0, Math.min(1, (8000 - celebration) / 1500)) : 0
+        ? Math.max(0, Math.min(1, (celebration - glowAt) / 450)) * Math.max(0, Math.min(1, (showLength - celebration) / (growing ? 900 : 1500))) : 0
     // Every spark and flame keeps inside the space that her walking body needs, so none reaches a text.
     readonly property var sparks: [[-22, 24], [24, 5], [104, 20], [-30, 46], [84, 9], [2, 10],
         [118, 40], [50, 6], [-12, 14], [98, 52], [-28, 66], [112, 64]]
@@ -44,7 +47,7 @@ Item {
             }
         }
         Repeater {
-            model: root.glow > 0 ? (root.tails > 8 ? 12 : root.tails > 1 ? 6 : 3) : 0
+            model: root.glow > 0 ? (root.tails > 8 ? 12 : root.tails > 1 && !root.growing ? 6 : 3) : 0
             Drop {
                 required property int index
                 objectName: "kitsuneSpark"

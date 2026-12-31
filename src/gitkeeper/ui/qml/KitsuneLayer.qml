@@ -39,6 +39,12 @@ Item {
     property real headTilt: 0; property real tailRootAngle: 0; property real climbEarAngle: 0
     property int tails: 1
     property int merges: 0; property int celebrated: 0; property int celebration: 0
+    property bool growing: false; readonly property int showLength: !growing ? 8000 : tails > 8 ? 6000 : 3200
+    // Each repository has its own Kitsune. `known` has the tails she showed there, `earned` those she has.
+    property string repository: ""; property var repositoryTails: ({})
+    property string shownRepository: ""; property var known: ({}); property var earned: ({})
+    property int change: -1 // milliseconds into the two seconds in which another Kitsune takes over
+    readonly property real presence: change < 0 ? 1 : change < 750 ? Math.min(1, (750 - change) / 400) : Math.min(1, (change - 750) / 500)
     property var wallClock: Date.now; property real lastFireAt: 0
     property bool foxFire: false; property real fireLevel: 0
     property real foxX: 0
@@ -74,6 +80,7 @@ Item {
     readonly property real poseProgress: activity === "stretch" ? (1400 - activityRemaining) / 1400 : 0
     readonly property bool butterflyVisible: ["butterfly", "crouch", "pounce"].includes(activity)
     Accessible.ignored: true
+    opacity: presence; layer.enabled: presence < 1 // she fades as one, not part by part
 
     function cardLeft(card) { return card.mapToItem(root, 0, 0).x }
     function cardTop(card) { return card.mapToItem(root, 0, 0).y }
@@ -394,16 +401,47 @@ Item {
             return true
         }
         foxX = place.x; foxY = place.y; card = place.card; butterflyStage = ""; activityReturn = null
-        ++celebrated; celebration = 0; activity = "celebrate"; lastActivity = "celebrate"; return true
+        growing = celebrated >= merges
+        if (growing) tails = ++known[shownRepository]
+        else ++celebrated
+        celebration = 0; activity = "celebrate"; lastActivity = "celebrate"; return true
     }
-    function noticeMerge() {
+    function hasShow() { return change < 0 && (celebrated < merges || earned[shownRepository] > known[shownRepository]) }
+    function noticeSteps() {
+        // What she earns while nobody can see it is simply hers; the rest waits for its moment.
+        for (var name in repositoryTails) {
+            var count = repositoryTails[name]
+            if (known[name] === undefined || !motionEnabled || !canAnimate && count > earned[name]) known[name] = count
+            earned[name] = count
+        }
+        if (activity !== "celebrate") tails = known[shownRepository] || tails
+        noticeShow()
+    }
+    function showRepository() {
+        shownRepository = repository; tails = known[repository] || 1
+    }
+    function noticeRepository() {
+        if (repository === shownRepository) return
+        if (shownRepository === "" || !canAnimate) { change = -1; showRepository() }
+        else if (change < 0 && activity !== "celebrate") change = 0
+        else if (change >= 750) change = 750 - 400 * presence // she leaves again from where she is
+    }
+    function advanceChange(milliseconds) {
+        var before = change; change += milliseconds
+        if (before < 750 && change >= 750) {
+            showRepository()
+            if (!needsOwner) { resetClimb(); clearDips(); stopFoxFire(); butterflyStage = ""; activityReturn = null; activity = ""; chooseActivity() }
+        }
+        if (change >= 2000) { change = -1; noticeShow() }
+    }
+    function noticeShow() {
         if (!motionEnabled) { celebrated = merges; return }
-        if (celebrated >= merges || !canAnimate || needsOwner || ["", "climb", "climbEscape", "celebrate"].includes(activity)) return
+        if (!hasShow() || !canAnimate || needsOwner || ["", "climb", "climbEscape", "celebrate"].includes(activity)) return
         if (card || !startClimb()) startCelebration()
     }
     function advanceCelebration(milliseconds) {
-        var second = Math.floor(celebration / 1000); celebration = Math.min(8000, celebration + milliseconds)
-        if (celebration === 8000) chooseActivity()
+        var second = Math.floor(celebration / 1000); celebration = Math.min(showLength, celebration + milliseconds)
+        if (celebration === showLength) chooseActivity()
         else if (Math.floor(celebration / 1000) > second) keepClear() // a text may have grown under her
     }
     function keepClear() {
@@ -524,7 +562,7 @@ Item {
     function chooseActivity() {
         if (needsOwner) return startUrgent()
         if (!canAnimate) return rest()
-        if (celebrated < merges && startCelebration()) return
+        if (hasShow() && startCelebration()) return
         if (activity === "") return randomSource() < 0.5 ? startStroll() : startPerch()
         var choices = ["stroll", "perch", "butterfly", "nap"]
         if (now - lastClimbAt >= 60000) choices.push("climb")
@@ -543,6 +581,8 @@ Item {
         activity = "rest"
     }
     function advance(milliseconds) {
+        if (change < 0) noticeRepository()
+        if (change >= 0) advanceChange(milliseconds)
         if (needsOwner) {
             clearDips()
             if (!["urgentRun", "gapJump", "guard"].includes(activity)) startUrgent()
@@ -632,7 +672,9 @@ Item {
         if (now > handledNow && canAnimate) advance(now - handledNow)
         handledNow = now
     }
-    onMergesChanged: noticeMerge()
+    onMergesChanged: noticeShow()
+    onRepositoryTailsChanged: noticeSteps()
+    onRepositoryChanged: noticeRepository()
     onNeedsOwnerChanged: {
         if (needsOwner) startUrgent()
         else if (["urgentRun", "gapJump", "guard"].includes(activity)) {
@@ -641,6 +683,7 @@ Item {
         }
     }
     onCanAnimateChanged: if (activity !== "") {
+        if (!canAnimate) { change = -1; noticeRepository(); noticeSteps() }
         if (needsOwner) startUrgent()
         else if (canAnimate) { if (activity === "rest") activity = ""; chooseActivity() }
         else { resetClimb(); clearDips(); stopFoxFire(); rest() }
@@ -648,6 +691,7 @@ Item {
     Component.onCompleted: {
         [builderCard, reviewerCard, activityPanel].forEach(watch)
         for (var p = parent; p; p = p.parent) if (p.contentYChanged) { p.contentYChanged.connect(scheduleSnap); break }
+        noticeRepository(); noticeSteps()
         needsOwner ? startUrgent() : canAnimate ? chooseActivity() : rest()
     }
     Timer {
@@ -663,6 +707,7 @@ Item {
         facing: root.foxFacing; tails: root.tails
         flamePhase: root.now % 2400 / 2400; fireLevel: root.fireLevel
         celebrating: root.activity === "celebrate"; celebration: root.celebration
+        growing: root.growing; showLength: root.showLength
     }
     Kitsune {
         objectName: "homeKitsune"
@@ -673,7 +718,8 @@ Item {
         scale: root.drawnScale
         transformOrigin: Item.TopLeft
         pose: root.foxPose
-        tails: root.tails; celebration: root.celebration
+        tails: root.tails; celebration: root.celebration; growing: root.growing
+        bow: root.change < 0 || root.change >= 750 ? 0 : Math.min(1, root.change / 350)
         externalClock: true
         phase: root.canAnimate ? root.foxPose === "run" ? (root.now % 400) / 400
             : root.foxPose === "trot" ? (root.now % 440) / 440
