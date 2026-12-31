@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay import live_steps
+from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
@@ -85,7 +86,7 @@ class FakeStore:
         self.focus = focus
         self.resting = resting or {}
         self.failure, self.open_problems = failure, []
-        self.merges, self.steps = 0, {}
+        self.merges, self.steps, self.queued = 0, {}, ()
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -118,6 +119,9 @@ class FakeStore:
 
     def merge_count(self):
         return self.merges
+
+    def load_queue(self):
+        return QueueState(tuple((repository, 58) for repository in self.queued))
 
     def finished_steps(self):
         return self.steps

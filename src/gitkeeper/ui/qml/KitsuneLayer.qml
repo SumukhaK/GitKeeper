@@ -43,6 +43,7 @@ Item {
     // Each repository has its own Kitsune. `known` has the tails she showed there, `earned` those she has.
     property string repository: ""; property var repositoryTails: ({})
     property string shownRepository: ""; property var known: ({}); property var earned: ({})
+    property var kitsunes: []; property var colours: ({}); property int colour: 0
     property int change: -1 // milliseconds into the two seconds in which another Kitsune takes over
     readonly property real presence: change < 0 ? 1 : change < 750 ? Math.min(1, (750 - change) / 400) : Math.min(1, (change - 750) / 500)
     property var wallClock: Date.now; property real lastFireAt: 0
@@ -418,7 +419,11 @@ Item {
         noticeShow()
     }
     function showRepository() {
-        shownRepository = repository; tails = known[repository] || 1
+        shownRepository = repository; tails = known[repository] || 1; colour = colours[repository] || 0
+    }
+    function noticeKitsunes() {
+        for (var kitsune of kitsunes) colours[kitsune.repository] = kitsune.colour
+        colour = colours[shownRepository] || 0
     }
     function noticeRepository() {
         if (repository === shownRepository) return
@@ -673,6 +678,7 @@ Item {
         handledNow = now
     }
     onMergesChanged: noticeShow()
+    onKitsunesChanged: noticeKitsunes()
     onRepositoryTailsChanged: noticeSteps()
     onRepositoryChanged: noticeRepository()
     onNeedsOwnerChanged: {
@@ -691,7 +697,7 @@ Item {
     Component.onCompleted: {
         [builderCard, reviewerCard, activityPanel].forEach(watch)
         for (var p = parent; p; p = p.parent) if (p.contentYChanged) { p.contentYChanged.connect(scheduleSnap); break }
-        noticeRepository(); noticeSteps()
+        noticeKitsunes(); noticeRepository(); noticeSteps()
         needsOwner ? startUrgent() : canAnimate ? chooseActivity() : rest()
     }
     Timer {
@@ -717,7 +723,7 @@ Item {
         height: 86
         scale: root.drawnScale
         transformOrigin: Item.TopLeft
-        pose: root.foxPose
+        pose: root.foxPose; colour: root.colour
         tails: root.tails; celebration: root.celebration; growing: root.growing
         bow: root.change < 0 || root.change >= 750 ? 0 : Math.min(1, root.change / 350)
         externalClock: true

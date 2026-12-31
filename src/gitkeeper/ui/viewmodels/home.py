@@ -22,7 +22,7 @@ from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.kitsune import SHOWN_REPOSITORY, shown_repository, tails_for
+from gitkeeper.ui.viewmodels.kitsune import HOUSEHOLD, Household, tails_for
 from gitkeeper.ui.viewmodels.role_cards import (
     PICK_MODELS,
     builder_card,
@@ -287,7 +287,8 @@ class HomeViewModel(QObject):
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
         self._data = home_snapshot.HomeSnapshot()
         self._merges_before: int | None = None
-        self._kitsune_repository = ""
+        self._household = Household()
+        self._kitsunes: list[dict] = []
         self._refresh_running, self._refresh_queue = False, []
         self._next_task = next_task
         self._next_task_async = next_task_async
@@ -394,7 +395,8 @@ class HomeViewModel(QObject):
         int, lambda self: self._data.merges - (self._merges_before or 0), notify=changed
     )
 
-    kitsuneRepository = Property(str, lambda self: self._kitsune_repository, notify=changed)
+    kitsuneRepository = Property(str, lambda self: self._household.shown, notify=changed)
+    kitsunes = Property("QVariantList", lambda self: self._kitsunes, notify=changed)
     kitsuneTails = Property(
         "QVariantMap",
         lambda self: {repo: tails_for(steps) for repo, steps in self._data.steps.items()},
@@ -402,13 +404,18 @@ class HomeViewModel(QObject):
     )
 
     def _choose_kitsune(self) -> None:
-        """Show the Kitsune of the repository that a model works in, and remember it."""
-        saved = self._kitsune_repository or self._data.kitsune_repository
+        """Show the Kitsunes of the active repositories, and remember them."""
+        saved = self._household
         runs = [run for role in _ROLES if (run := live_steps.current(role))]
-        self._kitsune_repository = shown_repository(saved, runs)
-        if self._kitsune_repository != saved and self._store is not None:
-            with suppress(sqlite3.Error):  # She only forgets it at the next start.
-                self._store.set_setting(SHOWN_REPOSITORY, self._kitsune_repository)
+        working = [run.repository for run in runs]
+        followed = [record.repository for record in self._data.active]
+        active = list(dict.fromkeys((*working, *followed, *self._data.queued)))
+        self._household = saved.look(runs, active)
+        self._kitsunes = self._household.at_home(active)
+        # Before the first good read, what is saved is unknown and must stay as it is.
+        if self._household != saved and self._store and self._merges_before is not None:
+            with suppress(sqlite3.Error):  # They only forget it at the next start.
+                self._store.set_setting(HOUSEHOLD, self._household.dump())
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -529,6 +536,7 @@ class HomeViewModel(QObject):
             self._data = data
             if self._merges_before is None:
                 self._merges_before = data.merges
+                self._household = Household.load(data.household)
             self._link_builder_line(data.failure_problem)
             self._usage_rows = [
                 self._usage_row(model, data.usage[model], data.resting.get(model))

@@ -228,6 +228,7 @@ Flickable {
         motionEnabled: root.motionEnabled
         needsOwner: root.needsOwner
         merges: root.homeViewModel?.merges ?? 0
+        kitsunes: root.homeViewModel?.kitsunes ?? []
         repository: root.homeViewModel?.kitsuneRepository ?? ""
         repositoryTails: root.homeViewModel?.kitsuneTails ?? ({})
     }
