@@ -47,7 +47,7 @@ Item {
     property int change: -1 // milliseconds into the 1.8 seconds in which another Kitsune takes over
     property bool leaving: false; property bool arriving: false // in smoke: she was not here before, or won't be after
     property string previous: "" // whose Kitsune was up before this one
-    property var others: []; property int sinceCheck: 0 // places of the sleeping ones; since she looked at hers
+    property var others: []; property int sinceCheck: 0; property var around: [] // places of the sleeping ones; since she looked at hers
     readonly property real presence: change < 0 ? 1
         : change < 750 ? Math.max(0, Math.min(1, leaving ? (450 - change) / 350 : (750 - change) / 400))
         : Math.max(0, Math.min(1, arriving ? (change - 870) / 400 : (change - 750) / 500))
@@ -593,16 +593,19 @@ Item {
         activity = "rest"
     }
     function checkPlace(milliseconds) { // something may appear under her without any card moving
-        if (!["perch", "yawn", "guard", "nap"].includes(activity) || (sinceCheck += milliseconds) < 1000) return
-        sinceCheck = 0; var body = Qt.rect(foxX, foxY, 96 * foxScale, (activity === "nap" ? 91 : 77) * foxScale)
-        if (!obstacles().some(block => [body, tailBox].some(box => verticalOverlap(box.y + 0.5, box.height - 1, block)
+        if ((sinceCheck += milliseconds) < 1000) return
+        sinceCheck = 0; around = obstacles(false, true) // the sleeping ones look at it too
+        if (change >= 0 || !["perch", "yawn", "guard", "nap"].includes(activity)) return
+        var body = Qt.rect(foxX, foxY, 96 * foxScale, (activity === "nap" ? 91 : 77) * foxScale)
+        if (!around.concat(others).some(block => [body, tailBox].some(box => verticalOverlap(box.y + 0.5, box.height - 1, block)
             && box.x + 0.5 < block.x + block.width && box.x + box.width - 0.5 > block.x))) return
         if (activity === "guard") { activity = "perch"; startUrgent(); return }
         var x = card ? nearestPerch(card) : null; if (x === null) { startClimbEscape(); return }
         escapeTarget = { x: x, y: foxY, card: card, perch: true }; beginUrgentSegment("climbEscape", "escape", x, foxY)
     }
     function advance(milliseconds) {
-        if (change < 0) { noticeRepository(); checkPlace(milliseconds) }
+        if (change < 0) noticeRepository()
+        checkPlace(milliseconds)
         if (change >= 0) advanceChange(milliseconds)
         if (needsOwner) {
             clearDips()
@@ -727,14 +730,28 @@ Item {
         objectName: "kitsuneMagic"
         x: root.foxX; y: root.foxY; scale: root.drawnScale; transformOrigin: Item.TopLeft
         facing: root.foxFacing; tails: root.tails
-        flamePhase: root.now % 2400 / 2400; fireLevel: root.fireLevel
+        flamePhase: root.fireLevel > 0 ? root.now % 2400 / 2400 : 0; fireLevel: root.fireLevel
         celebrating: root.activity === "celebrate"; celebration: root.celebration
         growing: root.growing; showLength: root.showLength
     }
+    readonly property int twitch: canAnimate ? Math.max(0, now % 6000 - 5600) : 0 // the last 400 ms of six seconds: she blinks and flicks an ear
+    readonly property bool calm: canAnimate && change < 0 && travelTilt === 0 && headTilt === 0 && tailRootAngle === 0
+        && twitch === 0
+    component Book: KitsuneFrames {
+        x: usable ? root.foxX : 0; y: usable ? root.foxY : 0; scale: root.drawnScale; transformOrigin: Item.TopLeft
+        fox: homeKitsune; look: [root.tails, root.colour, root.canAnimate, Screen.devicePixelRatio].join()
+    }
+    Book { id: walkBook; objectName: "kitsuneWalkBook"; count: 21; frame: usable ? root.now % 840 / 40 : 0; usable: root.calm && root.foxPose === "walk" }
+    Book { id: runBook; count: 10; frame: usable ? root.now % 400 / 40 : 0; usable: root.calm && root.foxPose === "run" }
+    Book { id: perchBook; count: 36; frame: usable ? root.now % 3600 / 100 : 0; usable: root.calm && root.foxPose === "perch" }
+    readonly property bool showingBook: walkBook.showing || runBook.showing || perchBook.showing
     Kitsune {
+        id: homeKitsune
+        opacity: root.showingBook ? 0 : 1
+        eyelid: root.twitch < 90 ? 1 - 0.92 * root.twitch / 90 : Math.min(1, 0.08 + 0.92 * (root.twitch - 90) / 130)
         objectName: "homeKitsune"
-        x: root.foxX
-        y: root.foxY
+        x: root.showingBook ? 0 : root.foxX
+        y: root.showingBook ? 0 : root.foxY
         width: 96
         height: 86
         scale: root.drawnScale
@@ -743,7 +760,7 @@ Item {
         tails: root.tails; celebration: root.celebration; growing: root.growing
         bow: root.change < 0 || root.change >= 750 || root.leaving ? 0 : Math.min(1, root.change / 350)
         externalClock: true
-        phase: root.canAnimate ? root.foxPose === "run" ? (root.now % 400) / 400
+        phase: root.canAnimate && !root.showingBook && root.foxPose !== "sleep" ? root.foxPose === "run" ? (root.now % 400) / 400
             : root.foxPose === "trot" ? (root.now % 440) / 440
             : root.foxPose === "walk" ? (root.now % 840) / 840 : (root.now % 3600) / 3600 : 0
         facing: root.foxFacing
@@ -751,7 +768,8 @@ Item {
         travelTilt: root.travelTilt
         headTilt: root.headTilt
         tailRootAngle: root.tailRootAngle
-        earAngle: root.activity === "climb" ? root.climbEarAngle : 0
+        earAngle: root.activity === "climb" ? root.climbEarAngle : ["crouch", "stretch", "yawn"].includes(root.foxPose) ? 0
+            : -16 * Math.min(1, root.twitch / 120, (400 - root.twitch) / 200)
         puffing: root.puffing
         puffProgress: root.puffProgress
         poseProgress: root.poseProgress
@@ -762,6 +780,6 @@ Item {
         objectName: "kitsuneButterfly"
         x: root.butterflyX; y: root.butterflyY
         visible: root.butterflyVisible
-        phase: root.now / 900
+        phase: visible ? root.now / 900 : 0
     }
 }

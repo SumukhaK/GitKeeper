@@ -7,7 +7,7 @@ Item {
     required property var host
     property var sleepers: [] // { repository, x, y, arriving, leaving }: milliseconds into the smoke, or -1
     property var home: null // who was here at the last look, asleep or up
-    property int seenNow: 0; property int sinceLook: 0
+    property int seenNow: 0; property var blocks: [] // what is on the page
     readonly property real size: 0.6
     readonly property int change: host.change
     Accessible.ignored: true
@@ -32,16 +32,17 @@ Item {
         var panel = host.activityPanel; if (!panel) return null
         var width = 96 * size, height = 91 * size, y = host.panelBottom() - height, left = host.panelLeft()
         if (y < host.panelTop()) return null
-        var spans = [{ start: left, end: left + panel.width - width }], blocks = host.obstacles(false, true).concat(
+        var spans = [{ start: left, end: left + panel.width - width }], near = blocks.concat(
             taken, kept ? [] : [host.bodyBox, host.tailBox]).filter(block => host.verticalOverlap(y, height, block))
         x = Math.max(left, Math.min(spans[0].end, x))
-        if (!blocks.some(block => x < block.x + block.width && x + width > block.x)) return { x: x, y: y }
-        for (var block of blocks) spans = host.cutSpans(spans, block.x - width - 4, block.x + block.width + 4)
+        if (!near.some(block => x < block.x + block.width && x + width > block.x)) return { x: x, y: y }
+        for (var block of near) spans = host.cutSpans(spans, block.x - width - 4, block.x + block.width + 4)
         var span = host.nearestSpan(spans, x)
         return span && { x: Math.max(span.start, Math.min(span.end, x)), y: y }
     }
     function copied(list) { return list.map(sleeper => Object.assign({}, sleeper)) } // new objects, or no binding looks again
-    function look() {
+    function look(around) {
+        blocks = around || host.obstacles(false, true)
         var names = host.kitsunes.map(kitsune => kitsune.repository); if (!names.length) return
         var up = host.shownRepository, next = names[0], quiet = !host.canAnimate || home === null, here = home || names
         // The next one comes in smoke if she was not at home yet; the one before goes in smoke if she does not stay.
@@ -82,8 +83,7 @@ Item {
             smoking = true; sleeper[kind] += milliseconds
             if (kind === "arriving" && sleeper.arriving >= 760) sleeper.arriving = -1
         }
-        sinceLook += milliseconds
-        if (sinceLook >= 1000 || sleepers.some(sleeper => sleeper.leaving >= 680)) { sinceLook = 0; look() }
+        if (sleepers.some(sleeper => sleeper.leaving >= 680)) look()
         else if (smoking) sleepers = copied(sleepers)
     }
     Connections {
@@ -92,6 +92,7 @@ Item {
             var passed = root.host.now - root.seenNow; root.seenNow = root.host.now
             if (passed > 0 && root.host.canAnimate) root.advance(passed)
         }
+        function onAroundChanged() { root.look(root.host.around) }
         function onKitsunesChanged() { root.look(); Qt.callLater(root.look) } // again when the page has its new texts
         function onRepositoryChanged() { Qt.callLater(root.look) }
         function onShownRepositoryChanged() { root.look() }
@@ -107,7 +108,7 @@ Item {
             readonly property var sleeper: root.sleepers[index] || { repository: "", x: 0, y: 0, arriving: -1, leaving: -1 }
             x: sleeper.x; y: sleeper.y; width: 96; height: 91; scale: root.size; transformOrigin: Item.TopLeft
             Item {
-                anchors.fill: parent; opacity: root.presence(bedside.sleeper); layer.enabled: opacity < 1
+                anchors.fill: parent; opacity: root.presence(bedside.sleeper); layer.enabled: opacity < 1 || GraphicsInfo.api !== GraphicsInfo.Software; layer.smooth: true
                 Kitsune {
                     objectName: "sleepingKitsune"
                     pose: "sleep"; motionEnabled: false; active: false; externalClock: true
