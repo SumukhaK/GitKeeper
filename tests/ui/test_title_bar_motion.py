@@ -41,11 +41,11 @@ def press(window):
 def start(monkeypatch, store, check):
     """Start GitKeeper as __main__ does, and look at its window once it is there."""
     running = Mock()
-    running.exec.side_effect = lambda: check(QApplication.topLevelWindows()[-1]) or 0
+    settings = SettingsViewModel(store, make_config())
+    running.exec.side_effect = lambda: check(QApplication.topLevelWindows()[-1], settings) or 0
     monkeypatch.setattr(ui_app, "QApplication", Mock(return_value=running))
     for name in ("window_icon", "TrayIcon", "taskbar", "QQuickStyle", "_use_one_chinese_font"):
         monkeypatch.setattr(ui_app, name, Mock())
-    settings = SettingsViewModel(store, make_config())
     assert ui_app.main(argv=[], store=store, settings_view_model=settings) == 0
     return running.styleHints().setColorScheme
 
@@ -64,23 +64,23 @@ def test_the_title_bar_moves_until_the_owner_turns_it_off(tmp_path):
 def test_a_start_with_it_off_brings_the_title_bar_of_windows(monkeypatch, tmp_path):
     seen = []
 
-    def check(window):
+    def check(window, settings):
         window.setProperty("panelVisible", True)
         seen.append((window.flags(), window.height(), window.minimumHeight()))
         seen.append((window.property("strip"), art_of(window)))
-        window.settings.setTitleBarMotion(True)  # Nothing changes before the next start.
+        settings.setTitleBarMotion(True)  # Nothing changes before the next start.
         seen.append((window.flags(), window.property("strip"), art_of(window)))
 
     with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
         store.set_setting("titleBar.motion", "false")
-        settings = SettingsViewModel(store, make_config())
-        scheme = start(monkeypatch, store, lambda w: setattr(w, "settings", settings) or check(w))
+        scheme = start(monkeypatch, store, check)
+        assert store.get_setting("titleBar.motion", "") == "true"
     assert seen == [(Qt.Window, 620, 500), (0, None), (Qt.Window, 0, None)]
     scheme.assert_not_called()
 
 
 def test_a_start_with_it_on_brings_our_title_bar(monkeypatch, tmp_path):
-    def check(window):
+    def check(window, _):
         window.setProperty("panelVisible", True)
         set_strip(window, 25)
         assert window.flags() & Qt.ExpandedClientAreaHint
@@ -114,7 +114,7 @@ def test_the_choice_of_the_picture_is_greyed_out_and_kept_while_it_is_off(window
     choice = find_control(window, "settingsTitleBar")
     press(window)
     assert not choice.isEnabled() and choice.opacity() < 0.5
-    assert choice.property("currentIndex") == 1 and window.settings.titleBar == "Katana"
+    assert choice.property("displayText") == "katana" and window.settings.titleBar == "Katana"
     press(window)
     assert choice.isEnabled() and choice.opacity() == 1
 

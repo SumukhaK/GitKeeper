@@ -126,7 +126,7 @@ Rectangle {
         readonly property string choice: root.settingsViewModel?.titleBar ?? "turns"
         style: strip <= 0 ? "" : choice === "turns" ? "Katana" : choice
         page: theme.canvas
-        motionEnabled: homePage.motionEnabled
+        motionEnabled: homePage.motionEnabled && (root.settingsViewModel?.titleBarMotion ?? true)
         active: root.panelVisible
     }
 

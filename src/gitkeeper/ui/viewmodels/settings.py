@@ -259,6 +259,7 @@ class SettingsViewModel(QObject):
             key: (start if store is None else store.get_setting(key, start)) == "true"
             for key, start in (("notify.windows", "true"), ("notify.limits", "false"))
         }
+        self._title_motion = store is None or store.get_setting("titleBar.motion", "true") == "true"
         self._title_bar = "turns" if store is None else store.get_setting("titleBar", "turns")
         self._diagnostics_used = 0
         self._diagnostics_state = self._diagnostics_error = ""
@@ -952,6 +953,16 @@ class SettingsViewModel(QObject):
             with suppress(sqlite3.Error, QueueError):  # Not saved: the row goes back.
                 self._store.set_setting("titleBar", name)
                 self._title_bar = name
+        self.changed.emit()
+
+    titleBarMotion = Property(bool, lambda self: self._title_motion, notify=changed)
+
+    @Slot(bool)
+    def setTitleBarMotion(self, wanted: bool) -> None:
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):  # Not saved: the switch goes back.
+                self._store.set_setting("titleBar.motion", "true" if wanted else "false")
+                self._title_motion = wanted
         self.changed.emit()
 
     keepRuns = Property(bool, lambda self: self._keep[0], notify=changed)
