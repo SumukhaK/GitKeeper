@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -21,6 +22,7 @@ from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
+from gitkeeper.ui.viewmodels.kitsune import SHOWN_REPOSITORY, shown_repository, tails_for
 from gitkeeper.ui.viewmodels.role_cards import (
     PICK_MODELS,
     builder_card,
@@ -285,6 +287,7 @@ class HomeViewModel(QObject):
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
         self._data = home_snapshot.HomeSnapshot()
         self._merges_before: int | None = None
+        self._kitsune_repository = ""
         self._refresh_running, self._refresh_queue = False, []
         self._next_task = next_task
         self._next_task_async = next_task_async
@@ -390,6 +393,22 @@ class HomeViewModel(QObject):
     merges = Property(
         int, lambda self: self._data.merges - (self._merges_before or 0), notify=changed
     )
+
+    kitsuneRepository = Property(str, lambda self: self._kitsune_repository, notify=changed)
+    kitsuneTails = Property(
+        "QVariantMap",
+        lambda self: {repo: tails_for(steps) for repo, steps in self._data.steps.items()},
+        notify=changed,
+    )
+
+    def _choose_kitsune(self) -> None:
+        """Show the Kitsune of the repository that a model works in, and remember it."""
+        saved = self._kitsune_repository or self._data.kitsune_repository
+        runs = [run for role in _ROLES if (run := live_steps.current(role))]
+        self._kitsune_repository = shown_repository(saved, runs)
+        if self._kitsune_repository != saved and self._store is not None:
+            with suppress(sqlite3.Error):  # She only forgets it at the next start.
+                self._store.set_setting(SHOWN_REPOSITORY, self._kitsune_repository)
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -916,6 +935,7 @@ class HomeViewModel(QObject):
             self._data,
             self._state,
         )
+        self._choose_kitsune()
         self.changed.emit()
         self._report_stopped()
 

@@ -207,6 +207,7 @@ class RelayActions:
         self._post_status(record, status)
         self.store.put(updated, worker_prompt=prompt)
         self.store.set_last_reviewed(repository, pr_number, record.head_sha)
+        self.store.finish_step(repository)
         return prompt
 
     def ci_fix_prompt(self, repository: str, pr_number: int) -> str:

@@ -85,7 +85,7 @@ class FakeStore:
         self.focus = focus
         self.resting = resting or {}
         self.failure, self.open_problems = failure, []
-        self.merges = 0
+        self.merges, self.steps = 0, {}
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -118,6 +118,9 @@ class FakeStore:
 
     def merge_count(self):
         return self.merges
+
+    def finished_steps(self):
+        return self.steps
 
     def problems(self, *, repository, number):
         return self.open_problems

@@ -11,6 +11,7 @@ from gitkeeper.relay import ladder
 from gitkeeper.relay.prompts import asked_points
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import Problem, RelayStore
+from gitkeeper.ui.viewmodels.kitsune import SHOWN_REPOSITORY
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,8 @@ class HomeSnapshot:
     blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
     merges: int = 0  # how many merges GitKeeper has ever seen
+    steps: dict[str, int] = field(default_factory=dict)  # the finished steps of each repository
+    kitsune_repository: str = ""  # whose Kitsune Home showed last
     notify_windows: bool = False
     notify_limits: bool = False
 
@@ -95,6 +98,8 @@ def read_snapshot(
             },
             usage={row.model: row for row in store.usage_since(since)},
             merges=store.merge_count(),
+            steps=store.finished_steps(),
+            kitsune_repository=store.get_setting(SHOWN_REPOSITORY, ""),
             notify_windows=store.get_setting("notify.windows", "true") == "true",
             notify_limits=store.get_setting("notify.limits", "false") == "true",
         )
