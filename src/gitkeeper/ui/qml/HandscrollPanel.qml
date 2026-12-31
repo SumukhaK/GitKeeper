@@ -256,6 +256,7 @@ Rectangle {
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
                 repositories: root.repositories
+                footerItem: footerLine
             }
 
             ReviewsPage {
@@ -295,6 +296,7 @@ Rectangle {
         }
 
         Rectangle {
+            id: footerLine
             Layout.fillWidth: true
             implicitHeight: 1
             color: theme.hairline

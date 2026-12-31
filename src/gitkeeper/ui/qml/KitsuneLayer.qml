@@ -7,6 +7,7 @@ Item {
     property Item reviewerCard: null
     property Item activityPanel: null
     property Item headlineText: null; property Item usageCard: null
+    property Item footerItem: null // the line at the bottom that she peeks over
     property var obstacleRoot: null
     property var randomSource: Math.random
     property bool active: true
@@ -53,6 +54,9 @@ Item {
         : Math.max(0, Math.min(1, arriving ? (change - 870) / 400 : (change - 750) / 500))
     property var wallClock: Date.now; property real lastFireAt: 0
     property bool foxFire: false; property real fireLevel: 0
+    property int surprise: 0 // milliseconds into her peek or her time as a teapot
+    property real footerTop: 0; property var peekPlaces: []; property int lastTeapotAt: -3600000
+    readonly property bool teapot: activity === "teapot" && surprise >= 850 && surprise < 3850
     property real foxX: 0
     property real foxY: 0
     property int foxFacing: 1
@@ -70,6 +74,7 @@ Item {
         : activity === "gapJump" || activity === "climbEscape" ? "jump"
         : activity === "climb" ? (routeStep && routeStep.kind === "jump" ? "jump" : "trot")
         : activity === "urgentRun" ? "run"
+        : teapot ? "teapot"
         : activity === "butterfly"
         ? (butterflyStage === "chase" ? "run" : butterflyStage === "enter" ? "crouch" : "sit")
         : ({ "perch": "perch", "yawn": "yawn", "stroll": "walk", "crouch": "crouch",
@@ -78,6 +83,7 @@ Item {
         ? Qt.rect(foxX + (activity === "yawn" && foxFacing < 0 ? -36 : 0) * foxScale,
         foxY, (activity === "yawn" ? 132 : 96) * foxScale, footOffset)
         : activity === "nap" ? Qt.rect(foxX, foxY, 96 * foxScale, 91 * foxScale)
+        : activity === "peek" ? Qt.rect(foxX - 14, foxY, 96 * foxScale + 28, footerTop - foxY)
         : Qt.rect(foxX - 37 * drawnScale, foxY, 170 * drawnScale, 77 * drawnScale)
     readonly property rect tailBox: activity === "perch" || activity === "yawn" || activity === "guard" ? Qt.rect(
         foxX + (foxFacing > 0 ? 22 : 55) * foxScale, foxY + 70 * foxScale, 18 * foxScale, 57 * foxScale) : bodyBox
@@ -86,6 +92,7 @@ Item {
     readonly property real poseProgress: activity === "stretch" ? (1400 - activityRemaining) / 1400 : 0
     readonly property bool butterflyVisible: ["butterfly", "crouch", "pounce"].includes(activity)
     Accessible.ignored: true
+    clip: activity === "peek" // the layer ends at the footer then, which hides the rest of her
     opacity: presence; layer.enabled: presence < 1 // she fades as one, not part by part
 
     function cardLeft(card) { return card.mapToItem(root, 0, 0).x }
@@ -328,7 +335,7 @@ Item {
         urgentTargetX = target
         if (activity === "guard") { startGuard(); return true }
         if (!canAnimate) { startGuard(); return true }
-        if (card === null && ["butterfly", "crouch", "pounce", "nap", "stretch"].includes(activity)) {
+        if (card === null && ["butterfly", "crouch", "pounce", "nap", "stretch", "teapot"].includes(activity)) {
             if (activityReturn !== null && activityReturn.card) {
                 card = activityReturn.card; foxX = activityReturn.x; foxY = activityReturn.y
                 activityReturn = null
@@ -448,7 +455,7 @@ Item {
     }
     function noticeShow() {
         if (!motionEnabled) { celebrated = merges; return }
-        if (!hasShow() || !canAnimate || needsOwner || ["", "climb", "climbEscape", "celebrate"].includes(activity)) return
+        if (!hasShow() || !canAnimate || needsOwner || ["", "climb", "climbEscape", "celebrate", "peek", "teapot"].includes(activity)) return
         if (card || !startClimb()) startCelebration()
     }
     function advanceCelebration(milliseconds) {
@@ -575,18 +582,68 @@ Item {
         if (needsOwner) return startUrgent()
         if (!canAnimate) return rest()
         if (hasShow() && startCelebration()) return
-        if (activity === "") return randomSource() < 0.5 ? startStroll() : startPerch()
+        if (activity === "") return randomSource() >= 0.5 ? startPerch() : startPeek() || startStroll()
         var choices = ["stroll", "perch", "butterfly", "nap"]
         if (now - lastClimbAt >= 60000) choices.push("climb")
         choices = choices.filter(name => name !== lastActivity)
         var first = Math.floor(randomSource() * choices.length);
         for (var i = 0; i < choices.length; ++i) {
             var next = choices[(first + i) % choices.length]
-            if ((next === "stroll" && startStroll()) || (next === "perch" && startPerch())
+            if ((next === "stroll" && (startPeek() || startStroll())) || (next === "perch" && startPerch())
                 || (next === "butterfly" && startButterfly()) || (next === "nap" && startNap())
                 || (next === "climb" && startClimb())) return
         }
         rest()
+    }
+    function peekSpans() {
+        if (!footerItem) return []
+        footerTop = footerItem.mapToItem(root, 0, 0).y
+        // One of several tails may slip out, up to 14 px beside her.
+        var size = 96 * foxScale + 14, height = 36 * foxScale, spans = [{ start: 14, end: width - size }]
+        for (var block of obstacles()) if (verticalOverlap(footerTop - height, height, block))
+            spans = cutSpans(spans, block.x - size, block.x + block.width + 14)
+        return spans.filter(span => span.end > span.start)
+    }
+    function anywhere(spans) {
+        var left = randomSource() * spans.reduce((sum, span) => sum + span.end - span.start, 0)
+        for (var span of spans) {
+            if (left <= span.end - span.start) return span.start + left
+            left -= span.end - span.start
+        }
+        return null
+    }
+    function startPeek() { // one time in five she looks over the footer, twice, before she walks in
+        if (change >= 0 || randomSource() >= 0.2) return false
+        var spans = peekSpans(), first = anywhere(spans); if (first === null) return false
+        var second = anywhere(cutSpans(spans, first - 80, first + 80)); if (second === null) return false
+        peekPlaces = [first, second]; card = null; activityReturn = null
+        activity = "peek"; surprise = 0; advancePeek(0); return true
+    }
+    function advancePeek(milliseconds) {
+        surprise += milliseconds
+        if (surprise >= 2850) { startStroll(); return }
+        var second = surprise >= 1500, time = surprise % 1500
+        var up = time < 450 ? 1 - Math.pow(1 - time / 450, 3) : time < 1050 ? 1 : Math.max(0, 1 - Math.pow((time - 1050) / 300, 2))
+        foxX = peekPlaces[second ? 1 : 0]; foxFacing = second ? 1 : -1; foxY = footerTop - 36 * foxScale * up
+    }
+    function startTeapot() {
+        if (now - lastTeapotAt < 3600000) return false
+        // The leaf falls from above her.
+        for (var block of obstacles()) if (verticalOverlap(foxY - 36 * foxScale, 60 * foxScale, block)
+            && foxX < block.x + block.width && foxX + 96 * foxScale > block.x) return false
+        activity = "teapot"; surprise = 0; return true
+    }
+    function advanceTeapot(milliseconds) {
+        surprise += milliseconds
+        if (surprise >= 700) lastTeapotAt = Math.max(lastTeapotAt, now - surprise + 700)
+        if (surprise >= 4400) chooseActivity()
+    }
+    function keepSurprise() { // the window has a new size
+        var spans = activity === "peek" ? peekSpans() : panelSpans(false)
+        var places = activity === "peek" ? peekPlaces : [foxX]
+        if (!places.every(x => spans.some(span => x >= span.start && x <= span.end))) startStroll()
+        else if (activity === "peek") advancePeek(0)
+        else foxY = panelBottom() - footOffset
     }
     function rest() {
         placeStroll()
@@ -615,6 +672,8 @@ Item {
         }
         advanceDips(milliseconds); advanceFoxFire(milliseconds)
         if (activity === "celebrate") { advanceCelebration(milliseconds); return }
+        if (activity === "peek") { advancePeek(milliseconds); return }
+        if (activity === "teapot") { advanceTeapot(milliseconds); return }
         if (activity === "climb") { advanceClimb(milliseconds); return }
         if (activity === "climbEscape") { advanceUrgent(milliseconds); return }
         if (activity === "perch") {
@@ -627,7 +686,7 @@ Item {
             if (activityRemaining > 0) return
             if (activity === "yawn") activity = "perch"
             else if (activity === "nap") startStretch()
-            else chooseActivity()
+            else if (!startTeapot()) chooseActivity()
             return
         }
         if (activity === "crouch") {
@@ -678,6 +737,7 @@ Item {
         if (activity === "climb") return startClimbEscape()
         if (activity === "celebrate") return keepClear()
         if (activity === "climbEscape" || !canAnimate || activity === "rest") return
+        if (activity === "peek" || activity === "teapot") return keepSurprise()
         if (activity === "stroll") return startStroll(card)
         if (activity === "yawn") activity = "perch"
         if (activity === "perch" && card) { if (!startPerch(card)) startStroll() }
@@ -769,12 +829,17 @@ Item {
         headTilt: root.headTilt
         tailRootAngle: root.tailRootAngle
         earAngle: root.activity === "climb" ? root.climbEarAngle : ["crouch", "stretch", "yawn"].includes(root.foxPose) ? 0
+            : root.activity === "peek" ? root.foxFacing * (2 + 10 * Math.cos(Math.PI * Math.max(0, Math.min(1, (root.surprise % 1500 - 450) / 600))))
             : -16 * Math.min(1, root.twitch / 120, (400 - root.twitch) / 200)
         puffing: root.puffing
         puffProgress: root.puffProgress
         poseProgress: root.poseProgress
         motionEnabled: root.motionEnabled
         active: root.canAnimate
+    }
+    KitsuneSurprises {
+        x: root.foxX; y: root.foxY; scale: root.foxScale; transformOrigin: Item.TopLeft
+        elapsed: root.surprise; visible: root.activity === "teapot"
     }
     KitsuneButterfly {
         objectName: "kitsuneButterfly"

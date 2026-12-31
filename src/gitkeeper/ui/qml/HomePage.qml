@@ -6,7 +6,7 @@ import "settings"
 Flickable {
     id: root
     objectName: "homePage"
-    contentHeight: page.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+    contentHeight: page.height; clip: interactive || kitsune.activity !== "peek"; boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
     ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)
@@ -19,6 +19,7 @@ Flickable {
     readonly property bool needsOwner: reviewer.card.state === "ready" || reviewer.card.state === "blocked"
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
+    property Item footerItem: null
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property string mood: {
         var moods = [builder.mood, reviewer.mood, homeViewModel?.headlineMood]
@@ -217,7 +218,7 @@ Flickable {
         x: page.x
         y: page.y
         width: page.width
-        height: page.height
+        height: clip ? footerTop : page.height
         z: 5
         builderCard: builder
         reviewerCard: reviewer
@@ -225,6 +226,8 @@ Flickable {
         headlineText: homeStatus
         usageCard: quotaPanel
         obstacleRoot: page
+        // She can't hide where the page scrolls, nor in Qt's software drawing, which doesn't clip shapes.
+        footerItem: root.interactive || GraphicsInfo.api === GraphicsInfo.Software ? null : root.footerItem
         active: root.active
         motionEnabled: root.motionEnabled
         needsOwner: root.needsOwner

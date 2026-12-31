@@ -48,7 +48,7 @@ Item {
         // The next one comes in smoke if she was not at home yet; the one before goes in smoke if she does not stay.
         if (change < 750) { host.arriving = !here.includes(next); host.leaving = !names.includes(up) }
         // While the one who is up runs about in the panel, nobody gets a new bed there.
-        var busy = !quiet && ["climb", "climbEscape", "butterfly", "crouch", "pounce"].includes(host.activity)
+        var busy = !quiet && ["climb", "climbEscape", "butterfly", "crouch", "pounce", "peek"].includes(host.activity)
         var kept = [], taken = [], left = sleepers.find(sleeper => sleeper.repository === up)
         for (var sleeper of sleepers) {
             var name = sleeper.repository
