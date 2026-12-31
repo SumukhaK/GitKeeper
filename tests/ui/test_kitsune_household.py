@@ -154,8 +154,7 @@ def test_home_draws_the_working_repository_in_its_colour(show):  # noqa: F811
 
 def at_home(layer, *repositories):
     """The first one is where the work is; every repository keeps its colour."""
-    colours = {A: 0, B: 1, C: 2, D: 3}
-    foxes = [{"repository": name, "colour": colours[name]} for name in repositories]
+    foxes = [{"repository": name, "colour": (A, B, C, D).index(name)} for name in repositories]
     layer.setProperty("kitsunes", foxes)
     layer.setProperty("repository", repositories[0])
     QApplication.processEvents()

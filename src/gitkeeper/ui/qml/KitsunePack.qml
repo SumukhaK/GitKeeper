@@ -97,8 +97,7 @@ Item {
         function onShownRepositoryChanged() { root.look() }
         function onCanAnimateChanged() { root.look() }
     }
-    onWidthChanged: Qt.callLater(look)
-    onHeightChanged: Qt.callLater(look)
+    onWidthChanged: Qt.callLater(look); onHeightChanged: Qt.callLater(look)
     Component.onCompleted: look()
     Repeater {
         model: root.sleepers.length

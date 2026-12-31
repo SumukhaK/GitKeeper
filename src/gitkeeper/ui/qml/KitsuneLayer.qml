@@ -47,7 +47,7 @@ Item {
     property int change: -1 // milliseconds into the 1.8 seconds in which another Kitsune takes over
     property bool leaving: false; property bool arriving: false // in smoke: she was not here before, or won't be after
     property string previous: "" // whose Kitsune was up before this one
-    property var others: [] // the places of the sleeping ones
+    property var others: []; property int sinceCheck: 0 // places of the sleeping ones; since she looked at hers
     readonly property real presence: change < 0 ? 1
         : change < 750 ? Math.max(0, Math.min(1, leaving ? (450 - change) / 350 : (750 - change) / 400))
         : Math.max(0, Math.min(1, arriving ? (change - 870) / 400 : (change - 750) / 500))
@@ -376,7 +376,9 @@ Item {
             } else if (urgentStage === "perch") startGuard()
             else if (urgentStage === "escape") {
                 var target = escapeTarget
-                resetClimb(); foxX = target.x; foxY = target.y; card = target.card; activity = ""; chooseActivity()
+                resetClimb(); foxX = target.x; foxY = target.y; card = target.card; activity = ""
+                if (!target.perch || hasShow()) chooseActivity()
+                else { activity = "perch"; foxY = cardTop(card) - footOffset; foxFacing = card === builderCard ? 1 : -1 }
             } else return
         }
     }
@@ -590,8 +592,17 @@ Item {
         placeStroll()
         activity = "rest"
     }
+    function checkPlace(milliseconds) { // something may appear under her without any card moving
+        if (!["perch", "yawn", "guard", "nap"].includes(activity) || (sinceCheck += milliseconds) < 1000) return
+        sinceCheck = 0; var body = Qt.rect(foxX, foxY, 96 * foxScale, (activity === "nap" ? 91 : 77) * foxScale)
+        if (!obstacles().some(block => [body, tailBox].some(box => verticalOverlap(box.y + 0.5, box.height - 1, block)
+            && box.x + 0.5 < block.x + block.width && box.x + box.width - 0.5 > block.x))) return
+        if (activity === "guard") { activity = "perch"; startUrgent(); return }
+        var x = card ? nearestPerch(card) : null; if (x === null) { startClimbEscape(); return }
+        escapeTarget = { x: x, y: foxY, card: card, perch: true }; beginUrgentSegment("climbEscape", "escape", x, foxY)
+    }
     function advance(milliseconds) {
-        if (change < 0) noticeRepository()
+        if (change < 0) { noticeRepository(); checkPlace(milliseconds) }
         if (change >= 0) advanceChange(milliseconds)
         if (needsOwner) {
             clearDips()

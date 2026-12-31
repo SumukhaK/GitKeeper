@@ -453,6 +453,26 @@ def test_scrolling_keeps_her_on_the_card_and_clear_of_text(show):
     assert_kitsune_is_clear(view, layer)
 
 
+@pytest.mark.parametrize("activity", ["perch", "yawn", "guard", "nap"])
+def test_she_makes_room_when_only_the_content_under_her_changes(show, activity):
+    view, layer = show(0.1)
+    set_owner(layer, activity == "guard")
+    advance(layer, 5000 if activity == "guard" else 0)
+    if activity == "nap":
+        call(layer, "startNap")
+    layer.setProperty("activity", activity)
+    layer.setProperty("activityRemaining", 1250 if activity == "yawn" else 20000)
+    layer.setProperty("perchRemaining", 20000)
+    for covered in (False, True):
+        place = layer.property("foxX")
+        if covered:
+            row = show_bottom_row(view, 0, 60)
+            row.setPosition(row.parentItem().mapFromItem(layer, layer.property("tailBox").center()))
+        advance(layer, 2000)
+        assert (layer.property("foxX") != place) == covered
+    assert_kitsune_is_clear(view, layer)
+
+
 def set_owner(layer, needed):
     layer.setProperty("needsOwner", needed)
     QApplication.processEvents()
