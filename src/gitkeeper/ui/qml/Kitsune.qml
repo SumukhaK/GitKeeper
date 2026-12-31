@@ -15,6 +15,13 @@ Item {
     property real phase: 0
     property real travelTilt: 0; property real headTilt: 0; property real tailRootAngle: 0
     readonly property bool leaning: crouching || effectivePose === "trot"
+    // Each of the six has a mark on her head as well, so that nobody has to know her by colour alone.
+    property int colour: 0
+    readonly property var coats: [["#E8894A", "#CF7238"], ["#A9B7C6", "#718295"], ["#9DB98A", "#66835B"],
+        ["#D99A9E", "#A9636C"], ["#D8B36A", "#9C773D"], ["#B3A3D7", "#796A9E"]]
+    readonly property int coat: Math.max(0, colour) % coats.length
+    readonly property color fur: coats[coat][0]
+    readonly property color furDark: coats[coat][1]
     property int tails: 1
     readonly property int tailCount: Math.max(1, Math.min(9, tails))
     // Milliseconds into the eight seconds in which she opens her tails and folds them again.
@@ -45,7 +52,7 @@ Item {
     component Ink: Shape {
         id: ink
         property string d
-        property color ink: "#E8894A"
+        property color ink: root.fur
         property color stroke: "transparent"
         property real strokeWidth: 1
         width: 96; height: 86
@@ -59,7 +66,7 @@ Item {
     component Oval: Shape {
         id: oval
         property real cx; property real cy; property real rx; property real ry
-        property color ink: "#E8894A"
+        property color ink: root.fur
         width: 96; height: 86
         preferredRendererType: Shape.GeometryRenderer
         ShapePath {
@@ -71,12 +78,15 @@ Item {
             }
         }
     }
+    component Mark: Ink {
+        property int coat; objectName: "kitsuneIdentity" + coat; visible: root.coat === coat
+    }
     component Leg: Item {
         id: leg
         property real phaseOffset: 0
         property real hipX: 0; property real hipY: 0
         property int bend: 1
-        property color ink: "#E8894A"
+        property color ink: root.fur
         property bool fixed: false
         property real fixedHip: 0; property real fixedKnee: 0; property real fixedPaw: 0
         readonly property var foot: Gait.paw(root.phase + phaseOffset,
@@ -107,7 +117,7 @@ Item {
         property int segment: 0
         property real cx: -5.5; property real rx: 8.5; property real ry: 8
         property bool tip: false
-        property color fur: "#E8894A"
+        property color fur: root.fur
         property real curl: 0
         rotation: (segment ? curl : 0) + (root.jumping ? -3 : root.stretching ? 9 : 0) + (root.gaitPose
             ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5)
@@ -142,7 +152,7 @@ Item {
             Item {
                 required property int index
                 objectName: "kitsuneMoreTail"; z: -index; rotation: more.from + more.gap * (index + 1)
-                FullTail { fur: index % 2 ? "#E8894A" : "#CF7238"; curl: more.curl }
+                FullTail { fur: index % 2 ? root.fur : root.furDark; curl: more.curl }
             }
         }
     }
@@ -151,7 +161,7 @@ Item {
         property bool happy: false
         property bool yawning: false
         property bool sleeping: false
-        Ink { ink: "#CF7238"; d: "M3-14L1-29Q8-27 12.5-17Z" }
+        Ink { ink: root.furDark; d: "M3-14L1-29Q8-27 12.5-17Z" }
         Ink {
             d: head.yawning ? "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L36 1.4 18 3.4C18 7 17 9 15 10 10 12 0 13-8 6Z"
                 : "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L37-1.6Q39 .6 36.4 2.6C30 6 25 8 19 9.5 10 12 0 13-8 6Z"
@@ -172,7 +182,12 @@ Item {
             transform: Rotation { origin.x: -4; origin.y: -12; angle: root.earAngle + root.poseEarAngle }
             Ink { d: "M-4-12L-7.5-30Q2-27 7-15.5Z" }
             Ink { ink: "#F6E3C5"; d: "M-2.6-14.5L-5-25.5Q1-23 4-15.5Z" }
+            Mark { coat: 1; ink: "#4A3A34"; d: "M-6-23L-7.5-30Q-1.4-28 2.6-22.4Q-2-24.4-6-23Z" }
+            Mark { coat: 5; ink: "#F6E3C5"; d: "M-6-23L-7.5-30Q-1.4-28 2.6-22.4Q-2-24.4-6-23Z" }
         }
+        Mark { coat: 2; ink: root.furDark; d: "M8-8C10-13 18-13.6 22-9.6 25-6 21-1.6 16.4-1.8 11-2 7-4 8-8Z" }
+        Mark { coat: 3; ink: "#F6E3C5"; d: "M8-16.6C15-17 20-14.6 22-11 24-7 30-4.4 35-2.2 28-1.8 22.6-3 20.5-7.5 18-12 13-13 8-16.6Z" }
+        Mark { coat: 4; ink: root.furDark; d: "M0-4L10-1.6 10 .2-.4-1.2ZM-1 1.6L9 3 8.6 4.8-1.2 4.4Z" }
         Oval {
             visible: !head.yawning && !head.sleeping && !head.happy
             cx: 16.9; cy: -6.5; rx: 2.3; ry: 2.9; ink: "#3A2A22"
@@ -202,7 +217,7 @@ Item {
     component SittingBody: Item {
         Ink { d: "M27 70C20 54 33 42 46 35 55 30 66 34 67 43 68 54 64.6 62 64 76.6L56.4 76.6C56 70 55 66 52.6 64 51 72 46 77 40 77L33 77C29 77 28 74 27 70Z" }
         Ink { ink: "#F6E3C5"; d: "M66 41C71.5 50 68 62 62.4 66 57 60 56 50 66 41Z" }
-        Ink { ink: "transparent"; stroke: "#CF7238"; strokeWidth: 1.5; d: "M33 60C38 52 49 54 51 63" }
+        Ink { ink: "transparent"; stroke: root.furDark; strokeWidth: 1.5; d: "M33 60C38 52 49 54 51 63" }
         Ink { ink: "#5A3B2C"; d: "M56.7 69.5L64.2 69.5 64 75C67 75 68.6 76 68.4 77.4L56.6 77.4Z" }
         Ink { ink: "#5A3B2C"; d: "M37 74C43 73 49 73.4 53 75.4 54.2 76.2 54 77.4 53 77.4L36 77.4C35 76 35.6 74.6 37 74Z" }
     }
@@ -210,7 +225,7 @@ Item {
         id: part
         property real radius: 8; property int segment: parent.segment !== undefined ? parent.segment + 1 : 0
         rotation: Math.sin((root.phase - segment * 0.08) * Math.PI * 2) * 7
-        property color ink: "#E8894A"
+        property color ink: root.fur
         readonly property real ry: Math.min(radius, 5)
         Ink {
             ink: part.ink
@@ -258,11 +273,11 @@ Item {
             transform: Rotation { origin.x: root.leaning ? 27 : 0; origin.y: root.leaning ? 55 : 0
                 angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : root.travelTilt }
             Leg {
-                objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: "#CF7238"
+                objectName: "kitsuneLeg2"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[2]; ink: root.furDark
                 fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? 48 : root.crouching ? 39 : 4; fixedKnee: root.jumping ? -18 : root.crouching ? -24 : -10; fixedPaw: root.jumping ? 10 : root.crouching ? 8 : 0
             }
             Leg {
-                objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: "#CF7238"
+                objectName: "kitsuneLeg3"; visible: root.standing; hipX: 61; hipY: 55; phaseOffset: root.gait.phases[3]; bend: -1; ink: root.furDark
                 fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -52 : root.crouching ? -61 : -58; fixedKnee: root.jumping ? 22 : root.crouching ? 21 : 12; fixedPaw: root.jumping ? 20 : root.crouching ? 12 : 44
             }
             Item {
@@ -314,7 +329,7 @@ Item {
                     objectName: "kitsuneFanTail"
                     x: 29; y: 71 - 5 * open
                     rotation: 4 + open * (66 + 15 * (index - (root.tailCount - 1) / 2))
-                    FullTail { fur: index % 2 ? "#CF7238" : "#E8894A" }
+                    FullTail { fur: index % 2 ? root.furDark : root.fur }
                 }
             }
             SittingBody {}
@@ -350,7 +365,7 @@ Item {
             visible: root.effectivePose === "sleep"
             MoreTails { x: 24; y: 66; from: 40; spread: 62; most: 14; curl: 15 }
             Ink { d: "M18 70C16 56 32 49 50 50 68 51 80 59 78 70 77 77 66 78 48 78 30 78 19 77 18 70Z" }
-            Ink { ink: "transparent"; stroke: "#CF7238"; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
+            Ink { ink: "transparent"; stroke: root.furDark; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
             Head { x: 52; y: 64; rotation: 13; scale: 0.86; sleeping: true }
             Ink { d: "M18 66C28 78 54 80 76 70C84 66 89 61 88 57C96 66 88 78 74 83C50 91 20 84 18 66Z" }
             Ink { ink: "#F6E3C5"; d: "M76 70C84 66 89 61 88 57C96 66 88 78 74 83C79 79 81 74 76 70Z" }
