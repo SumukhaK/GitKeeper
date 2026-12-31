@@ -118,7 +118,7 @@ Item {
                 }
             }
             KitsuneSmoke {
-                objectName: "kitsuneSmoke"
+                objectName: "kitsuneSmoke"; y: 10 // she lies low
                 progress: bedside.sleeper.arriving >= 0 ? bedside.sleeper.arriving / 760 : bedside.sleeper.leaving / 680
             }
         }

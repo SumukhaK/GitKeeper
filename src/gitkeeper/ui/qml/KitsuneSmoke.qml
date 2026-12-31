@@ -21,7 +21,7 @@ Item {
     }
     Repeater {
         // x, y and radius of each ball; they drift apart while the smoke clears.
-        model: [[20, 58, 15], [76, 57, 16], [33, 38, 16], [63, 36, 17], [49, 21, 13], [48, 62, 18], [48, 43, 17]]
+        model: [[19, 28, 16], [18, 56, 16], [76, 57, 16], [33, 38, 16], [63, 36, 17], [49, 21, 13], [48, 62, 18], [48, 43, 17]]
         Rectangle {
             required property var modelData
             required property int index
@@ -29,7 +29,7 @@ Item {
             readonly property real size: modelData[2] * (0.35 + 0.65 * root.burst) * (1 - 0.35 * root.progress)
             x: 48 + (modelData[0] - 48) * root.burst * drift - size; y: 48 + (modelData[1] - 48) * root.burst * drift - size
             width: 2 * size; height: 2 * size; radius: size
-            color: ["#C9BBA9", "#C9BBA9", "#DDD0BE", "#D3C6B4", "#E9DDCB", "#E9DDCB", "#F4EADA"][index]; opacity: root.cloud
+            color: ["#C9BBA9", "#C9BBA9", "#C9BBA9", "#DDD0BE", "#D3C6B4", "#E9DDCB", "#E9DDCB", "#F4EADA"][index]; opacity: root.cloud
         }
     }
     Ink {
