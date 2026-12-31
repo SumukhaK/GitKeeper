@@ -1,0 +1,44 @@
+import QtQuick
+
+// A flip book of one of her poses. While she moves through it for the first time, every step is kept as a picture;
+// after that the pictures are shown, and none of her many parts has to be worked out or drawn again.
+Item {
+    id: root
+    required property Item fox
+    property int count: 0
+    property int frame: 0
+    property bool usable: false // she is in this pose, and nothing else about her moves
+    property var look: null // what the pictures depend on besides the pose
+    readonly property bool wanted: usable && GraphicsInfo.api !== GraphicsInfo.Software
+    property bool showing: false
+    property var page: null
+    width: 96; height: 86
+
+    function turn() {
+        if (page) page.visible = false
+        page = wanted ? pages.itemAt(frame) : null
+        if (page) { page.visible = true; if (!page.kept) page.keep() }
+        showing = page !== null && page.kept
+    }
+    onFrameChanged: turn()
+    onWantedChanged: turn()
+    Component.onCompleted: turn()
+    onLookChanged: { for (var i = 0; i < pages.count; ++i) if (pages.itemAt(i)) pages.itemAt(i).kept = false; turn() }
+    Repeater {
+        id: pages
+        model: root.count
+        ShaderEffectSource {
+            id: picture
+            property bool kept: false
+            property int facing: 1
+            function keep() { facing = root.fox.facing; sourceItem = root.fox; scheduleUpdate() }
+            // The room that she and her tails take in any of these poses.
+            x: -48; y: -24; width: 192; height: 156
+            sourceRect: Qt.rect(x, y, width, height)
+            visible: false; live: false; smooth: true
+            transform: Scale { origin.x: 96; xScale: root.fox.facing * picture.facing }
+            // Too late if she has moved on meanwhile: then the next round keeps it.
+            onScheduledUpdateCompleted: if (root.page === picture) { kept = true; root.showing = true }
+        }
+    }
+}
