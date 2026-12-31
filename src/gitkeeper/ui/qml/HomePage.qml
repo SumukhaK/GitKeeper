@@ -17,6 +17,14 @@ Flickable {
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
     readonly property bool needsOwner: reviewer.card.state === "ready" || reviewer.card.state === "blocked"
+    // The card under Kitsune's paws. While she climbs, it is the one whose text she steps on.
+    readonly property Item litCard: {
+        if (kitsune.card) return kitsune.card
+        if (["butterfly", "crouch", "pounce", "nap", "stretch", "teapot"].includes(kitsune.activity)) return activityPanel
+        var under = kitsune.routeStep ? kitsune.lineById(kitsune.routeStep.lineId)?.item : null
+        while (under && ![builder, reviewer, activityPanel, quotaPanel].includes(under)) under = under.parent
+        return under ?? null
+    }
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
     property Item footerItem: null
@@ -168,7 +176,7 @@ Flickable {
                 roleName: t["home.builder"]
                 card: root.homeViewModel?.builderCard ?? ({})
                 repositories: root.repositories
-                motionEnabled: root.motionEnabled
+                motionEnabled: root.motionEnabled; lit: root.litCard === this
                 onPrimaryClicked: builderDialog.open()
                 onSecondaryClicked: root.problemWanted(card.problem)
                 onQueueClicked: root.queueRequested()
@@ -180,7 +188,7 @@ Flickable {
                 roleName: t["home.reviewer"]
                 card: root.homeViewModel?.reviewerCard ?? ({})
                 repositories: root.repositories
-                motionEnabled: root.motionEnabled
+                motionEnabled: root.motionEnabled; lit: root.litCard === this || root.needsOwner
                 onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
                     : root.homeViewModel.openReviewsFor(card.repository, card.number)
                 onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
@@ -193,6 +201,7 @@ Flickable {
             ActivityPanel {
                 id: activityPanel
                 objectName: "homeActivityPanel"
+                motionEnabled: root.motionEnabled; lit: root.litCard === this
                 homeViewModel: root.homeViewModel
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
@@ -205,7 +214,7 @@ Flickable {
                 id: quotaPanel
                 objectName: "quotaPanel"
                 homeViewModel: root.homeViewModel
-                motionEnabled: root.motionEnabled
+                motionEnabled: root.motionEnabled; lit: root.litCard === this
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 2
             }

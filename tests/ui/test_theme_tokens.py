@@ -12,6 +12,8 @@ THEME = Path(__file__).parents[2] / "src" / "gitkeeper" / "ui" / "qml" / "Theme.
 COLOURS = {
     "canvas": "#0e0e0d",
     "s1": "#161615",
+    "card": "#1a1b1e",
+    "saffron": "#e8894a",
     "s2": "#1e1e1c",
     "s3": "#262624",
     "hairline": "#2a2927",
@@ -117,7 +119,7 @@ def test_a_font_token_is_the_wanted_family_only_where_it_is_installed(
     assert theme.property(token) == (wanted if installed else fallback)
 
 
-@pytest.mark.parametrize("ground", ["canvas", "s1"])
+@pytest.mark.parametrize("ground", ["canvas", "s1", "card"])
 @pytest.mark.parametrize(
     "token, least",
     [

@@ -8,6 +8,7 @@ Item {
     property var card: ({})
     property string roleName: ""
     property bool motionEnabled: true
+    property bool lit: false
     // Settings' order of repositories, for the seal's colour.
     property var repositories: []
     signal primaryClicked()
@@ -32,13 +33,12 @@ Item {
     Theme { id: theme }
     component DipLabel: Label { id: dipLabel; property real kitsuneDip: 0; transform: Translate { y: dipLabel.kitsuneDip } }
 
-    Rectangle {
+    CardSurface {
         objectName: "roleCardEdge"
         anchors.fill: parent
-        radius: theme.radiusCard
-        color: theme.s1
-        border.width: root.activeFocus ? 2 : 1
-        border.color: root.edgeColor
+        edge: root.edgeColor
+        edgeWidth: root.activeFocus ? 2 : root.edge === "none" ? 0 : 1
+        lit: root.lit; motionEnabled: root.motionEnabled
     }
 
     RowLayout {
@@ -70,7 +70,7 @@ Item {
                     implicitWidth: Math.ceil(modelText.implicitWidth) + 17
                     implicitHeight: modelText.implicitHeight + 2
                     radius: 6
-                    color: theme.s3
+                    color: theme.cardLight  // lifts itself off the glow too
                     DipLabel {
                         id: modelText
                         objectName: "roleCardModel"

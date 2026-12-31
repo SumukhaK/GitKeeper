@@ -140,10 +140,8 @@ def rgba(color):
 )
 def test_the_edge_and_the_mark_follow_the_state(show, edge, state, border, dot):
     _, root = show(card=BUILDING | {"edge": edge, "state": state})
-    drawn = [
-        QQmlProperty(part(root, "Edge"), f"border.{name}").read() for name in ("color", "width")
-    ]
-    assert (rgba(drawn[0]), drawn[1]) == (rgba(border), 1)
+    assert part(root, "Edge").property("edgeWidth") == (0 if edge == "none" else 1)
+    assert rgba(part(root, "Edge").property("edge")) == rgba(border)
     assert part(root, "Ring").property("visible") is (dot is None)
     assert part(root, "Dot").property("visible") is (dot is not None)
     if dot:
@@ -151,15 +149,15 @@ def test_the_edge_and_the_mark_follow_the_state(show, edge, state, border, dot):
         assert rgba(QQmlProperty(mark, "border.color").read()) == rgba(dot)
         # Filled only when the owner should act.
         assert (mark.property("color").alpha() > 0) is (edge != "none")
-    assert rgba(part(root, "Edge").property("color")) == rgba("#161615")
-    assert rgba(part(root, "Chip").property("color")) == rgba("#262624")
+    assert rgba(part(root, "Edge").property("color")) == rgba("#1A1B1E")
+    assert rgba(part(root, "Chip").property("color")) == rgba("#0FFFFFFF")
     face = "#E4633F" if edge in ("needsYou", "ready") else "#ECE7DC"
     assert rgba(part(root, "Primary").property("fill")) == rgba(face)
 
 
 def test_a_ready_card_is_green_with_an_orange_button(show):
     _, root = show("Reviewer", MERGE)
-    assert rgba(QQmlProperty(part(root, "Edge"), "border.color").read()) == rgba("#2ED573")
+    assert rgba(part(root, "Edge").property("edge")) == rgba("#2ED573")
     assert rgba(part(root, "Dot").property("color")) == rgba("#2ED573")
     assert part(root, "Dot").property("color").alpha() > 0
     assert rgba(part(root, "Primary").property("fill")) == rgba("#E4633F")

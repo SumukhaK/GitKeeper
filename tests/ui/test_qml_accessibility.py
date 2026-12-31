@@ -1132,7 +1132,7 @@ def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
 def test_the_usage_panel_has_one_line_per_meter_and_model():
     application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     panel = find_control(window, "quotaPanel")
-    assert (panel.property("color").name(), panel.property("radius")) == ("#161615", 12)
+    assert (panel.property("color").name(), panel.property("radius")) == ("#1a1b1e", 12)
     labels = [find_control(window, f"quotaLabel{i}").property("text") for i in range(3)]
     assert labels == ["OpenCode Go, 5h", "week", "month"]
     assert find_control(window, "quotaValue2").property("text") == "61% used · resets 1 Jan"
@@ -1232,7 +1232,7 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     log, usage = (find_control(window, name) for name in ("homeActivityPanel", "quotaPanel"))
     assert log.height() == usage.height() > 300
     assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
-    assert (log.property("color").name(), log.property("radius")) == ("#161615", 12)
+    assert (log.property("color").name(), log.property("radius")) == ("#1a1b1e", 12)
     window.resize(720, 620)  # The narrowest window: still side by side, and nothing is cut off.
     QTest.qWait(50)
     assert log.height() == usage.height() and log.x() < usage.x()
