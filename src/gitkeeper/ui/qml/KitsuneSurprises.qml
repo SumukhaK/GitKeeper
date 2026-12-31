@@ -1,26 +1,30 @@
 import QtQuick
 import QtQuick.Shapes
 
+// What turns Kitsune into a teapot and back, in her own 96 px space: the leaf on her head and two puffs of smoke.
 Item {
     id: root
-    property string kind: ""; property int elapsed: 0
-    property real foxX: 0; property real foxY: 0
-    property bool active: false; property bool motionEnabled: true
-    readonly property real foxScale: 0.8; readonly property bool teapot: kind === "teapot"
-    readonly property real leafY: elapsed < 700 ? -40 + 40 * Math.pow(elapsed / 700, 2) : 0; readonly property real leafAngle: elapsed < 700 ? 25 - 33 * Math.pow(elapsed / 700, 2) : -8
-    readonly property real leafOpacity: !teapot ? 0 : elapsed >= 4050 ? Math.max(0, 1 - (elapsed - 4050) / 400) : 1
-    readonly property real smokeOpacity: !teapot ? 0 : elapsed >= 700 && elapsed < 1050 ? 1 : elapsed >= 1050 && elapsed < 1650 ? 1 - (elapsed - 1050) / 600 : elapsed >= 4050 && elapsed < 4250 ? 1 : elapsed >= 4250 && elapsed < 4450 ? 1 - (elapsed - 4250) / 200 : 0
-    readonly property real smokeScale: elapsed >= 700 && elapsed < 1050 ? 0.4 + 1.8 * (1 - Math.pow(1 - (elapsed - 700) / 350, 3))
-        : elapsed >= 1050 && elapsed < 1650 ? 2.2 + 0.2 * (elapsed - 1050) / 600
-        : elapsed >= 4050 && elapsed < 4250 ? 0.4 + 1.8 * (1 - Math.pow(1 - (elapsed - 4050) / 200, 3))
-        : elapsed >= 4250 && elapsed < 4450 ? 2.2 + 0.2 * (elapsed - 4250) / 200 : 0.4
-    visible: active && motionEnabled && kind !== ""
-    Accessible.ignored: true
-    Item {
-        x: root.foxX; y: root.foxY; width: 96; height: 86; scale: root.foxScale; transformOrigin: Item.TopLeft
-        Item { objectName: "kitsuneLeaf"; x: 48; y: 20 + root.leafY; rotation: root.leafAngle; visible: root.teapot && root.leafOpacity > 0; opacity: root.leafOpacity
-            Shape { x: -48; y: -20; width: 96; height: 86; preferredRendererType: Shape.GeometryRenderer; ShapePath { fillColor: "#9DBB86"; strokeColor: "transparent"; PathSvg { path: "M48 20C39 17 38 9 40 5C48 7 54 12 48 20Z" } } ShapePath { fillColor: "transparent"; strokeColor: "#5F7A4C"; strokeWidth: 1.2; PathSvg { path: "M42 17C45 12 48 9 51 7" } } } }
-        Item { objectName: "kitsuneSmoke"; width: 96; height: 86; scale: root.smokeScale; transformOrigin: Item.Center; visible: root.teapot && root.smokeOpacity > 0; opacity: root.smokeOpacity
-            Shape { width: 96; height: 86; preferredRendererType: Shape.GeometryRenderer; ShapePath { fillRule: ShapePath.WindingFill; fillColor: "#ECE7DC"; strokeColor: "transparent"; PathSvg { path: "M36 48a 12 12 0 1 0 24 0a 12 12 0 1 0 -24 0ZM26 45a 9 9 0 1 0 18 0a 9 9 0 1 0 -18 0ZM50 41a 10 10 0 1 0 20 0a 10 10 0 1 0 -20 0ZM35 32a 8 8 0 1 0 16 0a 8 8 0 1 0 -16 0ZM51 27a 6 6 0 1 0 12 0a 6 6 0 1 0 -12 0Z" } } ShapePath { fillColor: "#7FB4F0"; strokeColor: "transparent"; PathSvg { path: "M45 43a 3 3 0 1 0 6 0a 3 3 0 1 0 -6 0Z" } } } }
+    property int elapsed: 0
+    readonly property real fallen: Math.pow(Math.min(1, elapsed / 700), 2)
+    width: 96; height: 86; Accessible.ignored: true
+
+    component Ink: ShapePath {
+        property alias d: outline.path
+        fillColor: "transparent"; strokeColor: "transparent"; strokeWidth: 1.2
+        PathSvg { id: outline }
+    }
+    Shape {
+        objectName: "kitsuneLeaf"
+        width: 96; height: 86; preferredRendererType: Shape.GeometryRenderer
+        visible: root.elapsed < 3850
+        y: root.elapsed < 850 ? 40 * (root.fallen - 1) : 6 // the lid is lower than her head
+        opacity: Math.min(1, root.elapsed / 150)
+        transform: Rotation { origin.x: 48; origin.y: 20; angle: 25 - 33 * root.fallen }
+        Ink { fillColor: "#9DBB86"; d: "M48 20C39 17 38 9 40 5C48 7 54 12 48 20Z" }
+        Ink { strokeColor: "#5F7A4C"; d: "M42 8C45 11 47 15 48 20" }
+    }
+    KitsuneSmoke {
+        objectName: "kitsunePuff"
+        progress: (root.elapsed - (root.elapsed < 3700 ? 700 : 3700)) / 700
     }
 }

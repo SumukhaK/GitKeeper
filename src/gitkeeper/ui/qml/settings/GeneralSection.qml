@@ -81,6 +81,40 @@ Rectangle {
             }
         }
         Entry {
+            name: t["settings.titleBar"]
+            GkComboBox {
+                objectName: "settingsTitleBar"
+                readonly property var values: ["turns"].concat(root.settingsViewModel?.titleStyles ?? [])
+                function saved() { return values.indexOf(root.settingsViewModel?.titleBar ?? "turns") }
+                implicitContentWidthPolicy: ComboBox.WidestText
+                model: values.map(value => t["settings.titleBar" + (value === "turns" ? "Turns" : value)])
+                currentIndex: saved()
+                onModelChanged: currentIndex = Qt.binding(saved)  // Another language starts the list anew.
+                enabled: root.settingsViewModel?.titleBarMotion ?? true
+                opacity: enabled ? 1 : 0.45
+                Accessible.name: t["settings.titleBar"]
+                onActivated: {
+                    root.settingsViewModel.setTitleBar(values[currentIndex])
+                    currentIndex = Qt.binding(saved)  // Goes back when it could not be saved.
+                }
+            }
+        }
+        Entry {
+            name: t["settings.titleBarMotion"]
+            details: t["settings.titleBarMotionHint"]
+            GkSwitch {
+                objectName: "settingsTitleBarMotion"
+                function saved() { return root.settingsViewModel?.titleBarMotion ?? true }
+                checked: saved()
+                Accessible.name: t["settings.titleBarMotion"]
+                Accessible.description: t["settings.titleBarMotionHint"]
+                onToggled: {
+                    root.settingsViewModel.setTitleBarMotion(checked)
+                    checked = Qt.binding(saved)  // Goes back when it could not be saved.
+                }
+            }
+        }
+        Entry {
             objectName: "settingsUpdates"
             readonly property string version: root.settingsViewModel?.version ?? ""
             name: t["settings.updates"]

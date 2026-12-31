@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "titlebar"
 
 Rectangle {
     id: root
@@ -116,6 +117,17 @@ Rectangle {
         interval: 1000; repeat: true
         running: root.panelVisible && pageStack.currentIndex !== 0
         onTriggered: root.homeModel?.followRun()
+    }
+
+    TitleBand {
+        objectName: "titleBand"
+        readonly property real strip: root.Window.window?.strip ?? 0
+        y: -strip; width: parent.width; height: strip + 48
+        style: strip > 0 ? root.settingsViewModel?.titleBar ?? "turns" : ""
+        styles: root.settingsViewModel?.titleStyles ?? []
+        page: theme.canvas
+        motionEnabled: homePage.motionEnabled && (root.settingsViewModel?.titleBarMotion ?? true)
+        active: root.panelVisible
     }
 
     ColumnLayout {
@@ -299,7 +311,6 @@ Rectangle {
             spacing: 10
 
             Text {
-                id: panelAutopilotStatus
                 objectName: "panelAutopilotStatus"
                 Layout.fillWidth: true
                 text: root.homeModel ? root.homeModel.footer : ""

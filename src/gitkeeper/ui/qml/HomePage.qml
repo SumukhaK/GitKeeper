@@ -6,7 +6,7 @@ import "settings"
 Flickable {
     id: root
     objectName: "homePage"
-    contentHeight: page.height; clip: root.contentHeight > root.height; boundsBehavior: Flickable.StopAtBounds
+    contentHeight: page.height; clip: interactive || kitsune.activity !== "peek"; boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
     ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)
@@ -213,11 +213,12 @@ Flickable {
     }
 
     KitsuneLayer {
+        id: kitsune
         objectName: "kitsuneLayer"
         x: page.x
         y: page.y
         width: page.width
-        height: page.height
+        height: clip ? footerTop : page.height
         z: 5
         builderCard: builder
         reviewerCard: reviewer
@@ -225,9 +226,19 @@ Flickable {
         headlineText: homeStatus
         usageCard: quotaPanel
         obstacleRoot: page
-        footerItem: root.footerItem
+        // She can't hide where the page scrolls, nor in Qt's software drawing, which doesn't clip shapes.
+        footerItem: root.interactive || GraphicsInfo.api === GraphicsInfo.Software ? null : root.footerItem
         active: root.active
         motionEnabled: root.motionEnabled
         needsOwner: root.needsOwner
+        merges: root.homeViewModel?.merges ?? 0
+        kitsunes: root.homeViewModel?.kitsunes ?? []
+        repository: root.homeViewModel?.kitsuneRepository ?? ""
+        repositoryTails: root.homeViewModel?.kitsuneTails ?? ({})
+    }
+    KitsunePack {
+        objectName: "kitsunePack"
+        x: page.x; y: page.y; z: 5; width: page.width; height: page.height
+        host: kitsune
     }
 }

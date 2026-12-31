@@ -1,235 +1,220 @@
-"""Kitsune's Peek and Teapot surprises: chance, floor, cooldown and preemption."""
+"""Kitsune peeks over the footer instead of walking in, and becomes a teapot for three seconds."""
 
-import os
-from pathlib import Path
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
-
-import PySide6.QtCore as core
 import pytest
-from PySide6.QtCore import QObject, QPointF, QRectF, QSizeF, QUrl, qInstallMessageHandler
-from PySide6.QtQuick import QQuickView
+from PySide6.QtCore import QObject, QPointF
+from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtWidgets import QApplication
 
-import gitkeeper.ui
+from tests.ui.test_home_viewmodel import FakeStore
+from tests.ui.test_kitsune_layer import (  # noqa: F401
+    advance,
+    assert_kitsune_is_clear,
+    set_owner,
+    show,
+    show_bottom_row,
+)
+from tests.ui.test_kitsune_magic import drawn
+from tests.ui.test_qml_accessibility import find_control, load_main_window
 
-QML_DIR = Path(gitkeeper.ui.__file__).parent / "qml"
-HARNESS = """
-import QtQuick
-import "{qml_dir}" as UI
-Flickable {{
-    id: s; objectName: "homePage"; width: 900; height: 600
-    property var values: [0.1]; property int index: 0
-    function nextRandom() {{ return values[index++ % values.length] }}
-    Item {{ id: q; width: 900; height: 540
-        Text {{ id: h; objectName: "headline"; x: 108; y: 40; width: 120; height: 28; text: "I" }}
-        Text {{ id: b; objectName: "builderCard"; x: 40; y: 110; width: 380; height: 90; text:"B" }}
-        Text {{id: r; objectName: "reviewerCard"; x: 40; y: 110; width: 380; height: 90; text:"R" }}
-        Item {{ id: a; objectName: "activityPanel"; x: 40; y: 300; width: 780; height: 180 }}
-        Item {{ id: f; objectName: "homeFooter"; x: 0; y: 560; width: 900; height: 40 }}
-        UI.KitsuneLayer {{ objectName: "kitsuneLayer"; anchors.fill: parent
-            builderCard: b; reviewerCard: r; activityPanel: a; headlineText: h
-            obstacleRoot: q; footerItem: f; randomSource: s.nextRandom; clockEnabled: false }}
-    }}
-}}
-"""
-TEXTS = ("headline", "builderCard", "reviewerCard")
+HOUR = 3600000
 
 
-@pytest.fixture
-def show(tmp_path):
-    app = QApplication.instance() or QApplication([])
-    views, warnings = [], []
-    previous = qInstallMessageHandler(lambda _k, _c, text: warnings.append(text))
-
-    def load(*values):
-        path = tmp_path / "SurpriseFixture.qml"
-        path.write_text(HARNESS.format(qml_dir=QML_DIR.as_uri()), encoding="utf-8")
-        view = QQuickView()
-        views.append(view)
-        view.setInitialProperties({"values": list(values) or [0.1]})
-        view.setSource(QUrl.fromLocalFile(str(path)))
-        assert not view.errors()
-        view.show()
-        app.processEvents()
-        return view.rootObject(), view.rootObject().findChild(QObject, "kitsuneLayer")
-
-    yield load
-    for view in views:
-        view.close()
-        view.deleteLater()
-    qInstallMessageHandler(previous)
-    assert warnings == []
-
-
-def advance(layer, milliseconds, step=50):
-    for elapsed in range(0, milliseconds, step):
-        layer.setProperty("now", layer.property("now") + min(step, milliseconds - elapsed))
+def run(layer, script):
+    expression = QQmlExpression(qmlContext(layer), layer, script)
+    value, _ = expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
     QApplication.processEvents()
+    return value
 
 
-def invoke(layer, method):
-    assert core.QMetaObject.invokeMethod(layer, method)
-    QApplication.processEvents()
+def randoms(layer, *values):
+    run(
+        layer,
+        f"var values = {list(values)}, i = 0; randomSource = () => values[i++ % values.length]",
+    )
 
 
-def floor_rest(layer):
-    for key, value in dict(activity="rest", card=None, surpriseKind="", surpriseElapsed=0).items():
-        layer.setProperty(key, value)
-    QApplication.processEvents()
-
-
-def props(layer, *names):
+def now(layer, *names):
     return tuple(layer.property(name) for name in names)
 
 
-def clear_of_text(view, layer, box):
-    for child in view.findChildren(QObject):
-        if child.objectName() in TEXTS and child.isVisible():
-            point = child.mapToItem(layer, QPointF(0, 0))
-            assert not box.intersects(QRectF(point, QSizeF(child.width(), child.height())))
+@pytest.fixture
+def home():
+    """The real Home page, with the footer that Qt's software drawing keeps from her."""
+    _, engine, window, *_ = load_main_window(home_store=FakeStore())
+    window.findChild(QObject, "foxPetButton").click()
+    layer = find_control(window, "kitsuneLayer")
+    layer.setProperty("clockEnabled", False)
+    window.resize(900, 620)
+    QApplication.processEvents()
+    assert layer.property("footerItem") is None
+    layer.setProperty("footerItem", find_control(window, "homePage").property("footerItem"))
+    yield window, layer
+    engine.deleteLater()
 
 
-def test_peek_chance_and_two_safe_places_then_one_ordinary_stroll(show):
-    assert props(show(0.1, 0.2)[1], "activity", "surpriseKind") == ("stroll", "")
-    view, layer = show(0.1, 0.1999)
-    first, second, top = props(layer, "peekX", "peekSecondX", "footerTop")
-    assert top == pytest.approx(560) and abs(first - second) >= 80
-    assert props(layer, "card", "foxFacing", "earAngle", "foxPose") == (None, -1, -12, "sit")
-    box = QRectF(first, top - 28.8, 76.8, 28.8)
-    clear_of_text(view, layer, box)
-    clear_of_text(view, layer, box.translated(second - first, 0))
-    advance(layer, 1050)
-    assert layer.property("earAngle") == pytest.approx(8)
-    fox = layer.findChild(QObject, "homeKitsune")
-    assert fox.property("scale") == pytest.approx(0.8)
-    assert all(fox.findChild(QObject, f"kitsuneTail{i}").property("scale") == 1 for i in range(6))
-    advance(layer, 450)
-    assert props(layer, "foxX", "foxFacing", "foxY") == (
-        pytest.approx(second),
-        1,
-        pytest.approx(top),
+def footer_line(window, layer):
+    status = find_control(window, "panelAutopilotStatus")
+    line = layer.property("footerItem")
+    assert 0 < status.mapToItem(line, QPointF(0, 0)).y() < 20
+    return line.mapToItem(layer, QPointF(0, 0)).y()
+
+
+def peek(layer, first=0.3, second=0.7):
+    randoms(layer, 0.1, 0.1999, first, second)
+    run(layer, "activity = ''; chooseActivity()")
+    assert now(layer, "activity", "foxPose", "card") == ("peek", "sit", None)
+
+
+@pytest.mark.parametrize(("chance", "peeks"), [(0.1999, True), (0.2, False)])
+def test_she_peeks_one_time_in_five_instead_of_walking_in(home, chance, peeks):
+    _, layer = home
+    randoms(layer, 0.1, chance, 0.3, 0.7)
+    run(layer, "activity = ''; chooseActivity()")
+    assert layer.property("activity") == ("peek" if peeks else "stroll")
+    advance(layer, 2800)
+    assert layer.property("activity") == ("peek" if peeks else "stroll")
+    advance(layer, 50)
+    assert layer.property("activity") == "stroll"
+
+
+def test_she_rises_from_behind_the_footer_also_when_the_window_grows(home):
+    window, layer = home
+    peek(layer)
+    small = footer_line(window, layer)
+    assert now(layer, "footerTop", "foxY", "foxFacing", "clip") == (small, small, -1, True)
+    advance(layer, 1000)
+    assert layer.property("foxY") == pytest.approx(small - 36 * 0.8)
+    assert layer.height() == small  # nothing of her is drawn below the line
+    window.resize(1200, 760)
+    for _ in range(3):
+        QApplication.processEvents()
+    line = footer_line(window, layer)
+    assert line > small + 100
+    assert now(layer, "activity", "footerTop") == ("peek", line)
+    assert layer.property("foxY") == pytest.approx(line - 36 * 0.8)
+    assert layer.height() == line
+    advance(layer, 1850)
+    assert layer.height() < line and not layer.property("clip")
+
+
+def test_she_moves_only_while_hidden_to_another_free_place(home):
+    window, layer = home
+    places = set()
+    for step in range(12):
+        peek(layer, step / 12, (step * 5 % 12) / 12)
+        first = layer.property("foxX")
+        for _ in range(57):
+            before = now(layer, "foxX", "foxY")
+            if before[1] < layer.property("footerTop"):
+                assert_kitsune_is_clear(window, layer)
+            advance(layer, 50)
+            if layer.property("foxX") != before[0]:
+                break
+        assert before[1] == layer.property("footerTop") and layer.property("activity") == "peek"
+        assert abs(layer.property("foxX") - first) >= 80 and layer.property("foxFacing") == 1
+        advance(layer, 600)
+        assert_kitsune_is_clear(window, layer)
+        places |= {round(first), round(layer.property("foxX"))}
+    assert len(places) > 12
+
+
+def stretch(layer, since=HOUR):
+    """The end of a nap: she sits on the floor, and `since` milliseconds have passed."""
+    run(
+        layer, f"randomSource = () => 0.1; startNap(); startStretch(); lastTeapotAt = now - {since}"
     )
-    advance(layer, 1350)
-    assert props(layer, "surpriseKind", "activity") == ("", "stroll")
-    advance(layer, 500)
-    assert props(layer, "surpriseKind", "activity") == ("", "stroll")
+    advance(layer, 1400)
 
 
-def test_teapot_comes_in_ordinary_life_and_not_twice_an_hour(show):
-    _, layer = show(*[((i * 37 + 11) % 100) / 100 for i in range(97)])
-    starts = []
-    for _ in range(7200):
-        was = layer.property("surpriseKind") == "teapot"
-        layer.setProperty("now", layer.property("now") + 1000)
-        if not was and layer.property("surpriseKind") == "teapot":
-            starts.append(layer.property("now"))
-    QApplication.processEvents()
-    assert starts and starts[0] <= 7200000
-    assert all(b - a >= 3600000 for a, b in zip(starts, starts[1:]))
+def test_a_leaf_turns_her_into_a_teapot_for_three_seconds(show):  # noqa: F811
+    view, layer = show(0.1)
+    stretch(layer)
+    place = now(layer, "foxX", "foxY")
+    leaf, puff, fox = (
+        layer.findChild(QObject, name) for name in ("kitsuneLeaf", "kitsunePuff", "homeKitsune")
+    )
+    poses = []
+    for _ in range(88):
+        poses.append(layer.property("foxPose"))
+        assert now(layer, "activity", "foxX", "foxY") == ("teapot", *place)
+        assert_kitsune_is_clear(view, layer)
+        if len(poses) > 1 and poses[-1] != poses[-2]:
+            assert puff.property("burst") > 0.9 and puff.property("cloud") == 1
+        if poses[-1] == "teapot":
+            assert leaf.isVisible()
+            tail = [part for part in drawn(fox, "kitsuneTail") if part.isVisible()]
+            assert len(tail) == 6 and all(part.property("scale") == 1 for part in tail)
+        advance(layer, 50)
+    assert poses.count("teapot") * 50 == 3000
+    assert (poses[0], poses[-1]) == ("sit", "sit")
+    assert layer.property("activity") != "teapot"
+    assert not leaf.isVisible()
 
 
-def test_peek_places_are_two_random_safe_spots(show):
-    values = [v for i in range(60) for v in (0.1, ((i * 37 + 11) % 100) / 100, ((i * 53 + 7) % 100) / 100)]
-    view, layer = show(*values)
-    view.setProperty("index", 0)
-    seen = []
-    for _ in range(60):
-        layer.setProperty("surpriseKind", ""); layer.setProperty("surpriseElapsed", 0)
-        invoke(layer, "maybePeek")
-        assert layer.property("surpriseKind") == "peek"
-        first, second = props(layer, "peekX", "peekSecondX")
-        assert abs(first - second) >= 80
-        box = QRectF(first, layer.property("footerTop") - 28.8, 76.8, 28.8)
-        clear_of_text(view, layer, box)
-        clear_of_text(view, layer, box.translated(second - first, 0))
-        seen += [first, second]
-    assert len({round(x, 2) for x in seen}) > 30
+def test_she_is_a_teapot_at_most_once_an_hour(show):  # noqa: F811
+    _, layer = show(0.1)
+    stretch(layer, HOUR - 1401)
+    assert layer.property("activity") != "teapot"
+    stretch(layer, HOUR - 1400)
+    assert layer.property("activity") == "teapot"
+    started = layer.property("now")
+    advance(layer, 650)
+    assert layer.property("lastTeapotAt") < started  # the hour begins with the smoke
+    advance(layer, 50)
+    assert layer.property("lastTeapotAt") == started + 700
 
 
-def test_teapot_only_from_floor_rest_holds_three_seconds_with_full_tail(show):
-    view, layer = show(0.1, 0.9)
-    card = view.findChild(QObject, "builderCard")
-    layer.setProperty("card", card)
-    invoke(layer, "startTeapot")
-    assert layer.property("surpriseKind") == ""
-    floor_rest(layer)
-    invoke(layer, "startTeapot")
-    assert props(layer, "surpriseKind", "activity") == ("teapot", "rest")
-    panel = view.findChild(QObject, "activityPanel")
-    bottom = panel.mapToItem(layer, QPointF(0, panel.height())).y()
-    surprises = layer.findChild(QObject, "kitsuneSurprises")
-    leaf, smoke = (surprises.findChild(QObject, name) for name in ("kitsuneLeaf", "kitsuneSmoke"))
-    assert leaf.isVisible() and not smoke.isVisible()
-    advance(layer, 700)
-    assert smoke.isVisible()
-    advance(layer, 350)
-    assert layer.property("foxPose") == "teapot"
-    fox = layer.findChild(QObject, "homeKitsune")
-    tails = [fox.findChild(QObject, f"kitsuneTail{i}") for i in range(6)]
-    assert all(tail.isVisible() and tail.property("scale") == 1 for tail in tails)
-    assert layer.property("bodyBox").bottom() == pytest.approx(bottom)
-    advance(layer, 3000)
-    assert props(layer, "activity", "surpriseKind") == ("rest", "teapot")
-    spot = props(layer, "foxX", "foxY")
-    advance(layer, 400)
-    assert props(layer, "surpriseKind", "foxPose", "foxX", "foxY") == ("", "sit", *spot)
-    advance(layer, 1500)
-    assert layer.property("activity") not in ("rest", "teapot")
+def test_the_leaf_never_falls_through_a_text(show):  # noqa: F811
+    view, layer = show(0.1)
+    show_bottom_row(view, 0, 700, y=80)
+    stretch(layer)
+    assert layer.property("activity") != "teapot"
 
 
-def test_teapot_cooldown_is_an_hour_and_starts_at_the_puff(show):
-    _, layer = show(0.1, 0.1)
-    floor_rest(layer)
-    base = layer.property("now")
-    layer.setProperty("lastTeapotAt", base - 3599999)
-    invoke(layer, "startTeapot")
-    assert layer.property("surpriseKind") == ""
-    layer.setProperty("lastTeapotAt", base - 3600000)
-    invoke(layer, "startTeapot")
-    assert layer.property("surpriseKind") == "teapot"
-    advance(layer, 699)
-    assert layer.property("lastTeapotAt") == base - 3600000
-    advance(layer, 1)
-    assert layer.property("lastTeapotAt") == base + 700
+def test_both_happen_by_themselves_in_her_ordinary_life(home):
+    window, layer = home
+    run(layer, "var seed = 7; randomSource = () => (seed = seed * 16807 % 2147483647) / 2147483647")
+    peeks, teapots, last = 0, [], ""
+    for _ in range(36000):
+        layer.setProperty("now", layer.property("now") + 200)
+        activity = layer.property("activity")
+        if activity != last:
+            peeks += activity == "peek"
+            teapots += [layer.property("now")] if activity == "teapot" else []
+        last = activity
+    assert peeks > 5 and len(teapots) == 2 and teapots[1] - teapots[0] >= HOUR
 
 
-@pytest.mark.parametrize(
-    ("kind", "stage"),
-    [("peek", 450), ("peek", 1600), ("teapot", 350), ("teapot", 2000), ("teapot", 4300)],
-)
-def test_needs_owner_ends_a_surprise_and_goes_to_reviewer(show, kind, stage):
-    _, layer = show(0.1, 0.1999, 0.1, 0.1)
-    if kind == "teapot":
-        floor_rest(layer)
-        invoke(layer, "startTeapot")
-    assert layer.property("surpriseKind") == kind
-    advance(layer, stage)
-    layer.setProperty("needsOwner", True)
-    QApplication.processEvents()
-    assert layer.property("surpriseKind") == ""
+@pytest.mark.parametrize("elapsed", [0, 600, 1450, 1800, 2700])
+def test_a_needed_owner_ends_her_peek_at_once(home, elapsed):
+    _, layer = home
+    peek(layer)
+    advance(layer, elapsed)
+    set_owner(layer, True)
+    assert now(layer, "activity", "clip") == ("guard", False)
     assert layer.property("card").objectName() == "reviewerCard"
-    assert props(layer, "activity", "foxPose") == ("guard", "perch")
 
 
-@pytest.mark.parametrize("inactive", ["hidden", "minimised", "motion"])
-def test_inactive_states_run_no_surprise_animation(show, inactive):
-    view, layer = show(0.1, 0.1999, 0.1, 0.1)
-    advance(layer, 450)
-    if inactive == "motion":
-        layer.setProperty("motionEnabled", False)
-    elif inactive == "hidden":
-        view.window().hide()
-    else:
-        view.window().showMinimized()
+@pytest.mark.parametrize("elapsed", [0, 750, 2000, 3800, 4300])
+def test_a_needed_owner_ends_the_teapot_at_once(show, elapsed):  # noqa: F811
+    _, layer = show(0.1)
+    stretch(layer)
+    advance(layer, elapsed)
+    set_owner(layer, True)
+    assert layer.property("foxPose") in ("run", "perch")
+    assert not layer.findChild(QObject, "kitsuneLeaf").isVisible()
+    advance(layer, 5000)
+    assert layer.property("activity") == "guard"
+
+
+@pytest.mark.parametrize("surprise", ["peek", "teapot"])
+def test_without_motion_a_surprise_ends_and_none_begins(home, surprise):
+    _, layer = home
+    peek(layer) if surprise == "peek" else stretch(layer)
+    assert layer.property("activity") == surprise
+    layer.setProperty("motionEnabled", False)
     QApplication.processEvents()
-    assert layer.property("surpriseKind") == ""
-    assert not layer.findChild(QObject, "kitsuneSurprises").isVisible()
-    state = props(layer, "activity", "foxX", "foxY")
-    advance(layer, 500)
-    assert props(layer, "activity", "foxX", "foxY") == state
-    floor_rest(layer)
-    layer.setProperty("lastTeapotAt", layer.property("now") - 3600000)
-    invoke(layer, "startTeapot")
-    assert layer.property("surpriseKind") == ""
+    assert now(layer, "activity", "foxPose", "clip") == ("rest", "sit", False)
+    advance(layer, 5000)
+    assert layer.property("activity") == "rest"

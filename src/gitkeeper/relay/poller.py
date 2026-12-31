@@ -321,6 +321,8 @@ class RelayPoller:
             missing=tuple(missing),
         )
         self._failures = 0
+        for key in result.merged:
+            self._store.record_merge(*key)
         if result.merged:
             close_issues(self._github, result.merged)
         if changed and self._on_change is not None:

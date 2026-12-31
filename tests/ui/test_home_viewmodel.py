@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay import live_steps
+from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
@@ -85,6 +86,7 @@ class FakeStore:
         self.focus = focus
         self.resting = resting or {}
         self.failure, self.open_problems = failure, []
+        self.merges, self.steps, self.queued = 0, {}, ()
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -114,6 +116,15 @@ class FakeStore:
 
     def last_build_failure(self):
         return self.failure
+
+    def merge_count(self):
+        return self.merges
+
+    def load_queue(self):
+        return QueueState(tuple((repository, 58) for repository in self.queued))
+
+    def finished_steps(self):
+        return self.steps
 
     def problems(self, *, repository, number):
         return self.open_problems
@@ -1855,3 +1866,14 @@ def test_a_database_that_cannot_be_read_ends_the_check():
     home = make(connection_check=broken)
     home.checkAuth()
     assert home.activity[-1]["message"] == "Auth failed: database is locked"
+
+
+def test_home_counts_only_the_merges_after_it_opened():
+    store = FakeStore()
+    store.merges = 4
+    home = make(store=store)
+    assert home.property("merges") == 0
+    store.merges = 5
+    home.refreshStore()
+    home.refreshStore()
+    assert home.property("merges") == 1

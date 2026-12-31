@@ -21,6 +21,7 @@ def track_colour(window, switch):
         ("notifications", "notify.windows"),
         ("notifications", "notify.limits"),
         ("diagnostics", "diagnosticsKeep"),
+        ("general", "settingsTitleBarMotion"),
     ],
 )
 def test_the_track_is_coloured_only_while_the_switch_is_on(section, name, tmp_path, qtbot):
