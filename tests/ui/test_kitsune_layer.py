@@ -398,11 +398,11 @@ def test_stretch_without_a_wide_free_span_chooses_another_activity(show):
 def test_crouch_pounce_and_stretch_keep_the_full_tail(show):
     _, layer = show()
     fox = layer.findChild(QObject, "homeKitsune")
-    tails = [fox.findChild(QObject, f"kitsuneTail{index}") for index in range(6)]
+    tail = fox.findChild(QObject, "kitsuneTail")
     for activity, pose in (("crouch", "crouch"), ("pounce", "jump"), ("stretch", "stretch")):
         layer.setProperty("activity", activity)
         assert fox.property("effectivePose") == pose
-        assert all(tail is not None and tail.property("scale") == 1 for tail in tails)
+        assert tail.isVisible() and tail.property("scale") == 1
         assert layer.property("bodyBox").isValid()
         assert layer.property("tailBox").isValid()
 

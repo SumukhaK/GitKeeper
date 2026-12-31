@@ -144,7 +144,7 @@ def test_a_leaf_turns_her_into_a_teapot_for_three_seconds(show):  # noqa: F811
         if poses[-1] == "teapot":
             assert leaf.isVisible()
             tail = [part for part in drawn(fox, "kitsuneTail") if part.isVisible()]
-            assert len(tail) == 6 and all(part.property("scale") == 1 for part in tail)
+            assert len(tail) == 1 and all(part.property("scale") == 1 for part in tail)
         advance(layer, 50)
     assert poses.count("teapot") * 50 == 3000
     assert (poses[0], poses[-1]) == ("sit", "sit")

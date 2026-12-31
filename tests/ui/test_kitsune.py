@@ -2,6 +2,7 @@
 
 import math
 import os
+import re
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -16,6 +17,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import gitkeeper.ui
+from tests.ui.test_theme_tokens import contrast
 
 KITSUNE = Path(gitkeeper.ui.__file__).parent / "qml" / "Kitsune.qml"
 POSES = ("walk", "run", "jump", "stretch", "sit", "perch", "yawn", "sleep")
@@ -88,10 +90,10 @@ def test_every_hip_starts_inside_the_drawn_body(show, pose):
     hips = [leg.mapToItem(root, QPointF(0, 0)).toPoint() for leg in legs]
     for leg in legs:
         leg.setProperty("visible", False)
-    part(root, "kitsuneTail0").setProperty("visible", False)
+    part(root, "kitsuneTail").setProperty("visible", False)
     image = view.grabWindow()
     for index, hip in enumerate(hips):
-        assert image.pixelColor(hip).name() in {"#e8894a", "#f6e3c5"}, (
+        assert contrast(image.pixelColor(hip), QColor("#0E0E0D")) > 3, (
             f"{pose} leg {index} hip at {hip.x()}, {hip.y()} is outside the body"
         )
 
@@ -155,35 +157,64 @@ def test_moving_controls_the_gait_without_stopping_idle_animation(show):
     assert root.property("phase") > 0
 
 
-def test_six_tail_parts_follow_each_other_and_face_has_idle_animations(show):
+def corners(outline):
+    """Where the curves of an outline meet at an angle; a straight line ends each run of curves."""
+    found = []
+    for run in outline.split("L"):
+        numbers = [float(number) for number in re.findall(r"-?[0-9.]+", run)]
+        points = [QPointF(*pair) for pair in zip(numbers[::2], numbers[1::2], strict=True)]
+        for index in range(3, len(points) - 1, 3):
+            joint = points[index]
+            come, go = joint - points[index - 1], points[index + 1] - joint
+            size = math.hypot(come.x(), come.y()) * math.hypot(go.x(), go.y())
+            if QPointF.dotProduct(come, go) < 0.98 * size:
+                found.append(joint)
+    return found
+
+
+def test_her_tail_is_one_smooth_outline_with_a_pointed_cream_end(show):
     _, root = show()
-    tails = [part(root, f"kitsuneTail{index}") for index in range(6)]
-    assert all(tails[index].parentItem() is tails[index - 1] for index in range(1, 6))
-    root.setProperty("phase", 0.31)
-    assert len({round(tail.property("rotation"), 3) for tail in tails}) == 6
+    shape = root.property("tailShape").toVariant()
+    assert shape["fur"].count("C") >= 10 and corners(shape["fur"]) == []
+    ends = corners(shape["cream"])
+    assert ends and all((point - shape["tip"]).manhattanLength() < 0.1 for point in ends)
     assert part(root, "kitsuneBlink").property("running") is True
     assert part(root, "kitsuneEarFlick").property("running") is True
+
+
+def test_her_tail_waves_from_the_root_to_the_tip(show):
+    _, root = show(motionEnabled=False)
+    seen = []
+    for step in range(20):
+        root.setProperty("phase", step / 20)
+        tip = root.property("tailShape").toVariant()["tip"]
+        assert 45 < math.hypot(tip.x(), tip.y()) < 60, "it keeps its length"
+        seen.append(tip.y())
+    assert max(seen) - min(seen) > 8
 
 
 @pytest.mark.parametrize("pose", ["walk", "run"])
 def test_full_tail_may_leave_the_box_without_body_crossing_right_edge(show, pose):
     view, root = show(pose, motionEnabled=False)
-    tail_tip = part(root, "kitsuneTail5")
+    tail = part(root, "kitsuneTail")
     leftmost = []
     for phase in (0, 0.18, 0.31, 0.5, 0.75, 0.9):
         root.setProperty("phase", phase)
-        leftmost.append(tail_tip.mapToItem(root, QPointF(-17, 1)).x())
+        leftmost.append(tail.mapToItem(root, tail.property("tip")).x())
         image = view.grabWindow()
         assert [y for y in range(86) if image.pixelColor(95, y) != QColor("#0E0E0D")] == []
     assert min(leftmost) < -8
 
 
-def test_perched_tail_swings_as_a_chain(show):
-    _, root = show("perch")
+def test_perched_tail_swings_below_the_edge(show):
+    _, root = show("perch", motionEnabled=False)
     tail = part(root, "kitsuneHangingTail")
-    tails = [tail, tail.childItems()[-1], tail.childItems()[-1].childItems()[-1]]
-    QTest.qWait(100)
-    assert root.property("phase") > 0 and len({tail.property("rotation") for tail in tails}) == 3
+    tips = []
+    for step in range(20):
+        root.setProperty("phase", step / 20)
+        tips.append(tail.property("tip"))
+    assert all(50 < tip.y() < 58 and abs(tip.x()) < 24 for tip in tips)
+    assert max(tip.x() for tip in tips) - min(tip.x() for tip in tips) > 12
 
 
 def test_kitsune_is_decoration_not_an_input_control(show):
@@ -204,3 +235,18 @@ def test_every_paw_passed_to_the_leg_solver_is_within_reach(show, pose):
             distance = leg.property("pawDistance")
             assert math.isfinite(distance)
             assert 0.5 <= distance <= 24.5
+
+
+@pytest.mark.parametrize("colour", range(6))
+def test_every_coat_is_lit_from_above(show, colour):
+    view, root = show("sit", colour=colour, motionEnabled=False)
+    image = view.grabWindow()
+    top, bottom = (image.pixelColor(45, y) for y in (45, 71))
+    assert contrast(top, bottom) > 1.25, "she has volume"
+    assert abs(top.hslHueF() - bottom.hslHueF()) < 0.06, "in the colour of her own coat"
+
+
+def test_a_dark_haze_goes_with_her_paws_only_while_she_climbs(show):
+    for pose in POSES + ("trot",):
+        _, root = show(pose, motionEnabled=False)
+        assert part(root, "kitsuneHaze").property("visible") is (pose == "trot")
