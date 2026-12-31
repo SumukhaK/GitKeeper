@@ -284,6 +284,7 @@ class HomeViewModel(QObject):
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
         self._data = home_snapshot.HomeSnapshot()
+        self._merges_before: int | None = None
         self._refresh_running, self._refresh_queue = False, []
         self._next_task = next_task
         self._next_task_async = next_task_async
@@ -384,6 +385,11 @@ class HomeViewModel(QObject):
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
     reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
+
+    # Merges seen since GitKeeper opened: each one is a small celebration for Kitsune.
+    merges = Property(
+        int, lambda self: self._data.merges - (self._merges_before or 0), notify=changed
+    )
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -502,6 +508,8 @@ class HomeViewModel(QObject):
         self.snapshot_read.emit(data)
         if data is not None:
             self._data = data
+            if self._merges_before is None:
+                self._merges_before = data.merges
             self._link_builder_line(data.failure_problem)
             self._usage_rows = [
                 self._usage_row(model, data.usage[model], data.resting.get(model))

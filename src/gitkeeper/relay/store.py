@@ -241,6 +241,19 @@ class RelayStore:
                 (repo, number, at.astimezone(timezone.utc).isoformat(), kind, detail),
             )
 
+    def record_merge(self, repo: str, number: int) -> None:
+        """Note that a pull request was merged, here or on GitHub; it counts only once."""
+        with self._db:
+            self._db.execute(
+                "INSERT INTO events SELECT ?, ?, ?, 'merged', '' WHERE NOT EXISTS ("
+                "SELECT 1 FROM events WHERE repository = ? AND number = ? AND kind = 'merged')",
+                (repo, number, _utc(datetime.now(timezone.utc)), repo, number),
+            )
+
+    def merge_count(self) -> int:
+        row = self._db.execute("SELECT COUNT(*) FROM events WHERE kind = 'merged'").fetchone()
+        return int(row[0])
+
     def count_events(
         self, repo: str, number: int, kind: str, detail: str, *, after: str = ""
     ) -> int:

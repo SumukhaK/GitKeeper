@@ -31,6 +31,7 @@ class HomeSnapshot:
     # The newest open problem of each blocked pull request that has one.
     blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
+    merges: int = 0  # how many merges GitKeeper has ever seen
     notify_windows: bool = False
     notify_limits: bool = False
 
@@ -93,6 +94,7 @@ def read_snapshot(
                 for problem in store.problems(repository=repository, number=number)[:1]
             },
             usage={row.model: row for row in store.usage_since(since)},
+            merges=store.merge_count(),
             notify_windows=store.get_setting("notify.windows", "true") == "true",
             notify_limits=store.get_setting("notify.limits", "false") == "true",
         )
