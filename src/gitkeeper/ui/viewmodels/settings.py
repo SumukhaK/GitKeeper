@@ -36,6 +36,8 @@ from gitkeeper.ui.viewmodels.home import auth_commands, default_open_terminal
 from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
+# The pictures behind the title bar, by their file in qml/titlebar, in the order they take turns.
+TITLE_STYLES = ("Katana",)
 _NOTICE_KEYS = {
     "no_review": "settings.noReviewModels",
     "no_worker": "settings.noWorkerModels",
@@ -257,6 +259,7 @@ class SettingsViewModel(QObject):
             key: (start if store is None else store.get_setting(key, start)) == "true"
             for key, start in (("notify.windows", "true"), ("notify.limits", "false"))
         }
+        self._title_bar = "turns" if store is None else store.get_setting("titleBar", "turns")
         self._diagnostics_used = 0
         self._diagnostics_state = self._diagnostics_error = ""
         self.diagnostics_thread: threading.Thread | None = None
@@ -934,6 +937,21 @@ class SettingsViewModel(QObject):
         with suppress(sqlite3.Error, QueueError):  # Not saved: the switch goes back.
             self._store.set_setting(key, "true" if wanted else "false")
             self._notify[key] = wanted
+        self.changed.emit()
+
+    titleStyles = Property("QVariantList", lambda self: list(TITLE_STYLES), constant=True)
+
+    @Property(str, notify=changed)
+    def titleBar(self) -> str:
+        """One of the styles, or "turns", also when a newer version saved a name of its own."""
+        return self._title_bar if self._title_bar in TITLE_STYLES else "turns"
+
+    @Slot(str)
+    def setTitleBar(self, name: str) -> None:
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):  # Not saved: the row goes back.
+                self._store.set_setting("titleBar", name)
+                self._title_bar = name
         self.changed.emit()
 
     keepRuns = Property(bool, lambda self: self._keep[0], notify=changed)

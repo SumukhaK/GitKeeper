@@ -123,7 +123,8 @@ Rectangle {
         objectName: "titleBand"
         readonly property real strip: root.Window.window?.strip ?? 0
         y: -strip; width: parent.width; height: strip + 48
-        style: strip > 0 ? "Katana" : ""
+        readonly property string choice: root.settingsViewModel?.titleBar ?? "turns"
+        style: strip <= 0 ? "" : choice === "turns" ? "Katana" : choice
         page: theme.canvas
         motionEnabled: homePage.motionEnabled
         active: root.panelVisible

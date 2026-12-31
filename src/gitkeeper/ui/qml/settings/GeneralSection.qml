@@ -81,6 +81,23 @@ Rectangle {
             }
         }
         Entry {
+            name: t["settings.titleBar"]
+            GkComboBox {
+                objectName: "settingsTitleBar"
+                readonly property var values: ["turns"].concat(root.settingsViewModel?.titleStyles ?? [])
+                function saved() { return values.indexOf(root.settingsViewModel?.titleBar ?? "turns") }
+                implicitContentWidthPolicy: ComboBox.WidestText
+                model: values.map(value => t["settings.titleBar" + (value === "turns" ? "Turns" : value)])
+                currentIndex: saved()
+                onModelChanged: currentIndex = Qt.binding(saved)  // Another language starts the list anew.
+                Accessible.name: t["settings.titleBar"]
+                onActivated: {
+                    root.settingsViewModel.setTitleBar(values[currentIndex])
+                    currentIndex = Qt.binding(saved)  // Goes back when it could not be saved.
+                }
+            }
+        }
+        Entry {
             objectName: "settingsUpdates"
             readonly property string version: root.settingsViewModel?.version ?? ""
             name: t["settings.updates"]
