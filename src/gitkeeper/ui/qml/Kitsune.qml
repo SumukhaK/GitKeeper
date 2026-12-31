@@ -10,6 +10,7 @@ Item {
     property bool moving: true
     property bool motionEnabled: true
     property bool active: true
+    property bool controlledFace: false
     property bool externalClock: false
     property bool puffing: true; property real puffProgress: 0.5; property real poseProgress: 0
     property real phase: 0
@@ -17,7 +18,7 @@ Item {
     readonly property bool leaning: crouching || effectivePose === "trot"
     property real eyelid: 1
     property real earAngle: 0
-    readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep"]
+    readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep", "teapot"]
     readonly property string effectivePose: poses.indexOf(pose) < 0 ? "sit" : pose
     readonly property bool gaitPose: effectivePose === "walk" || effectivePose === "run" || effectivePose === "trot"
     readonly property bool jumping: effectivePose === "jump"
@@ -99,7 +100,9 @@ Item {
         property real cx: -5.5; property real rx: 8.5; property real ry: 8
         property bool tip: false
         rotation: (root.jumping ? -3 : root.stretching ? 9 : 0) + (root.gaitPose
-            ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5) : 0)
+            ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5)
+            : root.effectivePose === "teapot" ? Math.sin((root.phase - segment * 0.12) * Math.PI * 2) * 7
+            : root.effectivePose === "sit" ? Math.sin((root.phase - segment * 0.08) * Math.PI * 2) * 7 : 0)
         Oval { visible: !tail.tip; cx: tail.cx; rx: tail.rx; ry: tail.ry; ink: tail.segment >= 4 ? "#F6E3C5" : "#E8894A" }
         Ink { visible: tail.tip; ink: "#F6E3C5"; d: "M2-5.6C-5-5.6-12-3-17 1-11 4-4 5.4 2 5.2Z" }
     }
@@ -183,7 +186,7 @@ Item {
     SequentialAnimation on eyelid {
         id: blink
         objectName: "kitsuneBlink"
-        running: root.animating; loops: Animation.Infinite
+        running: root.animating && !root.controlledFace; loops: Animation.Infinite
         PauseAnimation { duration: 4700 }
         NumberAnimation { to: 0.08; duration: 90 }
         NumberAnimation { to: 1; duration: 130 }
@@ -191,7 +194,7 @@ Item {
     SequentialAnimation on earAngle {
         id: earFlick
         objectName: "kitsuneEarFlick"
-        running: root.animating && !root.leaning && !root.stretching && root.effectivePose !== "yawn"
+        running: root.animating && !root.controlledFace && !root.leaning && !root.stretching && root.effectivePose !== "yawn"
         loops: Animation.Infinite
         PauseAnimation { duration: 5500 }
         NumberAnimation { to: -16; duration: 120 }
@@ -199,12 +202,14 @@ Item {
         NumberAnimation { to: 0; duration: 200 }
     }
 
+    onControlledFaceChanged: if (controlledFace) eyelid = 1
+
     Item {
         width: 96; height: 86
         transform: Scale { objectName: "kitsuneMirror"; origin.x: 48; xScale: root.facing }
         Oval { visible: root.effectivePose !== "perch" && root.effectivePose !== "yawn"; cx: 46; cy: 79.5; rx: 32; ry: 2.2; ink: "#241A14" }
         Item {
-            visible: root.standing || root.effectivePose === "sit"
+            visible: root.standing || root.effectivePose === "sit" || root.effectivePose === "teapot"
             y: root.crouch + (root.jumping ? -3 : root.stretching ? -7 : 0)
             transform: Rotation { origin.x: root.leaning ? 27 : 0; origin.y: root.leaning ? 55 : 0
                 angle: root.jumping ? -13 : root.stretching ? 11 : root.crouching ? 6 : root.travelTilt }
@@ -217,8 +222,9 @@ Item {
                 fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -52 : root.crouching ? -61 : -58; fixedKnee: root.jumping ? 22 : root.crouching ? 21 : 12; fixedPaw: root.jumping ? 20 : root.crouching ? 12 : 44
             }
             Item {
-                x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
-                rotation: (root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9) + root.tailRootAngle
+                x: root.effectivePose === "teapot" ? 27 : root.effectivePose === "sit" ? 29 : 21
+                y: root.effectivePose === "teapot" ? 60 : root.effectivePose === "sit" ? 71 : 47
+                rotation: (root.effectivePose === "teapot" ? 8 : root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9) + root.tailRootAngle
                 TailPart {
                     objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
                     TailPart {
@@ -257,6 +263,24 @@ Item {
             visible: root.effectivePose === "sit"
             SittingBody {}
             Head { x: 56; y: 36 }
+        }
+        Item {
+            id: teapot
+            objectName: "kitsuneTeapot"
+            visible: root.effectivePose === "teapot"
+            Ink { ink: "transparent"; stroke: "#6A665E"; strokeWidth: 6; d: "M31 44C13 38 12 62 31 61" }
+            Ink { ink: "#4B4944"; d: "M66 43C77 42 79 32 88 31L91 37C82 39 82 53 69 55Z" }
+            Ink { ink: "#4B4944"; d: "M29 39C25 48 27 67 39 72C49 77 65 74 69 63C73 52 68 39 58 35L40 35C35 35 31 36 29 39Z" }
+            Ink { ink: "#6F6B63"; d: "M35 47C38 41 44 39 50 39 43 41 39 44 37 50Z" }
+            Ink { ink: "#5C5952"; d: "M36 34Q48 28 62 34L60 38L37 38Z" }
+            Oval { cx: 49; cy: 29; rx: 4; ry: 3; ink: "#E8894A" }
+            Ink { objectName: "kitsuneTeapotEarL"; ink: "#E8894A"; d: "M35 35L31 17Q41 20 44 34Z" }
+            Ink { ink: "#F6E3C5"; d: "M36.8 32.2L34.4 22.8Q39.4 24.8 41.4 32.4Z" }
+            Ink { objectName: "kitsuneTeapotEarR"; ink: "#E8894A"; d: "M55 34L59 16Q67 23 64 38Z" }
+            Ink { ink: "#F6E3C5"; d: "M58.6 32.6L60.8 22.4Q65 26.8 62.6 35.2Z" }
+            Ink { ink: "transparent"; stroke: "#F6E3C5"; strokeWidth: 1.6; d: "M38 50Q41 53 44 50" }
+            Ink { ink: "transparent"; stroke: "#F6E3C5"; strokeWidth: 1.6; d: "M53 50Q56 53 59 50" }
+            Oval { cx: 49; cy: 57; rx: 2; ry: 1.6; ink: "#F6E3C5" }
         }
         Item {
             visible: root.effectivePose === "perch" || root.effectivePose === "yawn"

@@ -244,6 +244,7 @@ Rectangle {
                 motionPreference: root.settingsViewModel
                     ? root.settingsViewModel.motion_preference : ""
                 repositories: root.repositories
+                footerItem: panelAutopilotStatus
             }
 
             ReviewsPage {
@@ -297,6 +298,7 @@ Rectangle {
             spacing: 10
 
             Text {
+                id: panelAutopilotStatus
                 objectName: "panelAutopilotStatus"
                 Layout.fillWidth: true
                 text: root.homeModel ? root.homeModel.footer : ""

@@ -19,6 +19,7 @@ Flickable {
     readonly property bool needsOwner: reviewer.card.state === "ready" || reviewer.card.state === "blocked"
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
+    property Item footerItem: null
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property string mood: {
         var moods = [builder.mood, reviewer.mood, homeViewModel?.headlineMood]
@@ -224,6 +225,7 @@ Flickable {
         headlineText: homeStatus
         usageCard: quotaPanel
         obstacleRoot: page
+        footerItem: root.footerItem
         active: root.active
         motionEnabled: root.motionEnabled
         needsOwner: root.needsOwner

@@ -6,6 +6,7 @@ Item {
     property Item builderCard: null
     property Item reviewerCard: null
     property Item activityPanel: null
+    property Item footerItem: null
     property Item headlineText: null; property Item usageCard: null
     property var obstacleRoot: null
     property var randomSource: Math.random
@@ -40,8 +41,18 @@ Item {
     property real foxX: 0
     property real foxY: 0
     property int foxFacing: 1
-    readonly property real foxScale: 0.8
-    readonly property real drawnScale: activity === "rest" && card === null ? 0.6 : foxScale
+    property string surpriseKind: ""; property int surpriseElapsed: 0
+    property real peekX: 0; property real peekSecondX: 0
+    property int lastTeapotAt: -3600000
+    readonly property real foxScale: 0.8; readonly property real drawnScale: activity === "rest" && card === null && surpriseKind === "" ? 0.6 : foxScale
+    readonly property real footerTop: footerItem ? Math.max(0, Math.min(height, footerItem.mapToItem(root, 0, 0).y)) : height
+    readonly property bool teapotShown: surpriseKind === "teapot" && surpriseElapsed >= 875 && surpriseElapsed < 4250
+    readonly property real foxOpacity: surpriseKind !== "teapot" || surpriseElapsed < 700 || surpriseElapsed >= 4450 ? 1 : surpriseElapsed < 875 ? 1 - (surpriseElapsed - 700) / 175 : surpriseElapsed < 1050 ? (surpriseElapsed - 875) / 175 : surpriseElapsed < 4050 ? 1 : surpriseElapsed < 4250 ? 1 - (surpriseElapsed - 4050) / 200 : (surpriseElapsed - 4250) / 200
+    readonly property real earAngle: activity === "peek" ? peekEarAngle : 0
+    readonly property real peekEarAngle: {
+        var e = surpriseElapsed, ease = t => (1 - Math.cos(Math.PI * t)) / 2
+        return e < 450 ? -12 : e < 1050 ? -12 + 20 * ease((e - 450) / 600) : e < 1500 ? 8 : e < 1950 ? 12 : e < 2550 ? 12 - 20 * ease((e - 1950) / 600) : -8
+    }
     // The walking tail reaches 37 px beyond the 96 px sprite in either direction.
     readonly property real bodyInset: 37 * foxScale
     readonly property real bodyWidth: 170 * foxScale
@@ -51,6 +62,7 @@ Item {
     readonly property bool canAnimate: active && motionEnabled && visible
         && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property string foxPose: activity === "guard" ? "perch"
+        : activity === "teapot" || root.teapotShown ? "teapot"
         : activity === "gapJump" || activity === "climbEscape" ? "jump"
         : activity === "climb" ? (routeStep && routeStep.kind === "jump" ? "jump" : "trot")
         : activity === "urgentRun" ? "run"
@@ -58,12 +70,15 @@ Item {
         ? (butterflyStage === "chase" ? "run" : butterflyStage === "enter" ? "crouch" : "sit")
         : ({ "perch": "perch", "yawn": "yawn", "stroll": "walk", "crouch": "crouch",
         "pounce": "jump", "nap": "sleep", "stretch": "stretch" })[activity] || "sit"
-    readonly property rect bodyBox: activity === "perch" || activity === "yawn" || activity === "guard"
+    readonly property rect bodyBox: surpriseKind === "peek"
+        ? Qt.rect(foxX, foxY, 96 * foxScale, Math.max(0, footerTop - foxY))
+        : activity === "perch" || activity === "yawn" || activity === "guard"
         ? Qt.rect(foxX + (activity === "yawn" && foxFacing < 0 ? -36 : 0) * foxScale,
         foxY, (activity === "yawn" ? 132 : 96) * foxScale, footOffset)
         : activity === "nap" ? Qt.rect(foxX, foxY, 96 * foxScale, 91 * foxScale)
         : Qt.rect(foxX - 37 * drawnScale, foxY, 170 * drawnScale, 77 * drawnScale)
-    readonly property rect tailBox: activity === "perch" || activity === "yawn" || activity === "guard" ? Qt.rect(
+    readonly property rect tailBox: surpriseKind === "peek" ? bodyBox
+        : activity === "perch" || activity === "yawn" || activity === "guard" ? Qt.rect(
         foxX + (foxFacing > 0 ? 22 : 55) * foxScale, foxY + 70 * foxScale, 18 * foxScale, 57 * foxScale) : bodyBox
     readonly property bool puffing: activity === "yawn" && 1250 - activityRemaining >= 420 && 1250 - activityRemaining < 760
     readonly property real puffProgress: Math.max(0, Math.min(1, (830 - activityRemaining) / 340))
@@ -305,6 +320,7 @@ Item {
     }
     function startUrgent() {
         if (!needsOwner) return false
+        cancelSurprise()
         if (activity === "climb" || activity === "climbEscape") { resetClimb(); clearDips() }
         var target = nearestPerch(reviewerCard); if (target === null) { rest(); return false }
         urgentTargetX = target
@@ -362,7 +378,58 @@ Item {
             } else return
         }
     }
+    function cancelSurprise() {
+        if (surpriseKind === "") return
+        surpriseKind = ""; surpriseElapsed = 0; if (activity === "peek" || activity === "teapot") activity = ""
+    }
+    function peekPlaces() {
+        if (!footerItem) return []
+        var width = 96 * foxScale, height = 36 * foxScale, top = footerTop - height
+        var spans = [{ start: 0, end: Math.max(0, root.width - width) }]
+        for (var block of obstacles()) if (verticalOverlap(top, height, block))
+            spans = cutSpans(spans, block.x - width, block.x + block.width)
+        var lo = Infinity, hi = -Infinity
+        for (var span of spans) if (span.end > span.start) { lo = Math.min(lo, span.start); hi = Math.max(hi, span.end) }
+        return hi - lo >= 80 ? [lo, hi] : []
+    }
+    function maybePeek() {
+        if (surpriseKind !== "" || !canAnimate || needsOwner || !footerItem || randomSource() >= 0.2) return false
+        var places = peekPlaces(); if (places.length < 2) return false
+        peekX = places[0]; peekSecondX = places[1]; surpriseKind = "peek"; surpriseElapsed = 0; activity = "peek"; card = null
+        foxX = peekX; foxY = footerTop; foxFacing = -1; return true
+    }
+    function finishPeek() { surpriseKind = ""; surpriseElapsed = 0; activity = ""; card = null; beginStroll(null, false) }
+    function advancePeek(milliseconds) {
+        surpriseElapsed = Math.min(2850, surpriseElapsed + milliseconds)
+        var e = surpriseElapsed, full = footerTop - 36 * foxScale, rise = 36 * foxScale, t
+        if (e < 450) { t = e / 450; foxY = footerTop - rise * (1 - Math.pow(1 - t, 3)) }
+        else if (e < 1050) foxY = full
+        else if (e < 1350) { t = (e - 1050) / 300; foxY = full + rise * t * t }
+        else if (e < 1500) foxY = footerTop
+        else if (e < 1950) { t = (e - 1500) / 450; foxY = footerTop - rise * (1 - Math.pow(1 - t, 3)) }
+        else if (e < 2550) foxY = full
+        else if (e < 2850) { t = (e - 2550) / 300; foxY = full + rise * t * t }
+        else { foxY = footerTop; foxX = peekSecondX; finishPeek(); return }
+        foxX = e < 1500 ? peekX : peekSecondX; foxFacing = e < 1500 ? -1 : 1
+    }
+    function startTeapot() {
+        if (!canAnimate || needsOwner || surpriseKind !== "" || activity !== "rest" || card != null
+                || now - lastTeapotAt < 3600000 || !activityPanel) return false
+        var span = nearestSpan(panelSpans(false), foxX); if (!span) return false
+        foxX = Math.max(span.start, Math.min(span.end, foxX)); foxY = panelBottom() - footOffset
+        surpriseKind = "teapot"; surpriseElapsed = 0; foxFacing = 1; return true
+    }
+    function advanceTeapot(milliseconds) {
+        var previous = surpriseElapsed
+        surpriseElapsed = Math.min(4450, previous + milliseconds)
+        if (previous < 700 && surpriseElapsed >= 700) lastTeapotAt = now - (surpriseElapsed - 700)
+        activity = surpriseElapsed >= 4050 ? "rest" : surpriseElapsed >= 1050 ? "teapot" : activity
+        if (surpriseElapsed >= 4450) {
+            surpriseKind = ""; surpriseElapsed = 0; activity = "rest"; card = null; foxFacing = 1; foxX = 37 * 0.6; foxY = 0
+        }
+    }
     function startPerch(preferred, fallback) {
+        cancelSurprise()
         var chosen = preferred || (activity === "stroll" && card ? card
             : randomSource() < 0.5 ? builderCard : reviewerCard)
         var x = randomPlace(chosen)
@@ -386,7 +453,10 @@ Item {
             && flame.y < block.y + block.height && flame.y + flame.height > block.y) return false
         activity = "yawn"; activityRemaining = 1250; puffCount++; return true
     }
-    function startStroll(preferred) {
+    function startStroll(preferred) { return beginStroll(preferred, true) }
+    function beginStroll(preferred, allowPeek) {
+        if (allowPeek !== false && maybePeek()) return true
+        cancelSurprise()
         var chosen = preferred || (activity === "perch" && card ? card : builderCard)
         var spans = freeSpans(chosen, false)
         if (spans.length === 0 && chosen !== reviewerCard) {
@@ -485,7 +555,8 @@ Item {
         rest()
     }
     function rest() {
-        startStroll()
+        cancelSurprise()
+        beginStroll(null, false)
         activity = "rest"
     }
     function advance(milliseconds) {
@@ -496,6 +567,8 @@ Item {
             return
         }
         advanceDips(milliseconds)
+        if (surpriseKind === "peek") { advancePeek(milliseconds); return }
+        if (surpriseKind === "teapot") { advanceTeapot(milliseconds); return }
         if (activity === "climb") { advanceClimb(milliseconds); return }
         if (activity === "climbEscape") { advanceUrgent(milliseconds); return }
         if (activity === "perch") {
@@ -543,6 +616,10 @@ Item {
             else { butterflyStage = "crouch"; activity = "crouch"; activityRemaining = 160 }
             return
         }
+        if (activity === "rest" && card === null) {
+            if (startTeapot()) advanceTeapot(milliseconds)
+            return
+        }
         if (activity !== "stroll") return
         var target = foxFacing > 0 ? strollSpan.end : strollSpan.start
         var travel = walkSpeed * milliseconds / 1000
@@ -556,6 +633,7 @@ Item {
     }
     function snapToEdge() {
         if (needsOwner) return startUrgent()
+        if (surpriseKind !== "") return
         if (activity === "climb") return startClimbEscape()
         if (activity === "climbEscape" || !canAnimate || activity === "rest") return
         if (activity === "stroll") return startStroll(card)
@@ -595,7 +673,7 @@ Item {
     }
     Timer {
         objectName: "kitsuneClock"
-        interval: ["perch", "guard", "nap", "rest"].includes(root.activity) ? 100 : 40
+        interval: ["perch", "guard", "nap", "rest"].includes(root.activity) && root.surpriseKind === "" ? 100 : 40
         repeat: true
         running: root.canAnimate && root.clockEnabled
         onTriggered: root.now += interval
@@ -605,8 +683,11 @@ Item {
         x: root.foxX
         y: root.foxY
         width: 96
-        height: 86
+        height: root.surpriseKind === "peek" ? Math.max(0, (root.footerTop - root.foxY) / root.foxScale) : 86
+        clip: root.surpriseKind === "peek"
         scale: root.drawnScale
+        opacity: root.foxOpacity
+        controlledFace: root.activity === "peek"
         transformOrigin: Item.TopLeft
         pose: root.foxPose
         externalClock: true
@@ -618,12 +699,19 @@ Item {
         travelTilt: root.travelTilt
         headTilt: root.headTilt
         tailRootAngle: root.tailRootAngle
-        earAngle: root.activity === "climb" ? root.climbEarAngle : 0
+        earAngle: root.activity === "climb" ? root.climbEarAngle : root.earAngle
         puffing: root.puffing
         puffProgress: root.puffProgress
         poseProgress: root.poseProgress
         motionEnabled: root.motionEnabled
         active: root.canAnimate
+    }
+    KitsuneSurprises {
+        objectName: "kitsuneSurprises"; anchors.fill: parent
+        kind: root.surpriseKind; elapsed: root.surpriseElapsed; footerTop: root.footerTop
+        foxX: root.foxX; foxY: root.foxY; facing: root.foxFacing
+        active: root.surpriseKind !== ""; motionEnabled: root.canAnimate
+        progress: root.surpriseKind === "peek" ? root.surpriseElapsed / 2850 : root.surpriseKind === "teapot" ? root.surpriseElapsed / 4450 : 0
     }
     KitsuneButterfly {
         objectName: "kitsuneButterfly"
