@@ -6,7 +6,7 @@ import "settings"
 Flickable {
     id: root
     objectName: "homePage"
-    contentHeight: page.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+    contentHeight: page.height; clip: root.contentHeight > root.height; boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
     ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)

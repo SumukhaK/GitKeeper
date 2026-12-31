@@ -21,8 +21,8 @@ import "{qml_dir}" as UI
 Flickable {{
     id: s; objectName: "homePage"; width: 900; height: 600
     property var values: [0.1]; property int index: 0
-    function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
-    Item {{ id: q; width: 900; height: 600
+    function nextRandom() {{ return values[index++ % values.length] }}
+    Item {{ id: q; width: 900; height: 540
         Text {{ id: h; objectName: "headline"; x: 108; y: 40; width: 120; height: 28; text: "I" }}
         Text {{ id: b; objectName: "builderCard"; x: 40; y: 110; width: 380; height: 90; text:"B" }}
         Text {{id: r; objectName: "reviewerCard"; x: 40; y: 110; width: 380; height: 90; text:"R" }}
@@ -117,6 +117,37 @@ def test_peek_chance_and_two_safe_places_then_one_ordinary_stroll(show):
     assert props(layer, "surpriseKind", "activity") == ("", "stroll")
 
 
+def test_teapot_comes_in_ordinary_life_and_not_twice_an_hour(show):
+    _, layer = show(*[((i * 37 + 11) % 100) / 100 for i in range(97)])
+    starts = []
+    for _ in range(7200):
+        was = layer.property("surpriseKind") == "teapot"
+        layer.setProperty("now", layer.property("now") + 1000)
+        if not was and layer.property("surpriseKind") == "teapot":
+            starts.append(layer.property("now"))
+    QApplication.processEvents()
+    assert starts and starts[0] <= 7200000
+    assert all(b - a >= 3600000 for a, b in zip(starts, starts[1:]))
+
+
+def test_peek_places_are_two_random_safe_spots(show):
+    values = [v for i in range(60) for v in (0.1, ((i * 37 + 11) % 100) / 100, ((i * 53 + 7) % 100) / 100)]
+    view, layer = show(*values)
+    view.setProperty("index", 0)
+    seen = []
+    for _ in range(60):
+        layer.setProperty("surpriseKind", ""); layer.setProperty("surpriseElapsed", 0)
+        invoke(layer, "maybePeek")
+        assert layer.property("surpriseKind") == "peek"
+        first, second = props(layer, "peekX", "peekSecondX")
+        assert abs(first - second) >= 80
+        box = QRectF(first, layer.property("footerTop") - 28.8, 76.8, 28.8)
+        clear_of_text(view, layer, box)
+        clear_of_text(view, layer, box.translated(second - first, 0))
+        seen += [first, second]
+    assert len({round(x, 2) for x in seen}) > 30
+
+
 def test_teapot_only_from_floor_rest_holds_three_seconds_with_full_tail(show):
     view, layer = show(0.1, 0.9)
     card = view.findChild(QObject, "builderCard")
@@ -141,8 +172,11 @@ def test_teapot_only_from_floor_rest_holds_three_seconds_with_full_tail(show):
     assert layer.property("bodyBox").bottom() == pytest.approx(bottom)
     advance(layer, 3000)
     assert props(layer, "activity", "surpriseKind") == ("rest", "teapot")
+    spot = props(layer, "foxX", "foxY")
     advance(layer, 400)
-    assert props(layer, "surpriseKind", "foxPose") == ("", "sit")
+    assert props(layer, "surpriseKind", "foxPose", "foxX", "foxY") == ("", "sit", *spot)
+    advance(layer, 1500)
+    assert layer.property("activity") not in ("rest", "teapot")
 
 
 def test_teapot_cooldown_is_an_hour_and_starts_at_the_puff(show):
