@@ -148,9 +148,9 @@ def test_every_pose_keeps_all_her_tails_at_full_size_in_her_space(show_fox, pose
     assert len(more) == tails - 1  # the pose draws the first one itself
     left = 0 if pose in ("perch", "sleep") else -37
     for tail in more:
-        parts = drawn(tail, "kitsuneTail")
-        assert len(parts) == 6 and all(part.property("scale") == 1 for part in parts)
-        tip = parts[-1].mapRectToItem(root, QRectF(-16, -4, 17, 8))
+        (one,) = drawn(tail, "kitsuneTail")
+        assert one.property("scale") == 1
+        tip = one.mapToItem(root, one.property("tip"))
         assert QRectF(left - 3, -3, 173, 94).contains(tip), tip
     assert len({round(tail.property("rotation"), 1) for tail in more}) == tails - 1
     mark = [part for part in drawn(root, "kitsuneMark") if part.isVisible()]

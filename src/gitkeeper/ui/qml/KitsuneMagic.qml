@@ -21,55 +21,59 @@ Item {
         [118, 40], [50, 6], [-12, 14], [98, 52], [-28, 66], [112, 64]]
     width: 96; height: 86; Accessible.ignored: true
 
-    component Drop: Shape {
-        id: drop
-        property string d; property color ink
+    component Halo: ShapePath {
+        id: halo
+        property var look: ["black", 0, 1]
+        strokeColor: "transparent"
+        fillGradient: RadialGradient {
+            centerRadius: halo.look[2]
+            GradientStop { position: 0; color: Qt.alpha(halo.look[0], halo.look[1]) }
+            GradientStop { position: 0.45; color: Qt.alpha(halo.look[0], halo.look[1] * 0.45) }
+            GradientStop { position: 1; color: Qt.alpha(halo.look[0], 0) }
+        }
+        PathAngleArc { radiusX: halo.look[2]; radiusY: halo.look[2]; sweepAngle: 360 }
+    }
+    // A soft round light, from its wide halo to its core: [colour, strength in the middle, radius] of each.
+    component Light: Shape {
+        property alias halo: outer.look; property alias glow: middle.look; property alias core: inner.look
         width: 1; height: 1; preferredRendererType: Shape.GeometryRenderer
-        ShapePath { fillColor: drop.ink; strokeColor: "transparent"; PathSvg { path: drop.d } }
+        Halo { id: outer }
+        Halo { id: middle }
+        Halo { id: inner }
     }
     Item {
         width: 96; height: 86
         transform: Scale { origin.x: 48; xScale: root.facing }
-        Shape {
+        Light { // a small dawn behind her, wider and whiter in the middle with every tail
             objectName: "kitsuneGlow"
-            width: 132; height: 132; x: -32; y: -28; visible: root.glow > 0; opacity: root.glow
-            transform: Scale { origin.y: 66; yScale: 38 / 66 }
-            preferredRendererType: Shape.GeometryRenderer
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: 66; centerY: 66; centerRadius: 66; focalX: centerX; focalY: centerY
-                    GradientStop { position: 0; color: Qt.alpha("#F2B544", 0.32 + 0.03 * root.tails) }
-                    GradientStop { position: 0.55; color: Qt.alpha("#F2B544", 0.12 + 0.01 * root.tails) }
-                    GradientStop { position: 1; color: Qt.alpha("#F2B544", 0) }
-                }
-                PathSvg { path: "M0 66A66 66 0 1 0 132 66A66 66 0 1 0 0 66Z" }
-            }
+            x: 34; y: 38; visible: root.glow > 0; opacity: root.glow
+            transform: Scale { yScale: 38 / 66 }
+            halo: ["#E8894A", 0.3 + 0.045 * root.tails, 66]; glow: ["#F2B544", 0.2 + 0.03 * root.tails, 50]
+            core: ["#FBE9B0", 0.05 * root.tails, 28]
         }
         Repeater {
             model: root.glow > 0 ? (root.tails > 8 ? 12 : root.tails > 1 && !root.growing ? 6 : 3) : 0
-            Drop {
+            Light {
                 required property int index
                 objectName: "kitsuneSpark"
                 readonly property real twinkle: Math.sin((root.celebration / 1400 + index * 0.37) * Math.PI * 2)
                 x: root.sparks[index][0]; y: root.sparks[index][1]
-                ink: index % 2 ? "#FBE9B0" : "#F2B544"; d: "M0-5L1.4-1.2 3 0 1.4 1.2 0 5-1.4 1.2-3 0-1.4-1.2Z"
+                glow: ["#F2B544", 0.45, 4.5]; core: ["#FBE9B0", 1, 1.8]
                 opacity: root.glow * (0.55 + 0.45 * twinkle); scale: 0.8 + 0.2 * twinkle
                 transformOrigin: Item.TopLeft
             }
         }
         Repeater {
-            model: root.fireLevel > 0 ? [[-4, 19], [32, 18], [112, 26]] : []
-            Item {
-                id: flame
+            model: root.fireLevel > 0 ? [[-4, 23], [32, 22], [112, 28]] : []
+            Light {
                 required property int index
                 required property var modelData
-                readonly property real angle: (root.flamePhase + index / 3) * Math.PI * 2
+                readonly property real turn: (root.flamePhase + index / 3) * Math.PI * 2
                 objectName: "kitsuneFlame"
-                x: modelData[0] + 4 * Math.cos(angle); y: modelData[1] + 6 * Math.sin(angle)
-                opacity: root.fireLevel; rotation: 6 * Math.cos(angle)
-                Drop { ink: "#6EC6FF"; d: "M0 8C-7 3-5-4 0-12C1-5 8-3 6 4C5 9 1 11 0 8Z"; opacity: 0.9 }
-                Drop { ink: "#D6F4FF"; d: "M0 8C-7 3-5-4 0-12C1-5 8-3 6 4C5 9 1 11 0 8Z"; y: 3; scale: 0.45; transformOrigin: Item.TopLeft }
+                x: modelData[0] + 4 * Math.cos(turn); y: modelData[1] + 6 * Math.sin(turn)
+                opacity: root.fireLevel
+                transform: [Scale { yScale: 1.25 + 0.1 * Math.sin(3 * turn) }, Rotation { angle: 8 * Math.cos(turn) }]
+                halo: ["#6EE4FF", 0.2, 11]; glow: ["#6EC6FF", 1, 6.5]; core: ["#D6F4FF", 1, 2.4]
             }
         }
     }

@@ -3,7 +3,7 @@
 from datetime import datetime
 
 import pytest
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, QRectF
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, QRectF, QSizeF
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -27,11 +27,10 @@ def drawn(item, name):
 
 
 def fan(root):
-    """The tails she has open: complete chains of six parts, each at full size."""
+    """The tails she has open: each a complete one."""
     tails = drawn(root, "kitsuneFanTail")
     for tail in tails:
-        parts = drawn(tail, "kitsuneTail")
-        assert len(parts) == 6 and all(part.property("scale") == 1 for part in parts)
+        assert len(drawn(tail, "kitsuneTail")) == 1
     return tails
 
 
@@ -74,7 +73,7 @@ def test_the_flames_stay_in_her_clear_space_in_both_directions(show, card):  # n
     for _ in range(12):
         advance(layer, 200)
         for flame in drawn(layer.findChild(QObject, "kitsuneMagic"), "kitsuneFlame"):
-            box = flame.mapRectToItem(layer, QRectF(-7, -12, 14, 20))
+            box = flame.mapRectToItem(layer, QRectF(-11, -11, 22, 22))
             assert layer.property("bodyBox").contains(box)
     assert_kitsune_is_clear(view, layer)
 
@@ -210,13 +209,13 @@ def test_the_fan_shows_her_tails_and_stays_in_her_clear_space(show, tails, edge)
     sparks = drawn(magic, "kitsuneSpark")
     assert len(sparks) == {1: 3, 5: 6, 9: 12}[tails]
     tips = [
-        part.mapRectToItem(layer, QRectF(-17, -5.6, 19, 11))
-        for tail in fan(fox)
-        for part in drawn(tail, "kitsuneTail5")
+        QRectF(tail.mapToItem(layer, tail.property("tip")) - QPointF(1, 1), QSizeF(2, 2))
+        for tail in drawn(fox, "kitsuneTail")
+        if tail.isVisible()
     ]
     glow = drawn(magic, "kitsuneGlow")[0]
-    tips.append(glow.mapRectToItem(layer, glow.boundingRect()))
-    for box in [*tips, *(spark.mapRectToItem(layer, QRectF(-3, -5, 6, 10)) for spark in sparks)]:
+    tips.append(glow.mapRectToItem(layer, QRectF(-66, -66, 132, 132)))
+    for box in [*tips, *(spark.mapRectToItem(layer, QRectF(-4.5, -4.5, 9, 9)) for spark in sparks)]:
         assert layer.property("bodyBox").contains(box)
     assert_kitsune_is_clear(view, layer)
 
