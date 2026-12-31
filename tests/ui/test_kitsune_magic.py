@@ -3,7 +3,7 @@
 from datetime import datetime
 
 import pytest
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QRectF
 from PySide6.QtWidgets import QApplication
 
 from tests.ui.test_kitsune_layer import (  # noqa: F401
@@ -47,9 +47,20 @@ def test_fox_fire_floats_around_her_only_at_night(show, hour, minute, night):  #
     flames = drawn(magic, "kitsuneFlame")
     assert len(flames) == (3 if night else 0)
     assert layer.property("foxPose") == "walk"
-    # The flames stay inside the space that a stroll keeps clear of text and buttons.
-    for flame in flames:
-        assert layer.property("bodyBox").contains(flame.mapRectToItem(layer, flame.childrenRect()))
+    assert_kitsune_is_clear(view, layer)
+
+
+@pytest.mark.parametrize("card", ["builderCard", "reviewerCard"])
+def test_the_flames_stay_in_her_clear_space_in_both_directions(show, card):  # noqa: F811
+    view, layer = show(0.1)
+    set_clock(view, 22)
+    go(layer, "startStroll", layer.property(card))
+    assert layer.property("foxFacing") == (1 if card == "builderCard" else -1)
+    for _ in range(12):
+        advance(layer, 200)
+        for flame in drawn(layer.findChild(QObject, "kitsuneMagic"), "kitsuneFlame"):
+            box = flame.mapRectToItem(layer, QRectF(-7, -12, 14, 20))
+            assert layer.property("bodyBox").contains(box)
     assert_kitsune_is_clear(view, layer)
 
 
