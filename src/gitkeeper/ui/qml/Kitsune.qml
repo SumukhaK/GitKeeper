@@ -19,6 +19,9 @@ Item {
     readonly property int tailCount: Math.max(1, Math.min(9, tails))
     // Milliseconds into the eight seconds in which she opens her tails and folds them again.
     property int celebration: 5000
+    property bool growing: false // the show is for her newest tail, and only that one is new
+    readonly property bool kyuubi: tailCount === 9
+    property real bow: 0 // 1 with her head down and her eyes closed
     property real eyelid: 1
     property real earAngle: 0
     readonly property var poses: ["walk", "run", "trot", "jump", "crouch", "stretch", "sit", "perch", "yawn", "sleep", "celebrate"]
@@ -27,6 +30,7 @@ Item {
     readonly property bool jumping: effectivePose === "jump"
     readonly property bool stretching: effectivePose === "stretch"
     readonly property bool crouching: effectivePose === "crouch"
+    readonly property bool perching: effectivePose === "perch" || effectivePose === "yawn"
     readonly property bool celebrating: effectivePose === "celebrate"
     readonly property bool standing: gaitPose || jumping || stretching || crouching
     readonly property var gait: Gait.gaits[effectivePose] || Gait.gaits.walk
@@ -104,9 +108,10 @@ Item {
         property real cx: -5.5; property real rx: 8.5; property real ry: 8
         property bool tip: false
         property color fur: "#E8894A"
-        rotation: (root.jumping ? -3 : root.stretching ? 9 : 0) + (root.gaitPose
+        property real curl: 0
+        rotation: (segment ? curl : 0) + (root.jumping ? -3 : root.stretching ? 9 : 0) + (root.gaitPose
             ? Math.sin((root.phase * 2 - segment * 0.12) * Math.PI * 2) * (root.pose === "run" ? 7 : 5)
-            : root.celebrating ? Math.sin((root.phase - segment * 0.08) * Math.PI * 2) * 3 : 0)
+            : root.celebrating || root.perching ? Math.sin((root.phase - segment * 0.08) * Math.PI * 2) * 3 : 0)
         Oval { visible: !tail.tip; cx: tail.cx; rx: tail.rx; ry: tail.ry; ink: tail.segment >= 4 ? "#F6E3C5" : tail.fur }
         Ink { visible: tail.tip; ink: "#F6E3C5"; d: "M2-5.6C-5-5.6-12-3-17 1-11 4-4 5.4 2 5.2Z" }
     }
@@ -114,16 +119,30 @@ Item {
         id: full
         objectName: "kitsuneTail0"; cx: -5; rx: 8; ry: 4.2
         TailPart {
-            objectName: "kitsuneTail1"; x: -7.4; y: 0.6; segment: 1; ry: 6.4; fur: full.fur
+            objectName: "kitsuneTail1"; x: -7.4; y: 0.6; segment: 1; ry: 6.4; fur: full.fur; curl: full.curl
             TailPart {
-                objectName: "kitsuneTail2"; x: -8.4; y: 0.6; segment: 2; fur: full.fur
+                objectName: "kitsuneTail2"; x: -8.4; y: 0.6; segment: 2; fur: full.fur; curl: full.curl
                 TailPart {
-                    objectName: "kitsuneTail3"; x: -8.4; y: 0.6; segment: 3; ry: 8.4; fur: full.fur
+                    objectName: "kitsuneTail3"; x: -8.4; y: 0.6; segment: 3; ry: 8.4; fur: full.fur; curl: full.curl
                     TailPart {
-                        objectName: "kitsuneTail4"; x: -8.4; y: -0.6; segment: 4; cx: -5.25; rx: 8.25; ry: 7
-                        TailPart { objectName: "kitsuneTail5"; x: -7.9; y: -0.6; segment: 5; tip: true }
+                        objectName: "kitsuneTail4"; x: -8.4; y: -0.6; segment: 4; cx: -5.25; rx: 8.25; ry: 7; curl: full.curl
+                        TailPart { objectName: "kitsuneTail5"; x: -7.9; y: -0.6; segment: 5; tip: true; curl: full.curl }
                     }
                 }
+            }
+        }
+    }
+    // Her other tails, fanned out behind the one that every pose draws itself.
+    component MoreTails: Item {
+        id: more
+        property real from: 0; property real spread: 0; property real most: 9; property real curl: 0
+        readonly property real gap: Math.min(most, spread / Math.max(1, root.tailCount - 1))
+        Repeater {
+            model: more.visible ? root.tailCount - 1 : 0
+            Item {
+                required property int index
+                objectName: "kitsuneMoreTail"; z: -index; rotation: more.from + more.gap * (index + 1)
+                FullTail { fur: index % 2 ? "#E8894A" : "#CF7238"; curl: more.curl }
             }
         }
     }
@@ -157,7 +176,12 @@ Item {
         Oval {
             visible: !head.yawning && !head.sleeping && !head.happy
             cx: 16.9; cy: -6.5; rx: 2.3; ry: 2.9; ink: "#3A2A22"
-            transform: Scale { origin.x: 16.9; origin.y: -6.5; yScale: root.eyelid }
+            transform: Scale { origin.x: 16.9; origin.y: -6.5; yScale: Math.min(root.eyelid, 1 - 0.92 * root.bow) }
+        }
+        Ink {
+            objectName: "kitsuneMark"
+            visible: root.kyuubi; ink: "#F2B544"; d: "M13-13L16-17L19-13L16-9Z"
+            opacity: root.celebrating && root.growing ? Math.max(0, Math.min(1, (root.celebration - 3600) / 900)) : 1
         }
         Ink {
             visible: head.yawning || head.sleeping || head.happy; ink: "transparent"; stroke: "#3A2A22"; strokeWidth: 1.6
@@ -244,6 +268,10 @@ Item {
             Item {
                 x: root.effectivePose === "sit" ? 29 : 21; y: root.effectivePose === "sit" ? 71 : 47
                 rotation: (root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9) + root.tailRootAngle
+                MoreTails {
+                    from: root.stretching ? -gap * root.tailCount : 0 // her rump is up: they open downwards
+                    spread: root.effectivePose === "sit" ? 62 : 38; most: root.effectivePose === "sit" ? 16 : 9
+                }
                 FullTail {}
             }
             Ink { visible: root.standing; d: "M20 47C22 38 34 38.5 44 39.5 54 40 62 36 70 38 76 42 74 54 68 59.5 60 64 52 60.5 44 59 35 58.5 28 63 22 59 18 56 18.6 51 20 47Z" }
@@ -252,7 +280,7 @@ Item {
                 visible: root.standing; x: 55; y: 42
                 sleeping: root.stretching && root.poseProgress < 0.5
                 transform: Rotation { origin.x: 0; origin.y: 0
-                    angle: (root.jumping ? 9 : root.stretching ? -16 : root.crouching ? 12 : 0) + root.headTilt }
+                    angle: (root.jumping ? 9 : root.stretching ? -16 : root.crouching ? 12 : 0) + root.headTilt + 12 * root.bow }
             }
             Leg {
                 objectName: "kitsuneLeg0"; visible: root.standing; hipX: 27; hipY: 54.5; phaseOffset: root.gait.phases[0]
@@ -266,7 +294,7 @@ Item {
         Item {
             visible: root.effectivePose === "sit"
             SittingBody {}
-            Head { x: 56; y: 36 }
+            Head { x: 56; y: 36; rotation: 12 * root.bow }
         }
         Item {
             visible: root.celebrating
@@ -275,8 +303,13 @@ Item {
                 Item {
                     required property int index
                     // One by one they rise from the tail she sits with, and fold together again.
-                    readonly property real opening: Math.max(0, Math.min(1, (root.celebration - 900 - 300 * index) / 450))
-                    readonly property real closing: Math.max(0, Math.min(1, (root.celebration - 6500) / 1400))
+                    readonly property bool newest: index === root.tailCount - 1
+                    readonly property real slow: root.kyuubi ? 2 : 1
+                    readonly property real opening: Math.max(0, Math.min(1, !root.growing
+                        ? (root.celebration - 900 - 300 * index) / 450
+                        : (root.celebration - (newest ? 1200 * slow : 200)) / (newest ? 1000 * slow : 800)))
+                    readonly property real closing: Math.max(0, Math.min(1, !root.growing
+                        ? (root.celebration - 6500) / 1400 : (root.celebration - (root.kyuubi ? 5000 : 2600)) / (500 * slow)))
                     readonly property real open: (1 - Math.pow(1 - opening, 3)) * (1 + Math.cos(Math.PI * closing)) / 2
                     objectName: "kitsuneFanTail"
                     x: 29; y: 71 - 5 * open
@@ -288,7 +321,9 @@ Item {
             Head { x: 56; y: 36; happy: true; rotation: root.celebration < 900 ? -8 * root.celebration / 900 : -8 }
         }
         Item {
-            visible: root.effectivePose === "perch" || root.effectivePose === "yawn"
+            visible: root.perching
+            // One tail hangs down; the others stand up behind her, clear of what the card says.
+            MoreTails { x: 29; y: 66; from: 90 - gap * root.tailCount / 2; spread: 46; most: 16 }
             Item {
                 x: 31; y: 72
                 HangingPart {
@@ -309,10 +344,11 @@ Item {
                 }
             }
             SittingBody {}
-            Head { x: 56; y: 36; yawning: root.effectivePose === "yawn"; rotation: root.effectivePose === "yawn" ? -18 : 0 }
+            Head { x: 56; y: 36; yawning: root.effectivePose === "yawn"; rotation: root.effectivePose === "yawn" ? -18 : 12 * root.bow }
         }
         Item {
             visible: root.effectivePose === "sleep"
+            MoreTails { x: 24; y: 66; from: 40; spread: 62; most: 14; curl: 15 }
             Ink { d: "M18 70C16 56 32 49 50 50 68 51 80 59 78 70 77 77 66 78 48 78 30 78 19 77 18 70Z" }
             Ink { ink: "transparent"; stroke: "#CF7238"; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
             Head { x: 52; y: 64; rotation: 13; scale: 0.86; sleeping: true }
