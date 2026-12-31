@@ -55,6 +55,13 @@ walk(1)
 assert walk(20).count(True) <= 1, "new tails need new pictures"
 walk(2)
 assert all(walk(21))
+layer.setProperty("tails", 5)
+layer.setProperty("now", layer.property("now") + 40)
+layer.setProperty("foxFacing", -layer.property("foxFacing"))
+QTest.qWait(30)
+assert not book.property("showing") and fox.opacity() == 1, "a turn in the same step: no picture"
+walk(21)
+assert all(walk(21)), "the next round makes up for it"
 layer.setProperty("motionEnabled", False)
 assert fox.opacity() == 1
 print("all fine")

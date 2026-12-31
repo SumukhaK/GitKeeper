@@ -20,6 +20,9 @@ Item {
         if (page) { page.visible = true; if (!page.kept) page.keep() }
         showing = page !== null && page.kept
     }
+    // If she turns round before a picture is made, it may show either side: she draws this step herself instead.
+    function drop() { if (page && !page.kept) { page.visible = false; page = null } }
+    Connections { target: root.fox; function onFacingChanged() { root.drop() } }
     onFrameChanged: turn()
     onWantedChanged: turn()
     Component.onCompleted: turn()
