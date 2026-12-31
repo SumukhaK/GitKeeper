@@ -27,6 +27,7 @@ Flickable {{
     id: scroller; objectName: "homePage"; width: 900; height: 500
     contentWidth: 900; contentHeight: 650; clip: true
     property var values: [0.1]; property int index: 0
+    property real wallTime: new Date(2026, 11, 31, 12).getTime()
     function nextRandom() {{ return values[Math.min(index++, values.length - 1)] }}
     component DipText: Text {{ id: dipText; property real kitsuneDip: 0
         transform: Translate {{ y: dipText.kitsuneDip }} }}
@@ -50,6 +51,7 @@ Flickable {{
         UI.KitsuneLayer {{
             objectName:"kitsuneLayer";anchors.fill:parent;builderCard:builder;reviewerCard:reviewer
             activityPanel:activity;headlineText:headline;obstacleRoot:fixture;randomSource:scroller.nextRandom;clockEnabled:false
+            wallClock: () => scroller.wallTime
         }}
     }}
 }}

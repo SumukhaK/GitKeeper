@@ -37,6 +37,8 @@ Item {
     property int routeElapsed: 0; property int lastClimbAt: -60000; property int climbDirection: 1
     property var escapeTarget: null; property var climbStart: null; property var activeDips: []; property real travelTilt: 0
     property real headTilt: 0; property real tailRootAngle: 0; property real climbEarAngle: 0
+    property var wallClock: Date.now; property real lastFireAt: 0
+    property bool foxFire: false; property real fireLevel: 0
     property real foxX: 0
     property real foxY: 0
     property int foxFacing: 1
@@ -305,6 +307,7 @@ Item {
     }
     function startUrgent() {
         if (!needsOwner) return false
+        stopFoxFire()
         if (activity === "climb" || activity === "climbEscape") { resetClimb(); clearDips() }
         var target = nearestPerch(reviewerCard); if (target === null) { rest(); return false }
         urgentTargetX = target
@@ -362,6 +365,16 @@ Item {
             } else return
         }
     }
+    function isNight() { var hour = new Date(wallClock()).getHours(); return hour >= 20 || hour < 6 }
+    function maybeFoxFire() {
+        foxFire = canAnimate && isNight() && wallClock() - lastFireAt >= 3600000 && randomSource() < 0.25
+        if (foxFire) lastFireAt = wallClock()
+    }
+    function advanceFoxFire(milliseconds) {
+        if (foxFire && (activity !== "stroll" || !isNight())) foxFire = false
+        fireLevel = Math.max(0, Math.min(1, fireLevel + (foxFire ? milliseconds : -milliseconds) / 200))
+    }
+    function stopFoxFire() { foxFire = false; fireLevel = 0 }
     function startPerch(preferred, fallback) {
         var chosen = preferred || (activity === "stroll" && card ? card
             : randomSource() < 0.5 ? builderCard : reviewerCard)
@@ -387,6 +400,11 @@ Item {
         activity = "yawn"; activityRemaining = 1250; puffCount++; return true
     }
     function startStroll(preferred) {
+        if (!placeStroll(preferred)) return false
+        if (!foxFire) maybeFoxFire()
+        return true
+    }
+    function placeStroll(preferred) {
         var chosen = preferred || (activity === "perch" && card ? card : builderCard)
         var spans = freeSpans(chosen, false)
         if (spans.length === 0 && chosen !== reviewerCard) {
@@ -485,7 +503,7 @@ Item {
         rest()
     }
     function rest() {
-        startStroll()
+        placeStroll()
         activity = "rest"
     }
     function advance(milliseconds) {
@@ -495,7 +513,7 @@ Item {
             advanceUrgent(milliseconds)
             return
         }
-        advanceDips(milliseconds)
+        advanceDips(milliseconds); advanceFoxFire(milliseconds)
         if (activity === "climb") { advanceClimb(milliseconds); return }
         if (activity === "climbEscape") { advanceUrgent(milliseconds); return }
         if (activity === "perch") {
@@ -586,7 +604,7 @@ Item {
     onCanAnimateChanged: if (activity !== "") {
         if (needsOwner) startUrgent()
         else if (canAnimate) { if (activity === "rest") activity = ""; chooseActivity() }
-        else { resetClimb(); clearDips(); rest() }
+        else { resetClimb(); clearDips(); stopFoxFire(); rest() }
     }
     Component.onCompleted: {
         [builderCard, reviewerCard, activityPanel].forEach(watch)
@@ -599,6 +617,11 @@ Item {
         repeat: true
         running: root.canAnimate && root.clockEnabled
         onTriggered: root.now += interval
+    }
+    KitsuneMagic {
+        objectName: "kitsuneMagic"
+        x: root.foxX; y: root.foxY; scale: root.drawnScale; transformOrigin: Item.TopLeft
+        facing: root.foxFacing; flamePhase: root.now % 2400 / 2400; fireLevel: root.fireLevel
     }
     Kitsune {
         objectName: "homeKitsune"
