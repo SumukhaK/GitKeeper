@@ -61,7 +61,7 @@
 - `src/gitkeeper/ui/taskbar.py`: Windows draws a taskbar button from the window class icons. `def png`, `def apply`
 - `src/gitkeeper/ui/tray.py`: The system-tray icon: the way back to a window that is hidden or behind others. `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
-- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def compact`, `def dollars`, `def default_auth_check`, `def auth_commands`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `def actor`, `class HomeViewModel`
+- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def compact`, `def dollars`, `def default_auth_check`, `def auth_commands`, `def default_open_terminal`, `def default_run_command`, `def actor`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
 - `src/gitkeeper/ui/viewmodels/kitsune.py`: Kitsune grows with the finished work: each repository has its own, with its own tails. `def tails_for`, `class Household`
 - `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`

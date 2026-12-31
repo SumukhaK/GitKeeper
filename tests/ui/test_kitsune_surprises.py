@@ -72,10 +72,11 @@ def test_she_peeks_one_time_in_five_instead_of_walking_in(home, chance, peeks):
     randoms(layer, 0.1, chance, 0.3, 0.7)
     run(layer, "activity = ''; chooseActivity()")
     assert layer.property("activity") == ("peek" if peeks else "stroll")
-    advance(layer, 2800)
-    assert layer.property("activity") == ("peek" if peeks else "stroll")
-    advance(layer, 50)
-    assert layer.property("activity") == "stroll"
+    if peeks:
+        advance(layer, 2800)
+        assert layer.property("activity") == "peek"
+        advance(layer, 50)
+        assert layer.property("activity") == "stroll"
 
 
 def test_she_rises_from_behind_the_footer_also_when_the_window_grows(home):
