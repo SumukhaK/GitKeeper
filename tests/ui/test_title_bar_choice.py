@@ -15,7 +15,7 @@ from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels.settings import SettingsViewModel
 
-STYLES = ["Katana", "Water"]
+STYLES = ["Breath", "Katana", "Water"]
 
 
 @pytest.fixture
