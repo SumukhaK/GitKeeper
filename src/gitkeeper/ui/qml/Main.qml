@@ -9,7 +9,17 @@ ApplicationWindow {
     width: 900
     height: 620
     minimumWidth: 720
-    minimumHeight: 500
+    minimumHeight: 500 + strip
+    flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint
+        | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+    // The height of the title bar that Windows leaves to GitKeeper.
+    readonly property real strip: SafeArea.margins.top
+    property real stripBefore: 0
+    onStripChanged: {
+        // Not a binding on the height: the owner may have resized the window.
+        if (visibility !== Window.Maximized && visibility !== Window.FullScreen) height += strip - stripBefore
+        stripBefore = strip
+    }
     visible: true
     title: "GitKeeper"
     color: theme.canvas

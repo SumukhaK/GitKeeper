@@ -43,7 +43,8 @@ Popup {
     parent: Overlay.overlay
     x: parent ? parent.width - width : 0
     width: !parent || parent.width < 600 ? (parent ? parent.width : 430) : 430
-    height: parent ? parent.height : 0
+    y: parent ? parent.SafeArea.margins.top : 0
+    height: parent ? parent.height - y : 0
     modal: true
     focus: true
     padding: 22
