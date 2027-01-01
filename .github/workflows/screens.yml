@@ -1,0 +1,74 @@
+name: Screens
+
+# Draws every page and popup before and after a pull request (#1014). It runs the
+# PR's own code, so it gets no secrets and a read-only token that isn't kept on disk.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    name: Screens
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      # The PR's own commit, not the merge with develop.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for a changed screen
+        id: look
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          BEFORE="$(git merge-base "origin/$BASE_REF" HEAD)"
+          echo "BEFORE=$BEFORE" >> "$GITHUB_ENV"
+          if git diff --quiet "$BEFORE" HEAD -- src/gitkeeper/ui/; then
+            echo "No screen changed" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.look.outputs.changed
+        with:
+          python-version: "3.12"
+      - name: Install Qt and the app
+        if: steps.look.outputs.changed
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1
+          python -m pip install -e ".[test,ui]"
+      - name: Draw the screens after the change
+        if: steps.look.outputs.changed
+        env:
+          GITKEEPER_SCREENS_DIR: ${{ runner.temp }}/after
+        run: python -m pytest -q tests/ui/test_screens.py -k "screen_is_drawn or list_of_screens"
+      - name: Draw the screens before the change
+        if: steps.look.outputs.changed
+        env:
+          GITKEEPER_SCREENS_DIR: ${{ runner.temp }}/before
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BEFORE"
+          cd "$RUNNER_TEMP/base"
+          if [ -f tests/ui/test_screens.py ]; then
+            PYTHONPATH="$PWD/src" python -m pytest -q tests/ui/test_screens.py -k "screen_is_drawn or list_of_screens" \
+              || echo "::warning::A screen could not be drawn before the change."
+          fi
+      - name: Keep the pictures that changed
+        if: steps.look.outputs.changed
+        run: |
+          python tools/screens.py "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" \
+            "$RUNNER_TEMP/gitkeeper-screens" >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.look.outputs.changed
+        with:
+          name: gitkeeper-screens
+          path: ${{ runner.temp }}/gitkeeper-screens
+          if-no-files-found: ignore
+          retention-days: 14
