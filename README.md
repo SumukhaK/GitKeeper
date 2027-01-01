@@ -33,15 +33,15 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@39d40bf804cd164611559476510a4bfed77315fb/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 119-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)** (v0.2.0, December 2026), narrated
-and captioned. The real app with sample data, showing what was new in that version:
-- the Engines card in Settings, with Sarvam Code beside OpenCode;
-- a Sarvam Code model that is tested and then added to the Review list;
-- one engine that builds while the other one reviews;
-- the new rule "Prove it works", when a review asks for missing proof;
-- Home naming a failed build, **Why?** with **Reset** on a blocked pull request, and the merge that only you click.
+**▶ [Watch the 122-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@39d40bf804cd164611559476510a4bfed77315fb/docs/demo-video/demo.mp4)** (v0.2.1, January 2027), narrated
+and captioned. The real app with sample data, showing what is new in this version:
+- the animated title bar, and where you choose it in Settings;
+- Kitsune on Home: she walks, climbs the lines of text, chases a butterfly and naps;
+- one Kitsune for each repository, which grows tails with the work;
+- Sarvam Code in the **Build and fix** list, taking over a build when OpenCode reaches its limit;
+- Kitsune waiting at the Reviewer card when it's your turn, the merge that only you click, and her nine tails after it.
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
