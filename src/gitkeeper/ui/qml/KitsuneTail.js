@@ -1,11 +1,16 @@
 .pragma library
 
 // Her tail as one smooth outline: a line of joints that follow each other in a wave, with fur of the width given at each.
-// The last joint is the pointed end. The cream part starts at joint `cream`, with three tufts.
-var full = { lengths: [7.4, 8.4, 8.4, 8.4, 7.9, 8.5, 8.5], widths: [3.4, 5.8, 7.8, 8.9, 8.8, 7, 3.9, 0],
-    curve: [0, -6, -6, 0, 8, 12, 8], cream: 4, heading: 180 };
-var hanging = { lengths: [6.6, 6.6, 6.6, 6.6, 6.6, 6.6, 7.4, 7.7], widths: [4, 5.6, 7, 8, 8.4, 7.9, 6.4, 3.7, 0],
-    curve: [0, 4, 4, 0, -5, -6, -3, 0], cream: 5, heading: 90 };
+// It leaves her body thin, swells to a full brush and runs out in a curl. The cream part starts at joint `cream`, with tufts.
+// `light` is the side that the light falls on: 1 where she would see it on her right, going from the root to the tip.
+var full = { lengths: [7, 8, 8.4, 8.4, 8, 8.4, 9], widths: [3.2, 6, 9, 10.8, 10.6, 8.2, 4.2, 0],
+    curve: [-22, -9, 1, 13, 20, 21, 12], cream: 4, heading: 180, light: 1 };
+var raised = { lengths: [7, 8, 8.4, 8.4, 8, 8.4, 9], widths: [3.2, 6.4, 9.4, 10.9, 10.3, 7.8, 4, 0],
+    curve: [-14, 2, 14, 16, 8, -14, -24], cream: 4, heading: 180, light: 1 };
+var hanging = { lengths: [6.6, 6.6, 6.8, 6.8, 7, 7.2, 8, 8.6], widths: [2.2, 5.4, 7.6, 8.7, 8.9, 8.2, 6.4, 3.5, 0],
+    curve: [26, -10, -20, -20, -5, 14, 21, 17], cream: 5, heading: 90, light: 1 };
+var curled = { lengths: [9, 9.5, 10, 10.5, 10.5, 10, 9.5, 11], widths: [1.5, 6.5, 9.4, 10.2, 10.2, 9.6, 7.8, 4.4, 0],
+    curve: [-8, -30, -28, -20, -14, 2, 16, 20], cream: 5, heading: 90, light: -1 };
 
 // `bend` turns every joint; the wave of `swing` degrees reaches each of them `lag` later than the one before.
 function points(kind, bend, swing, lag, phase) {
@@ -36,19 +41,22 @@ function through(line) {
 // She passes through the same few steps again and again, so each outline is worked out once.
 var known = {};
 function shape(kind, bend, swing, lag, phase) {
-    var step = Math.round(phase * 720) / 720, key = [kind.heading, bend, swing, lag, step].join();
+    var step = Math.round(phase * 720) / 720, key = [kind.curve, bend, swing, lag, step].join();
     return known[key] || (known[key] = outline(points(kind, bend, swing, lag, step), kind));
 }
 function outline(line, kind) {
-    var end = line.length - 1, start = line[kind.cream], width = kind.widths[kind.cream];
-    var left = line.map((point, i) => at(point, 0, kind.widths[i])), right = line.map((point, i) => at(point, 0, -kind.widths[i])).reverse();
-    var tufts = [[-5, -0.55], [1.5, -0.2], [-6.5, 0.15], [1, 0.45], [-4, 0.75]];
+    var end = line.length - 1, start = line[kind.cream], width = kind.widths[kind.cream] * kind.light;
+    function side(share) { return line.map((point, i) => at(point, 0, share * kind.light * kind.widths[i])); }
+    var left = side(1), right = side(-1).reverse();
+    var tufts = [[-6, -0.62], [0.5, -0.34], [-8.5, -0.02], [-0.5, 0.3], [-5.5, 0.66]];
     return {
         // It ends under the cream part, so that no fur is worked out twice.
         fur: "M" + text(left[0]) + through(left.slice(0, kind.cream + 2)) + "L" + text(right[end - kind.cream - 1])
             + through(right.slice(end - kind.cream - 1)) + "Z",
         cream: "M" + text(left[kind.cream]) + through(left.slice(kind.cream)) + through(right.slice(0, end - kind.cream + 1))
             + tufts.map(tuft => "L" + text(at(start, tuft[0], tuft[1] * width))).join("") + "Z",
+        shade: "M" + text(left[0]) + through(side(-0.3)) + through(right) + "Z",
+        rim: "M" + text(left[1]) + through(left.slice(1, end)),
         tip: Qt.point(line[end].x, line[end].y)
     };
 }
