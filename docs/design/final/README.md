@@ -25,12 +25,14 @@ are examples.
 
 1. **Three tabs:** Home, Reviews, Settings. Queue and Diagnostics are pages with a Back button.
 2. **Two permanent cards on Home**, Builders and Reviewer, side by side and 150 px high, each with two rows
-   (#914 to #923). Builders shows the build, then the fix of a PR. Reviewer shows the review, then the next PR
-   or the last verdict. A row shows the model's name, the repository, the task or PR, one live line with how
-   long ago it happened, a timer, and at most two buttons. The header counts what works and what is stuck. This
-   replaces the one-row cards in the December 2026 pictures.
-3. **The Builders card replaces the Next up card.** With no build running, its rows show the next tasks of the
-   queue (#533).
+   (#914 to #923). Builders shows the build, then the fix of a PR; when no fix runs or waits, the second row
+   can name the next task in the queue. Reviewer shows the two PRs that matter most: one that waits for the
+   owner is always first, then a running review, the review that comes next, and what waits for a fix or CI. A
+   running fix never shows there. A row shows the model's name, the repository, the task or PR, one live line
+   with how long ago it happened, a timer, and at most two buttons. The header counts what works and what is
+   stuck. This replaces the one-row cards in the December 2026 pictures.
+3. **The Builders card replaces the Next up card.** With no build running, its first row shows the next task
+   of the queue, and Start builder stands in the header (#533).
 4. **Live steps are real:** they come from the events OpenCode prints while a model runs. After 5 minutes
    without one, the card says the run may be stuck.
 5. **The headline's wording** is the table in #552.
