@@ -27,6 +27,19 @@ you find now, because later reviews look mainly at the fix.
 
 Be specific: file, line, what is wrong, what to do instead. No praise padding.
 
+If you approve, say for each acceptance criterion what proved it, in a `PROOF:` list before
+any `ASKS:` list and the verdict block. In a re-review with a **Re-review scope** section,
+give one line for each earlier ask instead:
+
+```
+PROOF:
+- <criterion> | shown | <the command, output or picture in the packet>
+- <criterion> | missing | <what is needed>
+```
+
+An approval without this list, or with a `missing` line, is refused: request changes instead.
+A request for changes needs no `PROOF:` list.
+
 If the packet lists **Earlier reviews**, end your review body with an `ASKS:` list
 just before the verdict block. Each `Ask N` in the packet is one ask covering that
 earlier review's whole worker prompt — even when the prompt itself has a numbered

@@ -12,7 +12,8 @@ _GITKEEPER_BYLINE = re.compile(
 )
 _ASKS_HEADER = "ASKS:"
 _FOLLOW_UPS_HEADER = "FOLLOW-UPS:"
-_BLOCK_STARTS = (_ASKS_HEADER, _FOLLOW_UPS_HEADER, "VERDICT:", "WORKER PROMPT:")
+_PROOF_HEADER = "PROOF:"
+_BLOCK_STARTS = (_ASKS_HEADER, _FOLLOW_UPS_HEADER, _PROOF_HEADER, "VERDICT:", "WORKER PROMPT:")
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 _ASK_STATUS = re.compile(r"^(done|open|waived)\b", re.IGNORECASE)
 _ASK_PREFIX = re.compile(
@@ -21,11 +22,21 @@ _ASK_PREFIX = re.compile(
 
 
 @dataclass(frozen=True)
+class Proof:
+    """One line of an approval's PROOF list: what proved a criterion, or what is missing."""
+
+    criterion: str
+    shown: bool
+    evidence: str
+
+
+@dataclass(frozen=True)
 class Verdict:
     approved: bool
     worker_prompt: str | None
     asks: tuple[tuple[int, str], ...] = ()
     follow_ups: tuple[str, ...] = ()
+    proof: tuple[Proof, ...] = ()
 
     @property
     def open_asks(self) -> tuple[int, ...]:
@@ -46,6 +57,13 @@ _FORMATTED_VERDICT = (
     "without formatting such as **bold**, quotes or headings."
 )
 _OPEN_ASK = "an earlier ask is still open"
+_PROOF_LINE = "- <criterion> | shown | <the command, output or picture that shows it>"
+_NO_PROOF = (
+    "The PROOF list is missing or empty. Put PROOF: before the verdict, and one line below it "
+    f"for each acceptance criterion: {_PROOF_LINE}"
+)
+_BAD_PROOF = f"A line of the PROOF list can't be read. Write it like this: {_PROOF_LINE}"
+_MISSING_PROOF = "Line {} of the PROOF list says that proof is missing. Show it or request changes."
 _FORMATTING = "*_#>` "
 
 
@@ -134,6 +152,60 @@ def _follow_ups_block(lines: list[str]) -> tuple[tuple[str, ...], set[int]]:
     return tuple(points), taken
 
 
+def _proof_line(text: str) -> Proof:
+    cells = [cell.strip() for cell in _LIST_MARKER.sub("", text).strip("| ").split("|")]
+    words = [cell.strip(_FORMATTING).lower() for cell in cells]
+    at = next((i for i, word in enumerate(words) if i and word in ("shown", "missing")), 0)
+    evidence = " | ".join(cells[at + 1 :])
+    if not at or not cells[0] or not evidence:
+        raise VerdictError(_BAD_PROOF)
+    return Proof(" | ".join(cells[:at]), words[at] == "shown", evidence)
+
+
+def _proof_body(lines: list[str], start: int) -> tuple[tuple[Proof, ...], set[int]]:
+    entries: list[str] = []
+    taken: set[int] = set()
+    for index in range(start, len(lines)):
+        line, stripped = lines[index], lines[index].strip()
+        empty = not stripped or _is_fence(stripped)
+        if stripped.startswith(_BLOCK_STARTS) or (entries and empty):
+            break
+        taken.add(index)
+        if empty:
+            continue
+        if entries and line[:1].isspace() and not _LIST_MARKER.match(stripped):
+            entries[-1] += f" {stripped}"
+        else:
+            entries.append(stripped)
+    return tuple(_proof_line(entry) for entry in entries), taken
+
+
+def _proof_block(lines: list[str]) -> tuple[tuple[Proof, ...], set[int]]:
+    """The PROOF list and the lines it takes up; no lines when there is no list."""
+    header_index = _find_header(lines, _PROOF_HEADER)
+    if header_index is None:
+        return (), set()
+    proof, taken = _proof_body(lines, header_index + 1)
+    return proof, {header_index, *taken}
+
+
+def _require_proof(proof: tuple[Proof, ...]) -> None:
+    if not proof:
+        raise VerdictError(_NO_PROOF)
+    missing = [str(number) for number, line in enumerate(proof, 1) if not line.shown]
+    if missing:
+        raise VerdictError(_MISSING_PROOF.format(", ".join(missing)))
+
+
+def parse_follow_up_proof(text: str) -> tuple[Proof, ...]:
+    """The PROOF list in a follow-up reply, headed or bare; empty when it can't be read."""
+    lines = text.splitlines()
+    try:
+        return _proof_block(lines)[0] or _proof_body(lines, 0)[0]
+    except VerdictError:
+        return ()
+
+
 def _starts_bare_ask(text: str) -> bool:
     match = _ASK_PREFIX.match(text)
     return match is not None and (match.group(1) is not None or text[:1] in "-*+")
@@ -199,12 +271,28 @@ def _worker_prompt(lines: list[str], verdict_index: int, in_fence: bool, ignored
     return prompt
 
 
-def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
+def _approval_proof(
+    lines: list[str], asks: tuple[tuple[int, str], ...], enforce: bool
+) -> tuple[tuple[Proof, ...], set[int]]:
+    """An approval's PROOF list and its lines; with enforce, refuses what may not be approved."""
+    if enforce and any(status == "open" for _number, status in asks):
+        raise VerdictError(_OPEN_ASK)
+    try:
+        proof, taken = _proof_block(lines)
+    except VerdictError:
+        if enforce:
+            raise
+        return (), set()
+    if enforce:
+        _require_proof(proof)
+    return proof, taken
+
+
+def _parse_verdict(text: str, *, enforce_lists: bool) -> Verdict:
     lines = text.splitlines()
     asks, ignored = _asks_block(lines)
     follow_ups, follow_up_lines = _follow_ups_block(lines)
     ignored |= follow_up_lines
-    open_asks = tuple(number for number, status in asks if status == "open")
     verdicts: list[tuple[int, str, bool]] = []
     in_fence = False
 
@@ -229,10 +317,9 @@ def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
 
     verdict_index, value, verdict_in_fence = verdicts[-1]
     if value == "APPROVE":
-        if enforce_asks and open_asks:
-            raise VerdictError(_OPEN_ASK)
-        _approval_is_final(lines, verdict_index, verdict_in_fence, ignored)
-        return Verdict(approved=True, worker_prompt=None, asks=asks, follow_ups=follow_ups)
+        proof, proof_lines = _approval_proof(lines, asks, enforce_lists)
+        _approval_is_final(lines, verdict_index, verdict_in_fence, ignored | proof_lines)
+        return Verdict(True, None, asks, follow_ups, proof)
     return Verdict(
         approved=False,
         worker_prompt=_worker_prompt(lines, verdict_index, verdict_in_fence, ignored),
@@ -243,13 +330,18 @@ def _parse_verdict(text: str, *, enforce_asks: bool) -> Verdict:
 
 def parse_verdict(text: str) -> Verdict:
     """Return the last verdict, rejecting ambiguous or malformed replies."""
-    return _parse_verdict(text, enforce_asks=True)
+    return _parse_verdict(text, enforce_lists=True)
+
+
+def read_reply(text: str) -> Verdict:
+    """The verdict of a reply whose ASKS or PROOF list may still be missing."""
+    return _parse_verdict(text, enforce_lists=False)
 
 
 def parse_earlier_review(text: str) -> EarlierReview | None:
     """Read a PR comment as an earlier review, ignoring non-verdict comments."""
     try:
-        verdict = _parse_verdict(text, enforce_asks=False)
+        verdict = _parse_verdict(text, enforce_lists=False)
     except VerdictError:
         return None
     match = _GITKEEPER_BYLINE.search(text)

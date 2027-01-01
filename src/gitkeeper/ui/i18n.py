@@ -419,6 +419,7 @@ _ENGLISH = {
     "blocked.asks_invalid": (
         "The follow-up's ASKS list was invalid: {asks}. Press Reset to review again."
     ),
+    "blocked.proof_missing": "The approval names no proof. Press Reset to review again.",
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
     "autopilot.stopped": "autopilot stopped",
@@ -1147,6 +1148,7 @@ _SPANISH = {
         "La lista ASKS del seguimiento no era válida: {asks}. Pulsa Restablecer para revisar "
         "de nuevo."
     ),
+    "blocked.proof_missing": "La aprobación no indica pruebas. Pulsa Restablecer para repetir.",
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
     "autopilot.stopped": "piloto automático detenido",
@@ -1896,6 +1898,9 @@ _FRENCH = {
     "blocked.asks_invalid": (
         "La liste ASKS du suivi était invalide : {asks}. Cliquez sur Réinitialiser pour "
         "recommencer."
+    ),
+    "blocked.proof_missing": (
+        "L’approbation ne cite aucune preuve. Cliquez sur Réinitialiser pour recommencer."
     ),
     "autopilot.off": "pilote automatique désactivé",
     "autopilot.paused": "pilote automatique en pause",
@@ -2650,6 +2655,9 @@ _GERMAN = {
         "Die ASKS-Liste der Nachfrage war ungültig: {asks}. Klicke auf Zurücksetzen, um es zu "
         "wiederholen."
     ),
+    "blocked.proof_missing": (
+        "Die Zustimmung nennt keinen Beleg. Klicke auf Zurücksetzen, um es zu wiederholen."
+    ),
     "autopilot.off": "Autopilot aus",
     "autopilot.paused": "Autopilot pausiert",
     "autopilot.stopped": "Autopilot gestoppt",
@@ -3353,6 +3361,7 @@ _CHINESE = {
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
     "blocked.asks_invalid": "后续回复的 ASKS 列表无效：{asks}。点击“重置”重新审查。",
+    "blocked.proof_missing": "审查者批准了，但没有给出证据。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
     "autopilot.stopped": "自动驾驶已停止",

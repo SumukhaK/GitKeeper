@@ -28,7 +28,15 @@ PROOF_REVIEW = (
     "`Not proven:` line, you may approve, but start your review with a line "
     "`Owner check before merging: <what to look at or run>`. A `Not proven:` line about something "
     "the worker could have run is missing proof. A change to documents or tests only needs its own "
-    "checks."
+    "checks.\n\n"
+    "An approval needs a `PROOF:` list, before any `ASKS:` list and the verdict, with one line for "
+    "each acceptance criterion, or for each earlier ask when a Re-review scope section limits the "
+    "review:\n\n"
+    "PROOF:\n"
+    "- <criterion> | shown | <the command, output or picture in the packet>\n"
+    "- <criterion> | missing | <what is needed>\n\n"
+    "GitKeeper refuses an approval without this list or with a `missing` line, so request changes "
+    "when something is missing."
 )
 
 

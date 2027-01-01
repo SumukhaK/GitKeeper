@@ -172,6 +172,10 @@ When the packet has Asks, the review also ends with an `ASKS:` list just before 
 one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
 refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
+An approval also needs a `PROOF:` list (#1017), one line per acceptance criterion:
+`- <criterion> | shown | <evidence>`. Without it, or with a `missing` line, it is refused, also when
+the owner pastes it. Reviews already on GitHub are read as before.
+
 A review may also carry a `FOLLOW-UPS:` list, one point per line, for small points that don't
 block. It ends at a blank line or the next block. Follow-ups never change the verdict and never
 reach the worker; the next packet lists them under their review as already noted, and an
@@ -496,7 +500,8 @@ Settings name such a ladder and the other skipped entries.
    `ASKS:` list → one retry on the same model, then the next model, then
    `block(review_unreadable)`. A valid verdict with no `ASKS:` list when one is
    expected → one follow-up asking only for that list; if it doesn't give exactly
-   the expected asks, `block(asks_missing | asks_invalid)` naming the problem.
+   the expected asks, `block(asks_missing | asks_invalid)` naming the problem. An approval
+   without a readable `PROOF:` list gets the same single follow-up, then `block(proof_missing)`.
 4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
    then apply it with the normal owner actions (packet copied → verdict recorded).
 

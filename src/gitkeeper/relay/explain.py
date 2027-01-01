@@ -71,6 +71,7 @@ _REASONS = (
     ("review_failing", "review.failing"),
     ("asks_missing", "review.asks_missing"),
     ("asks_invalid", "review.asks_missing"),
+    ("proof_missing", "review.unreadable"),
     ("worker_no_progress", "worker.no_push"),
     ("size_cap", "fix.size"),
     ("review_rounds_exhausted", "review.rounds"),

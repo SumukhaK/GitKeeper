@@ -19,9 +19,12 @@ from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
 from gitkeeper.relay.verdict import (
+    Proof,
     VerdictError,
     parse_follow_up_asks,
+    parse_follow_up_proof,
     parse_verdict,
+    read_reply,
 )
 from gitkeeper.relay.worker import error_line
 
@@ -127,22 +130,46 @@ def _ask_labels(numbers: tuple[int, ...]) -> str:
     return ", ".join(f"Ask {number}" for number in numbers)
 
 
-def _asks_follow_up(expected: tuple[int, ...], reply: str) -> str:
-    exact = "\n".join(["ASKS:", *(f"{number}. <done, open or waived>" for number in expected)])
+def _lists_follow_up(expected: tuple[int, ...], proof: bool, reply: str) -> str:
+    """Asks for only the lists that the reply left out."""
+    names, blocks, rules = [], [], []
+    if proof:
+        names.append("PROOF list")
+        blocks.append(
+            "PROOF:\n- <criterion> | shown | <the command, output or picture in the packet>\n"
+            "- <criterion> | missing | <what is needed>"
+        )
+        rules.append(
+            "Give PROOF one line for each acceptance criterion your review covers, and write "
+            "shown only for what the packet shows."
+        )
+    if expected:
+        names.append("ASKS list")
+        blocks.append(
+            "\n".join(["ASKS:", *(f"{number}. <done, open or waived>" for number in expected)])
+        )
+        rules.append(
+            f"Give ASKS exactly one line for {_ask_labels(expected)}. "
+            "Use one of the three words for each ask, and done only if it is fixed. "
+            "The numbers are the earlier reviews' Ask labels in the packet, not the "
+            "findings in your new review."
+        )
     return (
-        f"You left out the ASKS list. Reply with only this ASKS list, filled in, for "
-        f"{_ask_labels(expected)} and nothing else:\n\n{exact}\n\n"
-        "Use one of the three words for each ask, and done only if it is fixed. "
-        "The numbers are the earlier reviews' Ask labels in the packet, not the "
-        f"findings in your new review. Answer for the review you wrote:\n\n{reply}"
+        f"You left out the {' and the '.join(names)}. Reply with only this, filled in, and "
+        "nothing else:\n\n" + "\n\n".join(blocks) + f"\n\n{' '.join(rules)} "
+        f"Answer for the review you wrote:\n\n{reply}"
     )
 
 
-def _with_asks(reply: str, asks: tuple[tuple[int, str], ...]) -> str:
-    """The reply with an ASKS block put just before its VERDICT line."""
+def _with_lists(reply: str, proof: tuple[Proof, ...], asks: tuple[tuple[int, str], ...]) -> str:
+    """The reply with the follow-up's lists, all proof shown, put just before its VERDICT line."""
     lines = reply.splitlines()
     verdict = max(i for i, line in enumerate(lines) if line.strip().startswith("VERDICT:"))
-    block = ["ASKS:", *(f"{number}. {status}" for number, status in asks), ""]
+    block = []
+    if proof:
+        block += ["PROOF:", *(f"- {p.criterion} | shown | {p.evidence}" for p in proof), ""]
+    if asks:
+        block += ["ASKS:", *(f"{number}. {status}" for number, status in asks), ""]
     return "\n".join([*lines[:verdict], *block, *lines[verdict:]])
 
 
@@ -227,24 +254,31 @@ class _Review:
         outcome = "approved" if verdict.approved else "changes requested"
         return f"{outcome} by {ladder.short_name(model)}"
 
-    def _follow_up_asks(self, model: str, reply: str) -> tuple[str | None, str | None]:
-        outcome = self._call(model, _asks_follow_up(self.expected, reply))
+    def _follow_up(
+        self, model: str, reply: str, expected: tuple[int, ...], needs_proof: bool
+    ) -> tuple[str | None, str | None]:
+        """Ask the same model once for the lists it left out, then record its review."""
+        outcome = self._call(model, _lists_follow_up(expected, needs_proof, reply))
         if outcome.result is None:
             return outcome.status, outcome.limit
+        answer = outcome.result.text
         try:
-            asks = parse_follow_up_asks(outcome.result.text)
+            asks = parse_follow_up_asks(answer) if expected else ()
         except VerdictError as error:
             return self._block(f"asks_invalid: {error}"), None
         listed = sorted(number for number, _status in asks)
-        missing = tuple(number for number in self.expected if number not in listed)
+        missing = tuple(number for number in expected if number not in listed)
         if missing:
             return self._block(f"asks_missing: {_ask_labels(missing)}"), None
-        if listed != list(self.expected):
+        if listed != list(expected):
             got = _ask_labels(tuple(listed))
-            reason = f"asks_invalid: expected {_ask_labels(self.expected)}, got {got}"
+            reason = f"asks_invalid: expected {_ask_labels(expected)}, got {got}"
             return self._block(reason), None
+        proof = parse_follow_up_proof(answer) if needs_proof else ()
+        if needs_proof and not (proof and all(line.shown for line in proof)):
+            return self._block("proof_missing"), None
         try:
-            return self._submit(model, _with_asks(reply, asks)), None
+            return self._submit(model, _with_lists(reply, proof, asks)), None
         except VerdictError as error:
             return self._block(f"asks_invalid: {error}"), None
 
@@ -255,8 +289,11 @@ class _Review:
             return outcome.status, outcome.limit
         reply = outcome.result.text
         try:
-            if self.expected and not parse_verdict(reply).asks:
-                return self._follow_up_asks(model, reply)
+            verdict = read_reply(reply)
+            expected = () if verdict.asks else self.expected
+            needs_proof = verdict.approved and not verdict.proof and not verdict.open_asks
+            if expected or needs_proof:
+                return self._follow_up(model, reply, expected, needs_proof)
             return self._submit(model, reply), None
         except VerdictError:
             return None, None
