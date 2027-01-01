@@ -19,21 +19,26 @@ Item {
     // Each of the six has a mark on her head as well, so that nobody has to know her by colour alone.
     property int colour: 0
     property real waking: 0 // 1 with her head up from her sleep and her eyes open
-    // Fur in the light, marks and the far side, and fur in the shade.
-    readonly property var coats: [["#E8894A", "#CF7238", "#C45E2C"], ["#A9B7C6", "#718295", "#7F90A6"],
-        ["#9DB98A", "#66835B", "#739060"], ["#D99A9E", "#A9636C", "#B56A72"], ["#D8B36A", "#9C773D", "#B08638"],
-        ["#B3A3D7", "#796A9E", "#8878B6"]]
+    // Her fur, and the marks on it. Every other tone comes from these two.
+    readonly property var coats: [["#E8894A", "#CF7238"], ["#A9B7C6", "#718295"], ["#9DB98A", "#66835B"],
+        ["#D99A9E", "#A9636C"], ["#D8B36A", "#9C773D"], ["#B3A3D7", "#796A9E"]]
     readonly property int coat: Math.max(0, colour) % coats.length
     readonly property color fur: coats[coat][0]
     readonly property color furDark: coats[coat][1]
-    readonly property color furShade: coats[coat][2]
-    readonly property color farShade: Qt.tint(furDark, "#4D3A2A22")
+    readonly property color furShade: shaded(0.8) // below, away from the light
+    readonly property color farFur: shaded(0.72) // on her other side
+    readonly property color farShade: shaded(0.5) // that side from below, and the lines within her
+    readonly property color furRim: Qt.tint(Qt.lighter(fur, 1.25), "#73FFD27A") // warm light along her upper edge
+    readonly property color cream: "#F6E3C5"
+    readonly property color sock: "#5A3B2C"
+    readonly property color ink: "#3A2A22"
+    function shaded(light) { return Qt.hsva(fur.hsvHue, Math.min(1, fur.hsvSaturation * (1.5 - light / 2)), fur.hsvValue * light, 1) }
     // All her tails move alike, so they share one outline.
-    readonly property var tailShape: Tail.shape(Tail.full, jumping ? -3 : stretching ? 9 : 0,
+    readonly property var tailShape: Tail.shape(standing ? Tail.full : Tail.raised, jumping ? 2 : stretching ? 5 : 0,
         gaitPose ? (pose === "run" ? 7 : 5) : teapot ? 7 : celebrating || perching ? 3 : 0, gaitPose ? 0.12 : 0.08,
         gaitPose ? phase * 2 % 1 : celebrating || perching || teapot ? phase : 0)
-    readonly property var hangingShape: perching ? Tail.shape(Tail.hanging, 0, 7, 0.08, phase) : null
-    readonly property var sleepingShape: effectivePose === "sleep" ? Tail.shape(Tail.full, 13, 0, 0, 0) : null
+    readonly property var hangingShape: perching ? Tail.shape(Tail.hanging, 0, 4, 0.08, phase) : null
+    readonly property var curledShape: effectivePose === "sleep" ? Tail.shape(Tail.curled, 0, 0, 0, 0) : null
     property int tails: 1
     readonly property int tailCount: Math.max(1, Math.min(9, tails))
     // Milliseconds into the eight seconds in which she opens her tails and folds them again.
@@ -97,15 +102,27 @@ Item {
     component Fur: Ink {
         id: hair
         property bool far: false // on her other side, away from the light
-        property color light: far ? root.furDark : root.fur; property color shade: far ? root.farShade : root.furShade
-        property real lit: 34; property real dim: 76
+        property color light: far ? root.farFur : root.fur; property color shade: far ? root.farShade : root.furShade
+        property real lit: 30; property real dim: 68
         gradient: LinearGradient {
             x1: 0; x2: 0; y1: hair.lit; y2: hair.dim
             GradientStop { position: 0; color: hair.light }
             GradientStop { position: 1; color: hair.shade }
         }
     }
-    component Rim: Ink { ink: "transparent"; stroke: "#59FFB870"; strokeWidth: 1.5 }
+    component Rim: Shape { // a thin line of light, and its glow on the fur below it
+        property string d
+        width: 96; height: 86
+        preferredRendererType: Shape.GeometryRenderer
+        ShapePath {
+            fillColor: "transparent"; strokeColor: Qt.alpha(root.furRim, 0.17); strokeWidth: 3.4; capStyle: ShapePath.FlatCap
+            PathSvg { path: d }
+        }
+        ShapePath {
+            fillColor: "transparent"; strokeColor: root.furRim; strokeWidth: 1.25; capStyle: ShapePath.RoundCap
+            PathSvg { path: d }
+        }
+    }
     component Mark: Ink {
         property int coat; objectName: "kitsuneIdentity" + coat; visible: root.coat === coat
     }
@@ -124,30 +141,47 @@ Item {
         readonly property real pawDistance: Math.sqrt(pawX * pawX + pawY * pawY)
         readonly property var angles: Gait.joints(0, 0, pawX, pawY, bend)
         x: hipX; y: hipY; rotation: fixed ? fixedHip : angles.hip
+        readonly property bool hind: hipX === 27
         Fur {
-            far: leg.far; lit: -28; dim: 21
-            d: leg.hipX === 27 ? "M-6.5-1A6.5 5 0 0 1 6.5-1C6.8 3 5 8.6 2.6 13L-2.4 13C-3.6 9-7.6 4-6.5-1Z"
-                : "M-4.6-1A4.6 5 0 0 1 4.6-1C4.7 3.6 3.3 8.4 2.3 13L-2.3 13C-2.9 9-4.8 3.8-4.6-1Z"
+            far: leg.far; lit: -25; dim: 14
+            d: leg.hind ? "M-6.4-6C-6-13.5 7-13.5 7.6-5C8 2 5 7.6 2.9 13L-2.7 13C-3.2 8.4-6.8 3-6.4-6Z"
+                : "M-5-6C-4.6-10.5 3.6-10.5 4-5C4.2 2 3.2 7.6 2.5 13L-2.3 13C-2.5 8-4.8 2.4-5-6Z"
         }
         Item {
             y: 12; rotation: leg.fixed ? leg.fixedKnee : leg.angles.knee
-            Fur { far: leg.far; lit: -40; dim: 10; d: "M-2.5-1.5L-1.8 12.5L1.8 12.5L2.5-1.5Z" }
-            Ink { ink: "#5A3B2C"; d: "M-2.1 5L-1.8 12.5L1.8 12.5L2.1 5Z" }
+            Ink { // her dark socks; the hind ones bend back at the hock
+                ink: root.sock
+                d: leg.hind ? "M-2.9 .6L-1.9-3.4-.7-.6.6-4.2 1.5-1 2.5-2.6 2.8 .6C2.4 3.4 .7 5 .9 6.6 1.2 8.6 1.8 10.4 1.8 12.6L-2 12.6C-2.2 10-3.9 7.6-3.9 5.6-3.8 4-2.9 2.6-2.9 .6Z"
+                    : "M-2.4 .4L-1.6-3.2-.5-.6.6-4.2 1.4-1 2.2-2.6 2.5 .4C2.3 5 1.7 8.6 1.7 12.6L-1.8 12.6C-1.9 8.6-2.3 5-2.4 .4Z"
+            }
             Item {
                 y: 12.5; rotation: leg.fixed ? leg.fixedPaw : -leg.angles.hip - leg.angles.knee
-                Ink { ink: "#5A3B2C"; d: "M-2.6-1.4C-2.8 2.4-1 2.4 1.4 2.4L5 2.4C6.2 1 4.6-.8 2-1.6Z" }
+                Ink { ink: root.sock; d: "M-2.3-1.4C-2.6 2.4-1 2.4 1.2 2.4L4.2 2.4C5.5 1 4.1-1 1.8-1.6Z" }
             }
         }
     }
-    component FullTail: Item {
+    component Line: ShapePath { property alias d: way.path; fillColor: "transparent"; strokeColor: "transparent"; PathSvg { id: way } }
+    component FullTail: Shape {
         id: full
         property var shape: root.tailShape
         property bool far: false
-        property real lit: -9; property real dim: 11
+        property real lit: -9; property real dim: 16
         readonly property point tip: shape ? shape.tip : Qt.point(0, 0)
+        readonly property var drawn: shape && visible ? shape : { fur: "", cream: "", shade: "", rim: "" }
         objectName: "kitsuneTail"
-        Fur { far: full.far; lit: full.lit; dim: full.dim; d: full.shape && full.visible ? full.shape.fur : "" }
-        Fur { d: full.shape && full.visible ? full.shape.cream : ""; lit: full.lit; dim: full.dim + 8; light: "#F6E3C5"; shade: "#E3C9A3" }
+        width: 96; height: 86
+        preferredRendererType: Shape.GeometryRenderer
+        Line {
+            d: full.drawn.fur; fillColor: root.fur // without a colour of its own the gradient is left out
+            fillGradient: LinearGradient {
+                x1: 0; x2: 0; y1: full.lit; y2: full.dim
+                GradientStop { position: 0; color: full.far ? root.farFur : root.fur }
+                GradientStop { position: 1; color: full.far ? root.farShade : root.furShade }
+            }
+        }
+        Line { d: full.drawn.cream; fillColor: full.far ? "#DCC3A2" : root.cream }
+        Line { d: full.drawn.shade; fillColor: Qt.alpha(root.farShade, 0.34) }
+        Line { d: full.far ? "" : full.drawn.rim; strokeColor: root.furRim; strokeWidth: 1.25 }
     }
     // Her other tails, fanned out behind the one that every pose draws itself.
     component MoreTails: Item {
@@ -168,52 +202,55 @@ Item {
         property bool happy: false
         property bool yawning: false
         property bool sleeping: false
-        Ink { ink: root.furDark; d: "M3-14L1-29Q8-27 12.5-17Z" }
-        Fur {
-            lit: -16; dim: 13
-            d: head.yawning ? "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L36 1.4 18 3.4C18 7 17 9 15 10 10 12 0 13-8 6Z"
-                : "M-8 6C-9-9 2-18 13-16.5 19-15.6 22-11 24-7L37-1.6Q39 .6 36.4 2.6C30 6 25 8 19 9.5 10 12 0 13-8 6Z"
+        Fur { far: true; lit: -24; dim: -12; d: "M7.6-14.6C9-19 11.4-22 14.2-24.2 15.4-20.6 15.6-16 14.8-11.6Z" }
+        Ink { ink: "#C9AE8C"; d: "M14-21.6C14.8-18.6 14.8-15.6 14.2-12.4L11.8-13.8C12-16.6 12.6-19.2 14-21.6Z" }
+        Fur { // skull and muzzle
+            lit: -16; dim: 12
+            d: "M-4.4 4C-5-4-3-10 2-13.4 5-15.6 9.4-16 12.8-14 16.6-11.8 17.4-8.2 19.2-5.4L24-1.6C25.4-.4 24.8 1.4 22.8 2.4 17 4.4 10 7 4 8 0 8.4-4 7.4-4.4 4Z"
         }
-        Ink { visible: head.yawning; ink: "#7A2E2A"; d: "M15 3L35 1L31 13L17 9Z" }
         Item {
             visible: head.yawning
-            transform: Rotation { origin.x: 12; origin.y: 4; angle: 25 }
-            Ink { ink: "#F6E3C5"; d: "M11 3.4C18 5 25 4.4 32 3.4 33.6 5 32 6.6 29 7.2 22 10 10 12.4-1 10 5 9 9 7 11 3.4Z" }
+            Ink { ink: "#7A2E2A"; d: "M8 1L23 .8L18.4 10.4L8 5.6Z" }
+            Ink {
+                ink: root.cream; d: "M4 2.4C10 3.6 16 3.2 21.4 2.4 22.4 3.8 21 5 19 5.4 13 7 7 7.6 2 6Z"
+                transform: Rotation { origin.x: 6; origin.y: 3; angle: 25 }
+            }
         }
-        Fur { visible: head.yawning; lit: -16; dim: 13; d: "M20-1.2L37-1.2Q38.4 .4 36.6 1.6L17 3.4Z" }
-        Ink {
-            visible: !head.yawning; ink: "#F6E3C5"
-            d: "M22-.5L37-.8Q38.6 1 36.2 2.6C30 6 25 8 19 9.5 12 11.4 5 12.2-1 10 8 9 15 5 22-.5Z"
+        Ink { // cheek, with its tufts, and lip
+            ink: root.cream
+            d: head.yawning ? "M23.4-.2C17-.6 14-3.4 8.4-3.6 4-3.8 1-1.8-2.4 1.6L1.4 1.2-.4 4 3.4 3C9 3.4 17 2.6 23.6 1.6Z"
+                : "M23.4-.2C17-.6 14-3.4 8.4-3.6 4-3.8 1-1.8-2.4 1.6L1.4 1.4-.6 4.4 3.6 3.8 3.4 6.4 7.4 5.2C13 6 20 4.8 22.8 2.6 24.2 1.6 24.4 .6 23.4-.2Z"
         }
-        Oval { cx: 36.8; cy: -0.6; rx: 2.3; ry: 2.3; ink: "#3A2A22" }
+        Ink { ink: root.ink; d: "M22.2-2C24-3 26-1.4 25.7 .2 25.4 1.8 23.6 1.8 22.9 .4Z" } // nose
         Item {
-            transform: Rotation { origin.x: -4; origin.y: -12; angle: root.earAngle + root.poseEarAngle }
-            Fur { lit: -30; dim: 6; d: "M-4-12L-7.5-30Q2-27 7-15.5Z" }
-            Ink { ink: "#F6E3C5"; d: "M-2.6-14.5L-5-25.5Q1-23 4-15.5Z" }
-            Mark { coat: 1; ink: "#4A3A34"; d: "M-6-23L-7.5-30Q-1.4-28 2.6-22.4Q-2-24.4-6-23Z" }
-            Mark { coat: 5; ink: "#F6E3C5"; d: "M-6-23L-7.5-30Q-1.4-28 2.6-22.4Q-2-24.4-6-23Z" }
-            Rim { d: "M-6.4-28.8Q1.6-26 6-16.4" }
+            transform: Rotation { origin.x: 2; origin.y: -10; angle: root.earAngle + root.poseEarAngle }
+            Fur { lit: -14; dim: -25; shade: root.farShade; d: "M-2.6-7C-2.4-14 .2-20.6 3.8-25.2 7-21.8 8.8-17.4 9-12.4 5-10 1-7.4-2.6-7Z" }
+            Ink { ink: root.cream; d: "M4-22.4C6.4-19.4 7.6-16.4 7.6-13 5.6-12 4-10.8 2.6-9.2 1.2-13.4 2-18.4 4-22.4Z" }
+            Mark { coat: 1; ink: "#4A3A34"; d: "M-.2-18.6C.8-21 2.2-23.2 3.8-25.2 5.8-23 7.2-20.6 8-18 5.4-20 2.6-20-.2-18.6Z" }
+            Mark { coat: 5; ink: root.cream; d: "M-.2-18.6C.8-21 2.2-23.2 3.8-25.2 5.8-23 7.2-20.6 8-18 5.4-20 2.6-20-.2-18.6Z" }
         }
-        Mark { coat: 2; ink: root.furDark; d: "M8-8C10-13 18-13.6 22-9.6 25-6 21-1.6 16.4-1.8 11-2 7-4 8-8Z" }
-        Mark { coat: 3; ink: "#F6E3C5"; d: "M8-16.6C15-17 20-14.6 22-11 24-7 30-4.4 35-2.2 28-1.8 22.6-3 20.5-7.5 18-12 13-13 8-16.6Z" }
-        Mark { coat: 4; ink: root.furDark; d: "M0-4L10-1.6 10 .2-.4-1.2ZM-1 1.6L9 3 8.6 4.8-1.2 4.4Z" }
-        Rim { d: "M6-15.8Q9.4-16.3 13-15.7C18.4-14.8 21-10.8 23.6-6.3" + (head.yawning ? "" : "L34-1.9") }
-        Oval {
+        Mark { coat: 2; ink: root.furDark; d: "M7.4-6.4C8-10.4 14-11.8 16.8-8.8 18.6-6.4 17-3 13.8-2.6 10-2.2 7-3.4 7.4-6.4Z" }
+        Mark { coat: 3; ink: root.cream; d: "M7.6-15C12-15.8 16-12.6 17.6-8.6 18.6-6.2 21-3.8 23-2.4 18.6-2.4 15.6-4.8 14.4-8.4 13.2-11.6 11-13.6 7.6-15Z" }
+        Mark { coat: 4; ink: root.furDark; d: "M-3.4-5.4L5.4-4.9 5.2-3.3-3.8-3.6ZM-3.8-1.4L3.4-1.5 3 .2-4 .6Z" }
+        Rim { d: "M8.6-15.2C13.6-15 16.4-11.6 18-7.6 18.8-5.8 20.4-4.4 22-3.2" }
+        Item {
             visible: !head.yawning && !head.sleeping && !head.happy
-            cx: 16.9; cy: -6.5; rx: 2.3; ry: 2.9; ink: "#3A2A22"
-            transform: Scale { origin.x: 16.9; origin.y: -6.5; yScale: Math.min(root.eyelid, 1 - 0.92 * root.bow) }
+            transform: Scale { origin.y: -6; yScale: Math.min(root.eyelid, 1 - 0.92 * root.bow) }
+            Ink { ink: root.ink; d: "M10.2-6.8C11.4-8.8 14-8.8 15-6.4L15.6-4.6C13.8-3.4 11.2-4 10.2-6.8Z" }
+            Oval { cx: 13.4; cy: -6.9; rx: 0.6; ry: 0.6; ink: root.cream }
         }
         Ink {
             objectName: "kitsuneMark"
-            visible: root.kyuubi; ink: "#F2B544"; d: "M13-13L16-17L19-13L16-9Z"
+            visible: root.kyuubi; ink: "#F2B544"; d: "M10.2-11.6L12.6-15L15-11.6L12.6-8.4Z"
             opacity: root.celebrating && root.growing ? Math.max(0, Math.min(1, (root.celebration - 3600) / 900)) : 1
         }
-        Ink {
-            visible: head.yawning || head.sleeping || head.happy; ink: "transparent"; stroke: "#3A2A22"; strokeWidth: 1.6
-            d: head.happy ? "M13.4-4.6Q16.8-9.6 20.2-5" : "M13.6-6Q17-3.6 20-6.4"
+        Ink { // closed eyes, and her smile
+            ink: "transparent"; stroke: root.ink; strokeWidth: head.yawning || head.sleeping || head.happy ? 1.4 : 1.1
+            d: head.yawning ? "M10.4-5.4Q12.8-3.6 15.2-5.8" : head.happy ? "M10.2-4.8Q12.8-8.6 15.4-5.2M15 1.2Q18.4 4.2 22.6 2"
+                : head.sleeping ? "M10.4-5.8Q12.8-3.8 15.2-6M17 1.6Q19.6 3.2 22.4 2.4" : "M16.4 1.4Q19.4 3.4 22.6 2.2"
         }
         Item {
-            visible: head.yawning && root.puffing; x: -22; y: -40
+            visible: head.yawning && root.puffing; x: -34; y: -41
             opacity: 1 - root.puffProgress
             transform: [
                 Rotation { origin.x: 56; origin.y: 45; angle: 6 },
@@ -225,12 +262,18 @@ Item {
         }
     }
     component SittingBody: Item {
-        Fur { d: "M27 70C20 54 33 42 46 35 55 30 66 34 67 43 68 54 64.6 62 64 76.6L56.4 76.6C56 70 55 66 52.6 64 51 72 46 77 40 77L33 77C29 77 28 74 27 70Z" }
-        Ink { ink: "#F6E3C5"; d: "M66 41C71.5 50 68 62 62.4 66 57 60 56 50 66 41Z" }
-        Rim { d: "M27.4 62C26 52 35 43 46.6 36.2 49 34.8 51.6 34.2 54 34.4" }
-        Ink { ink: "transparent"; stroke: root.farShade; strokeWidth: 1.5; d: "M33 60C38 52 49 54 51 63" }
-        Ink { ink: "#5A3B2C"; d: "M56.7 69.5L64.2 69.5 64 75C67 75 68.6 76 68.4 77.4L56.6 77.4Z" }
-        Ink { ink: "#5A3B2C"; d: "M37 74C43 73 49 73.4 53 75.4 54.2 76.2 54 77.4 53 77.4L36 77.4C35 76 35.6 74.6 37 74Z" }
+        Fur { far: true; lit: 50; dim: 70; d: "M55 50L63.4 50C63 58 62 66 62 74L57.6 74Z" }
+        Ink { ink: root.sock; d: "M57.2 64L58.4 61 59.6 63.4 61 60.4 62.6 63.4C62 67 61.8 70 62 73.2 64.4 73.2 65.8 74.6 65.4 76.4L57.6 76.4Z" }
+        Ink { ink: root.cream; d: "M44 56L52 56L54 75.6L40 75.6Z" }
+        Fur { // neck, back and haunch, down to her near foreleg
+            d: "M27.4 66C27.4 55 31 46.4 37.4 41.4 42.6 37.6 46 36 47.6 31.6L45.6 31.4C48.6 28 48.6 24 50 20L65 29C64.4 34 68 42 65.6 48 64 52 60 54 57.4 57.4 56.4 62 57 66 57.2 70L52.4 70C51.4 65.4 49.6 61 47.6 57.4 49 65 47 71 42.4 76.4L33 76.4C29.4 75.4 27.4 71.4 27.4 66Z"
+        }
+        Ink { ink: root.cream; d: "M55.4 32C54 36 55 38.6 56.4 41.4 58.4 46 58.6 51 56 57.4 60 55.6 62.8 54 64.4 50.4L65 51.4C66.4 49 67.2 46.6 67 44L68.8 44.6C67.6 40.6 65.6 37 66 31Z" }
+        Ink { ink: Qt.alpha(root.farShade, 0.25); d: "M56 33C59 35.6 63 35.6 66 32.4L66 37C62 38.6 58 37.4 55.2 36Z" }
+        Rim { d: "M28.2 61C28.8 53 32 46.4 38 42 42.6 38.8 46.4 36.8 48.2 32.2M48 29.6C49 27 49.4 25 49.8 23" }
+        Ink { ink: "transparent"; stroke: root.farShade; strokeWidth: 1.2; d: "M33.6 58C38 52.4 46 55 46.8 62.4 47.2 67.4 44.6 71.4 41 73.4M49.6 50C49.4 53 48.6 55 47.4 56.8" }
+        Ink { ink: root.sock; d: "M52 68L53 63.4 54.2 66 55.6 62 57 66.4C57 69.6 57.2 72 57.6 74 60 74 61.6 75.4 61.2 77.4L53.8 77.4C53.4 74 52.8 71 52 68Z" }
+        Ink { ink: root.sock; d: "M38.4 73.6L41.4 74.2 40.4 72.8C44 72.8 47.4 73 48.8 74.6 49.8 75.8 49.6 77.4 48.4 77.4L33.6 77.4C34.4 75.4 36 74.2 38.4 73.6Z" }
     }
 
     NumberAnimation on phase {
@@ -288,7 +331,7 @@ Item {
                 fixed: root.jumping || root.stretching || root.crouching; fixedHip: root.jumping ? -52 : root.crouching ? -61 : -58; fixedKnee: root.jumping ? 22 : root.crouching ? 21 : 12; fixedPaw: root.jumping ? 20 : root.crouching ? 12 : 44
             }
             Item {
-                x: root.teapot ? 27 : root.effectivePose === "sit" ? 29 : 21; y: root.teapot ? 60 : root.effectivePose === "sit" ? 71 : 47
+                x: root.teapot ? 27 : root.effectivePose === "sit" ? 30 : 24; y: root.teapot ? 60 : root.effectivePose === "sit" ? 69 : 39
                 rotation: (root.teapot ? 8 : root.effectivePose === "sit" ? 4 : root.crouching ? -12 : 9) + root.tailRootAngle
                 MoreTails {
                     from: root.stretching ? -gap * root.tailCount : 0 // her rump is up: they open downwards
@@ -296,11 +339,16 @@ Item {
                 }
                 FullTail {}
             }
-            Fur { visible: root.standing; d: "M20 47C22 38 34 38.5 44 39.5 54 40 62 36 70 38 76 42 74 54 68 59.5 60 64 52 60.5 44 59 35 58.5 28 63 22 59 18 56 18.6 51 20 47Z" }
-            Rim { visible: root.standing; d: "M21.2 45.6C24.4 39.2 34.6 39.4 44 40.3 52 40.9 58 38.6 64 38.2" }
-            Ink { visible: root.standing; ink: "#F6E3C5"; d: "M70 44C75 50 72 58 66.5 60.5 60 63.5 53 61 46 59.4 56 59 64 54 70 44Z" }
+            Fur {
+                visible: root.standing
+                d: "M18.6 46C19 37 26 32 33.6 31.2 40 30.6 46 32 51.6 31.2 54 30.8 56 30 57.4 28.8L56 28.6C60.6 27 63 23 64 18L78 31C77 36 77.4 41 75.4 46 72.4 52.6 67 56.4 60.4 56.6 54 56.6 48 53.4 41 52.6 37.6 52.8 35 55 32.6 58 28 62 22 60.6 20.4 57 18.4 53.4 18.4 50 18.6 46Z"
+            }
+            Ink { visible: root.standing; ink: root.cream; d: "M34.6 49.4C41 48 48 52.4 54 52.4L56 56C50 55.6 46 53.4 41 52.9 38 53 36 54 34 56Z" }
+            Ink { visible: root.standing; ink: root.cream; d: "M68.4 35.6C66.6 40 68.6 43 67.4 46.4 66 50.4 63 54 60 56.6 66 56.6 70 54.6 72.2 51.2L73 52C74.8 49.4 76 46.8 76 44L77.6 44.6C77 40.6 77 37 78.4 34Z" }
+            Rim { visible: root.standing; d: "M20.6 41.4C23 35.4 28.4 32.4 34 31.8 40 31.2 46 32.6 51.8 31.8 55 31.4 57.4 30.2 59 28.4M60.4 26.6C62.4 24.6 63.4 22.4 63.8 20" }
+            Ink { visible: root.standing; ink: "transparent"; stroke: root.farShade; strokeWidth: 1.2; d: "M65.6 41C67 43.6 66.6 46.6 64.8 49" }
             Head {
-                visible: root.standing; x: 55; y: 42
+                visible: root.standing; x: 68; y: 32
                 sleeping: root.stretching && root.poseProgress < 0.5
                 transform: Rotation { origin.x: 0; origin.y: 0
                     angle: (root.jumping ? 9 : root.stretching ? -16 : root.crouching ? 12 : 0) + root.headTilt + 12 * root.bow }
@@ -317,7 +365,7 @@ Item {
         Item {
             visible: root.effectivePose === "sit"
             SittingBody {}
-            Head { x: 56; y: 36; rotation: 12 * root.bow }
+            Head { x: 53.4; y: 27.8; rotation: 12 * root.bow }
         }
         Item {
             objectName: "kitsuneTeapot"
@@ -349,34 +397,37 @@ Item {
                         ? (root.celebration - 6500) / 1400 : (root.celebration - (root.kyuubi ? 5000 : 2600)) / (500 * slow)))
                     readonly property real open: (1 - Math.pow(1 - opening, 3)) * (1 + Math.cos(Math.PI * closing)) / 2
                     objectName: "kitsuneFanTail"
-                    x: 29; y: 71 - 5 * open
+                    x: 30; y: 69 - 4 * open
                     rotation: 4 + open * (66 + 15 * (index - (root.tailCount - 1) / 2))
                     FullTail { far: index % 2 === 1 }
                 }
             }
             SittingBody {}
-            Head { x: 56; y: 36; happy: true; rotation: root.celebration < 900 ? -8 * root.celebration / 900 : -8 }
+            Head { x: 53.4; y: 27.8; happy: true; rotation: root.celebration < 900 ? -8 * root.celebration / 900 : -8 }
         }
         Item {
             visible: root.perching
             // One tail hangs down; the others stand up behind her, clear of what the card says.
             MoreTails { x: 29; y: 66; from: 90 - gap * root.tailCount / 2; spread: 46; most: 16 }
             Item {
-                x: 31; y: 72
+                x: 28; y: 69
                 FullTail { objectName: "kitsuneHangingTail"; shape: root.hangingShape; lit: -30; dim: 60 }
             }
             SittingBody {}
-            Head { x: 56; y: 36; yawning: root.effectivePose === "yawn"; rotation: root.effectivePose === "yawn" ? -18 : 12 * root.bow }
+            Head { x: 53.4; y: 27.8; yawning: root.effectivePose === "yawn"; rotation: root.effectivePose === "yawn" ? -18 : 12 * root.bow }
         }
         Item {
             visible: root.effectivePose === "sleep"
-            MoreTails { x: 24; y: 66; from: 40; spread: 62; most: 14; shape: root.sleepingShape }
-            Fur { lit: 48; dim: 84; d: "M18 70C16 56 32 49 50 50 68 51 80 59 78 70 77 77 66 78 48 78 30 78 19 77 18 70Z" }
-            Rim { d: "M19.6 63C22 54 35 50 50 50.8 58 51.2 65 52.8 70 55.4" }
-            Ink { ink: "transparent"; stroke: root.farShade; strokeWidth: 1.5; d: "M26 60C34 53 48 52 58 55" }
-            Head { x: 52; y: 64 - 6 * root.waking; rotation: 13 - 21 * root.waking; scale: 0.86; sleeping: root.waking < 0.5 }
-            Fur { lit: 58; dim: 92; d: "M18 66C28 78 54 80 76 70C84 66 89 61 88 57C96 66 88 78 74 83C50 91 20 84 18 66Z" }
-            Ink { ink: "#F6E3C5"; d: "M76 70C84 66 89 61 88 57C96 66 88 78 74 83C79 79 81 74 76 70Z" }
+            MoreTails { x: 28; y: 64; from: 52; spread: 56; most: 14 }
+            Fur { lit: 34; dim: 78; d: "M17.6 62C17 49 25 38.4 37 36.4 41 35.8 44 36 46.6 36.8L45.4 35.4C58 35 72 41 77 51 80 58 79 68 72 74L30 78C22 76 18 70 17.6 62Z" }
+            Rim { d: "M18.4 58C19.6 47 27 38.6 37.4 37 42 36.4 48 36.8 53 38" }
+            Ink { ink: "transparent"; stroke: root.farShade; strokeWidth: 1.2; d: "M32 47C40 41.6 49 46 49.4 54.6 49.6 60 46 64.6 40 65.6M25 60C27.4 64.6 33 67 40 65.6" }
+            Ink { ink: root.sock; d: "M76 66C81 64.4 87 65 87.4 69 87.4 72 83 73 77 72.6Z" }
+            Head { x: 58; y: 56 - 6 * root.waking; rotation: 13 - 21 * root.waking; sleeping: root.waking < 0.5 }
+            Item {
+                x: 23; y: 53
+                FullTail { shape: root.curledShape; lit: 4; dim: 30 }
+            }
         }
     }
 }

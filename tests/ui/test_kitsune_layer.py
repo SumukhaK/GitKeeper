@@ -589,6 +589,12 @@ def test_home_ready_and_blocked_states_drive_the_sentinel(phase):
     layer.setProperty("clockEnabled", False)
     application.processEvents()
     assert layer.property("needsOwner") is True
+    # Her tail ends above the card's button, so that no font's width can take her place away.
+    if phase is Phase.ready_to_merge:
+        card = window.findChild(QObject, "reviewerCard")
+        button = card.findChild(QObject, "roleCardPrimary")
+        below = (layer.property("hangingRoom").bottom() - 77) * layer.property("foxScale")
+        assert below < button.mapToItem(card, QPointF()).y()
     reach_sentinel(window, layer)
 
     store.active.clear()
