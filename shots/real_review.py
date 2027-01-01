@@ -2,7 +2,7 @@
 
 python real_review.py <pr> <model> <output folder>     (run inside a GitKeeper checkout)
 """
-import dataclasses, json, sys
+import dataclasses, re, sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -29,10 +29,15 @@ class ReadOnly(GitHubRestClient):
     def get_pr_details(self, repository, n):
         found = super().get_pr_details(repository, n)  # as it stood before its merge
         if n == 1185:  # The demo's own text says what is wrong with it; the reviewer must see it.
-            found = dataclasses.replace(found, title="Tidy the button row of the popups", linked_issue=None,
-                body="Shorter layout code for the popups' buttons. The look stays as it is.\n\n"
+            found = dataclasses.replace(found, title="Add a check that draws every screen", linked_issue=None,
+                body="Adds the Screens check with its script and tests. No screen looks different.\n\n"
                      "## Verification\n```\n$ python -m pytest -q\n3571 passed, 10 skipped\n```\n")
         return dataclasses.replace(found, is_open=True, is_merged=False)
+
+    def get_commit_diff(self, repository, base, head):
+        """PR 1185 without its one QML line, so that only the pictures show what is wrong."""
+        parts = re.split(r"(?m)^(?=diff --git )", super().get_commit_diff(repository, base, head))
+        return "".join(p for p in parts if number != 1185 or ".qml b/" not in p.partition("\n")[0])
 
     def get_pr_comments(self, repository, n):
         return ()
