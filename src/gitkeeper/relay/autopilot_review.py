@@ -307,6 +307,8 @@ class _Review:
         reply = outcome.result.text
         try:
             verdict = read_reply(reply)
+            if verdict.approved and not all(line.shown for line in verdict.proof):
+                return None, None  # It contradicts itself.
             expected = () if verdict.asks else self.expected
             needs_proof = verdict.approved and not verdict.proof and not verdict.open_asks
             if expected or needs_proof:

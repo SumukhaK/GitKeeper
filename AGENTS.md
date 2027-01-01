@@ -35,12 +35,19 @@ script can check is already enforced in CI. What is left here needs judgement.
 
 ## Proof, not just a diff
 
+**Prove it works** is a founding principle of GitKeeper: before work is called done, someone
+checked the real thing. A test against a stand-in, a clean compile or your own summary doesn't count.
+
 A diff shows what changed, not that it works. Every PR fills in **Verification**:
 
 - **Bug fix:** the new test, and how you showed it failed before your fix.
 - **Logic / API:** the test command and its output.
-- **UI:** screenshots (screenshot tests run in CI when the stack supports them).
+- **UI:** screenshots, and a line `Compared with: <design picture or popup>, <what differs>`.
+- **How another program is started or read:** a line `Real run:`, then the real program's output.
 - **Behaviour across states:** a small state diagram of what the user sees.
+
+CI refuses a PR without the kind of proof that fits it (`[proof]` in `guardrails.toml`). If there is
+none to give, say why: `No output: …`, `No screen change: …` or `No real run: …`.
 
 Prefer evidence that CI produces for the exact commit over evidence you paste.
 

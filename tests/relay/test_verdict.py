@@ -20,8 +20,8 @@ FORMATTED_VERDICT = (
     "The verdict line must start with VERDICT: exactly, "
     "without formatting such as **bold**, quotes or headings."
 )
-LISTED = "PROOF:\n- It works | shown | pytest: 3 passed\n\n"
-SHOWN = (Proof("It works", True, "pytest: 3 passed"),)
+LISTED = "PROOF:\n- It works | shown | pytest | tail -1: 3 passed\n\n"
+SHOWN = (Proof("It works", True, "pytest | tail -1: 3 passed"),)
 
 
 def test_verdict_is_frozen() -> None:
@@ -321,10 +321,10 @@ def test_only_a_gitkeeper_review_carries_follow_ups_forward() -> None:
     "text",
     [
         f"Fine.\n\n{LISTED}VERDICT: APPROVE",
-        "PROOF:\n- It works | shown | pytest: 3 passed\nASKS:\n1. done\nVERDICT: APPROVE",
-        "PROOF:\n\n1. It works | **Shown** | pytest:\n   3 passed\nVERDICT: APPROVE",
-        "PROOF:\n| It works | shown | pytest: 3 passed |\n\nVERDICT: APPROVE",
-        "PROOF:\n```\n- It works | shown | pytest: 3 passed\n```\nVERDICT: APPROVE",
+        "PROOF:\n- It works | shown | pytest | tail -1: 3 passed\nASKS:\n1. done\nVERDICT: APPROVE",
+        "PROOF:\n\n1. It works | **Shown** | pytest | tail -1:\n   3 passed\nVERDICT: APPROVE",
+        "PROOF:\n| It works | shown | pytest | tail -1: 3 passed |\n\nVERDICT: APPROVE",
+        "PROOF:\n```\n- It works | shown | pytest | tail -1: 3 passed\n```\nVERDICT: APPROVE",
         f"```\n{LISTED}VERDICT: APPROVE\n```",
         f"VERDICT: APPROVE\n\n{LISTED}",
     ],
@@ -333,17 +333,15 @@ def test_an_approval_says_what_proved_each_criterion(text: str) -> None:
     assert parse_verdict(text).proof == SHOWN
 
 
-def test_a_proof_may_be_a_command_with_a_pipe() -> None:
-    text = "PROOF:\n- It counts | shown | `git log | wc -l`: 3\nVERDICT: APPROVE"
-    assert parse_verdict(text).proof == (Proof("It counts", True, "`git log | wc -l`: 3"),)
-
-
 @pytest.mark.parametrize(
     ("proof", "message"),
     [
         ("", "missing or empty"),
         ("PROOF:\n\n", "missing or empty"),
-        (f"{LISTED.rstrip()}\n- private-review | missing | a run\n", "^Line 2 of"),
+        *(
+            (f"{LISTED.rstrip()}\n{gap}- private-review | missing | a run\n", "^Line 2 of")
+            for gap in ("", "\n", "\n\n", "```\n\n")
+        ),
         ("PROOF:\n- It works, private-review\n", "can't be read"),
         ("PROOF:\n- private-review | shown |\n", "can't be read"),
     ],

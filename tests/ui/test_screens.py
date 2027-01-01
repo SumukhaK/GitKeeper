@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
@@ -104,6 +105,13 @@ def test_a_second_run_gives_the_same_picture(name, tmp_path):
     before = pixels(draw(screen, first))
     QTest.qWait(1100)  # The clock shows seconds.
     assert pixels(draw(screen, second)) == before
+
+
+def test_a_closed_window_is_gone(tmp_path):
+    """A thread may still answer after the store is closed; nothing may read it then."""
+    window, close = open_app(tmp_path)
+    close()
+    assert not shiboken6.isValid(window)
 
 
 def test_no_page_section_or_popup_is_forgotten():

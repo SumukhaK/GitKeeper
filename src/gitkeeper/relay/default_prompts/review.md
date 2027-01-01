@@ -37,8 +37,9 @@ PROOF:
 - <criterion> | missing | <what is needed>
 ```
 
-An approval without this list, or with a `missing` line, is refused: request changes instead.
-A request for changes needs no `PROOF:` list.
+When an `Owner check before merging:` line names a criterion, leave it out of the list. An
+approval without this list, or with a `missing` line, is refused: request changes instead. A
+request for changes needs no `PROOF:` list.
 
 If the packet lists **Earlier reviews**, end your review body with an `ASKS:` list
 just before the verdict block. Each `Ask N` in the packet is one ask covering that

@@ -36,6 +36,7 @@ PROOF_REVIEW = (
     "PROOF:\n"
     "- <criterion> | shown | <the command, output or picture in the packet>\n"
     "- <criterion> | missing | <what is needed>\n\n"
+    "When an `Owner check before merging:` line names a criterion, leave it out of the list. "
     "GitKeeper refuses an approval without this list or with a `missing` line, so request changes "
     "when something is missing."
 )
