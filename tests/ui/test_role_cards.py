@@ -741,3 +741,123 @@ def test_the_queue_row_names_the_button_as_the_button_does(language):
     translator = Translator()
     translator.set_language(language)
     assert translator.text("nextTask.start") in translator.text("builders.queuedLine")
+
+
+READY = pr(606, Phase.ready_to_merge)
+CI = pr(610, Phase.ci_pending)
+REVIEW_607 = replace(REVIEW, number=607)
+LIVE_FIX = reviewer_step("fix")
+NO_OTHER = "No other open PRs|Reviews start when CI passes"
+IN_REVIEW = "Reviewing #607 · Clearer headline on Home|Reading the change · 3 s ago · round 1 of 3"
+IS_READY = "#606 is ready to merge|Clearer headline on Home · approved in round 1"
+IS_BLOCKED = "#309 is blocked|Open point after 3 review rounds"
+FIX_606 = "Waiting for the fix to #606|Then CI and review round 2 of 3"
+WAITS_CI = "Waiting for CI on #610|Checks are still running"
+RESTS = "Models back at 22:40|Every review model is resting"
+NEXT_607 = "Up next · review #607|GitKeeper reviews this next · round 1 of 3"
+REVIEWER_ROW_SETUP = {
+    "ready": (dict(active=[READY]), IS_READY, NO_OTHER),
+    "blocked": (dict(active=[BLOCKED]), IS_BLOCKED, NO_OTHER),
+    "ready while a review runs": (
+        dict(live=REVIEW_607, active=[READY, pr(607), BLOCKED]),
+        IS_READY,
+        IN_REVIEW,
+    ),
+    "blocked while a review runs": (
+        dict(live=REVIEW_607, active=[pr(607), BLOCKED]),
+        IS_BLOCKED,
+        IN_REVIEW,
+    ),
+    "ready and blocked": (dict(active=[BLOCKED, READY, pr(607)]), IS_READY, IS_BLOCKED),
+    "stuck": (
+        dict(live=replace(REVIEW_607, at=NOW - timedelta(minutes=5)), active=[pr(607)]),
+        "#607 may be stuck|No sign of life for 5 min",
+        NO_OTHER,
+    ),
+    "a review waits": (dict(active=[pr(607), CI]), NEXT_607, WAITS_CI),
+    "stopped": (
+        dict(active=[pr(607), *ASKED], stopped=True, resting=RESTING),
+        "Stopped by you · #607 waits for review|Nothing runs until you start it",
+        FIX_606,
+    ),
+    "a fix runs while a review waits": (
+        dict(live=LIVE_FIX, active=[pr(607), *ASKED]),
+        "#607 waits for review|Comes after the fix of #606",
+        FIX_606,
+    ),
+    "models rest": (dict(active=[pr(607), CI], resting=RESTING), RESTS, WAITS_CI),
+    "a fix waits": (dict(active=[CI, *ASKED]), FIX_606, WAITS_CI),
+    "a CI fix runs": (
+        dict(live=reviewer_step("fix_ci"), active=[pr(606, Phase.ci_failed, 0, 1)]),
+        "Waiting for the fix to #606|Then CI and review round 1 of 3",
+        NO_OTHER,
+    ),
+    "ci": (dict(active=[CI]), WAITS_CI, NO_OTHER),
+    "one more": (
+        dict(active=[pr(607), pr(608)]),
+        NEXT_607,
+        "1 more open PR|See them in Reviews",
+    ),
+    "two more": (
+        dict(active=[pr(607), pr(608), pr(609)]),
+        NEXT_607,
+        "2 more open PRs|See them in Reviews",
+    ),
+    "no open PR": ({}, "No open PRs|Reviews start when CI passes", "|"),
+}
+
+
+@pytest.mark.parametrize("state", REVIEWER_ROW_SETUP)
+def test_the_rows_of_the_reviewer_card(card, state):
+    known, *expected = REVIEWER_ROW_SETUP[state]
+    home = card(**known)
+    rows = home.reviewerRows
+    assert [f"{row['headline']}|{row['line']}" for row in rows] == expected
+    for row in rows:
+        assert set(home.buildersRows[0]) <= set(row)
+        assert row["repository"] == ("GitKeeper" if row["number"] else "")
+
+
+def test_each_reviewer_row_keeps_its_buttons_edge_and_model(card):
+    def looks(**known):
+        names = ("state", "model", "edge", "primary", "secondary", "timer", "quiet")
+        return [[row[name] for name in names] for row in card(**known).reviewerRows]
+
+    ready = ["ready", "step-5", "ready", "Review and merge", "", "", False]
+    assert looks(live=REVIEW_607, active=[READY, pr(607)]) == [
+        ready,
+        ["reviewing", "step-5", "working", "", "", "3:10", False],
+    ]
+    blocked = ["blocked", "step-5", "problem", "", "Why?", "", False]
+    assert looks(active=[READY, BLOCKED]) == [ready, blocked]
+    assert looks(active=[*ASKED, CI]) == [
+        ["waiting", "step-5", "none", "", "", "", True],
+        ["waitingCi", "step-5", "none", "", "", "", True],
+    ]
+    stuck = replace(REVIEW_607, at=NOW - timedelta(minutes=5))
+    assert looks(live=stuck)[0] == ["stuck", "step-5", "problem", "", "", "3:10", False]
+    assert looks(active=[pr(607)], stopped=True)[0][3] == "Start"
+
+
+@pytest.mark.parametrize(
+    ("live", "phase", "first"),
+    [
+        # The verdict or the push is saved a moment before the run ends.
+        (REVIEW, Phase.ready_to_merge, "Reviewing #606"),
+        (REVIEW, Phase.changes_requested, "Reviewing #606"),
+        (REVIEW, Phase.blocked, "Reviewing #606"),
+        (LIVE_FIX, Phase.ci_pending, "Waiting for the fix to #606"),
+        (LIVE_FIX, Phase.review_needed, "Waiting for the fix to #606"),
+        (LIVE_FIX, None, "Waiting for the fix to #606"),
+    ],
+)
+def test_the_live_pr_is_not_repeated(card, live, phase, first):
+    rows = card(live=live, active=[pr(606, phase, 1)] if phase else []).reviewerRows
+    assert rows[0]["headline"].startswith(first)
+    assert rows[1]["headline"] == "No other open PRs"
+
+
+@pytest.mark.parametrize("kind", ["fix", "fix_ci"])
+def test_the_reviewer_rows_never_say_that_a_fix_runs(card, kind):
+    rows = card(live=reviewer_step(kind), active=[*ASKED, pr(607), CI]).reviewerRows
+    assert not any("Fixing" in row["headline"] or row["edge"] == "working" for row in rows)
