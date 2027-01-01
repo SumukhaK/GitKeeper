@@ -101,7 +101,7 @@ def review_once(
     with TemporaryDirectory(prefix=prefix, dir=folder_root, ignore_cleanup_errors=True) as folder:
         try:
             pictures = screens.fetch(actions.github, repository, head_sha, Path(folder))
-            if pictures:
+            if pictures and pictures.paths:
                 packet += f"\n\n{screens.section(pictures)}\n"
                 can_see = seeing_models()  # An entry of another engine is never in it.
                 models = tuple(model for model in models if model in can_see)
@@ -116,7 +116,7 @@ def review_once(
                 head_sha=head_sha,
                 expected=actions.expected_asks(repository, number),
                 folder=Path(folder),
-                pictures=pictures,
+                pictures=pictures.paths if pictures else (),
                 engine=engine or OpenCodeEngine(),
                 autopilot=config.autopilot,
                 notify=progress or (lambda _: None),
@@ -200,7 +200,7 @@ class _Review:
     head_sha: str
     expected: tuple[int, ...]
     folder: Path
-    pictures: tuple[str, ...] | None
+    pictures: tuple[str, ...]
     engine: Engine
     autopilot: AutopilotConfig
     notify: Callable[[str], None]
@@ -219,7 +219,7 @@ class _Review:
             model=engine_model,
             message=message,
             directory=self.folder,
-            files=tuple(str(self.folder / name) for name in ("packet.md", *(self.pictures or ()))),
+            files=tuple(str(self.folder / name) for name in ("packet.md", *self.pictures)),
             read_only=True,
             timeout_s=self.autopilot.review_timeout_s,
             limit_patterns=(*self.autopilot.limit_patterns, *engine.extra_limit_patterns),

@@ -117,6 +117,7 @@ def test_without_numbers_the_packet_has_no_measured_part(tmp_path):
         json.dumps([popup(after=GOOD, words=GOOD)]),
         json.dumps([popup("never-drawn", after=GOOD)]),
         json.dumps([popup(before=GOOD)]),
+        json.dumps([popup(["merge"], after=GOOD)]),
         " " * 2_000_000,
     ],
 )
