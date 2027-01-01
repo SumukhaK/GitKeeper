@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       QT_QPA_PLATFORM: offscreen
+      UV_PYTHON: "3.12"
+      UV_PYTHON_DOWNLOADS: never
     steps:
       # The PR's own commit, not the merge with develop.
       - uses: actions/checkout@v4
@@ -42,7 +44,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1
-          python -m pip install -e ".[test,ui]"
+          python -m pip install uv==0.14.0
+          uv sync --locked --extra test --extra ui
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Draw the screens after the change
         if: steps.look.outputs.changed
         env:
