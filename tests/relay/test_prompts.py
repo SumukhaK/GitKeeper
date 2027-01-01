@@ -326,7 +326,13 @@ def test_the_review_prompt_says_what_is_not_proof() -> None:
     review = " ".join((PROMPTS / "review.md").read_text(encoding="utf-8").split())
     assert "A test against a stand-in is not proof that the real program works" in review
     assert "Missing proof blocks" in review
-    assert "picture" not in review  # A worker can't attach one until #1016.
+
+
+def test_the_review_prompt_and_the_addendum_describe_the_proof_list() -> None:
+    for text in ((PROMPTS / "review.md").read_text(encoding="utf-8"), autopilot_review_addendum()):
+        assert "PROOF:\n- <criterion> | shown | <the command, output or picture" in text
+        assert "- <criterion> | missing | <what is needed>\n" in text
+        assert text.index("PROOF:\n") < text.rindex("request changes")
 
 
 def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
