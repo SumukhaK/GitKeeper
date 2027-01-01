@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 
-from tests.ui.screens import CONFIRM_DIALOG, HEIGHT, SCREENS, WIDTH, open_app
+from tests.ui.screens import CONFIRM_DIALOG, HEIGHT, SCREENS, WIDTH, measured_popup, open_app
 
 ROOT = Path(__file__).parents[2]
 QML = ROOT / "src/gitkeeper/ui/qml"
@@ -55,14 +55,16 @@ def items(item):
         yield from items(child)
 
 
-def draw(screen, folder):
-    """The picture of one screen of a fresh window."""
+def draw(screen, folder, measures=None):
+    """The picture of one screen of a fresh window; a popup's size goes into ``measures``."""
     window, close = open_app(folder, setup=screen.name == "setup")
     try:
         screen.show(window)
         QTest.qWait(50)  # A list makes its rows when a frame is drawn.
         image = window.grabWindow()
         assert_shown(window, screen)
+        if measures is not None:
+            measures.update(measured_popup(window) or {})
         return image
     finally:
         close()
@@ -79,12 +81,15 @@ def one_colour(image):
 
 @pytest.mark.parametrize("screen", SCREENS, ids=lambda screen: screen.name)
 def test_the_screen_is_drawn(screen, tmp_path):
-    image = draw(screen, tmp_path)
+    measures = {}
+    image = draw(screen, tmp_path, measures)
     assert (image.width(), image.height()) == (WIDTH, HEIGHT)
     assert not one_colour(image), f"{screen.name} is one single colour"
     if OUTPUT:
         Path(OUTPUT).mkdir(parents=True, exist_ok=True)
         assert image.save(str(Path(OUTPUT, f"{screen.name}.png")))
+        if measures:
+            Path(OUTPUT, f"{screen.name}.json").write_text(json.dumps(measures), encoding="utf-8")
 
 
 def test_the_list_of_screens_is_written_beside_the_pictures():
@@ -155,3 +160,35 @@ def test_a_closed_popup_is_noticed(tmp_path):
     export = next(screen for screen in SCREENS if screen.name == "export")
     with pytest.raises(AssertionError, match="export is not opened"):
         draw(replace(export, show=lambda window: None), tmp_path)
+
+
+def measured(name, folder, change=lambda window: None):
+    window, close = open_app(folder)
+    try:
+        next(screen for screen in SCREENS if screen.name == name).show(window)
+        change(window)
+        QTest.qWait(50)
+        return measured_popup(window)
+    finally:
+        close()
+
+
+@pytest.mark.parametrize("name", [s.name for s in SCREENS if s.design == CONFIRM_DIALOG])
+def test_every_confirm_popup_keeps_the_same_margins(name, tmp_path):
+    """Left, top, right and bottom: from the popup's edge to the nearest text or button."""
+    assert measured(name, tmp_path)["margins"] == [24, 24, 24, 24]
+
+
+def test_buttons_on_the_edge_are_measured(tmp_path):
+    """The fault of #1004, which a model overlooked in the pictures."""
+
+    def push_to_the_edge(window):
+        for found in window.findChildren(QObject):
+            if found.inherits("QQuickDialog") and found.property("opened"):
+                found.property("footer").setProperty("padding", 0)
+
+    assert measured("export", tmp_path, push_to_the_edge)["margins"] == [24, 24, 0, 0]
+
+
+def test_a_page_has_no_popup_to_measure(tmp_path):
+    assert measured("home", tmp_path) is None

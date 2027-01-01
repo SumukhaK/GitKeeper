@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay.opencode import RunResult, RunUsage
@@ -30,6 +30,8 @@ from tests.ui.test_queue_viewmodel import A, B, GitHub
 WIDTH, HEIGHT = 1280, 800
 NOW = datetime(2026, 12, 8, 9, 30, tzinfo=timezone.utc)
 CONFIRM_DIALOG = "ConfirmDialog"
+# What a popup must keep away from its edge; boxes and lines may touch it.
+CONTENT = ("QQuickText", "QQuickTextInput", "QQuickTextEdit", "QQuickAbstractButton")
 LADDERS = (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
 
 
@@ -39,6 +41,37 @@ class Screen:
     qml: tuple[str, ...]  # files under src/gitkeeper/ui/qml; the last one is what the screen shows
     design: str  # a picture in docs/design/final/, or CONFIRM_DIALOG
     show: Callable[[QObject], None]
+
+
+def shown(item, clip):
+    """Each visible item below this one, with the part of the window it can be seen in."""
+    for child in item.childItems():
+        if child.isVisible() and child.opacity() > 0:
+            box = child.mapRectToScene(QRectF(0, 0, child.width(), child.height()))
+            seen = box.intersected(clip)
+            yield child, seen
+            yield from shown(child, seen if child.clip() else clip)
+
+
+def measured_popup(window):
+    """Where the open popup is and how far its text and buttons stay from its edges, in pixels."""
+    everywhere = QRectF(0, 0, window.width(), window.height())
+    for popup, at in shown(window.contentItem(), everywhere):
+        if not popup.inherits("QQuickPopupItem"):
+            continue
+        boxes, inside = {popup: at}, QRectF()
+        for item, box in shown(popup, at):
+            boxes[item] = box
+            if any(item.inherits(kind) for kind in CONTENT):
+                around = item.parentItem()  # A seal is a letter in a box: the box counts.
+                inside = inside.united(boxes[around] if around.inherits("QQuickRectangle") else box)
+        left, top = inside.x() - at.x(), inside.y() - at.y()
+        right, bottom = at.right() - inside.right(), at.bottom() - inside.bottom()
+        return {
+            "at": [round(number) for number in at.getRect()],
+            "margins": [round(number) for number in (left, top, right, bottom)],
+        }
+    return None
 
 
 def open_app(folder, setup=False):
