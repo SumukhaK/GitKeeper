@@ -358,6 +358,11 @@ which takes the hash algorithm from the server, so they need no change.
 - CI (R2): ruff on every Python file, the full pytest suite. Windows-only tests are
   skipped on Linux CI.
 - PR guard and generated code map come from Vibe-code-Architect (R1).
+- **Screens** (#1014): when a PR changes a file under `src/gitkeeper/ui/`, CI draws every page and
+  popup (`tests/ui/screens.py`) at the merge base and at the PR's commit. `tools/screens.py` keeps
+  the ones that differ in the artifact `gitkeeper-screens` for 14 days: `<name>/before.png`,
+  `after.png` and `design.png`, with `screens.json`. A new screen has no `before.png`. A difference
+  never fails the check, only a screen that can't be drawn does. The job has no secrets.
 
 ## 14. v2: automatic worker launch (retired)
 
