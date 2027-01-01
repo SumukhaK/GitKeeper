@@ -81,7 +81,7 @@ def card(monkeypatch):
             translator=translator,
             autopilot_on=not stopped,
         )
-        home._next_task_value = next_task
+        home._apply_next_task(next_task, "")
         home.tick()
         return home
 
@@ -653,3 +653,91 @@ def test_the_fix_row_speaks_the_chosen_language(card):
     row = card(**ASKED_TWICE, translator=german).buildersRows[1]
     assert row["headline"] == "Nächster Fix · #606"
     assert row["line"] == "GitKeeper startet ihn von selbst · 2 Punkte von step-5"
+
+
+BUILT = replace(task(58), repository="setu-desktop", queue_count=3)
+THEN = replace(BUILT, following=(("SumukhaK/setu-mobile", 311), ("GitKeeper", 700)))
+NO_FIX = ("No fixes waiting", "Review points and failed checks are fixed here")
+
+
+def second_row(home):
+    row = home.buildersRows[1]
+    return row["headline"], row["line"]
+
+
+def next_up(name):
+    return f"Next in the queue · {name}", "Starts when you press Start builder"
+
+
+@pytest.mark.parametrize("live", [STEP, STUCK])
+def test_a_build_names_the_next_task_in_the_queue(card, live):
+    home = card(live=live, next_task=THEN)
+    assert second_row(home) == next_up("setu-mobile #311")
+    row = home.buildersRows[1]
+    assert (row["seal"], row["repository"]) == ("SM", "SumukhaK/setu-mobile")
+    assert (row["number"], row["quiet"], row["primary"]) == (311, True, "")
+    assert set(row) == set(home.buildersRows[0])
+
+
+def test_after_a_stopped_build_the_row_names_what_start_builder_starts(card):
+    assert second_row(card(failure=FAILURE, next_task=THEN)) == next_up("setu-desktop #58")
+    assert second_row(card(failure=FAILURE, next_task=task())) == next_up("setu-mobile #306")
+
+
+@pytest.mark.parametrize(
+    "known",
+    [
+        dict(live=STEP),
+        dict(live=STEP, next_task=BUILT),
+        dict(live=STEP, next_task=task(63, (61,))),
+        dict(failure=FAILURE, next_task=task(63, (61,))),
+        dict(next_task=THEN),
+        dict(resting=RESTING, next_task=THEN),
+    ],
+)
+def test_without_a_build_or_a_ready_task_the_row_is_about_fixes(card, known):
+    assert second_row(card(**known)) == NO_FIX
+
+
+def test_a_fix_that_starts_to_wait_takes_the_row_from_the_queue(card):
+    home = card(live=STEP, next_task=THEN)
+    home._store.active = ASKED
+    home.refreshStore()
+    assert second_row(home)[0] == "Next fix · #606"
+
+
+def test_a_new_order_during_a_build_changes_only_what_comes_next(card):
+    home = card(live=STEP, next_task=THEN)
+    home._builder_state = "running"
+    lookups, orders = [], [replace(task(700), following=(("setu-desktop", 58),)), None]
+    home._next_task, home._next_task_async = lambda: lookups.append(1) or orders.pop(0), False
+    before = (home.buildersRows[0], home.headline, home.footer)
+
+    for _ in range(3):
+        home.refreshNextTask()  # the clock looks up nothing during a build
+        home.tick()
+    assert (len(lookups), second_row(home)) == (0, next_up("setu-mobile #311"))
+
+    home.reloadNextTask()  # the Queue page closed
+    home.tick()
+    assert (len(lookups), second_row(home)) == (1, next_up("setu-mobile #700"))
+    assert (home.buildersRows[0], home.headline, home.footer) == before
+
+    home.reloadNextTask()
+    home.tick()
+    assert (len(lookups), second_row(home)) == (2, NO_FIX)
+
+
+def test_a_failed_lookup_during_a_build_keeps_the_last_order(card):
+    home = card(live=STEP, next_task=THEN)
+    home._builder_state = "running"
+    home._apply_next_task(None, "GitHub is unavailable.")
+    home.tick()
+    assert second_row(home) == next_up("setu-mobile #311")
+
+
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+def test_the_queue_row_names_the_button_as_the_button_does(language):
+    translator = Translator()
+    translator.set_language(language)
+    assert translator.text("nextTask.start") in translator.text("builders.queuedLine")

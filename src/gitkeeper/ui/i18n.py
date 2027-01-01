@@ -734,6 +734,8 @@ _ENGLISH = {
     "builders.afterReview": "Comes after the review of #{n}",
     "builders.noFix": "No fixes waiting",
     "builders.noFixLine": "Review points and failed checks are fixed here",
+    "builders.queued": "Next in the queue · {task}",
+    "builders.queuedLine": "Starts when you press Start builder",
 }
 
 _SPANISH = {
@@ -1488,6 +1490,8 @@ _SPANISH = {
     "builders.afterReview": "Va después de la revisión de #{n}",
     "builders.noFix": "Ningún arreglo en espera",
     "builders.noFixLine": "Aquí se arreglan los puntos de revisión y las comprobaciones fallidas",
+    "builders.queued": "Siguiente en la cola · {task}",
+    "builders.queuedLine": "Empieza cuando pulses Iniciar constructor",
 }
 
 _FRENCH = {
@@ -2258,6 +2262,8 @@ _FRENCH = {
     "builders.afterReview": "Vient après la revue de #{n}",
     "builders.noFix": "Aucune correction en attente",
     "builders.noFixLine": "Les points de revue et les vérifications échouées sont corrigés ici",
+    "builders.queued": "Suivant dans la file · {task}",
+    "builders.queuedLine": "Commence quand vous appuyez sur Démarrer le builder",
 }
 
 _GERMAN = {
@@ -3019,6 +3025,8 @@ _GERMAN = {
     "builders.afterReview": "Kommt nach dem Review von #{n}",
     "builders.noFix": "Kein Fix wartet",
     "builders.noFixLine": "Review-Punkte und fehlgeschlagene Checks werden hier behoben",
+    "builders.queued": "Als Nächstes in der Warteschlange · {task}",
+    "builders.queuedLine": "Startet, wenn du auf Builder starten drückst",
 }
 
 _CHINESE = {
@@ -3669,6 +3677,8 @@ _CHINESE = {
     "builders.afterReview": "在 #{n} 的审查之后",
     "builders.noFix": "没有等待的修复",
     "builders.noFixLine": "审查意见和失败的检查在这里修复",
+    "builders.queued": "队列中的下一个 · {task}",
+    "builders.queuedLine": "按“启动构建器”后开始",
 }
 
 _CATALOGUES = {
