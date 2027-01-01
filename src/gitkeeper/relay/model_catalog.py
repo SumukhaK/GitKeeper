@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -10,6 +12,7 @@ from gitkeeper.relay.config import is_model_id
 from gitkeeper.relay.opencode import installed_version_error, run_process
 
 DEFAULT_TIMEOUT_S = 30
+_DETAILS = re.compile(r"^(\S+/\S+)\s*\n(?=\{)", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -51,3 +54,25 @@ def list_models(
         if is_model_id(line) and "claude-fable" not in line.lower()
     )
     return Catalog(models, "")
+
+
+def seeing_models(
+    *, run: Callable[..., subprocess.CompletedProcess[str]] = run_process
+) -> frozenset[str]:
+    """The signed-in models that OpenCode says can look at pictures; none when it can't say."""
+    command = ["opencode", "models", "--verbose"]
+    try:
+        completed = run(
+            command, capture_output=True, text=True, shell=False, timeout=DEFAULT_TIMEOUT_S
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return frozenset()
+    seeing = set()
+    for match in _DETAILS.finditer(completed.stdout or ""):
+        try:
+            details, _ = json.JSONDecoder().raw_decode(completed.stdout, match.end())
+            if details["capabilities"]["input"]["image"] is True:
+                seeing.add(match[1])
+        except (ValueError, KeyError, TypeError):
+            continue
+    return frozenset(seeing)

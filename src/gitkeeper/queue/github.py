@@ -219,19 +219,53 @@ class GitHubRestClient(GitHubReads):
         )
 
     def get_job_log(self, repository: str, job_id: int) -> str:
-        """The tail of a GitHub Actions job log; empty when the check has no job log.
+        """The tail of a GitHub Actions job log; empty when the check has no job log."""
+        response = self._stored(
+            f"{self._repository_url(repository)}/actions/jobs/{_pr_number(job_id)}/logs"
+        )
+        return "" if response is None else _read_tail(response).decode("utf-8", errors="replace")
+
+    def find_artifact(self, repository: str, head_sha: str, name: str) -> int | None:
+        """The newest artifact of this name that an Actions run of exactly this commit made."""
+        sha = _requested_sha(head_sha)
+        base = f"{self._repository_url(repository)}/actions"
+        runs, _ = self._get(f"{base}/runs?head_sha={sha}&per_page=100")
+        found = []
+        for run in _entries(runs, "workflow_runs"):
+            if run.get("head_sha") == sha:
+                url = f"{base}/runs/{_pr_number(run.get('id'))}/artifacts?name={name}"
+                made = _entries(self._get(url)[0], "artifacts")
+                found += [_pr_number(item.get("id")) for item in made if item.get("name") == name]
+        return max(found, default=None)
+
+    def download_artifact(self, repository: str, artifact_id: int, max_bytes: int) -> bytes:
+        """The artifact's zip; an error when it is gone or larger than max_bytes."""
+        url = f"{self._repository_url(repository)}/actions/artifacts/{_pr_number(artifact_id)}/zip"
+        response = self._stored(url)
+        if response is None:
+            raise GitHubResponseError()
+        try:
+            with response as stream:
+                data = stream.read(max_bytes + 1)
+        except (OSError, HTTPException):
+            raise GitHubUnavailable() from None
+        if len(data) > max_bytes:
+            raise GitHubResponseError()
+        return data
+
+    def _stored(self, url: str) -> Any:
+        """The open answer of a file GitHub keeps elsewhere; None when it has none.
 
         GitHub redirects to a signed storage URL on another host. The redirect is
         followed by hand, without the Authorization header, so the token stays on GitHub.
         """
-        url = f"{self._repository_url(repository)}/actions/jobs/{_pr_number(job_id)}/logs"
         request = Request(url, headers=self._headers(), method="GET")
         try:
             response = self._redirect_opener(request, timeout=self._timeout_seconds)
         except HTTPError as error:
             code = getattr(error, "code", None)
             if code in (404, 410):
-                return ""
+                return None
             if code not in _REDIRECTS:
                 self._raise_http_error(error, False)
             location = _header(getattr(error, "headers", None), "Location")
@@ -246,7 +280,7 @@ class GitHubRestClient(GitHubReads):
                 raise GitHubUnavailable() from None
         except (URLError, TimeoutError, ConnectionError):
             raise GitHubUnavailable() from None
-        return _read_tail(response).decode("utf-8", errors="replace")
+        return response
 
     def post_commit_status(
         self,
@@ -601,6 +635,13 @@ def _required_check_ids(
     if len(required) != len(required_check_ids):
         raise GitHubResponseError()
     return frozenset(required)
+
+
+def _entries(payload: object, key: str) -> list[Mapping[str, Any]]:
+    entries = payload.get(key) if isinstance(payload, Mapping) else None
+    if not isinstance(entries, list) or not all(isinstance(e, Mapping) for e in entries):
+        raise GitHubResponseError()
+    return entries
 
 
 def _mapping(value: object) -> Mapping[str, Any]:

@@ -10,11 +10,12 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gitkeeper.relay import ladder, live_steps
+from gitkeeper.relay import ladder, live_steps, screens
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.engine import Engine, Run, RunResult
 from gitkeeper.relay.engines import engine_for
+from gitkeeper.relay.model_catalog import seeing_models
 from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_review_addendum
 from gitkeeper.relay.run_archive import record_run
@@ -29,6 +30,8 @@ from gitkeeper.relay.verdict import (
 from gitkeeper.relay.worker import error_line
 
 MAX_FAILURES = 3
+# The models that may review a commit with pictures, so that waiting for one costs nothing.
+_seeing: dict[tuple, tuple[str, ...]] = {}
 
 
 def _fingerprint(folder: Path) -> dict[str, tuple[int, str]]:
@@ -71,6 +74,9 @@ def review_once(
     # Every problem of this review names the PR and the run it came from.
     report = partial(problems.record, "review", repository=repository, number=number, since=now)
     models = ladder.review_models(config, store)
+    record = store.get(repository, number)
+    seen = (repository, number, record.head_sha if record else "", models)
+    models = _seeing.get(seen, models)
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return ladder.waiting("review", store, models, now)
 
@@ -93,8 +99,15 @@ def review_once(
     folder_root.mkdir(parents=True, exist_ok=True)
     prefix = f"{repository.replace('/', '__')}__pr{number}__"
     with TemporaryDirectory(prefix=prefix, dir=folder_root, ignore_cleanup_errors=True) as folder:
-        (Path(folder) / "packet.md").write_text(packet, encoding="utf-8")
         try:
+            pictures = screens.fetch(actions.github, repository, head_sha, Path(folder))
+            if pictures:
+                packet += f"\n\n{screens.section(pictures)}\n"
+                can_see = seeing_models()  # An entry of another engine is never in it.
+                models = tuple(model for model in models if model in can_see)
+                if models:
+                    _seeing[seen] = models
+            (Path(folder) / "packet.md").write_text(packet, encoding="utf-8")
             review = _Review(
                 actions=actions,
                 store=store,
@@ -103,6 +116,7 @@ def review_once(
                 head_sha=head_sha,
                 expected=actions.expected_asks(repository, number),
                 folder=Path(folder),
+                pictures=pictures,
                 engine=engine or OpenCodeEngine(),
                 autopilot=config.autopilot,
                 notify=progress or (lambda _: None),
@@ -111,7 +125,9 @@ def review_once(
                 report=report,
                 settle=partial(problems.settle, repository, number),
             )
-            return review.run_ladder(models)
+            if pictures is None:
+                return review._block("screens_missing")
+            return review.run_ladder(models) if models else review._block("screens_unseen")
         except Exception:
             give_back("review failed")
             raise
@@ -184,6 +200,7 @@ class _Review:
     head_sha: str
     expected: tuple[int, ...]
     folder: Path
+    pictures: tuple[str, ...] | None
     engine: Engine
     autopilot: AutopilotConfig
     notify: Callable[[str], None]
@@ -202,7 +219,7 @@ class _Review:
             model=engine_model,
             message=message,
             directory=self.folder,
-            files=(str(self.folder / "packet.md"),),
+            files=tuple(str(self.folder / name) for name in ("packet.md", *(self.pictures or ()))),
             read_only=True,
             timeout_s=self.autopilot.review_timeout_s,
             limit_patterns=(*self.autopilot.limit_patterns, *engine.extra_limit_patterns),

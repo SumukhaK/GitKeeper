@@ -24,6 +24,7 @@ def test_the_codes_are_the_ones_the_design_names():
         "review.unreadable",
         "review.asks_missing",
         "review.failing",
+        "review.screens",
         "review.rounds",
         "review.model_failed",
         "review.models_resting",

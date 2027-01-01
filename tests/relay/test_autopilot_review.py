@@ -89,6 +89,9 @@ class FakeGitHub:
     def get_pr_comments(self, repository, number):
         return ()
 
+    def find_artifact(self, repository, head_sha, name):
+        return None
+
     def post_pr_comment(self, repository, number, body):
         self.comments.append(body)
         return "url"
