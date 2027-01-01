@@ -367,6 +367,9 @@ which takes the hash algorithm from the server, so they need no change.
   the ones that differ in the artifact `gitkeeper-screens` for 14 days: `<name>/before.png`,
   `after.png` and `design.png`, with `screens.json`. A new screen has no `before.png`. A difference
   never fails the check, only a screen that can't be drawn does. The job has no secrets.
+  For a popup, `screens.json` also holds the measured margins from its edges to the nearest text
+  or button (left, top, right, bottom; before, after and design). `closeup.png` shows the popup,
+  or the changed part of a page, enlarged: before, after and, for a popup, design (#1192).
 
 ## 14. v2: automatic worker launch (retired)
 
