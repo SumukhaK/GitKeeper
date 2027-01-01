@@ -4,15 +4,21 @@ Live notes from running GitKeeper. Issues stay canonical; this file is for obser
 
 ## 2027-01-02
 
-- v0.2.2 prepared from `develop` (6257baf) and tested as the packaged Windows app, on copies of the data folder, with
-  free OpenCode models: two builds (#1211 and #1212, both closed without merging), and a fix that ran at the same time
-  as the second build. Also Stop during a build, a first start, a broken settings file, no connection, no OpenCode or
-  GitHub CLI, tray, Queue, every Settings page, and every page in 5 languages at two window sizes. v0.2.1 opens the
-  data of v0.2.2.
-- With Home open, memory stayed level, at about the same size as v0.2.1's beside it.
+- v0.2.2 prepared from `develop` (6257baf) and tested as the packaged Windows app, on copies of the data folder. Free
+  OpenCode models made two builds (test pull requests #1211 and #1212, never merged) and two reviews of #1212: one
+  approved it, one asked for a change. A build and a fix ran at the same time.
+- Sarvam Code made a real fix: its commit a9efea0 reached #1212 (#1098). The request for it was put into the copied
+  data by hand. On #1211 it ran the whole test suite in Ubuntu first, hung in it, and was stopped after 8 minutes.
+- Also Stop during a build, a fix and a Sarvam Code run, the merge window (cancelled), a first start, a broken settings
+  file, no connection, no OpenCode or GitHub CLI, tray, Queue, the "ready to merge" notification (the state was set by hand), every Settings page,
+  a change of language while the app runs, and every page in 5 languages at two window sizes. v0.2.1 opens the data of
+  v0.2.2.
+- With Home open for 33 minutes, memory stayed level at 189 MB, beside 192 MB for v0.2.1.
 - Nothing in the app had to be fixed first. One test failed on Windows, because of a font's width (#1207, fixed).
 - Can wait: the mark beside Home's headline can contradict it, a card's header counts only the rows it shows, and Stop
   during the first clone says nothing for up to 40 seconds (#1213).
+- Not tested: OpenCode Go's models, because the month's allowance was used up; GitKeeper's own Merge button pressed on a
+  real pull request; saving the diagnostics file; Windows 11.
 
 ## 2027-01-01
 

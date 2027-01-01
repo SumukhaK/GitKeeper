@@ -86,7 +86,7 @@ are signed in. **Sign in** opens Windows Terminal, or PowerShell where that isn'
 asks for GitHub only when you aren't signed in to it.
 OpenCode is listed only when one of your models runs on it.
 
-**Home** is the landing tab. Kitsune walks around on it, the Builder and Reviewer
+**Home** is the landing tab. Kitsune walks around on it, the Builders and Reviewer
 cards show the work in progress, the activity log shows what GitKeeper is doing, and Start/Stop
 control the runtime without a restart. Start checks authentication first; Stop ends the running
 model and starts nothing new. The Reviews tab keeps the per-PR detail.
@@ -138,7 +138,7 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 ### Path B: another engine, Sarvam Code
 
-Sarvam Code is Sarvam's own coding tool. It can build and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+Sarvam Code is Sarvam's own coding tool. It can build, fix and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
 The **Build and fix** list is used from the top for builds and fixes, whichever engine a model runs on.
 **Reviews don't need OpenCode.** Without it you can leave the **Build and fix** list as it is: Home says that builds
 are off, and a pull request that needs a fix waits for a build model.
