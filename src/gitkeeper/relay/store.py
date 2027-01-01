@@ -550,6 +550,13 @@ class RelayStore:
     def last_model(self, repo: str, number: int) -> str:
         return self.get_setting(f"last_model/{repo}#{number}", "")
 
+    def set_asked_by(self, repo: str, number: int, model: str) -> None:
+        self.set_setting(f"asked_by/{repo}#{number}", model)
+
+    def asked_by(self, repo: str, number: int) -> str:
+        """The review model that last asked for changes; empty when unknown."""
+        return self.get_setting(f"asked_by/{repo}#{number}", "")
+
     def set_last_reviewed(self, repo: str, number: int, head_sha: str) -> None:
         self.set_setting(f"last_reviewed/{repo}#{number}", head_sha)
 
