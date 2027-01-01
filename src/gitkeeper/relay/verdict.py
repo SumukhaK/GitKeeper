@@ -165,12 +165,15 @@ def _proof_line(text: str) -> Proof:
 def _proof_body(lines: list[str], start: int) -> tuple[tuple[Proof, ...], set[int]]:
     entries: list[str] = []
     taken: set[int] = set()
+    gap = False
     for index in range(start, len(lines)):
         line, stripped = lines[index], lines[index].strip()
         empty = not stripped or _is_fence(stripped)
-        if stripped.startswith(_BLOCK_STARTS) or (entries and empty):
+        goes_on = empty or stripped.startswith("|") or _LIST_MARKER.match(stripped)
+        if stripped.startswith(_BLOCK_STARTS) or (gap and not goes_on):
             break
         taken.add(index)
+        gap = empty and bool(entries)
         if empty:
             continue
         if entries and line[:1].isspace() and not _LIST_MARKER.match(stripped):
@@ -178,15 +181,6 @@ def _proof_body(lines: list[str], start: int) -> tuple[tuple[Proof, ...], set[in
         else:
             entries.append(stripped)
     return tuple(_proof_line(entry) for entry in entries), taken
-
-
-def _proof_block(lines: list[str]) -> tuple[tuple[Proof, ...], set[int]]:
-    """The PROOF list and the lines it takes up; no lines when there is no list."""
-    header_index = _find_header(lines, _PROOF_HEADER)
-    if header_index is None:
-        return (), set()
-    proof, taken = _proof_body(lines, header_index + 1)
-    return proof, {header_index, *taken}
 
 
 def _require_proof(proof: tuple[Proof, ...]) -> None:
@@ -200,8 +194,9 @@ def _require_proof(proof: tuple[Proof, ...]) -> None:
 def parse_follow_up_proof(text: str) -> tuple[Proof, ...]:
     """The PROOF list in a follow-up reply, headed or bare; empty when it can't be read."""
     lines = text.splitlines()
+    header = _find_header(lines, _PROOF_HEADER)
     try:
-        return _proof_block(lines)[0] or _proof_body(lines, 0)[0]
+        return _proof_body(lines, 0 if header is None else header + 1)[0]
     except VerdictError:
         return ()
 
@@ -277,15 +272,16 @@ def _approval_proof(
     """An approval's PROOF list and its lines; with enforce, refuses what may not be approved."""
     if enforce and any(status == "open" for _number, status in asks):
         raise VerdictError(_OPEN_ASK)
+    header = _find_header(lines, _PROOF_HEADER)
     try:
-        proof, taken = _proof_block(lines)
+        proof, taken = ((), set()) if header is None else _proof_body(lines, header + 1)
     except VerdictError:
         if enforce:
             raise
         return (), set()
     if enforce:
         _require_proof(proof)
-    return proof, taken
+    return proof, {header, *taken}
 
 
 def _parse_verdict(text: str, *, enforce_lists: bool) -> Verdict:
