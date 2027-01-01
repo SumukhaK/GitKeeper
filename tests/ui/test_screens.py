@@ -90,7 +90,9 @@ def test_the_screen_is_drawn(screen, tmp_path):
         Path(OUTPUT).mkdir(parents=True, exist_ok=True)
         assert image.save(str(Path(OUTPUT, f"{screen.name}.png")))
         if measures:
-            Path(OUTPUT, f"{screen.name}.json").write_text(json.dumps(measures), encoding="utf-8")
+            Path(OUTPUT, f"{screen.name}.popup.json").write_text(
+                json.dumps(measures), encoding="utf-8"
+            )
 
 
 def test_the_list_of_screens_is_written_beside_the_pictures():

@@ -133,7 +133,7 @@ def picture(path, *boxes):
 def popup(folder, name, at, margins):
     picture(folder / f"{name}.png", (*at, "white"))
     about = {"at": at, "margins": margins}
-    (folder / f"{name}.json").write_text(json.dumps(about), encoding="utf-8")
+    (folder / f"{name}.popup.json").write_text(json.dumps(about), encoding="utf-8")
 
 
 def colours(image):

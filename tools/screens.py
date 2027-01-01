@@ -45,7 +45,7 @@ def _design(screen: dict, screens: list[dict], before: Path, after: Path) -> Pat
 
 def _popup(picture: Path) -> dict | None:
     """What the drawing measured: ``at`` and ``margins``; None for a page."""
-    measured = picture.with_suffix(".json")
+    measured = picture.with_suffix(".popup.json")
     return json.loads(measured.read_text(encoding="utf-8")) if measured.exists() else None
 
 
