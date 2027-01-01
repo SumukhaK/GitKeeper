@@ -10,6 +10,7 @@ import pytest
 import shiboken6
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QImage
+from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
 
 from tests.ui.screens import CONFIRM_DIALOG, HEIGHT, SCREENS, WIDTH, measured_popup, open_app
@@ -192,3 +193,64 @@ def test_buttons_on_the_edge_are_measured(tmp_path):
 
 def test_a_page_has_no_popup_to_measure(tmp_path):
     assert measured("home", tmp_path) is None
+
+
+WINDOW = """import QtQuick
+import QtQuick.Controls
+ApplicationWindow {
+    width: 400; height: 300; visible: true
+    Popup {
+        x: 50; y: 40; width: 200; height: 100; padding: 0; visible: true
+        contentItem: Item { %s }
+    }
+}"""
+LONG = 'text: "words that run on and on and on and on and on, far out of the popup"'
+
+
+@pytest.mark.parametrize(
+    ("content", "margins"),
+    [
+        ("Text { x: 20; y: 30; width: 160; height: 20; " + LONG + "}", [20, 30, 0, 50]),
+        (
+            "Text { x: 20; y: 30; width: 160; height: 20; "
+            "horizontalAlignment: Text.AlignRight; " + LONG + "}",
+            [0, 30, 20, 50],
+        ),
+        (
+            "Text { x: 20; y: 30; width: 160; height: 20; clip: true; " + LONG + "}",
+            [20, 30, 20, 50],
+        ),
+        (
+            "Text { x: 20; y: 30; width: 160; height: 20; wrapMode: Text.Wrap; "
+            "font.pixelSize: 40; " + LONG + "}",
+            [20, 30, 20, 0],
+        ),
+        (
+            "Rectangle { anchors.fill: parent; "
+            'Text { x: 20; y: 30; width: 160; height: 20; text: "a" } }',
+            [20, 30, 20, 50],
+        ),
+        (
+            "Rectangle { y: 25; width: parent.width; height: 30; "
+            'Text { x: 20; y: 5; width: 160; height: 20; text: "a" } }',
+            [20, 30, 20, 50],
+        ),
+        (
+            "Rectangle { x: 20; y: 30; width: 30; height: 30; "
+            'Text { anchors.centerIn: parent; text: "a" } }',
+            [20, 30, 150, 40],
+        ),
+        ("Rectangle { anchors.fill: parent }", None),
+    ],
+    ids=["too-long", "right", "clipped", "too-high", "filled", "row", "seal", "no-text"],
+)
+def test_what_counts_as_the_content_of_a_popup(qapp, content, margins):
+    engine = QQmlEngine()
+    component = QQmlComponent(engine)
+    component.setData((WINDOW % content).encode(), "")
+    window = component.create()
+    assert window, component.errorString()
+    QTest.qWait(50)
+    found = measured_popup(window)
+    window.deleteLater()
+    assert found == (margins and {"at": [50, 40, 200, 100], "margins": margins})
