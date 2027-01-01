@@ -187,8 +187,8 @@ Documentation changes only when a decision changes, and always inside the PR tha
 - **She grows with the work:** each repository has its own Kitsune with her own colour, and she goes from one tail to
   nine as builds, reviews, fixes and merges finish.
 - **GitKeeper's own title bar**, with five pictures to choose from. I can turn it off.
-- **Sarvam Code does all the work:** builds and fixes as well as reviews. OpenCode is only needed for a model that runs
-  on it.
+- **Sarvam Code builds** as well as reviews. Its fixes don't reach the pull request yet (#1098), so fixes need a model
+  on OpenCode.
 - **Reviews don't need OpenCode.** When the tool that builds isn't there, only builds are off. Home says why, and a
   pull request that needs a fix waits for a build model.
 - **It says what is wrong:** settings or data that can't be read, a repository that isn't there, GitHub out of reach,
@@ -223,8 +223,8 @@ Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, Gi
 a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
 GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
 for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
-keys. Phase B lets each model run on its own coding tool: Sarvam Code runs reviews, fixes and builds beside OpenCode, and GitKeeper
-checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
+keys. Phase B lets each model run on its own coding tool: Sarvam Code runs reviews and builds beside OpenCode (its
+fixes don't reach the pull request yet, #1098), and GitKeeper checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
 [ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO18 in [`TRACKER.md`](TRACKER.md).
 
 ## Future: GitKeeper GitHub App (not scheduled, noted 2026-12-10)

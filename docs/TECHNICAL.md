@@ -427,10 +427,11 @@ An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-o
   result with the engine's version, and Settings adds only a model that passed on the installed version.
 - **Packet check.** `relay/autopilot_review.py` takes a fingerprint of the review folder before and after every review,
   on every engine, and throws the review away when a file changed.
-- **Sarvam Code** (`relay/sarvam_code.py`) reviews, builds and fixes. A review starts through `wsl.exe` under a
+- **Sarvam Code** (`relay/sarvam_code.py`) reviews and builds. A review starts through `wsl.exe` under a
   600 MB cap, with every tool switched off and the packet in the prompt. A build needs 1200 MB and refreshes a
   clone at `~/.cache/gitkeeper/<worktree>` in Ubuntu, keeping any `.venv`. GitKeeper commits the changed files
-  there, then bundles that commit and fast-forwards the Windows worktree before the normal push. A dirty worktree
+  there, then bundles that commit and fast-forwards the Windows worktree before the normal push. A fix runs the
+  same way, but nothing pushes its commit yet, so it doesn't reach the pull request (#1098). A dirty worktree
   refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL. `relay/codex_events.py` reads its
   output, and stops a run that called one of the account's connected servers.
 

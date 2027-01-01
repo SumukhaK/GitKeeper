@@ -61,8 +61,9 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
   turns. Choose in Settings → General, or turn the animation off: after a restart you have Windows' own bar again.
 - **The cards on Home** have more depth, and a soft glow where Kitsune is.
 
-**Sarvam Code can do all the work**
-- **It builds and fixes too**, not only reviews.
+**Sarvam Code can build**
+- **It builds too**, not only reviews. Its fixes don't reach the pull request yet
+  ([#1098](https://github.com/SumukhaK/GitKeeper/issues/1098)), so keep an OpenCode model for them.
 - **Reviews don't need OpenCode any more.** Without it only builds are off, until a model of another engine is in
   the **Build and fix** list.
 
@@ -151,7 +152,10 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 ### Path B: another engine, Sarvam Code
 
-Sarvam Code is Sarvam's own coding tool. It can build, fix and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+Sarvam Code is Sarvam's own coding tool. It can build and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+**Fixes need an OpenCode model.** A fix by Sarvam Code stays on your PC and doesn't reach the pull request yet
+([#1098](https://github.com/SumukhaK/GitKeeper/issues/1098)). The **Build and fix** list is used from the top for both,
+so put an OpenCode model first there.
 **Reviews don't need OpenCode.** Without it you can leave the **Build and fix** list as it is: Home says that builds
 are off, and a pull request that needs a fix waits for a build model.
 
@@ -163,7 +167,7 @@ are off, and a pull request that needs a fix waits for a build model.
 4. Press **Test**. GitKeeper asks the model for a short reply and, for the Review list, checks that it can't write a
    file. Then add it to the list and press **Save**.
 
-A review needs 600 MB of free memory inside WSL. With less, GitKeeper goes on to the next model.
+A review needs 600 MB of free memory inside WSL, and a build or a fix 1200 MB. With less, GitKeeper goes on to the next model.
 
 Codex CLI, Claude Code and Gemini CLI are planned as engines for later.
 
