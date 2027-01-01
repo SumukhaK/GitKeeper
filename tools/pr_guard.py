@@ -7,7 +7,7 @@ seconds, so no reviewer (human or model) should ever spend attention on it:
 * the change is small enough to review (surgical changes);
 * source changes come with test changes (TDD), or an explicit, visible reason;
 * the PR links the issue it implements (goal-driven execution);
-* the PR carries verification evidence, not just a diff;
+* the PR carries verification evidence, not just a diff, and of the kind that fits the change;
 * guardrail files are only changed on ``upkeep/`` branches, so a feature PR
   cannot quietly loosen the rules it is judged by.
 
@@ -29,6 +29,13 @@ import tomllib
 _ISSUE_LINK = re.compile(r"\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d+\b", re.IGNORECASE)
 _NO_TESTS = re.compile(r"^No tests:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_HIDDEN = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+_PICTURE = re.compile(r"!\[[^\]]*\]\([^)\s]+|<img\s")
+_FENCE = r"[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<output>.*?)(?:^[ \t]*(?P=fence)|\Z)"
+_OUTPUT = re.compile("^" + _FENCE, re.MULTILINE | re.DOTALL)
+_REAL_RUN = re.compile(
+    r"^[ \t*-]*Real run:[^\n]*\n\s*?^" + _FENCE, re.IGNORECASE | re.MULTILINE | re.DOTALL
+)
 _RENAME = re.compile(r"\{[^{}]* => ([^{}]*)\}")
 
 
@@ -43,6 +50,8 @@ class Config:
     protected_globs: tuple[str, ...]
     guardrail_branch_prefix: str
     integration_branches: tuple[str, ...]
+    screen_globs: tuple[str, ...] = ()
+    engine_globs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -54,7 +63,7 @@ class Change:
 
 def load_config(path: Path) -> Config:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    pr, tests = data["pr"], data["tests"]
+    pr, tests, proof = data["pr"], data["tests"], data.get("proof", {})
     return Config(
         branch_pattern=pr["branch_pattern"],
         max_changed_lines=int(pr["max_changed_lines"]),
@@ -65,6 +74,8 @@ def load_config(path: Path) -> Config:
         protected_globs=tuple(pr.get("protected_globs", ())),
         guardrail_branch_prefix=pr.get("guardrail_branch_prefix", "upkeep/"),
         integration_branches=tuple(pr.get("integration_branches", ())),
+        screen_globs=tuple(proof.get("screen_globs", ())),
+        engine_globs=tuple(proof.get("engine_globs", ())),
     )
 
 
@@ -161,15 +172,62 @@ def check_issue_link(body: str) -> list[str]:
     return ["Link the issue this PR implements, e.g. 'Closes #12'."]
 
 
-def check_verification(body: str) -> list[str]:
+def _verification(body: str) -> str:
     match = re.search(r"^##\s+Verification\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
-    content = _COMMENT.sub("", match.group(1)).strip() if match else ""
-    if content:
+    return match.group(1) if match else ""
+
+
+def check_verification(body: str) -> list[str]:
+    if _COMMENT.sub("", _verification(body)).strip():
         return []
     return [
         "The '## Verification' section is empty. Show proof the change works: test output, "
         "a failing-then-passing test, screenshots or a CI artifact link — not just the diff."
     ]
+
+
+def _says(text: str, label: str) -> bool:
+    """A line that starts with the label and goes on; a hint like ``<reason>`` is not an answer."""
+    line = rf"^[ \t*-]*{label}:[ \t*]*(?!<)\S"
+    return re.search(line, text, re.IGNORECASE | re.MULTILINE) is not None
+
+
+def _shows(pattern: re.Pattern[str], text: str) -> bool:
+    return any(found["output"].strip() for found in pattern.finditer(text))
+
+
+def check_proof(paths: list[str], body: str, branch: str, config: Config) -> list[str]:
+    """The proof that fits the change is there. Whether it is good is the reviewer's work."""
+    if branch in config.integration_branches:
+        return []
+    body = _HIDDEN.sub("", body)
+    proof = _verification(body)
+    problems = []
+    if proof.strip() and not (
+        _shows(_OUTPUT, proof) or _PICTURE.search(proof) or _says(body, "No output")
+    ):
+        problems.append(
+            "'## Verification' only claims that it works. Add the command and its output in a "
+            "fenced block (```), or a picture, or a line 'No output: <reason>' for the reviewer "
+            "to judge."
+        )
+    if any(matches(p, config.screen_globs) for p in paths) and not (
+        _says(proof, "Compared with") or _says(body, "No screen change")
+    ):
+        problems.append(
+            "A screen changed. Add a line 'Compared with: <design picture or popup>, <what "
+            "differs>' to '## Verification', or a line 'No screen change: <reason>' for the "
+            "reviewer to judge."
+        )
+    if any(matches(p, config.engine_globs) for p in paths) and not (
+        _shows(_REAL_RUN, proof) or _says(body, "No real run")
+    ):
+        problems.append(
+            "How another program is started or read changed. Add a line 'Real run:' to "
+            "'## Verification' with the real program's command and output in a fenced block "
+            "(```) right below it, or a line 'No real run: <reason>' for the reviewer to judge."
+        )
+    return problems
 
 
 def check_protected(paths: list[str], branch: str, config: Config) -> list[str]:
@@ -210,6 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_tests(paths, body, config),
         *check_issue_link(body),
         *check_verification(body),
+        *check_proof(paths, body, args.branch, config),
         *check_protected(paths, args.branch, config),
     ]
     for problem in problems:
