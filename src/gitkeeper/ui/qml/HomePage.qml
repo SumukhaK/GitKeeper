@@ -6,7 +6,7 @@ import "settings"
 Flickable {
     id: root
     objectName: "homePage"
-    contentHeight: page.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+    contentHeight: page.height; clip: interactive || kitsune.activity !== "peek"; boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
     ScrollBar.vertical: ScrollBar {}
     signal problemWanted(int id)
@@ -16,8 +16,18 @@ Flickable {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
+    readonly property bool needsOwner: reviewer.card.state === "ready" || reviewer.card.state === "blocked"
+    // The card under Kitsune's paws. While she climbs, it is the one whose text she steps on.
+    readonly property Item litCard: {
+        if (kitsune.card) return kitsune.card
+        if (["butterfly", "crouch", "pounce", "nap", "stretch", "teapot"].includes(kitsune.activity)) return activityPanel
+        var under = kitsune.routeStep ? kitsune.lineById(kitsune.routeStep.lineId)?.item : null
+        while (under && ![builder, reviewer, activityPanel, quotaPanel].includes(under)) under = under.parent
+        return under ?? null
+    }
     // Settings' repositories in their order, which gives each seal its colour.
     property var repositories: []
+    property Item footerItem: null
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property string mood: {
         var moods = [builder.mood, reviewer.mood, homeViewModel?.headlineMood]
@@ -70,53 +80,9 @@ Flickable {
                 objectName: "homeStatusStage"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 84
-                readonly property var roamPoses: ["stretch", "scroll", "wrench", "gear", "clock", "leap"]
-                readonly property string pose: root.homeViewModel ? root.homeViewModel.mascotPose : "sleep"
-                readonly property bool roaming: root.motionEnabled && root.active
-                    && roamPoses.indexOf(pose) >= 0
-                readonly property real foxMax: Math.max(0, width - homeFox.width - 4)
-                property string gait: "sit"
-
-                onRoamingChanged: {
-                    if (roaming) {
-                        gait = "walk"
-                    } else {
-                        roam.stop()
-                        homeFox.x = 0
-                        gait = "sit"
-                    }
-                }
-                onWidthChanged: homeFox.x = Math.min(homeFox.x, foxMax)
-
-                KitsuneChibi {
-                    id: homeFox
-                    objectName: "homeKitsune"
-                    width: 84; height: 84
-                    x: 0; y: 0
-                    z: 0
-                    pose: statusStage.pose
-                    gait: statusStage.gait
-                    motionEnabled: root.motionEnabled
-                    active: root.active
-                }
-
-                Rectangle {
-                    objectName: "homeKitsunePrey"
-                    z: 1
-                    width: 5; height: 5; radius: 2.5
-                    x: Math.min(statusStage.foxMax + 48, homeFox.x + 42)
-                    y: 20
-                    color: theme.accent
-                    opacity: statusStage.roaming && homeFox.x < statusStage.foxMax - 36 ? 0.85 : 0
-                    Behavior on opacity {
-                        enabled: root.motionEnabled
-                        NumberAnimation { duration: 220 }
-                    }
-                }
-
                 Rectangle {
                     objectName: "homeStatusPlate"
-                    z: 2
+                    z: 0
                     x: 100
                     width: Math.min(statusStage.width - x, homeStatus.width + 36)
                     height: statusStage.height
@@ -127,7 +93,7 @@ Flickable {
                 Row {
                     id: statusContent
                     objectName: "homeStatusContent"
-                    z: 3
+                    z: 2
                     x: 108
                     width: Math.max(0, statusStage.width - x - 8)
                     anchors.verticalCenter: parent.verticalCenter
@@ -142,59 +108,13 @@ Flickable {
                     }
                     Label {
                         id: homeStatus
+                        property real kitsuneDip: 0; transform: Translate { y: homeStatus.kitsuneDip }
                         objectName: "homeStatus"; color: theme.ink; font.pixelSize: theme.fontTitle
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, Math.max(0, statusContent.width - 20))
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                         text: root.homeViewModel ? root.homeViewModel.headline : "Idle"
                     }
-                }
-
-                SequentialAnimation {
-                    id: roam
-                    objectName: "homeKitsuneRoam"
-                    running: statusStage.roaming
-                    loops: Animation.Infinite
-                    PropertyAction { target: statusStage; property: "gait"; value: "walk" }
-                    NumberAnimation {
-                        target: homeFox; property: "x"
-                        from: 0; to: statusStage.foxMax * 0.34
-                        duration: 2400; easing.type: Easing.InOutSine
-                    }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
-                    PauseAnimation { duration: 600 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "trot" }
-                    NumberAnimation {
-                        target: homeFox; property: "x"
-                        to: statusStage.foxMax * 0.68
-                        duration: 2000; easing.type: Easing.InOutSine
-                    }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
-                    PauseAnimation { duration: 600 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "run" }
-                    NumberAnimation {
-                        target: homeFox; property: "x"
-                        to: statusStage.foxMax
-                        duration: 1400; easing.type: Easing.InOutSine
-                    }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sit" }
-                    PauseAnimation { duration: 900 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "walk" }
-                    NumberAnimation {
-                        target: homeFox; property: "x"
-                        from: statusStage.foxMax; to: statusStage.foxMax * 0.4
-                        duration: 2600; easing.type: Easing.InOutSine
-                    }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sniff" }
-                    PauseAnimation { duration: 500 }
-                    PropertyAction { target: statusStage; property: "gait"; value: "trot" }
-                    NumberAnimation {
-                        target: homeFox; property: "x"
-                        to: 0
-                        duration: 2600; easing.type: Easing.InOutSine
-                    }
-                    PropertyAction { target: statusStage; property: "gait"; value: "sit" }
-                    PauseAnimation { duration: 1200 }
                 }
             }
             GkButton {
@@ -256,7 +176,7 @@ Flickable {
                 roleName: t["home.builder"]
                 card: root.homeViewModel?.builderCard ?? ({})
                 repositories: root.repositories
-                motionEnabled: root.motionEnabled
+                motionEnabled: root.motionEnabled; lit: root.litCard === this
                 onPrimaryClicked: builderDialog.open()
                 onSecondaryClicked: root.problemWanted(card.problem)
                 onQueueClicked: root.queueRequested()
@@ -268,7 +188,7 @@ Flickable {
                 roleName: t["home.reviewer"]
                 card: root.homeViewModel?.reviewerCard ?? ({})
                 repositories: root.repositories
-                motionEnabled: root.motionEnabled
+                motionEnabled: root.motionEnabled; lit: root.litCard === this || root.needsOwner
                 onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
                     : root.homeViewModel.openReviewsFor(card.repository, card.number)
                 onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
@@ -279,7 +199,9 @@ Flickable {
         RowLayout {
             spacing: 14
             ActivityPanel {
+                id: activityPanel
                 objectName: "homeActivityPanel"
+                motionEnabled: root.motionEnabled; lit: root.litCard === this
                 homeViewModel: root.homeViewModel
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 3
@@ -289,12 +211,43 @@ Flickable {
                 onQueueRequested: root.queueRequested()
             }
             QuotaPanel {
+                id: quotaPanel
                 objectName: "quotaPanel"
                 homeViewModel: root.homeViewModel
-                motionEnabled: root.motionEnabled
+                motionEnabled: root.motionEnabled; lit: root.litCard === this
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.preferredWidth: 2
             }
         }
+    }
+
+    KitsuneLayer {
+        id: kitsune
+        objectName: "kitsuneLayer"
+        x: page.x
+        y: page.y
+        width: page.width
+        height: clip ? footerTop : page.height
+        z: 5
+        builderCard: builder
+        reviewerCard: reviewer
+        activityPanel: activityPanel
+        headlineText: homeStatus
+        usageCard: quotaPanel
+        obstacleRoot: page
+        // She can't hide where the page scrolls, nor in Qt's software drawing, which doesn't clip shapes.
+        footerItem: root.interactive || GraphicsInfo.api === GraphicsInfo.Software ? null : root.footerItem
+        active: root.active
+        motionEnabled: root.motionEnabled
+        needsOwner: root.needsOwner
+        merges: root.homeViewModel?.merges ?? 0
+        kitsunes: root.homeViewModel?.kitsunes ?? []
+        repository: root.homeViewModel?.kitsuneRepository ?? ""
+        repositoryTails: root.homeViewModel?.kitsuneTails ?? ({})
+    }
+    KitsunePack {
+        objectName: "kitsunePack"
+        x: page.x; y: page.y; z: 5; width: page.width; height: page.height
+        host: kitsune
     }
 }

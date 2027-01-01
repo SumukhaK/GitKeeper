@@ -668,6 +668,24 @@ def test_opening_the_store_deletes_problems_resolved_over_30_days_ago(tmp_path) 
         assert {p.id for p in store.problems(open_only=False)} == {recent, still_open}
 
 
+@pytest.mark.parametrize("ending", ["builder_pr", "builder_stopped"])
+@pytest.mark.parametrize("failure", ["builder_failed", "builder_no_commit"])
+def test_a_later_build_end_clears_an_older_failure(tmp_path, failure, ending) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.record_event(REPO, 308, "builder_start", "bugfix/x")
+        store.record_event(REPO, 308, failure, "timeout")
+        store.record_event(REPO, 308, ending, "https://github.com/SumukhaK/GitKeeper/pull/1")
+        assert store.last_build_failure() is None
+
+
+def test_a_failure_without_a_later_build_end_is_still_reported(tmp_path) -> None:
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.record_event(REPO, 308, "builder_start", "bugfix/x")
+        store.record_event(REPO, 308, "builder_failed", "timeout")
+        store.record_event(REPO, 308, "phase", "ci_pending")
+        assert store.last_build_failure() == (REPO, 308, "timeout")
+
+
 _V4_SCHEMA = f"""{_V1_SCHEMA}
 ALTER TABLE pull_requests ADD COLUMN title TEXT NOT NULL DEFAULT '';
 CREATE TABLE model_rest (model TEXT PRIMARY KEY, until TEXT NOT NULL);
@@ -717,3 +735,14 @@ def test_an_older_database_gains_problems_and_keeps_every_row(tmp_path, version:
         for table, row in rows.items():
             kept = row + ("",) if table == "run_usage" else row
             assert db.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchone() == kept
+
+
+def test_a_merge_counts_once_per_pull_request_and_survives_a_restart(tmp_path):
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        assert store.merge_count() == 0
+        for key in ((REPO, 56), (REPO, 56), (REPO, 57), ("another/repository", 56)):
+            store.record_merge(*key)
+        assert store.merge_count() == 3
+    with closing(RelayStore(tmp_path / "relay.db")) as store:
+        store.record_merge(REPO, 56)
+        assert store.merge_count() == 3

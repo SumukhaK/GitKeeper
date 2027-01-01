@@ -11,6 +11,7 @@ from gitkeeper.relay import ladder
 from gitkeeper.relay.prompts import asked_points
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import Problem, RelayStore
+from gitkeeper.ui.viewmodels.kitsune import HOUSEHOLD
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class HomeSnapshot:
     worker: tuple[str, ...] = ()
     no_models: bool = False
     no_build_models: bool = False
+    builds_off: tuple[str, str] | None = None  # the engine that builds need, and why it can't run
     resting: dict[str, datetime] = field(default_factory=dict)
     failure: tuple[str, int, str] | None = None
     failure_problem: Problem | None = None
@@ -30,6 +32,10 @@ class HomeSnapshot:
     # The newest open problem of each blocked pull request that has one.
     blocked_problems: dict[tuple[str, int], int] = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
+    merges: int = 0  # how many merges GitKeeper has ever seen
+    steps: dict[str, int] = field(default_factory=dict)  # the finished steps of each repository
+    queued: tuple[str, ...] = ()  # the repositories with an issue in the queue
+    household: str = ""  # the saved Kitsunes
     notify_windows: bool = False
     notify_limits: bool = False
 
@@ -61,6 +67,7 @@ def read_snapshot(
         no_review, no_build = (
             bool(m) and ladder.all_unavailable(m, store) for m in (review, worker)
         )
+        builds_off = ladder.builds_off(worker, store)
         by_pr = {(pr.repository, pr.number): pr for pr in active}
         return HomeSnapshot(
             active=active,
@@ -77,8 +84,9 @@ def read_snapshot(
             focus=store.focus_pr(),
             review=review,
             worker=worker,
-            no_models=no_review or no_build,
+            no_models=no_review or (no_build and not builds_off),
             no_build_models=no_build,
+            builds_off=builds_off,
             resting=store.resting_models(now),
             failure=failure,
             failure_problem=_build_problem(store, failure),
@@ -90,6 +98,10 @@ def read_snapshot(
                 for problem in store.problems(repository=repository, number=number)[:1]
             },
             usage={row.model: row for row in store.usage_since(since)},
+            merges=store.merge_count(),
+            steps=store.finished_steps(),
+            queued=tuple(dict.fromkeys(key[0] for key in store.load_queue().sequence)),
+            household=store.get_setting(HOUSEHOLD, ""),
             notify_windows=store.get_setting("notify.windows", "true") == "true",
             notify_limits=store.get_setting("notify.limits", "false") == "true",
         )

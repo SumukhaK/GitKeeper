@@ -62,6 +62,15 @@ def make(
     relay.get_pr_details.return_value = relay.pr
     relay.get_pr_comments.return_value = ()
     relay.last_reviewed.return_value = ""
+    if required:
+        relay.get_check_state.return_value = CheckState(
+            head,
+            tuple(required),
+            tuple(
+                CheckResult(name, str(index), head, CheckConclusion.success)
+                for index, name in enumerate(required, 1)
+            ),
+        )
     templates = {REPO: {"changes": "x", "review": "<REVIEW PACKET>"}}
     checks = {REPO: required}
     actions = RelayActions(relay, relay, templates, checks, review_status=review_status)
@@ -175,6 +184,7 @@ def test_approval_posts_success_on_the_reviewed_sha_with_the_comment_link():
     actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
     assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
     assert relay.record.reviewed_sha == HEAD
+    relay.finish_step.assert_called_once_with(REPO)
 
 
 def test_changes_requested_posts_failure_with_the_reason():
@@ -183,6 +193,7 @@ def test_changes_requested_posts_failure_with_the_reason():
         REPO, 56, "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
     )
     assert posted(relay) == [(HEAD, "failure", "Changes requested: Add the test.", COMMENT_URL)]
+    relay.finish_step.assert_called_once_with(REPO)
 
 
 def test_a_manual_verdict_is_posted_with_an_owner_byline():
@@ -291,8 +302,8 @@ def test_verdict_for_the_reviewed_head_is_recorded():
     assert relay.record.reviewed_sha == HEAD
 
 
-def ready_to_merge():
-    relay, actions = make(Phase.ready_to_merge)
+def ready_to_merge(*, required=("unit-tests",)):
+    relay, actions = make(Phase.ready_to_merge, required=required)
     relay.record = replace(relay.record, reviewed_sha=HEAD)
     relay.get.return_value = relay.record
     return relay, actions
@@ -303,8 +314,42 @@ def test_a_merge_takes_the_pull_request_off_the_list_at_once():
 
     assert actions.merge(REPO, 56) == "Merged #56 into develop (ddddddd)"
 
+    relay.get_check_state.assert_called_once_with(REPO, 56, HEAD, ("unit-tests",))
     relay.merge_pull_request.assert_called_once_with(REPO, 56, expected_head_sha=HEAD)
+    relay.record_merge.assert_called_once_with(REPO, 56)
     assert relay.record.phase is Phase.done
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        (CheckResult("unit-tests", "1", HEAD, CheckConclusion.success),),
+        (
+            CheckResult("unit-tests", "1", HEAD, CheckConclusion.success),
+            CheckResult("lint", "2", HEAD, CheckConclusion.failure),
+        ),
+    ],
+)
+def test_merge_refuses_while_a_required_check_is_missing_or_failed(results):
+    relay, actions = ready_to_merge(required=("unit-tests", "lint"))
+    relay.get_check_state.return_value = CheckState(HEAD, ("unit-tests", "lint"), results)
+
+    with pytest.raises(ValueError):
+        actions.merge(REPO, 56)
+
+    relay.merge_pull_request.assert_not_called()
+    assert relay.record.phase is Phase.ready_to_merge
+
+
+def test_merge_refuses_when_github_cannot_be_reached():
+    relay, actions = ready_to_merge()
+    relay.get_check_state.side_effect = GitHubUnavailable()
+
+    with pytest.raises(GitHubUnavailable):
+        actions.merge(REPO, 56)
+
+    relay.merge_pull_request.assert_not_called()
+    assert relay.record.phase is Phase.ready_to_merge
 
 
 def test_a_refused_merge_leaves_the_pull_request_ready():
@@ -316,6 +361,7 @@ def test_a_refused_merge_leaves_the_pull_request_ready():
 
     assert relay.record.phase is Phase.ready_to_merge
     relay.put.assert_not_called()
+    relay.record_merge.assert_not_called()
 
 
 def pr_payload(*, body="Closes #548", base_ref="develop", is_merged=True):
@@ -547,6 +593,7 @@ def test_a_refused_verdict_does_not_count_as_a_review(reviewed):
     with pytest.raises(VerdictError):
         reviewed.actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
     assert reviewed.actions.store.last_reviewed(REPO, 56) == HEAD
+    assert reviewed.actions.store.finished_steps() == {REPO: 1}  # the review before it
 
 
 def test_a_forged_review_comment_does_not_narrow_the_first_review(tmp_path):

@@ -12,6 +12,7 @@ from gitkeeper.relay.opencode import OpenCodeEngine, RunResult
 from gitkeeper.relay.store import RelayStore
 
 PICK_MODELS = "waiting: pick models in Settings"
+BUILDS_OFF = "waiting: builds are off"
 
 _RESET_WINDOW = re.compile(
     r"resets?\s+in\s+((?:\d+\s*(?:days?|d|hours?|h|minutes?|m|seconds?|s)\b\s*)+)",
@@ -259,6 +260,27 @@ def all_unavailable(models: Sequence[str], store: RelayStore) -> bool:
     """True only when a saved catalog shows that no entry of the ladder can run."""
     catalog = saved_catalog(store)
     return catalog is not None and len(unavailable(models, catalog)) == len(models)
+
+
+def save_engines_off(store: RelayStore, reasons: Mapping[str, str]) -> None:
+    """Keep why an engine can't run ("missing" or "signedOut"), for the relay thread and Home."""
+    store.set_setting("engines_off", json.dumps(dict(reasons)))
+
+
+def builds_off(models: Sequence[str], store: RelayStore) -> tuple[str, str] | None:
+    """The first build model's engine and why it can't run, when no build model can."""
+    reasons = json.loads(store.get_setting("engines_off", "{}"))
+    names = [split(model)[0] for model in models]
+    if not names or any(name not in reasons for name in names):
+        return None
+    return label(models[0]), reasons[names[0]]
+
+
+def no_builds(models: Sequence[str], store: RelayStore) -> str:
+    """The status line when no build model can run at all; empty when one can."""
+    if builds_off(models, store):
+        return BUILDS_OFF
+    return PICK_MODELS if all_unavailable(models, store) else ""
 
 
 def reset_ladders(store: RelayStore) -> None:

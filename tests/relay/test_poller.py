@@ -8,7 +8,8 @@ import pytest
 
 from gitkeeper.queue.checks import CheckConclusion as Conclusion
 from gitkeeper.queue.checks import CheckResult, CheckState, PullRequestSnapshot
-from gitkeeper.queue.errors import GitHubResponseError, GitHubUnavailable
+from gitkeeper.queue.errors import GitHubResponseError, GitHubUnavailable, RepositoryNotFound
+from gitkeeper.relay.explain import classify, explain
 from gitkeeper.relay.poller import (
     PollResult,
     RelayPoller,
@@ -18,9 +19,11 @@ from gitkeeper.relay.poller import (
 )
 from gitkeeper.relay.state import Phase, PrRecord, owner_reset
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.ui.i18n import Translator
 
 REPO = "SumukhaK/Setu-mobile"
 OTHER_REPO = "SumukhaK/Setu-web"
+MISSING_REPO = "SumukhaK/no-such-repo"
 OWNER = "SumukhaK"
 SHA = "a" * 40
 NEW_SHA = "b" * 40
@@ -459,6 +462,7 @@ def checks(*conclusions, required=("ci/test",), head_sha=SHA):
 class FakeGitHub:
     def __init__(self):
         self.pulls = {REPO: []}
+        self.missing = set()
         self.check_states = {(REPO, SHA): checks(Conclusion.success)}
         self.details = {}
         self.check_calls = []
@@ -476,6 +480,8 @@ class FakeGitHub:
         return self.logs.get(job_id, "")
 
     def list_open_pull_requests(self, repository):
+        if repository in self.missing:
+            raise RepositoryNotFound(repository)
         return self.pulls.get(repository, [])
 
     def get_check_state(self, repository, number, head_sha, required_check_ids):
@@ -507,6 +513,7 @@ class FakeStore:
         self.records = {(item.repository, item.number): item for item in records}
         self.puts = []
         self.prompt_writes = []
+        self.merges = []
 
     def get(self, repository, number):
         return self.records.get((repository, number))
@@ -515,6 +522,9 @@ class FakeStore:
         self.records[(item.repository, item.number)] = item
         self.puts.append(item)
         self.prompt_writes.append(worker_prompt)
+
+    def record_merge(self, repository, number):
+        self.merges.append((repository, number))
 
     def list_active(self):
         return [item for item in self.records.values() if item.phase is not Phase.done]
@@ -664,7 +674,7 @@ def test_missing_pr_is_reread_and_marked_done(closed, merged):
     assert store.get(REPO, 42).phase is Phase.done
     assert result.changed[0].phase is Phase.done
     assert result.active is False
-    assert result.merged == merged
+    assert tuple(store.merges) == result.merged == merged
     assert instance.poll_once().merged == ()
 
 
@@ -712,6 +722,90 @@ def test_api_failure_preserves_state_and_backs_off_to_five_minutes():
     github.pulls[OTHER_REPO] = []
     github.check_states[(OTHER_REPO, SHA)] = checks(Conclusion.success)
     assert instance.poll_once().delay == 15
+
+
+def test_a_missing_repository_is_a_named_problem_that_says_where_to_fix_it(tmp_path):
+    github = FakeGitHub()
+    github.missing.add(MISSING_REPO)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        instance = poller(github, store, repos=(MISSING_REPO, REPO))[0]
+
+        result = instance.poll_once()
+
+        assert result.error is None
+        assert result.missing == (MISSING_REPO,)
+        [problem] = store.problems()
+        assert (problem.code, problem.repository) == ("github.repository_missing", MISSING_REPO)
+        assert MISSING_REPO in problem.summary
+        assert f"GitHub returned 404 for {MISSING_REPO}" in problem.detail
+        step = Translator().text(explain(problem.code).step_key)
+        assert "Settings" in step
+        assert "remove" in step
+
+
+def test_other_repositories_keep_going_when_one_is_missing(tmp_path):
+    github = FakeGitHub()
+    github.missing.add(MISSING_REPO)
+    github.pulls[REPO] = [snapshot()]
+    github.pulls[OTHER_REPO] = [snapshot(repository=OTHER_REPO, head_repository=OTHER_REPO)]
+    github.check_states[(OTHER_REPO, SHA)] = checks(Conclusion.success)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        store.put(PrRecord(MISSING_REPO, 7, SHA, Phase.ci_pending, 0, 0, None, None))
+        instance = poller(github, store, repos=(MISSING_REPO, REPO, OTHER_REPO))[0]
+
+        result = instance.poll_once()
+
+        assert {(item.repository, item.number) for item in result.changed} == {
+            (REPO, 42),
+            (OTHER_REPO, 42),
+        }
+        assert store.get(REPO, 42).phase is Phase.review_needed
+        assert store.get(OTHER_REPO, 42).phase is Phase.review_needed
+        assert store.get(MISSING_REPO, 7).phase is Phase.ci_pending
+        assert github.detail_calls == []
+
+
+def test_a_missing_repository_problem_closes_when_github_finds_it_again(tmp_path):
+    github = FakeGitHub()
+    github.missing.add(MISSING_REPO)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        instance = poller(github, store, repos=(MISSING_REPO, REPO))[0]
+        assert instance.poll_once().missing == (MISSING_REPO,)
+        assert store.open_problem_count() == 1
+
+        github.missing.clear()
+        result = instance.poll_once()
+
+        assert result.missing == ()
+        assert store.open_problem_count() == 0
+
+
+def test_a_missing_repository_problem_closes_when_the_repository_is_removed_from_config(tmp_path):
+    github = FakeGitHub()
+    github.missing.add(MISSING_REPO)
+    with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
+        instance = poller(github, store, repos=(MISSING_REPO, REPO))[0]
+        assert instance.poll_once().missing == (MISSING_REPO,)
+        assert store.open_problem_count() == 1
+
+        shorter = poller(github, store, repos=(REPO,))[0]
+        result = shorter.poll_once()
+
+        assert result.missing == ()
+        assert store.open_problem_count() == 0
+
+
+def test_a_real_connection_failure_still_reports_github_cannot_be_reached():
+    github = FakeGitHub()
+    github.missing.add(MISSING_REPO)
+    github.pulls[REPO] = [snapshot()]
+    github.check_states[(REPO, SHA)] = GitHubUnavailable()
+    instance = poller(github, repos=(MISSING_REPO, REPO))[0]
+
+    result = instance.poll_once()
+
+    assert isinstance(result.error, GitHubUnavailable)
+    assert classify(result.error) == "github.unavailable"
 
 
 def test_open_prs_by_other_authors_are_reported():

@@ -242,6 +242,22 @@ def test_save_shows_the_not_in_plan_error_and_saves_nothing():
     assert "autopilot_ladders" not in store.settings
 
 
+def test_a_sarvam_code_reviewer_is_saved_without_opencode():
+    store = FakeStore()
+    view_model = SettingsViewModel(store, make_config())
+    view_model._engine_statuses = {"opencode": EngineStatus(False, "", "")}
+    while view_model.reviewModels:
+        view_model.removeModel("review", 0)
+    view_model._review.append("sarvam-code:glm-5.3")
+    view_model.save()
+    assert view_model.validationError == ""
+    assert json.loads(store.settings["autopilot_ladders"])["review"] == ["sarvam-code:glm-5.3"]
+
+    view_model._worker.append("opencode-go/new")
+    view_model.save()
+    assert "opencode-go/new, which is not in your model list" in view_model.validationError
+
+
 def test_save_fails_closed_until_the_catalog_loads():
     store = FakeStore()
     view_model = SettingsViewModel(store, make_config())
@@ -369,14 +385,16 @@ def test_catalog_loader_reports_a_missing_opencode_binary():
 
     def run(argv, **kwargs):
         calls.append(list(argv))
-        raise FileNotFoundError("opencode" if len(calls) == 1 else "opencode reload")
+        if len(calls) == 1:  # the words that Windows uses
+            raise FileNotFoundError(2, "The system cannot find the file specified")
+        raise OSError("opencode reload")
 
     view_model = SettingsViewModel(FakeStore(), make_config(), run=run)
 
     view_model.refreshCatalog()
     wait_catalog(view_model)
 
-    assert view_model.catalogError == "opencode"
+    assert view_model.catalogError == "OpenCode is not installed."
     assert view_model.catalogModels == []
 
     view_model.refreshCatalog()
@@ -574,7 +592,10 @@ def test_repositories_edit_the_config_and_focus_prs(tmp_path):
         ("SumukhaK/Setu-mobile", "build, test"),
         ("other/repo", "build, test"),
     ]
-    assert "Restart GitKeeper" in view_model.repositoryNotice
+    said = "Saved other/repo. Focused PR #9. Restart GitKeeper to apply."
+    assert view_model.repositoryNotice == said
+    view_model.addRepository("other/repo", "")
+    assert view_model.repositoryNotice == "Saved other/repo. Restart GitKeeper to apply."
     view_model.removeRepository("SumukhaK/Setu-mobile")
     assert load_config(path).repositories == ("other/repo",)
 

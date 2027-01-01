@@ -12,12 +12,15 @@ from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import (
+    Q_ARG,
     QCoreApplication,
     QEvent,
     QMetaObject,
     QObject,
     QPoint,
     QPointF,
+    QRectF,
+    QSizeF,
     Qt,
     QUrl,
     qInstallMessageHandler,
@@ -28,7 +31,8 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from gitkeeper.queue.errors import MergeRefused
+from gitkeeper.queue.checks import CheckConclusion
+from gitkeeper.queue.errors import GitHubUnavailable, MergeRefused
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.config import EXAMPLE, load_config
 from gitkeeper.relay.state import Phase, PrRecord
@@ -42,7 +46,7 @@ from gitkeeper.ui.viewmodels.settings import SettingsViewModel, SetupViewModel
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
 from tests.ui.test_home_viewmodel import UsageStore
 from tests.ui.test_home_viewmodel import record as home_record
-from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO
+from tests.ui.test_reviews_viewmodel import APPROVE, CHANGES, HEAD, REPO, Check, Checks
 from tests.ui.test_reviews_viewmodel import make as make_reviews
 from tests.ui.test_settings_viewmodel import (
     GO_DEEP,
@@ -156,6 +160,7 @@ def load_main_window(
     assert not any("TypeError" in message for message in warnings), warnings
     window = engine.rootObjects()[0]
     window._home_view_model = home_view_model
+    window._reviews_view_model = reviews_view_model
     window.show()
     application.processEvents()
     return (
@@ -167,129 +172,211 @@ def load_main_window(
     )
 
 
-def test_kitsune_roams_the_status_row_and_reduced_motion_stops_it():
-    application, engine, window, settings, *_ = load_main_window()
-    window._home_view_model._store = HomeFakeStore([home_record(56)])
-    window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
-    application.processEvents()
-    stage = find_control(window, "homeStatusStage")
+@pytest.fixture
+def open_home():
+    engines = []
+
+    def open_window(width=1200, long_headline=False):
+        application, engine, window, settings, _ = load_main_window(home_store=HomeFakeStore())
+        engines.append(engine)
+        window.findChild(QObject, "foxPetButton").click()
+        window.resize(width, 760)
+        if long_headline:
+            home = window._home_view_model
+            home._state = "error"
+            home._stage = "A long headline about a pull request that needs your attention" * 20
+            home.tick()
+        application.processEvents()
+        QTest.qWait(20)
+        return application, window, settings
+
+    yield open_window
+    for engine in engines:
+        engine.deleteLater()
+    QApplication.processEvents()
+
+
+def layer_in(window):
+    layer = find_control(window, "kitsuneLayer")
+    assert layer is not None
+    return layer
+
+
+def obstacles_in(window):
+    page = find_control(window, "homePage")
+    for item in visual_children(page):
+        name = item.objectName()
+        if not item.isVisible() or item.property("opacity") == 0:
+            continue
+        if item.property("text") or name.endswith(("Dot", "Ring")) or item.inherits("QQuickButton"):
+            point = item.mapToItem(page, QPointF(0, 0))
+            width = item.width()
+            if (
+                item.property("text")
+                and not item.inherits("QQuickButton")
+                and item.property("contentWidth") is not None
+            ):
+                width = min(width, item.property("contentWidth"))
+            yield name, QRectF(point, QSizeF(width, item.height()))
+
+
+def assert_clear(window):
+    page = find_control(window, "homePage")
+    layer = layer_in(window)
+    body = layer.mapRectToItem(page, layer.property("bodyBox"))
+    tail = layer.mapRectToItem(page, layer.property("tailBox"))
+    assert body.isValid()
+    for name, obstacle in obstacles_in(window):
+        assert not body.intersects(obstacle), f"body overlaps {name}"
+        if tail.isValid():
+            assert not tail.intersects(obstacle), f"tail overlaps {name}"
+
+
+def assert_on_card(window, card_name):
+    page = find_control(window, "homePage")
+    layer = layer_in(window)
+    card = find_control(window, card_name)
+    body = layer.mapRectToItem(page, layer.property("bodyBox"))
+    edge = card.mapRectToItem(page, card.boundingRect())
+    assert body.bottom() == pytest.approx(edge.top(), abs=1)
+
+
+def force_activity(window, activity, card_name="builderCard"):
+    layer = layer_in(window)
+    layer.setProperty("clockEnabled", False)
+    layer.setProperty("card", find_control(window, card_name))
+    layer.setProperty("activity", "perch" if activity == "stroll" else "stroll")
+    method = "startStroll" if activity == "stroll" else "startPerch"
+    arguments = [Q_ARG("QVariant", None)]
+    if activity == "perch":
+        arguments.append(Q_ARG("QVariant", False))
+    assert QMetaObject.invokeMethod(layer, method, *arguments)
+    QApplication.processEvents()
+    return layer
+
+
+def advance(layer, milliseconds):
+    for elapsed in range(0, milliseconds, 50):
+        layer.setProperty("now", layer.property("now") + min(50, milliseconds - elapsed))
+    QApplication.processEvents()
+
+
+def test_home_uses_the_layer_on_both_cards_and_keeps_the_headline_layout(open_home):
+    _, window, _ = open_home()
+    layer = layer_in(window)
     fox = find_control(window, "homeKitsune")
-    plate = find_control(window, "homeStatusPlate")
-    status = find_control(window, "homeStatusContent")
-    prey = find_control(window, "homeKitsunePrey")
-
-    assert stage.property("roaming") is True
-    assert fox.property("z") < plate.property("z") < status.property("z")
-
-    QTest.qWait(800)
-    assert 0 < fox.property("x") <= stage.property("foxMax")
-
-    # The walk is 7 s; the 900 ms pause at the far end keeps the fox at foxMax.
-    QTest.qWait(6500)
-    fox_max = stage.property("foxMax")
-    assert abs(fox.property("x") - fox_max) <= 1
-
-    # Shrinking the row clamps the fox inside the new bounds.
-    window.setWidth(700)
-    application.processEvents()
-    assert fox.property("x") <= stage.property("foxMax")
-
-    settings.set_motion_preference("reduced")
-    application.processEvents()
-    assert stage.property("roaming") is False
-    assert fox.property("x") == 0
-    assert prey.property("opacity") == 0
-    engine.deleteLater()
-
-
-@pytest.mark.parametrize("fraction", [0, 0.15, 0.35, 0.7, 1.0])
-def test_the_headline_plate_covers_kitsune_from_ears_to_feet(fraction):
-    application, engine, window, *_ = load_main_window()
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
     stage = find_control(window, "homeStatusStage")
-    fox = find_control(window, "homeKitsune")
-    plate = find_control(window, "homeStatusPlate")
-    assert stage.property("roaming") is False
-    fox.setProperty("x", stage.property("foxMax") * fraction)
-    application.processEvents()
-    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
-    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
-
-    assert fox.property("z") < plate.property("z")
-    assert plate.property("color").name() == window.property("color").name()
-    assert plate.property("radius") == 0
-    assert plate_box.top() <= fox_box.top()
-    assert plate_box.bottom() >= fox_box.bottom()
-    engine.deleteLater()
-
-
-def test_the_headline_and_state_mark_keep_their_place_in_front_of_kitsune():
-    application, engine, window, *_ = load_main_window()
-    window.findChild(QObject, "foxPetButton").click()
-    application.processEvents()
-    stage = find_control(window, "homeStatusStage")
-    fox = find_control(window, "homeKitsune")
     plate = find_control(window, "homeStatusPlate")
     content = find_control(window, "homeStatusContent")
     mark = find_control(window, "homeStatusDot").parentItem()
     headline = find_control(window, "homeStatus")
 
-    assert fox.property("z") < plate.property("z") < content.property("z")
+    assert layer.property("builderCard").objectName() == "builderCard"
+    assert layer.property("reviewerCard").objectName() == "reviewerCard"
+    assert fox.parentItem().objectName() == "kitsuneLayer"
+    assert find_control(window, "homeKitsuneRoam") is None
+    assert all(stage.property(name) is None for name in ("roaming", "foxMin", "foxMax"))
     assert (plate.x(), content.x(), content.x() - plate.x()) == (100, 108, 8)
     assert plate.width() == min(stage.width() - plate.x(), headline.width() + 36)
     assert abs(content.y() + content.height() / 2 - stage.height() / 2) <= 1
     assert (mark.width(), mark.height()) == (12, 12)
     font = headline.property("font")
     assert (font.pixelSize(), font.weight()) == (20, 600)
-    engine.deleteLater()
 
 
-def test_the_walk_keeps_its_script_and_kitsune_stays_whole_when_motion_stops():
-    application, engine, window, settings, *_ = load_main_window()
-    window.findChild(QObject, "foxPetButton").click()
-    roam = window.findChild(QObject, "homeKitsuneRoam")
-    script = [
-        (child.property("duration"), child.property("value"))
-        for child in roam.findChildren(QObject)
-    ]
-    assert [duration for duration, _ in script if duration] == [
-        2400,
-        600,
-        2000,
-        600,
-        1400,
-        900,
-        2600,
-        500,
-        2600,
-        1200,
-    ]
-    assert [value for _, value in script if value] == [
-        "walk",
-        "sniff",
-        "trot",
-        "sniff",
-        "run",
-        "sit",
-        "walk",
-        "sniff",
-        "trot",
-        "sit",
-    ]
+@pytest.mark.parametrize("width", [720, 1200, 1600])
+@pytest.mark.parametrize("long_headline", [False, True])
+def test_strolls_and_perches_clear_of_home_text_at_every_width(open_home, width, long_headline):
+    _, window, _ = open_home(width, long_headline)
+    builder = find_control(window, "builderCard")
+    reviewer = find_control(window, "reviewerCard")
+    if width == 720:
+        assert builder.y() + builder.height() <= reviewer.y()
 
+    for card_name in ("builderCard", "reviewerCard"):
+        layer = force_activity(window, "stroll", card_name)
+        if layer.property("activity") == "stroll":
+            assert find_control(window, "homeKitsune").property("pose") == "walk"
+            assert_on_card(window, layer.property("card").objectName())
+        for _ in range(10):
+            advance(layer, 50)
+            assert_clear(window)
+
+        layer = force_activity(window, "perch", card_name)
+        if layer.property("activity") == "perch":
+            assert find_control(window, "homeKitsune").property("pose") == "perch"
+            assert_on_card(window, layer.property("card").objectName())
+        assert_clear(window)
+
+
+def test_each_card_has_a_tail_clear_perch_with_a_short_headline(open_home):
+    _, window, _ = open_home()
+    home = window._home_view_model
+    home._state = "paused"
+    home.tick()
+    QTest.qWait(20)
+
+    for card_name in ("builderCard", "reviewerCard"):
+        layer = force_activity(window, "perch", card_name)
+        assert layer.property("activity") in ("perch", "yawn")
+        assert layer.property("card").objectName() == card_name
+        assert_on_card(window, card_name)
+        assert_clear(window)
+
+
+@pytest.mark.parametrize("width", [720, 1200])
+def test_motion_off_sits_still_in_a_free_place(open_home, width):
+    _, window, settings = open_home(width, long_headline=True)
+    home = window._home_view_model
+    for attribute in ("_builder_card", "_reviewer_card"):
+        card = getattr(home, attribute)
+        card["headline"] = "A long card headline that leaves no free edge" * 20
+        card["line"] = "A long card line that leaves no free edge for the hanging tail" * 20
+    home.changed.emit()
+    QTest.qWait(20)
     settings.set_motion_preference("reduced")
-    application.processEvents()
-    stage = find_control(window, "homeStatusStage")
+    QApplication.processEvents()
+    layer = layer_in(window)
     fox = find_control(window, "homeKitsune")
-    plate = find_control(window, "homeStatusPlate")
-    fox_box = fox.mapRectToItem(stage, fox.boundingRect())
-    plate_box = plate.mapRectToItem(stage, plate.boundingRect())
-    assert stage.property("roaming") is False
-    assert (fox.x(), fox.y(), fox.width(), fox.height()) == (0, 0, 84, 84)
-    assert fox.isVisible() and fox_box.right() <= plate_box.left()
-    engine.deleteLater()
+
+    assert layer.property("activity") == "rest"
+    assert layer.property("card") is None
+    assert layer.property("canAnimate") is False
+    assert fox.property("pose") == "sit"
+    assert fox.property("animating") is False
+    assert fox.findChild(QObject, "kitsuneBlink").property("running") is False
+    assert fox.findChild(QObject, "kitsuneEarFlick").property("running") is False
+    assert_clear(window)
+    page = find_control(window, "homePage")
+    rest_box = layer.mapRectToItem(page, layer.property("bodyBox"))
+    assert rest_box.left() >= 0, rest_box
+    assert rest_box.right() <= page.width(), rest_box
+    position = layer.property("foxX"), layer.property("foxY")
+    advance(layer, 500)
+    assert position == (layer.property("foxX"), layer.property("foxY"))
+
+
+def test_kitsune_is_decoration_and_clicks_reach_the_home_action(open_home):
+    _, window, _ = open_home()
+    layer = layer_in(window)
+    fox = find_control(window, "homeKitsune")
+    button = find_control(window, "homeAction")
+    assert QAccessible.queryAccessibleInterface(layer).childCount() == 0
+    assert not any(
+        item.metaObject().className() == "QQuickMouseArea" for item in layer.findChildren(QObject)
+    )
+    assert layer.property("activeFocusOnTab") is False
+    assert fox.property("activeFocusOnTab") is False
+
+    point = button.mapToItem(layer, QPointF(0, 0))
+    layer.setProperty("foxX", point.x())
+    layer.setProperty("foxY", point.y())
+    QApplication.processEvents()
+    clicked = []
+    button.clicked.connect(lambda: clicked.append(True))
+    center = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+    QTest.mouseClick(window, Qt.LeftButton, pos=center)
+    assert clicked == [True]
 
 
 @pytest.mark.parametrize(
@@ -373,34 +460,6 @@ def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request()
     assert (dot.isVisible(), ring.isVisible(), spin.property("running")) == (False, True, True)
     settings.set_motion_preference("reduced")
     assert (ring.isVisible(), spin.property("running")) == (True, False)
-    engine.deleteLater()
-
-
-def test_kitsune_steps_sniffs_and_runs():
-    application, engine, window, *_ = load_main_window()
-    window._home_view_model._store = HomeFakeStore([home_record(56)])
-    window.findChild(QObject, "foxPetButton").click()
-    window._home_view_model.autopilotStatus("#56: reviewing with step-5")
-    application.processEvents()
-    stage = find_control(window, "homeStatusStage")
-    leg = find_control(window, "homeKitsuneLeg0")
-
-    QTest.qWait(600)
-    assert stage.property("gait") == "walk"
-    before = leg.property("y")
-    QTest.qWait(200)
-    assert leg.property("y") != before
-
-    deadline = time.time() + 4
-    while time.time() < deadline and stage.property("gait") != "sniff":
-        QTest.qWait(100)
-    assert stage.property("gait") == "sniff"
-    assert find_control(window, "homeKitsuneHead").property("rotation") > 0
-
-    deadline = time.time() + 5
-    while time.time() < deadline and stage.property("gait") != "run":
-        QTest.qWait(100)
-    assert stage.property("gait") == "run"
     engine.deleteLater()
 
 
@@ -1073,7 +1132,7 @@ def test_home_hides_the_go_card_for_other_providers_and_toggles_the_period():
 def test_the_usage_panel_has_one_line_per_meter_and_model():
     application, engine, window, *_ = open_home_quota(home_store=UsageStore())
     panel = find_control(window, "quotaPanel")
-    assert (panel.property("color").name(), panel.property("radius")) == ("#161615", 12)
+    assert (panel.property("color").name(), panel.property("radius")) == ("#1a1b1e", 12)
     labels = [find_control(window, f"quotaLabel{i}").property("text") for i in range(3)]
     assert labels == ["OpenCode Go, 5h", "week", "month"]
     assert find_control(window, "quotaValue2").property("text") == "61% used · resets 1 Jan"
@@ -1173,7 +1232,7 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     log, usage = (find_control(window, name) for name in ("homeActivityPanel", "quotaPanel"))
     assert log.height() == usage.height() > 300
     assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
-    assert (log.property("color").name(), log.property("radius")) == ("#161615", 12)
+    assert (log.property("color").name(), log.property("radius")) == ("#1a1b1e", 12)
     window.resize(720, 620)  # The narrowest window: still side by side, and nothing is cut off.
     QTest.qWait(50)
     assert log.height() == usage.height() and log.x() < usage.x()
@@ -1672,17 +1731,81 @@ def test_the_merge_dialog_is_a_plain_sheet_with_four_facts():
     assert find_control(window, "reviewMergeDialogSheet").property("radius") == 14
     click(window, "reviewMergeCancel56Button")
 
-    for checks, line in ((0, "No required checks, your choice"), (1, "1 check passed")):
-        known = {"base": "", "approvedBy": "step-5", "round": 1, "checks": checks}
-        reviews._items = [reviews.items[0] | {"merge": known}]
-        reviews.changed.emit()
+    for required, line in (
+        ({}, "No required checks, your choice"),
+        ({REPO: ("unit-tests",)}, "1 check passed"),
+    ):
+        reviews._required_checks = required
+        reviews.refresh()
         click(window, "reviewMerge56Button")
-        assert merge_dialog_texts(window) == MERGE_FACTS | {
-            "Title": "Merge #56?",
-            "Review": "Approved by step-5 in round 1",
-            "Ci": line,
-        }
+        assert merge_dialog_texts(window) == MERGE_FACTS | {"Ci": line}
         click(window, "reviewMergeCancel56Button")
+
+
+def test_the_merge_dialog_names_missing_and_failed_checks_and_disables_merge():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    relay = reviews._github
+    reviews._required_checks[REPO] = (
+        "unit-tests",
+        "detekt",
+        "lint",
+        "deploy",
+        "No such check",
+    )
+    relay.get_check_state.return_value = Checks(
+        HEAD,
+        (
+            Check("unit-tests", "1", HEAD, CheckConclusion.success),
+            Check("detekt", "2", HEAD, CheckConclusion.success),
+            Check("lint", "3", HEAD, CheckConclusion.success),
+            Check("deploy", "4", HEAD, CheckConclusion.success),
+        ),
+    )
+    reviews.refresh()
+    click(window, "reviewMerge56Button")
+    assert merge_dialog_texts(window)["Ci"] == '4 of 5 passed · "No such check" never ran'
+    assert find_control(window, "reviewMergeConfirm56Button").property("enabled") is False
+    click(window, "reviewMergeCancel56Button")
+
+    relay.get_check_state.return_value = Checks(
+        HEAD,
+        (
+            Check("unit-tests", "1", HEAD, CheckConclusion.success),
+            Check("detekt", "2", HEAD, CheckConclusion.failure),
+            Check("lint", "3", HEAD, CheckConclusion.success),
+            Check("deploy", "4", HEAD, CheckConclusion.success),
+            Check("No such check", "5", HEAD, CheckConclusion.success),
+        ),
+    )
+    reviews.refresh()
+    click(window, "reviewMerge56Button")
+    assert merge_dialog_texts(window)["Ci"] == '4 of 5 passed · "detekt" failed'
+    assert find_control(window, "reviewMergeConfirm56Button").property("enabled") is False
+    click(window, "reviewMergeCancel56Button")
+
+    relay.get_check_state.side_effect = GitHubUnavailable()
+    reviews.refresh()
+    click(window, "reviewMerge56Button")
+    assert merge_dialog_texts(window)["Ci"] == "GitHub can't be reached"
+    assert find_control(window, "reviewMergeConfirm56Button").property("enabled") is False
+    click(window, "reviewMergeCancel56Button")
+
+
+def test_the_open_merge_dialog_shows_the_answer_when_it_arrives():
+    _, _, window, reviews = open_reviews(Phase.ready_to_merge)
+    reviews._refresh_async = True
+    answer, asked, relay = threading.Event(), threading.Event(), reviews._github
+    relay.get_check_state.side_effect = lambda *a: (asked.set(), answer.wait(5), relay.checks)[2]
+    click(window, "reviewMerge56Button")
+    assert asked.wait(5)
+    go = find_control(window, "reviewMergeConfirm56Button").property
+    assert (merge_dialog_texts(window)["Ci"], go("enabled")) == ("Checking…", False)
+    answer.set()
+    reviews._facts_thread.join(5)
+    QCoreApplication.sendPostedEvents(None, QEvent.MetaCall)
+    assert find_control(window, "reviewMergeDialog").property("opened") is False
+    assert (merge_dialog_texts(window)["Ci"], go("enabled")) == ("2 of 2 checks passed", True)
+    click(window, "reviewMergeCancel56Button")
 
 
 def test_esc_closes_the_merge_dialog_without_merging():
@@ -1716,6 +1839,7 @@ def test_blocked_review_can_be_reset_from_the_page():
 def test_review_waiting_badge_is_named_and_visible_with_motion_restricted(motion_mode):
     application, _, window, _ = open_reviews()
     window.setProperty("motionMode", motion_mode)
+    window.setProperty("panelVisible", False)  # The badge is on the start screen.
     application.processEvents()
     badge = window.findChild(QObject, "reviewWaitingBadge")
     assert badge is not None
@@ -2402,6 +2526,59 @@ def test_setup_screen_has_named_controls(tmp_path):
     engine.deleteLater()
 
 
+def read_aloud(window):
+    """The object name of everything that a screen reader finds in the window."""
+    names = set()
+
+    def walk(item):
+        if item.state().invisible:  # Windows leaves these out.
+            return
+        names.add(item.object().objectName())
+        for at in range(item.childCount()):
+            walk(item.child(at))
+
+    walk(QAccessible.queryAccessibleInterface(window))
+    return names
+
+
+START_SCREEN = {"foxPetButton", "launchGithubButton"}
+
+
+def test_each_setup_field_is_read_with_its_visible_label(tmp_path):
+    _, engine, window, *_ = load_main_window(
+        setup_view_model=SetupViewModel(tmp_path / "config.toml")
+    )
+    for field in ("Owner", "Repository", "Checks"):
+        box = QAccessible.queryAccessibleInterface(find_control(window, f"setup{field}Input"))
+        label = find_control(window, f"setup{field}Label").property("text")
+        assert label and box.text(QAccessible.Text.Name) == label
+    button = find_control(window, "setupSave")
+    name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
+    assert name == "Save and restart: Save the first configuration"
+    engine.deleteLater()
+
+
+def test_a_covered_start_screen_is_not_read(tmp_path):
+    application, engine, window, *_ = load_main_window()
+    assert read_aloud(window) >= START_SCREEN
+
+    window.findChild(QObject, "foxPetButton").click()
+    application.processEvents()
+    names = read_aloud(window)
+    assert "settingsTabButton" in names and not START_SCREEN & names
+
+    window.findChild(QObject, "handscrollCloseButton").click()
+    application.processEvents()
+    assert read_aloud(window) >= START_SCREEN
+    engine.deleteLater()
+
+    setup = SetupViewModel(tmp_path / "config.toml")
+    _, engine, window, *_ = load_main_window(setup_view_model=setup)
+    names = read_aloud(window)
+    assert "setupOwnerInput" in names and not START_SCREEN & names
+    engine.deleteLater()
+
+
 def test_no_checks_box_disables_the_checks_field_and_saves(tmp_path):
     setup = SetupViewModel(tmp_path / "config.toml")
     application, engine, window, *_ = load_main_window(setup_view_model=setup)
@@ -2528,6 +2705,33 @@ def test_launch_account_control(account, text):
             assert window.activeFocusItem().objectName() == expected
     button.click()
     assert opened and "gh auth login" in opened[0]
+    engine.deleteLater()
+
+
+def test_the_start_screen_offline_asks_for_no_sign_in_and_recovers_by_itself():
+    answers = [_launch_status(github_offline=True), _launch_status(github_offline=True)]
+    online = _launch_status(github="signed in", account="Octo-Dev", github_offline=False)
+    application, engine, window, *_ = load_main_window(
+        home_connection_check=lambda: answers.pop() if answers else online
+    )
+    retry = window.findChild(QObject, "launchRetry")
+    assert retry.property("running") is False
+    window._home_view_model.refreshConnections()
+
+    status, button = (find_control(window, f"launchGithub{end}") for end in ("Status", "Button"))
+    pill = find_control(window, "idleStatusText")
+    assert status.property("text") == "GitHub can't be reached"
+    assert (button.isVisible(), pill.property("text")) == (False, "offline")
+
+    assert (retry.property("running"), retry.property("repeat")) == (True, True)
+    retry.setProperty("interval", 1)
+    for _ in range(200):
+        if window._home_view_model.githubAccount:
+            break
+        QTest.qWait(5)
+    assert status.property("text") == "GitHub: @Octo-Dev"
+    assert (button.isVisible(), pill.property("text")) == (True, "no reviews waiting")
+    assert retry.property("running") is False
     engine.deleteLater()
 
 

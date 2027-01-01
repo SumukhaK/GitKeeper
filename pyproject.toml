@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gitkeeper"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local GitHub pull request repair companion"
 requires-python = ">=3.10"
 dependencies = ['tomli>=2.0; python_version < "3.11"', "certifi>=2024.2.2"]
 
 [project.optional-dependencies]
 test = ["pytest>=8.0", "ruff", "pytest-cov"]
-ui = ["PySide6", "pytest-qt"]
+ui = ["PySide6>=6.9", "pytest-qt"]
 
 [tool.ruff]
 line-length = 100
@@ -26,4 +26,4 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "C90", "ERA", "TID", "BLE"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"gitkeeper.ui" = ["qml/*.qml", "qml/**/*.qml", "qml/**/*.js", "assets/*.png"]
+"gitkeeper.ui" = ["qml/*.qml", "qml/**/*.qml", "qml/**/*.js", "qml/**/*.qsb", "assets/*.png"]

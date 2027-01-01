@@ -187,7 +187,16 @@ def make(
     relay.get_prompt.return_value = worker_prompt
     relay.pr = Pr(56, "Add fox pet", "PR body", "", HEAD, "feature/fox", 59, True, False)
     failed = Check("unit-tests", "1", HEAD, CheckConclusion.failure)
-    relay.checks = Checks(HEAD, (failed,))
+    if phase is Phase.ready_to_merge:
+        relay.checks = Checks(
+            HEAD,
+            (
+                Check("unit-tests", "1", HEAD, CheckConclusion.success),
+                Check("detekt", "2", HEAD, CheckConclusion.success),
+            ),
+        )
+    else:
+        relay.checks = Checks(HEAD, (failed,))
 
     def put(record, *, worker_prompt=None):
         relay.record = relay.get.return_value = record

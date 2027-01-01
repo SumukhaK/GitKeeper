@@ -36,6 +36,8 @@ from gitkeeper.ui.viewmodels.home import auth_commands, default_open_terminal
 from gitkeeper.ui.viewmodels.review_points import seal
 
 KEEP_DAYS = (3, 7, 14, 30)
+# The pictures behind the title bar, by their file in qml/titlebar, in the order they take turns.
+TITLE_STYLES = ("Breath", "Katana", "Water", "Kintsugi", "Eclipse")
 _NOTICE_KEYS = {
     "no_review": "settings.noReviewModels",
     "no_worker": "settings.noWorkerModels",
@@ -257,6 +259,8 @@ class SettingsViewModel(QObject):
             key: (start if store is None else store.get_setting(key, start)) == "true"
             for key, start in (("notify.windows", "true"), ("notify.limits", "false"))
         }
+        self._title_motion = store is None or store.get_setting("titleBar.motion", "true") == "true"
+        self._title_bar = "turns" if store is None else store.get_setting("titleBar", "turns")
         self._diagnostics_used = 0
         self._diagnostics_state = self._diagnostics_error = ""
         self.diagnostics_thread: threading.Thread | None = None
@@ -511,7 +515,8 @@ class SettingsViewModel(QObject):
         )
         if notice.startswith("Focused"):
             self._store.set_focus_pr(parsed.repository, parsed.pr_number)
-        self._repository_message(notice=f"{notice} Restart GitKeeper to apply.")
+        said = (f"Saved {parsed.repository}.", notice, "Restart GitKeeper to apply.")
+        self._repository_message(notice=" ".join(filter(None, said)))
         self.repositories_saved.emit()
 
     @Slot(str)
@@ -740,6 +745,9 @@ class SettingsViewModel(QObject):
     def _load_catalog(self) -> None:
         try:
             catalog = model_catalog.list_models(run=self._run)
+        except FileNotFoundError:
+            self._catalog_loaded.emit([], "OpenCode is not installed.")
+            return
         except (OSError, ValueError) as error:
             self._catalog_loaded.emit([], str(error))
             return
@@ -932,6 +940,31 @@ class SettingsViewModel(QObject):
             self._notify[key] = wanted
         self.changed.emit()
 
+    titleStyles = Property("QVariantList", lambda self: list(TITLE_STYLES), constant=True)
+
+    @Property(str, notify=changed)
+    def titleBar(self) -> str:
+        """One of the styles, or "turns", also when a newer version saved a name of its own."""
+        return self._title_bar if self._title_bar in TITLE_STYLES else "turns"
+
+    @Slot(str)
+    def setTitleBar(self, name: str) -> None:
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):  # Not saved: the row goes back.
+                self._store.set_setting("titleBar", name)
+                self._title_bar = name
+        self.changed.emit()
+
+    titleBarMotion = Property(bool, lambda self: self._title_motion, notify=changed)
+
+    @Slot(bool)
+    def setTitleBarMotion(self, wanted: bool) -> None:
+        if self._store is not None:
+            with suppress(sqlite3.Error, QueueError):  # Not saved: the switch goes back.
+                self._store.set_setting("titleBar.motion", "true" if wanted else "false")
+                self._title_motion = wanted
+        self.changed.emit()
+
     keepRuns = Property(bool, lambda self: self._keep[0], notify=changed)
     keepDays = Property(int, lambda self: self._keep[1], notify=changed)
     # The saved runs, in MB.
@@ -1028,7 +1061,10 @@ class SettingsViewModel(QObject):
             return
         self._validation_error = ""
         try:
-            catalog = model_catalog.Catalog(tuple(self._catalog))
+            known = self._catalog
+            if (opencode := self._engine_statuses.get("opencode")) and not opencode.installed:
+                known = [*known, *self._saved_worker]  # only OpenCode could say what is in its list
+            catalog = model_catalog.Catalog(tuple(known))
             ladder.save_ladders(self._store, self._review, self._worker, catalog)
         except ConfigError as error:
             self._validation_error = translated_error(error, self._translator)

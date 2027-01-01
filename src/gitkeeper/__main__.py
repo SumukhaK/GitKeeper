@@ -32,7 +32,7 @@ from gitkeeper.relay.config import (
     load_config,
     store_path,
 )
-from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, setup_logging
+from gitkeeper.relay.diagnostics import ProblemRecorder, logs_dir, redact, setup_logging
 from gitkeeper.relay.explain import RELAY_BLOCKS, classify, explain
 from gitkeeper.relay.go_key import GoKey
 from gitkeeper.relay.opencode import OpenCodeEngine, allow_runs, interrupt_runs, stop_all
@@ -215,7 +215,7 @@ class Composition:
             )
 
     def _sync_blocks(self, store: RelayStore) -> None:
-        """Save why each pull request is blocked; both loops can block one."""
+        """Save why each pull request is blocked; both loops and the owner can block one."""
         with self._syncing:
             ProblemRecorder(store, self._text).sync_blocks()
 
@@ -429,6 +429,8 @@ def compose(
         actions_async=reviews_async,
         translator=translator,
         ladders=ladders,
+        # Autopilot's loops, which save why a pull request is blocked, rest while it is off.
+        verdict_recorded=lambda store: composition._sync_blocks(store),
     )
     settings = SettingsViewModel(
         store,
@@ -598,7 +600,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         instance.release()
 
 
+def _cannot_start(error: Exception, config_file: Path | None) -> int:
+    if isinstance(error, ConfigError) and config_file is not None:
+        about = config_file
+    else:
+        filename = getattr(error, "filename", None)
+        about = Path(filename) if filename else store_path()
+    reason = redact(str(error))
+    translator = Translator()
+    translator.set_language(_saved_language())
+    message = translator.message("start.failed", {"reason": reason, "file": about})
+    _log.error("GitKeeper could not start: %s (%s)", reason, about)
+    tell_no_answer(message)
+    return 2
+
+
 def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
+    path: Path | None = None
     try:
         _start_log()
         if instance.problem:
@@ -623,9 +641,8 @@ def _run(argv: Sequence[str] | None, instance: SingleInstance) -> int:
                 if store is not None:
                     store.close()
         composition = compose(load_config(path), database=store_path())
-    except (ConfigError, QueueError, OSError, ValueError) as error:
-        print(f"GitKeeper could not start: {error}", file=sys.stderr)
-        return 2
+    except (ConfigError, QueueError, sqlite3.Error, OSError, ValueError) as error:
+        return _cannot_start(error, path)
     try:
         composition.start()
         composition.settings.refreshCatalog()

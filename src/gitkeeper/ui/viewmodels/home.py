@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -21,7 +22,14 @@ from gitkeeper.relay.opencode import OpenCodeEngine
 from gitkeeper.relay.token import gh_token_provider
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home_snapshot
-from gitkeeper.ui.viewmodels.role_cards import PICK_MODELS, builder_card, on_its_way, reviewer_card
+from gitkeeper.ui.viewmodels.kitsune import HOUSEHOLD, Household, tails_for
+from gitkeeper.ui.viewmodels.role_cards import (
+    PICK_MODELS,
+    builder_card,
+    builds_off_line,
+    on_its_way,
+    reviewer_card,
+)
 
 _log = logging.getLogger(__name__)
 _LOG_LEVELS = {"WARN": logging.WARNING, "ERROR": logging.ERROR}
@@ -165,30 +173,6 @@ def default_run_command(command: str, timeout: int):
     return process.run(command, shell=True, capture_output=True, text=True, timeout=timeout)
 
 
-def mascot_pose(state: str, stage: str, queue: int) -> str:
-    """Map the Home state and autopilot stage to one kitsune pose."""
-    text = stage.lower()
-    if "blocked" in text or "error" in text or text.startswith("stopped") or state == "error":
-        return "droop"
-    if state in ("authenticating", "auth_needed") or "auth" in text:
-        return "tilt"
-    if state in ("paused", "stopped") and not text.startswith("working"):
-        return "sleepy"
-    for words, pose in (
-        (("merged",), "leap"),
-        (("done",), "sleep"),
-        (("rest", "waiting"), "clock"),
-        (("review",), "scroll"),
-        (("fix", "changes requested"), "wrench"),
-        (("ci", "check", "build"), "gear"),
-    ):
-        if any(word in text for word in words):
-            return pose
-    if "resumed" in text or "starting" in text:
-        return "stretch"
-    return "sleep" if state == "idle" and queue == 0 else "sit"
-
-
 def actor(message: str) -> str:
     """Whose line this is in Activity; empty for GitKeeper itself."""
     if message.startswith("Builder"):
@@ -283,6 +267,9 @@ class HomeViewModel(QObject):
         self._quota_loading = False
         self._usage_period, self._usage_rows, self._usage_loaded_at = "today", [], None
         self._data = home_snapshot.HomeSnapshot()
+        self._merges_before: int | None = None
+        self._household = Household()
+        self._kitsunes: list[dict] = []
         self._refresh_running, self._refresh_queue = False, []
         self._next_task = next_task
         self._next_task_async = next_task_async
@@ -301,7 +288,6 @@ class HomeViewModel(QObject):
         self._builder_state = "idle"
         self._builder_message = ""
         self._builder_started = None
-        self._english = Translator().text
         self._run_followed = False
         self._translator.changed.connect(self.changed.emit)
         self._quota_loaded.connect(self._apply_quota)
@@ -342,13 +328,10 @@ class HomeViewModel(QObject):
     mainAction = Property(str, lambda self: self._main_action(), notify=changed)
     githubAccount = Property(str, lambda self: self._status_map.get("account", ""), notify=changed)
     authFallback = Property(bool, lambda self: self._auth_failures >= 2, notify=changed)
-    authCommands = Property(str, lambda self: auth_commands(self._status_map), notify=changed)
-    # The pose looks for English words, so that it is the same in every language.
-    mascotPose = Property(
-        str,
-        lambda self: mascot_pose(self._state, self._headline_text(self._english), self._queue),
-        notify=changed,
+    githubOffline = Property(
+        bool, lambda self: self._status_map.get("github_offline", False), notify=changed
     )
+    authCommands = Property(str, lambda self: auth_commands(self._status_map), notify=changed)
     quotaError = Property(str, lambda self: self._quota_error, notify=changed)
     quotaUpdated = Property(str, lambda self: self._quota_updated, notify=changed)
     quotaStale = Property(
@@ -380,6 +363,33 @@ class HomeViewModel(QObject):
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
     reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
+
+    # Merges seen since GitKeeper opened: each one is a small celebration for Kitsune.
+    merges = Property(
+        int, lambda self: self._data.merges - (self._merges_before or 0), notify=changed
+    )
+
+    kitsuneRepository = Property(str, lambda self: self._household.shown, notify=changed)
+    kitsunes = Property("QVariantList", lambda self: self._kitsunes, notify=changed)
+    kitsuneTails = Property(
+        "QVariantMap",
+        lambda self: {repo: tails_for(steps) for repo, steps in self._data.steps.items()},
+        notify=changed,
+    )
+
+    def _choose_kitsune(self) -> None:
+        """Show the Kitsunes of the active repositories, and remember them."""
+        saved = self._household
+        runs = [run for role in _ROLES if (run := live_steps.current(role))]
+        working = [run.repository for run in runs]
+        followed = [record.repository for record in self._data.active]
+        active = list(dict.fromkeys((*working, *followed, *self._data.queued)))
+        self._household = saved.look(runs, active)
+        self._kitsunes = self._household.at_home(active)
+        # Before the first good read, what is saved is unknown and must stay as it is.
+        if self._household != saved and self._store and self._merges_before is not None:
+            with suppress(sqlite3.Error):  # They only forget it at the next start.
+                self._store.set_setting(HOUSEHOLD, self._household.dump())
 
     def _task(self, name: str, default):
         return getattr(self._next_task_value, name, default) if self._next_task_value else default
@@ -498,6 +508,9 @@ class HomeViewModel(QObject):
         self.snapshot_read.emit(data)
         if data is not None:
             self._data = data
+            if self._merges_before is None:
+                self._merges_before = data.merges
+                self._household = Household.load(data.household)
             self._link_builder_line(data.failure_problem)
             self._usage_rows = [
                 self._usage_row(model, data.usage[model], data.resting.get(model))
@@ -775,7 +788,10 @@ class HomeViewModel(QObject):
         waiting = translate("headline.waiting")
         if ci := _waiting_pr(translate, active, ((state.Phase.ci_pending,), "headline.ci")):
             return waiting + ci, "waiting"
-        if self._data.failure:
+        if self._data.builds_off:
+            if fix := _waiting_pr(translate, active, (_FIX_PHASES, "reviewer.waitsFix")):
+                return waiting + fix, "waiting"
+        elif self._data.failure:
             return translate("headline.buildFailed").format(n=self._data.failure[1]), "problem"
         if self._offline():
             return f"{waiting} · {translate('headline.offline')}", "waiting"
@@ -807,8 +823,8 @@ class HomeViewModel(QObject):
         if self._state == "paused":
             self.nothing_runs.emit(_NOTHING_RUNS)
 
-    def _headline_text(self, translate=None) -> str:
-        return self._headline(translate or self.translate)[0]
+    def _headline_text(self) -> str:
+        return self._headline(self.translate)[0]
 
     def _headline(self, translate) -> tuple[str, str]:
         """The headline and its mood; "none" where the cards' moods say it all."""
@@ -892,6 +908,7 @@ class HomeViewModel(QObject):
             wait_key=self._build_wait(),
             error=self._next_task_error,
             offline=self._offline(),
+            builds_off=self._data.builds_off,
         )
         self._reviewer_card = reviewer_card(
             self.translate,
@@ -900,6 +917,7 @@ class HomeViewModel(QObject):
             self._data,
             self._state,
         )
+        self._choose_kitsune()
         self.changed.emit()
         self._report_stopped()
 
@@ -974,23 +992,28 @@ class HomeViewModel(QObject):
         return self._apply_connection(status, error) or self._not_ready(status)
 
     def _not_ready(self, status: dict) -> str:
-        """Why GitHub or a used engine cannot run; a status without engines says nothing."""
+        """Why GitHub or an engine that reviews cannot run; a status without engines says nothing.
+
+        An engine that only builds stops nothing: the Builder card says that builds are off.
+        """
         if "engines" not in status:
             return ""
         if status["github"] != "signed in":
             return status.get("github_error") or status["github"]
-        problems = []
-        for engine in status["engines"]:
-            problem = ""
-            if not engine["installed"]:
-                problem = self.translate("settings.engineMissing")
-            elif engine["name"] == "opencode" and status["opencode"] != "signed in":
-                problem = status.get("opencode_error") or self.translate(
-                    "home.engineNoModels"
-                ).format(command=engine["login_hint"])
-            if problem:
-                problems.append(f"{engine['label']}: {problem}")
-        return " · ".join(problems)
+        return " · ".join(
+            f"{engine['label']}: {problem}"
+            for engine in status["engines"]
+            if engine["name"] in status.get("reviewing", (engine["name"],))
+            and (problem := self._engine_problem(engine, status))
+        )
+
+    def _engine_problem(self, engine: dict, status: dict) -> str:
+        if not engine["installed"]:
+            return self.translate("settings.engineMissing")
+        if engine["name"] == "opencode" and status["opencode"] != "signed in":
+            hint = self.translate("home.engineNoModels").format(command=engine["login_hint"])
+            return status.get("opencode_error") or hint
+        return ""
 
     @Slot()
     def checkAuth(self) -> None:
@@ -1009,7 +1032,9 @@ class HomeViewModel(QObject):
         if not self._apply_sign_in(error):
             message = "GitHub and OpenCode are signed in."
             if engines := self._status_map.get("engines"):
-                names = ", ".join(engine["label"] for engine in engines)
+                status = self._status_map
+                ready = (e["label"] for e in engines if not self._engine_problem(e, status))
+                names = ", ".join(ready)
                 message = self.translate("home.enginesReady").format(engines=names)
             self.append("OK", message)
             self._append_model_notices()
@@ -1021,8 +1046,13 @@ class HomeViewModel(QObject):
         try:
             catalog = ladder.saved_catalog(self._store)
             review, worker = self._ladders(self._store)
+            builds_off = ladder.builds_off(worker, self._store)
         except sqlite3.Error:
             return
+        if builds_off:
+            line = builds_off_line(self.translate, builds_off)
+            self.append("INFO", f"{self.translate('builder.off')} · {line}")
+            worker = ()
         engines = self._status_map.get("engines", [])
         blocked = {engine["name"] for engine in engines if engine["state"] != "ready"}
         catalog = catalog or model_catalog.Catalog((), "not read yet")

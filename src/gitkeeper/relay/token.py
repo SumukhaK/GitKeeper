@@ -1,5 +1,6 @@
 """Acquire GitHub identity and tokens from the local GitHub CLI."""
 
+import re
 import subprocess
 from collections.abc import Callable, Sequence
 from contextlib import closing
@@ -11,6 +12,8 @@ from gitkeeper.relay.config import Config
 from gitkeeper.relay.store import RelayStore
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# What gh prints when no answer came: for a name it can't look up, and for any other failure.
+_UNREACHABLE = re.compile(r'^(error connecting to |Get "https?://)', re.MULTILINE)
 
 
 class GitHubCliMissing(OSError):
@@ -59,12 +62,14 @@ def _gh(argv: list[str], run: Callable[..., subprocess.CompletedProcess[str]]):
     except FileNotFoundError:
         raise GitHubCliMissing("GitHub CLI is not installed.") from None
     except subprocess.TimeoutExpired:
-        raise GitHubAuthorizationError() from None
+        raise GitHubUnavailable("gh timed out") from None
 
 
 def gh_account(run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run) -> str:
     completed = _gh(["gh", "api", "user", "--jq", ".login"], run)
     login = (completed.stdout or "").strip().strip('"')
+    if completed.returncode != 0 and _UNREACHABLE.search(completed.stderr or ""):
+        raise GitHubUnavailable()
     if completed.returncode != 0 or not login:
         raise GitHubAuthorizationError()
     return login
@@ -84,6 +89,7 @@ def connection_status(
         "github": "not signed in",
         "account": "",
         "github_error": "",
+        "github_offline": False,
         "opencode": "",
         "opencode_error": "",
         "engines": [_engine_status(name) for name in used],
@@ -92,6 +98,8 @@ def connection_status(
         login = (account or gh_account)()
     except GitHubCliMissing as error:
         status["github_error"] = str(error)
+    except GitHubUnavailable as error:
+        status["github_error"], status["github_offline"] = str(error), True
     except (QueueError, OSError):
         status["github_error"] = "GitHub token is missing or expired."
     else:
@@ -125,14 +133,27 @@ def _engine_status(name: str) -> dict[str, object]:
     }
 
 
+def _engines_off(status: dict) -> dict[str, str]:
+    """Why each engine can't run; a check that failed says nothing about it."""
+    off = {engine["name"]: "missing" for engine in status["engines"] if not engine["installed"]}
+    if status["opencode"] == "not signed in" and not status["opencode_error"]:
+        off["opencode"] = "signedOut"
+    return off
+
+
 def status_reader(config: Config, database: Path) -> Callable[[], dict[str, object]]:
-    """Reads the status of the engines in today's model lists; call it off the UI thread."""
+    """Reads the status of the engines in today's model lists; call it off the UI thread.
+
+    `reviewing` names those that reviews need, and the store keeps those that can't run.
+    """
 
     def read() -> dict[str, object]:
         with closing(RelayStore(database)) as store:
-            used = engines.used(
-                ladder.review_models(config, store), ladder.worker_models(config, store)
-            )
-        return connection_status(used=used)
+            review = ladder.review_models(config, store)
+            used = engines.used(review, ladder.worker_models(config, store))
+        status = connection_status(used=used) | {"reviewing": engines.used(review, ())}
+        with closing(RelayStore(database)) as store:
+            ladder.save_engines_off(store, _engines_off(status))
+        return status
 
     return read

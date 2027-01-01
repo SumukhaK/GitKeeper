@@ -16,6 +16,7 @@ _USAGE_DAYS = 90
 _RESOLVED_DAYS = 30
 _DETAIL_CHARS = 20_000
 _SEVERITIES = ("stopped", "warning", "info")
+_STEPS = "kitsune.steps/"  # a settings key: the finished steps of one repository
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS pull_requests (
@@ -241,6 +242,39 @@ class RelayStore:
                 (repo, number, at.astimezone(timezone.utc).isoformat(), kind, detail),
             )
 
+    def record_merge(self, repo: str, number: int) -> None:
+        """Note that a pull request was merged, here or on GitHub; it counts only once."""
+        with self._db:
+            added = self._db.execute(
+                "INSERT INTO events SELECT ?, ?, ?, 'merged', '' WHERE NOT EXISTS ("
+                "SELECT 1 FROM events WHERE repository = ? AND number = ? AND kind = 'merged')",
+                (repo, number, _utc(datetime.now(timezone.utc)), repo, number),
+            )
+            if added.rowcount:
+                self._add_step(repo)
+
+    def merge_count(self) -> int:
+        row = self._db.execute("SELECT COUNT(*) FROM events WHERE kind = 'merged'").fetchone()
+        return int(row[0])
+
+    def finish_step(self, repo: str) -> None:
+        """Count a finished step of the repository's work; Kitsune grows her tails from it."""
+        with self._db:
+            self._add_step(repo)
+
+    def _add_step(self, repo: str) -> None:
+        self._db.execute(
+            "INSERT INTO settings VALUES (?, '1') "
+            "ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1",
+            (_STEPS + repo,),
+        )
+
+    def finished_steps(self) -> dict[str, int]:
+        rows = self._db.execute(
+            "SELECT key, value FROM settings WHERE substr(key, 1, ?) = ?", (len(_STEPS), _STEPS)
+        )
+        return {row["key"][len(_STEPS) :]: int(row["value"]) for row in rows}
+
     def count_events(
         self, repo: str, number: int, kind: str, detail: str, *, after: str = ""
     ) -> int:
@@ -268,8 +302,9 @@ class RelayStore:
         row = self._db.execute(
             "SELECT repository, number, detail FROM events WHERE rowid = ("
             "SELECT MAX(rowid) FROM events"
-            " WHERE kind IN ('builder_start', 'builder_failed', 'builder_no_commit'))"
-            " AND kind != 'builder_start'"
+            " WHERE kind IN ('builder_start', 'builder_failed', 'builder_no_commit',"
+            " 'builder_pr', 'builder_stopped'))"
+            " AND kind IN ('builder_failed', 'builder_no_commit')"
         ).fetchone()
         return tuple(row) if row is not None else None
 

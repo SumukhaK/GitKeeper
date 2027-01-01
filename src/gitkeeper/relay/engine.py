@@ -77,12 +77,15 @@ class Engine(Protocol):
     label: str
     extra_limit_patterns: tuple[str, ...]  # Joined with the config's for runs on this engine.
     review_only: bool  # It cannot build or fix.
+    reports_steps: bool  # It says what the model does while it runs.
 
     def prepare(self, request: Run) -> None:
         """Write this engine's own config, before a review folder is fingerprinted."""
         ...
 
-    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult: ...
+    def run(self, request: Run, on_step: Callable[..., None] | None = None) -> RunResult:
+        """`on_step` gets a step's text, and `running` when a silent stretch begins or ends."""
+        ...
 
     def version_error(self) -> str:
         """Why the installed tool cannot run, or an empty string."""

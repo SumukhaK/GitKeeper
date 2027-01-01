@@ -6,7 +6,7 @@
 - `src/gitkeeper/__main__.py`: Compose and run the local GitKeeper review relay. `def bundled_templates`, `def load_templates`, `class Composition`, `def compose`, `def main`
 - `src/gitkeeper/queue/__init__.py`: Public queue domain contracts used by the v1 relay.
 - `src/gitkeeper/queue/checks.py`: Frozen check and pull-request snapshot contracts used by the v1 relay. `def is_repository_name`, `class CheckConclusion`, `class CheckResult`, `class CheckState`, `class PullRequestSnapshot`
-- `src/gitkeeper/queue/errors.py`: Fixed-category operational failures for the queue control plane. `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class MergeRefused`, `class StaleHead`
+- `src/gitkeeper/queue/errors.py`: Fixed-category operational failures for the queue control plane. `class ErrorCategory`, `class QueueError`, `class StorageUnavailable`, `class SchemaMismatch`, `class GitHubUnavailable`, `class GitHubAuthorizationError`, `class GitHubResponseError`, `class PullRequestNotFound`, `class RepositoryNotFound`, `class MergeRefused`, `class StaleHead`
 - `src/gitkeeper/queue/github.py`: GitHub control-plane REST adapter. `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`: GitKeeper relay package.
 - `src/gitkeeper/relay/actions.py`: Relay-layer owner actions shared by manual and autopilot callers. `class RelayActions`
@@ -30,7 +30,7 @@
 - `src/gitkeeper/relay/go_key.py`: The OpenCode Go API key, kept in Windows Credential Manager instead of the database. `class GoKey`
 - `src/gitkeeper/relay/http.py`: HTTPS requests with a CA bundle that survives Qt loading its own OpenSSL. `def ssl_context`, `def https_open`, `def https_open_no_redirect`
 - `src/gitkeeper/relay/issue_close.py`: Close the linked issue when a watched PR merges into the integration branch. `def close_linked_issue`, `def close_issues`
-- `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def short_name`, `def name_in`, `def waiting`, `def on_result`, `def is_paused`, `def set_paused`, `def is_on`, `def set_on`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def save_tested_model`, `def tested_models`, `def tested_entries`, `def all_unavailable`, `def reset_ladders`
+- `src/gitkeeper/relay/ladder.py`: Model ladders and the pause switch for the autopilot. `def next_model`, `def short_name`, `def name_in`, `def waiting`, `def on_result`, `def is_paused`, `def set_paused`, `def is_on`, `def set_on`, `def review_models`, `def worker_models`, `def has_saved_ladders`, `def save_ladders`, `def unavailable`, `def model_notices`, `def save_catalog`, `def saved_catalog`, `def save_tested_model`, `def tested_models`, `def tested_entries`, `def all_unavailable`, `def save_engines_off`, `def builds_off`, `def no_builds`, `def reset_ladders`
 - `src/gitkeeper/relay/live_steps.py`: What each running role last did, for the Home cards. `def step_text`, `class LiveStep`, `def begin`, `def begin_run`, `def step`, `def end`, `def current`
 - `src/gitkeeper/relay/model_catalog.py`: The models of every provider OpenCode is signed in to. `class Catalog`, `def list_models`
 - `src/gitkeeper/relay/opencode.py`: Build, run and parse one OpenCode CLI invocation. `def version_error`, `def review_agent_config`, `def build_argv`, `def parse_events`, `def stop_all`, `def interrupt_runs`, `def allow_runs`, `def run_process`, `def run_model`, `def run_opencode`, `def installed_version_error`, `class OpenCodeEngine`
@@ -41,7 +41,7 @@
 - `src/gitkeeper/relay/queue_order.py`: Every rule for the order of the task queue, with no reading or writing. `class QueueState`, `def merge`, `def effective_order`, `def move`, `def move_group`, `def adopt`, `def arrange`
 - `src/gitkeeper/relay/review_status.py`: The gitkeeper/review commit status GitKeeper posts on the commit it reviews. `class ReviewStatus`, `def files_url`, `def pending_status`, `def verdict_status`, `def error_status`
 - `src/gitkeeper/relay/run_archive.py`: What each model run printed, kept for a while in files on this computer (ADR 0005). `class RunArchive`, `def keep_choices`, `def archive_for`, `def record_run`, `def used_mb`, `def export_diagnostics`, `def clear_diagnostics`
-- `src/gitkeeper/relay/sarvam_code.py`: Sarvam Code as a reviewer: Sarvam AI's CLI, which runs inside WSL 2 (ADR 0004). `class SarvamCodeEngine`
+- `src/gitkeeper/relay/sarvam_code.py`: Sarvam Code as a reviewer or worker: Sarvam AI's CLI, which runs inside WSL 2 (ADR 0004). `class SarvamCodeEngine`
 - `src/gitkeeper/relay/state.py`: Pure pull-request relay state machine. `class Phase`, `class PrRecord`, `class PrFacts`, `def advance`, `def infra_rerun_due`, `def packet_copied`, `def unreviewed`, `def verdict_recorded`, `def merged`, `def owner_reset`, `def block`
 - `src/gitkeeper/relay/store.py`: Small metadata-only SQLite store for the pull-request relay. `class ModelRun`, `class ModelTotals`, `class Problem`, `class RelayStore`
 - `src/gitkeeper/relay/tasks.py`: Resolve the next ready task issue into the shape Home renders. `class NextTask`, `def render_task_prompt`, `def worker_prompt`, `class TasksUnavailable`, `def all_candidates`, `def blockers`, `def pick_next`
@@ -61,12 +61,13 @@
 - `src/gitkeeper/ui/taskbar.py`: Windows draws a taskbar button from the window class icons. `def png`, `def apply`
 - `src/gitkeeper/ui/tray.py`: The system-tray icon: the way back to a window that is hidden or behind others. `class TrayIcon`
 - `src/gitkeeper/ui/viewmodels/__init__.py`: QML-facing companion view models.
-- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def compact`, `def dollars`, `def default_auth_check`, `def auth_commands`, `def default_open_terminal`, `def default_run_command`, `def mascot_pose`, `def actor`, `class HomeViewModel`
+- `src/gitkeeper/ui/viewmodels/home.py`: The Home landing view model: auth, start/stop and the activity log. `def compact`, `def dollars`, `def default_auth_check`, `def auth_commands`, `def default_open_terminal`, `def default_run_command`, `def actor`, `class HomeViewModel`
 - `src/gitkeeper/ui/viewmodels/home_snapshot.py`: What Home shows from the store, read in one go off the UI thread. `class HomeSnapshot`, `def read_snapshot`, `def read_snapshot_from`
+- `src/gitkeeper/ui/viewmodels/kitsune.py`: Kitsune grows with the finished work: each repository has its own, with its own tails. `def tails_for`, `class Household`
 - `src/gitkeeper/ui/viewmodels/problems.py`: The problems the window can show: count them, open one, act on it, mark it solved. `class ProblemsViewModel`
 - `src/gitkeeper/ui/viewmodels/queue.py`: Everything the Queue page draws: the tasks of every repository in the owner's order. `class QueueViewModel`
 - `src/gitkeeper/ui/viewmodels/review_groups.py`: What Reviews says about each pull request: its group, step, status line and asked points. `def pr_facts`, `def show`, `def local_midnight`, `def finished_facts`, `def finished_rows`
 - `src/gitkeeper/ui/viewmodels/review_points.py`: Short texts that Home and Reviews both show. `def points_text`, `def ago_text`, `def timer_text`, `def seal`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def blocked_context`, `def blocked_line`, `def owner`, `class ReviewsViewModel`
-- `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def on_its_way`, `def builder_card`, `def back_at`, `def reviewer_card`
+- `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def on_its_way`, `def builds_off_line`, `def builder_card`, `def back_at`, `def reviewer_card`
 - `src/gitkeeper/ui/viewmodels/settings.py`: Settings and first-run setup state: repositories, connections, models, updates. `def translated_error`, `class SettingsViewModel`, `class SetupViewModel`

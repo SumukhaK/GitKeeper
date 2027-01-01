@@ -8,6 +8,7 @@ Item {
     property var card: ({})
     property string roleName: ""
     property bool motionEnabled: true
+    property bool lit: false
     // Settings' order of repositories, for the seal's colour.
     property var repositories: []
     signal primaryClicked()
@@ -30,14 +31,14 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: accessibleLabel
     Theme { id: theme }
+    component DipLabel: Label { id: dipLabel; property real kitsuneDip: 0; transform: Translate { y: dipLabel.kitsuneDip } }
 
-    Rectangle {
+    CardSurface {
         objectName: "roleCardEdge"
         anchors.fill: parent
-        radius: theme.radiusCard
-        color: theme.s1
-        border.width: root.activeFocus ? 2 : 1
-        border.color: root.edgeColor
+        edge: root.edgeColor
+        edgeWidth: root.activeFocus ? 2 : root.edge === "none" ? 0 : 1
+        lit: root.lit; motionEnabled: root.motionEnabled
     }
 
     RowLayout {
@@ -57,7 +58,7 @@ Item {
             spacing: 3
             RowLayout {
                 spacing: 8
-                Label { text: root.roleName; color: theme.muted; font.pixelSize: 13 }
+                DipLabel { text: root.roleName; color: theme.muted; font.pixelSize: 13 }
                 Rectangle {
                     id: chip
                     objectName: "roleCardChip"
@@ -69,8 +70,8 @@ Item {
                     implicitWidth: Math.ceil(modelText.implicitWidth) + 17
                     implicitHeight: modelText.implicitHeight + 2
                     radius: 6
-                    color: theme.s3
-                    Label {
+                    color: theme.cardLight  // lifts itself off the glow too
+                    DipLabel {
                         id: modelText
                         objectName: "roleCardModel"
                         anchors.fill: parent
@@ -81,7 +82,7 @@ Item {
                         color: theme.text; font.family: theme.mono; font.pixelSize: 12
                     }
                 }
-                Label {
+                DipLabel {
                     objectName: "roleCardNote"
                     Layout.fillWidth: true
                     Layout.preferredWidth: chip.named ? 0 : -1
@@ -99,7 +100,7 @@ Item {
                     repository: root.card.repository || ""
                     repositories: root.repositories
                 }
-                Label {
+                DipLabel {
                     objectName: "roleCardHeadline"
                     Layout.fillWidth: true
                     text: root.card.headline || ""
@@ -108,7 +109,7 @@ Item {
                     maximumLineCount: 1; elide: Text.ElideRight
                 }
             }
-            Label {
+            DipLabel {
                 objectName: "roleCardLine"
                 Layout.fillWidth: true
                 text: root.card.line || ""
@@ -132,7 +133,7 @@ Item {
             }
         }
 
-        Label {
+        DipLabel {
             objectName: "roleCardTimer"
             visible: text !== ""
             text: root.card.timer || ""

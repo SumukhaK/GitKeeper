@@ -120,6 +120,8 @@ def _owner_context(items, store, now, ladders, required_checks, templates):
         if times and unavailable.get(kind):
             resting_key = f"reviews.owner.resting{'Fix' if kind == 'fix' else 'Review'}"
             resting_time = f"{min(times).astimezone():%H:%M}"
+        if kind == "fix" and ladder.builds_off(fix, store):
+            resting_key = "reviews.owner.noBuildModel"
         repository, number = item["repository"], item["pr_number"]
         problem = next(iter(store.problems(repository=repository, number=number, limit=1)), None)
         item["problem"] = problem.id if problem else 0
@@ -187,6 +189,7 @@ class ReviewsViewModel(QObject):
         actions_async=False,
         translator=None,
         ladders=None,
+        verdict_recorded=lambda store: None,
     ) -> None:
         super().__init__()
         self._review_status = frozenset(review_status)
@@ -216,6 +219,7 @@ class ReviewsViewModel(QObject):
         self._facts, self._finished_facts, self._finished = {}, {}, []
         self._facts_thread = self._facts_next = None
         self._ladders = ladders
+        self._verdict_recorded = verdict_recorded  # Gets the store the verdict is in.
         self._owner_context = {}
         self._live_reviewer = {}
         self._text = translator.text if translator is not None else Translator().text
@@ -501,6 +505,22 @@ class ReviewsViewModel(QObject):
         self.changed.emit()
         self.prOpened.emit()
 
+    @Slot(str, int)
+    def mergeOpened(self, repository: str, number: int) -> None:
+        key = f"{repository}#{number}"
+        item = next((dict(i) for i in self._items if i["id"] == key), None)
+        if item is not None:
+            for name in ("merge_checks", "github_unavailable"):
+                self._facts.get(key, {}).pop(name, None)
+            self._apply_owners()
+            midnight = review_groups.local_midnight(datetime.now(timezone.utc))
+            work = ([item], list(self._finished_facts), midnight, self._finished_facts)
+            if self._facts_thread is not None and self._facts_next is not None:
+                older = self._facts_next
+                items = [i for i in older[0] if i["id"] != key]
+                work = ([*items, item], *older[1:])
+            self._load_facts(*work)
+
     def _apply_focus(self) -> None:
         """The pull request opened from Home is on top until it closes, then the stored one."""
         listed = {f"{item['repository']}#{item['pr_number']}" for item in self._items}
@@ -513,9 +533,12 @@ class ReviewsViewModel(QObject):
         """What needs the owner comes first; in each group, the pull request in focus."""
         self._items.sort(key=lambda i: (i["group"] != "needsYou", i["id"] != self._focus_pr))
 
-    def _call_action(self, work):
+    def _call_action(self, actions, method, args):
         try:
-            return work(), ""
+            result = getattr(actions, method)(*args)
+            if method == "submit_verdict":
+                self._verdict_recorded(actions.store)
+            return result, ""
         except (QueueError, VerdictError, ValueError, KeyError, sqlite3.Error) as error:
             return None, _error_text(error)
 
@@ -538,7 +561,7 @@ class ReviewsViewModel(QObject):
                 self._required_checks,
                 review_status=self._review_status,
             )
-            result, error = self._call_action(lambda: getattr(actions, method)(*args))
+            result, error = self._call_action(actions, method, args)
         except (sqlite3.Error, OSError) as failure:
             result, error = None, str(failure)
         finally:
@@ -548,7 +571,7 @@ class ReviewsViewModel(QObject):
 
     def _run_action(self, action, repository, pr_number, method, args, default):
         if not self._actions_async:
-            result, error = self._call_action(lambda: getattr(self._actions, method)(*args))
+            result, error = self._call_action(self._actions, method, args)
             self._finish_action(action, repository, pr_number, result, error)
             return default if error else result
         key = f"{repository}#{pr_number}"

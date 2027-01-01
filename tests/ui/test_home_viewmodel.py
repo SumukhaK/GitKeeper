@@ -12,13 +12,14 @@ from PySide6.QtWidgets import QApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay import live_steps
+from gitkeeper.relay.queue_order import QueueState
 from gitkeeper.relay.state import Phase
 from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
-from gitkeeper.ui.viewmodels.home import HomeViewModel, mascot_pose
+from gitkeeper.ui.viewmodels.home import HomeViewModel
 
 NOW = datetime(2026, 12, 7, 10, 0, 0)
 
@@ -41,31 +42,6 @@ def record(
     )
 
 
-@pytest.mark.parametrize(
-    ("state", "stage", "queue", "pose"),
-    [
-        ("idle", "", 0, "sleep"),
-        ("idle", "", 2, "sit"),
-        ("authenticating", "", 0, "tilt"),
-        ("working", "Autopilot resumed", 0, "stretch"),
-        ("working", "#57: reviewing", 0, "scroll"),
-        ("working", "#57: fix run", 0, "wrench"),
-        ("working", "#57: CI failed", 0, "gear"),
-        ("working", "review models resting", 0, "clock"),
-        ("working", "#57: merged at abc", 0, "leap"),
-        ("error", "database is locked", 0, "droop"),
-        ("working", "#57: blocked: ci_infrastructure", 0, "droop"),
-        ("paused", "", 0, "sleepy"),
-        ("paused", "#57: merged", 0, "sleepy"),
-        ("paused", "#57: done", 0, "sleepy"),
-        ("paused", "review models resting", 0, "sleepy"),
-        ("working", "#57: done", 0, "sleep"),
-    ],
-)
-def test_mascot_pose_maps_every_state(state, stage, queue, pose):
-    assert mascot_pose(state, stage, queue) == pose
-
-
 LADDERS = (("opencode-go/step-5",), ("opencode-go/hy4",))
 BACK_AT = datetime(2026, 12, 7, 22, 40).astimezone()
 M = Phase.ready_to_merge
@@ -83,6 +59,7 @@ class FakeStore:
         self.focus = focus
         self.resting = resting or {}
         self.failure, self.open_problems = failure, []
+        self.merges, self.steps, self.queued = 0, {}, ()
 
     def get_setting(self, key, default=""):
         return self.settings.get(key, default)
@@ -112,6 +89,15 @@ class FakeStore:
 
     def last_build_failure(self):
         return self.failure
+
+    def merge_count(self):
+        return self.merges
+
+    def load_queue(self):
+        return QueueState(tuple((repository, 58) for repository in self.queued))
+
+    def finished_steps(self):
+        return self.steps
 
     def problems(self, *, repository, number):
         return self.open_problems
@@ -250,7 +236,7 @@ def test_headline_matches_every_situation(setup, expected):
 @every_situation
 def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, expected, code):
     home = setup()
-    pose, changes = home.mascotPose, []
+    changes = []
     home.changed.connect(lambda: changes.append(home.headline))
 
     home._translator.set_language(code)
@@ -258,7 +244,6 @@ def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, exp
     kept = {"0:00", "read only", "Something went wrong."}  # A timer, or an error's own words.
     assert not set(home.headline.split(" · ")) & set(expected.split(" · ")) - kept
     assert changes == [home.headline] == [home.footer]
-    assert home.mascotPose == pose
 
 
 @pytest.mark.parametrize(
@@ -388,41 +373,39 @@ def test_idle_status_ends_a_run(setup):
 
 
 @pytest.mark.parametrize(
-    ("setup", "state", "pose"),
+    ("setup", "state"),
     [
-        (building_home, "working", "gear"),
-        (reviewing_home, "working", "scroll"),
-        (fixing_home, "working", "wrench"),
-        (lambda: headline_home([record(604, Phase.blocked)]), "working", "droop"),
-        (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working", "sit"),
-        (lambda: headline_home(autopilot_on=False), "paused", "sleepy"),
-        (headline_home, "working", "sit"),
+        (building_home, "working"),
+        (reviewing_home, "working"),
+        (fixing_home, "working"),
+        (lambda: headline_home([record(604, Phase.blocked)]), "working"),
+        (lambda: headline_home([record(604, Phase.ready_to_merge)]), "working"),
+        (lambda: headline_home(autopilot_on=False), "paused"),
+        (headline_home, "working"),
     ],
 )
-def test_fox_pose_and_dot_state_follow_the_headline(setup, state, pose):
-    home = setup()
-    assert home.state == state
-    assert home.mascotPose == pose
+def test_dot_state_follows_the_headline(setup, state):
+    assert setup().state == state
 
 
 @pytest.mark.parametrize(
-    ("status", "headline", "pose"),
+    ("status", "headline"),
     [
-        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00", "scroll"),
-        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00", "wrench"),
+        ("#604: reviewing with step-5", "Working · reviewing #604 with step-5 · 0:00"),
+        ("#604: fixing with hy4", "Working · fixing #604 with hy4 · 0:00"),
     ],
 )
-def test_the_fox_stays_awake_while_a_run_ends_after_stop(status, headline, pose):
+def test_the_headline_stays_while_a_run_ends_after_stop(status, headline):
     home = headline_home([record(604, R)], autopilot_on=False)
     home.autopilotStatus(status)
-    assert (home.headline, home.mascotPose, home.state) == (headline, pose, "paused")
+    assert (home.headline, home.state) == (headline, "paused")
 
 
-def test_the_fox_stays_awake_while_a_build_ends_after_stop():
+def test_the_headline_stays_while_a_build_ends_after_stop():
     home = headline_home(autopilot_on=False)
     home._builder_line("#591: building with hy4")
     assert home.headline == "Working · building #591 with hy4 · 0:00"
-    assert (home.mascotPose, home.state) == ("gear", "paused")
+    assert home.state == "paused"
 
 
 def test_models_are_back_when_the_first_of_them_is():
@@ -435,7 +418,7 @@ def test_models_are_back_when_the_first_of_them_is():
 def test_error_sign_in_and_stopped_headlines_stay():
     bad = make(store=FakeStore(fail=True))
     bad.start()
-    assert (bad.state, bad.headline, bad.mascotPose) == ("error", "Error · read only", "droop")
+    assert (bad.state, bad.headline) == ("error", "Error · read only")
     auth = make("gh: not logged in")
     auth.start()
     assert (auth.state, auth.headline) == ("auth_needed", "Auth needed · Sign in")
@@ -1853,3 +1836,14 @@ def test_a_database_that_cannot_be_read_ends_the_check():
     home = make(connection_check=broken)
     home.checkAuth()
     assert home.activity[-1]["message"] == "Auth failed: database is locked"
+
+
+def test_home_counts_only_the_merges_after_it_opened():
+    store = FakeStore()
+    store.merges = 4
+    home = make(store=store)
+    assert home.property("merges") == 0
+    store.merges = 5
+    home.refreshStore()
+    home.refreshStore()
+    assert home.property("merges") == 1

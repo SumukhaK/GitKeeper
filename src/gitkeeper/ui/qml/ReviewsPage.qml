@@ -18,6 +18,9 @@ Item {
     readonly property string reviewsStatus: reviewsViewModel ? reviewsViewModel.autopilotStatus : ""
     readonly property bool buildRunning: (root.onItsWay.number || 0) > 0
         && !!reviewsViewModel && !reviewsViewModel.liveReviewer.kind
+    readonly property var mergeCurrent: !root.mergeItem || !reviewsViewModel ? root.mergeItem
+        : (reviewsViewModel.items.find(row => row.repository === root.mergeItem.repository
+            && row.pr_number === root.mergeItem.pr_number) || null)
 
     Theme { id: theme }
 
@@ -273,7 +276,7 @@ Item {
             merging: busyAction === "merge"
             focused: !!reviewsViewModel && reviewsViewModel.focusPr === key
             motionEnabled: root.motionEnabled; repositories: root.repositories
-            onMergeWanted: { root.mergeItem = item; mergeDialog.open() }
+            onMergeWanted: { root.mergeItem = item; reviewsViewModel.mergeOpened(item.repository, item.pr_number); mergeDialog.open() }
             onWhyWanted: root.whyWanted(item.problem)
             onResetWanted: reviewsViewModel.reset(item.repository, item.pr_number)
             onStartWanted: root.startWanted()
@@ -456,11 +459,13 @@ Item {
 
     ConfirmDialog {
         id: mergeDialog; objectName: "reviewMergeDialog"
-        readonly property string number: root.mergeItem ? root.mergeItem.pr_number : ""
+        readonly property var item: root.mergeCurrent
+        readonly property string number: item ? item.pr_number : ""
         motionEnabled: root.motionEnabled
         seal: "合"
-        onAboutToShow: {
-            var item = root.mergeItem, known = item.merge
+        function refresh() {
+            if (!item) return
+            var known = item.merge
             title = (known.base ? t["merge.title"].replace("{base}", known.base) : t["merge.titleOnly"])
                 .replace("{n}", item.pr_number)
             facts = [
@@ -469,21 +474,21 @@ Item {
                   value: (known.approvedBy ? t["merge.approvedBy"].replace("{model}", known.approvedBy)
                       : t["merge.approved"]).replace("{n}", known.round) },
                 { name: "Ci", label: t["merge.ci"],
-                  value: known.checks === 0 ? t["settings.checksNone"]
-                      : known.checks === 1 ? t["merge.checksOne"]
-                      : t["merge.checks"].replace(/{n}/g, known.checks) },
+                  value: known.checksText, tone: known.checksTone },
                 { name: "Commit", label: t["merge.commit"],
                   value: t["merge.reviewedCommit"].replace("{sha}", item.reviewed_sha.slice(0, 7)) }
             ]
         }
+        onAboutToShow: refresh()
+        onItemChanged: refresh()
         confirmText: t["reviews.action.merge"]
         cancelButton.objectName: "reviewMergeCancel" + number + "Button"
         confirmButton.objectName: "reviewMergeConfirm" + number + "Button"
-        confirmButton.enabled: !!root.mergeItem && root.allows(root.mergeItem, "merge")
+        confirmButton.enabled: !!item && root.allows(item, "merge")
+            && item.merge.ready === true
         onConfirmed: {
-            var item = root.mergeItem
-            root.mergeItem = null
             if (item) reviewsViewModel.merge(item.repository, item.pr_number)
+            root.mergeItem = null
         }
     }
 }

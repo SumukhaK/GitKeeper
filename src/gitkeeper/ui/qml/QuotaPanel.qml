@@ -2,20 +2,19 @@
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Rectangle {
+CardSurface {
     id: root
     objectName: "quotaPanel"
     property var homeViewModel: null
-    property bool motionEnabled: true
     readonly property var t: i18n.strings
     readonly property var meters: homeViewModel ? homeViewModel.quotaMeters : []
     readonly property bool hasData: meters.length > 0
     readonly property string error: homeViewModel ? homeViewModel.quotaError : ""
-    color: theme.s1; radius: theme.radiusCard
     clip: true
     implicitHeight: column.implicitHeight + 32
 
     Theme { id: theme }
+    component DipText: Text { id: dipText; property real kitsuneDip: 0; transform: Translate { y: dipText.kitsuneDip } }
 
     function barColor(percent) {
         return percent >= 90 ? theme.fail : percent >= 70 ? theme.waiting : theme.pass
@@ -157,7 +156,7 @@ Rectangle {
                             modelData.tokens, modelData.cost, modelData.resting].filter(Boolean).join(", ")
                         Accessible.name: accessibleLabel
                         RowLayout {
-                            Text {
+                            DipText {
                                 Layout.fillWidth: true; text: modelData.model; elide: Text.ElideRight
                                 color: theme.ink2; font.family: theme.sans; font.pixelSize: 13
                             }

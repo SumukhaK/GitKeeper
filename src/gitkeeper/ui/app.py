@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QFont
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
@@ -24,6 +25,13 @@ def _set_windows_app_id() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
 
 
+def _use_one_chinese_font() -> None:
+    """Our fonts have no Chinese. Left to itself, Windows takes some characters from a
+    Japanese font and only the rest from a Chinese one."""
+    for family in ("Segoe UI Variable Text", "Segoe UI", "Cascadia Mono", "Consolas"):
+        QFont.insertSubstitution(family, "Microsoft YaHei UI")
+
+
 def main(
     argv: Sequence[str] | None = None,
     reviews_view_model: Any = None,
@@ -38,12 +46,18 @@ def main(
     notifier: Any = None,
 ) -> int:
     _set_windows_app_id()
+    _use_one_chinese_font()
     QQuickStyle.setStyle("Basic")
     application = QApplication(list(argv) if argv is not None else sys.argv)
+    # Decided once: an open window can't change its title bar cleanly.
+    own_title_bar = store is None or store.get_setting("titleBar.motion", "true") == "true"
+    if own_title_bar:
+        application.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     icon = window_icon()
     application.setWindowIcon(icon)
     engine = QQmlApplicationEngine()
     context = engine.rootContext()
+    context.setContextProperty("appOwnTitleBar", own_title_bar)
     context.setContextProperty("appSettingsViewModel", settings_view_model)
     context.setContextProperty("appReviewsViewModel", reviews_view_model)
     context.setContextProperty("appHomeViewModel", home_view_model)

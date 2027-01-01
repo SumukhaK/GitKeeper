@@ -331,6 +331,8 @@ REVIEWER_SETUP = {
     "fixingCi": dict(live=reviewer_step("fix_ci", 628), active=[pr(628, Phase.ci_failed, 1, 2)]),
     "fixing": dict(live=reviewer_step("fix"), active=ASKED, prompt=TWO_POINTS),
     "one point": dict(live=reviewer_step("fix"), active=ASKED, prompt="Fix it."),
+    "after reset": dict(live=reviewer_step("fix"), active=[pr(606, Phase.changes_requested)]),
+    "third fix": dict(live=reviewer_step("fix"), active=[pr(606, Phase.changes_requested, 3)]),
     "reviewing": dict(live=REVIEW, active=[pr()]),
     "third round": dict(live=REVIEW, active=[pr(606, Phase.awaiting_verdict, 2)]),
     "stale": dict(live=reviewer_step("fix", ago=300), active=ASKED),
@@ -356,6 +358,10 @@ fixing|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 2 rev
 Editing home.py · 6 s ago · round 1 of 3|3:10|working||
 one point|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
 Editing home.py · 6 s ago · round 1 of 3|3:10|working||
+after reset|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working||
+third fix|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
+Editing home.py · 6 s ago · round 3 of 3|3:10|working||
 reviewing|reviewing|step-5||GK|GitKeeper|606|Reviewing #606 · Clearer headline on Home|\
 Reading the change · 3 s ago · round 1 of 3|3:10|working||
 third round|reviewing|step-5||GK|GitKeeper|606|Reviewing #606 · Clearer headline on Home|\
@@ -470,3 +476,30 @@ def test_a_stopped_build_offers_the_details_of_its_problem(card):
     assert (shown["primary"], shown["queue"]) == ("Start builder", "Queue")
     assert shown["headline"] == "The build of #58 stopped"
     assert "\n" not in shown["line"]
+
+
+SARVAM = "sarvam-code:glm-5.3"
+
+
+def test_an_engine_without_steps_is_not_stuck_while_it_runs(card):
+    quiet = replace(reviewer_step("review", ago=330, model=SARVAM, text="Starting"), running=True)
+    result = card(live=quiet, active=[pr()]).reviewerCard
+    line = "Working · Sarvam Code reports no steps · round 1 of 3"
+    assert (result["line"], result["edge"], result["timer"]) == (line, "working", "3:10")
+    gone = card(live=replace(quiet, running=False), active=[pr()]).reviewerCard
+    assert (gone["line"], gone["edge"]) == ("No sign of life for 5 min", "problem")
+
+    build = card(live=replace(STUCK, model=SARVAM, running=True)).builderCard
+    assert (build["state"], build["line"]) == ("building", "Working · Sarvam Code reports no steps")
+
+
+def test_a_long_tool_is_not_stuck(card):
+    result = card(live=replace(STUCK, text="Running a tool", running=True)).builderCard
+    assert (result["state"], result["edge"]) == ("building", "working")
+    assert result["line"] == "Running a tool · 5 min ago"
+    fix = replace(reviewer_step("fix", ago=360, text="Running a tool"), running=True)
+    result = card(live=fix, active=ASKED).reviewerCard
+    assert (result["edge"], result["line"]) == (
+        "working",
+        "Running a tool · 6 min ago · round 1 of 3",
+    )

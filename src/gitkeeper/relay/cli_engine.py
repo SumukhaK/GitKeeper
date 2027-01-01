@@ -27,6 +27,7 @@ class CliEngine:
     login_hint = ""
     install_url = ""
     review_only = False
+    reports_steps = False  # Set it when `step` returns texts.
     failed_start_means_missing = False  # For a tool that another program starts.
 
     def argv(self, request: Run) -> list[str]:
@@ -54,19 +55,32 @@ class CliEngine:
     def prepare(self, request: Run) -> None:
         return None
 
-    def run(self, request: Run, on_step: Callable[[str], None] | None = None) -> RunResult:
+    def run(self, request: Run, on_step: Callable[..., None] | None = None) -> RunResult:
         return run_model(partial(self._run, request, on_step), by_hand=request.by_hand)
 
     def _run(
-        self, request: Run, on_step: Callable[[str], None] | None, cut: threading.Event
+        self, request: Run, on_step: Callable[..., None] | None, cut: threading.Event
     ) -> RunResult:
-        argv = self.argv(request)
+        return self._execute(request, self.argv(request), on_step, cut)
+
+    def _execute(
+        self,
+        request: Run,
+        argv: list[str],
+        on_step: Callable[..., None] | None,
+        cut: threading.Event,
+    ) -> RunResult:
         warned = [False]
 
         def send_step(line: str) -> None:
             if text := self.step(line):
                 _safe(on_step, text, warned)
 
+        def send_running(running: bool) -> None:
+            if on_step is not None and not self.reports_steps:
+                _safe(partial(on_step, running=running), "", warned)
+
+        send_running(True)
         try:
             done = run_process(
                 argv,
@@ -76,6 +90,7 @@ class CliEngine:
                 cut=cut,
                 on_line=send_step if on_step is not None else None,
                 stop_when=self.stop_when,
+                on_exit=partial(send_running, False),
             )
         except subprocess.TimeoutExpired:
             return RunResult("", "other", "timeout")

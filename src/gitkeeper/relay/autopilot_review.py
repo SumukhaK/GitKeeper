@@ -183,7 +183,7 @@ class _Review:
         engine.prepare(request)
         before = _fingerprint(self.folder)
         try:
-            result = engine.run(request, lambda text: live_steps.step("reviewer", text))
+            result = engine.run(request, partial(live_steps.step, "reviewer"))
         finally:
             at = self.tick()
             changed = _changed_paths(before, _fingerprint(self.folder))

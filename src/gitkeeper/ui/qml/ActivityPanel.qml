@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // What happened, who did it and when; the newest line is last.
-Rectangle {
+CardSurface {
     id: root
     property var homeViewModel: null
     signal problemWanted(int id)
@@ -12,16 +12,16 @@ Rectangle {
     readonly property var t: i18n.strings
     readonly property var names: ({ builder: t["home.builder"], reviewer: t["home.reviewer"], ci: "CI" })
     readonly property var tones: ({ OK: theme.pass, WARN: theme.waiting, ERROR: theme.problem })
-    color: theme.s1; radius: theme.radiusCard
 
     Theme { id: theme }
+    component DipLabel: Label { id: dipLabel; property real kitsuneDip: 0; transform: Translate { y: dipLabel.kitsuneDip } }
 
     ColumnLayout {
         anchors { fill: parent; topMargin: 16; bottomMargin: 16; leftMargin: 20; rightMargin: 20 }
         spacing: theme.space8
 
         RowLayout {
-            Label {
+            DipLabel {
                 objectName: "homeActivityTitle"
                 Layout.fillWidth: true
                 text: t["home.activity"]; color: theme.ink
@@ -57,16 +57,16 @@ Rectangle {
                 width: activity.width; spacing: theme.space12
                 Accessible.role: Accessible.ListItem
                 Accessible.name: texts.join(" · ")
-                Label {
+                DipLabel {
                     Layout.alignment: Qt.AlignTop
                     text: texts[0]; color: theme.ink3; font.family: theme.mono; font.pixelSize: 12
                 }
-                Label {
+                DipLabel {
                     Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 80
                     text: texts[1]; elide: Text.ElideRight
                     color: theme.ink2; font.family: theme.sans; font.pixelSize: 12
                 }
-                Label {
+                DipLabel {
                     Layout.alignment: Qt.AlignTop; Layout.fillWidth: true
                     text: texts[2]; textFormat: Text.PlainText; wrapMode: Text.Wrap
                     color: root.tones[modelData.level]
@@ -89,7 +89,7 @@ Rectangle {
                 anchors.centerIn: parent
                 visible: activity.count === 0
                 spacing: theme.space8
-                Label {
+                DipLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: t["home.noActivity"]; color: theme.ink2
                     font.family: theme.sans; font.pixelSize: 13

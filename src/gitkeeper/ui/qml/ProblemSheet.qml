@@ -43,7 +43,8 @@ Popup {
     parent: Overlay.overlay
     x: parent ? parent.width - width : 0
     width: !parent || parent.width < 600 ? (parent ? parent.width : 430) : 430
-    height: parent ? parent.height : 0
+    y: parent ? parent.SafeArea.margins.top : 0
+    height: parent ? parent.height - y : 0
     modal: true
     focus: true
     padding: 22
@@ -120,7 +121,7 @@ Popup {
                 font.pixelSize: 11
                 text: {
                     var p = sheet.problem
-                    var place = p.repository ? p.repository.split("/").pop() + " #" + p.number : ""
+                    var place = p.repository ? p.repository.split("/").pop() + (p.number ? " #" + p.number : "") : ""
                     var seen = p.count > 1 ? t["details.seen"].replace("{n}", p.count) : ""
                     return [p.time, place, p.models, seen].filter(Boolean).join(" · ")
                 }

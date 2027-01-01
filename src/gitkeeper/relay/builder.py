@@ -132,8 +132,8 @@ def build_once(
     if claim(store, repository) is not None:
         return "already building"
     models = ladder.worker_models(config, store)
-    if ladder.all_unavailable(models, store):
-        return ladder.PICK_MODELS
+    if reason := ladder.no_builds(models, store):
+        return reason
     if ladder.next_model(models, store.resting_models(now), now) is None:
         return "waiting: all worker models resting"
     branch = task.branch
@@ -199,6 +199,7 @@ def build_once(
         )
         store.set_setting(_resumes_key(task), "0")
         store.record_event(repository, number, "builder_pr", url, at=at)
+        store.finish_step(repository)
         problems.settle(repository, number)
         return f"opened {url}"
     except Exception as error:

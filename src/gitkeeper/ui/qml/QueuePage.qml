@@ -159,7 +159,8 @@ ColumnLayout {
         Caption {
             objectName: "queueSubtitle"
             Layout.fillWidth: true
-            text: t[root.groups.length > 1 ? "queuePage.waitingIn" : "queuePage.waiting"]
+            text: root.queueViewModel?.loading ? t["queuePage.loading"]
+                : t[root.groups.length > 1 ? "queuePage.waitingIn" : "queuePage.waiting"]
                 .replace("{n}", root.total).replace("{repositories}", root.groups.length)
         }
         Caption {
@@ -325,11 +326,9 @@ ColumnLayout {
             if (!currentItem || !currentItem.row.activeFocus) return
             const how = ({ [Qt.Key_Up]: "moveUp", [Qt.Key_Down]: "moveDown",
                            [Qt.Key_Home]: "moveToTop", [Qt.Key_End]: "moveToBottom" })[event.key]
-            const menu = event.key === Qt.Key_Menu
-                || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
             if (how && (root.held || (event.modifiers & Qt.AltModifier))) root.move(how)
             else if (event.key === Qt.Key_Space) root.pickUpOrDrop(currentItem.row.task)
-            else if (menu) root.openMenu(currentItem.row)
+            else if (event.key === Qt.Key_Menu) root.openMenu(currentItem.row)
             else if (event.key === Qt.Key_Home) currentIndex = 0
             else if (event.key === Qt.Key_End) currentIndex = count - 1
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -394,6 +393,8 @@ ColumnLayout {
                 grip.onDragged: at => root.dragTo(entry.modelData, false, at)
                 grip.onDropped: root.drop()
                 grip.onCanceled: root.drag = null
+                // Windows turns Shift+F10 into this request; the key itself never arrives.
+                ContextMenu.onRequested: moreRequested()
                 onMoreRequested: {
                     root.held = ""
                     list.currentIndex = entry.index
@@ -407,6 +408,7 @@ ColumnLayout {
             readonly property var issues: root.queueViewModel ? root.queueViewModel.parked : []
             property bool expanded: false
             width: ListView.view.width
+            padding: 4  // the list clips, and a button's focus ring is 4 px outside it
             visible: issues.length > 0
             BarButton {
                 objectName: "queueParked"; tone: "ghost"
@@ -421,7 +423,7 @@ ColumnLayout {
                 Caption {
                     required property var modelData
                     objectName: "queueParkedIssue"
-                    width: parked.width; leftPadding: theme.space12; topPadding: theme.space4
+                    width: parked.width - 2 * parked.padding; leftPadding: theme.space12; topPadding: theme.space4
                     textFormat: Text.PlainText; font.pixelSize: theme.fontCaption
                     text: modelData.name + " · #" + modelData.number + " · " + modelData.title
                 }

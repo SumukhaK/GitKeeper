@@ -7,7 +7,7 @@ from unittest.mock import ANY, Mock
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QWindow
+from PySide6.QtGui import QFont, QWindow
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from gitkeeper.ui import app as ui_app
@@ -54,6 +54,20 @@ def test_clicking_the_icon_toggles_the_window():
 
     tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
     assert view.isVisible()
+
+
+@pytest.mark.parametrize("visible", [False, True])
+def test_a_double_click_leaves_the_window_visible_and_in_front(visible):
+    view = window()
+    view.setVisible(visible)
+    view.requestActivate = Mock()
+    tray = TrayIcon(view)
+
+    for reason in ("Trigger", "DoubleClick"):  # The order in which Windows sends them.
+        tray.activated.emit(QSystemTrayIcon.ActivationReason[reason])
+
+    assert view.isVisible()
+    view.requestActivate.assert_called_with()
 
 
 MAXIMIZED = Qt.WindowState.WindowMaximized
@@ -106,6 +120,9 @@ def test_the_window_gets_a_tray_icon(monkeypatch):
 
     factory.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
     ui_app.taskbar.apply.assert_called_once_with(engine.rootObjects.return_value[0], ANY)
+    # Without it, Windows takes the characters of one Chinese sentence from two fonts.
+    for family in ("Segoe UI Variable Text", "Segoe UI", "Cascadia Mono", "Consolas"):
+        assert QFont.substitutes(family) == ["microsoft yahei ui"]
     tray.show.assert_called_once_with()
     instance.listen.assert_called_once_with(tray.reveal)
 

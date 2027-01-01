@@ -9,6 +9,11 @@ QtObject {
     readonly property color hairline: "#2A2927"
     readonly property color controlLine: "#6A665E"
     readonly property color ink: "#ECE7DC"
+    // Home's cards: slate, the light on their rim, and the glow of the one where Kitsune is.
+    readonly property color card: "#1A1B1E"
+    readonly property color cardRim: "#0AFFFFFF"
+    readonly property color cardLight: "#0FFFFFFF"
+    readonly property color saffron: "#E8894A"
     readonly property color ink2: "#A9A398"
     readonly property color ink3: "#8A857B"
 

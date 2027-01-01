@@ -8,6 +8,7 @@ from gitkeeper.queue.errors import (
     GitHubResponseError,
     GitHubUnavailable,
     MergeRefused,
+    RepositoryNotFound,
     SchemaMismatch,
     StaleHead,
 )
@@ -38,6 +39,7 @@ def test_the_codes_are_the_ones_the_design_names():
         "ci.checkout",
         "github.auth",
         "github.unavailable",
+        "github.repository_missing",
         "github.stale_head",
         "github.merge_refused",
         "workspace.error",
@@ -67,6 +69,7 @@ def test_the_action_fits_the_failure():
     assert explain("review.rounds").action == "reset"
     assert explain("github.stale_head").action == "none"
     assert explain("github.unavailable").action == "none"
+    assert explain("github.repository_missing").action == "none"
 
 
 def test_an_unknown_code_returns_the_unknown_entry():
@@ -83,6 +86,7 @@ def test_an_unknown_code_returns_the_unknown_entry():
         (GitHubAuthorizationError(), "github.auth"),
         (GitHubUnavailable(), "github.unavailable"),
         (GitHubResponseError(), "github.unavailable"),
+        (RepositoryNotFound("SumukhaK/no-such-repo"), "github.repository_missing"),
         (StaleHead(), "github.stale_head"),
         (MergeRefused(), "github.merge_refused"),
         (WorkspaceError("git failed"), "workspace.error"),
