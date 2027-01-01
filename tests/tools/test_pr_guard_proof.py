@@ -44,6 +44,9 @@ def found(path, verification, notes="", config=CONFIG, branch="feature/x"):
         (CODE, "Works fine.", OUTPUT, [ANY]),
         (SCREEN, f"{OUTPUT}\nCompared with: the Merge popup, one more row", "", []),
         (SCREEN, f"{OUTPUT}\n- **Compared with:** home.png, nothing differs", "", []),
+        (SCREEN, f"{OUTPUT}\n**Compared with**: home.png", "", []),
+        (SCREEN, f"{OUTPUT}\n- **Compared with:** <design picture>", "", [LOOK]),
+        (SCREEN, f"{OUTPUT}\n**Compared with:**", "", [LOOK]),
         (SCREEN, OUTPUT, "No screen change: a property was renamed", []),
         (SCREEN, OUTPUT, "", [LOOK]),
         (SCREEN, f"{OUTPUT}\nCompared with:", "", [LOOK]),
@@ -51,6 +54,7 @@ def found(path, verification, notes="", config=CONFIG, branch="feature/x"):
         *((path, f"Real run: on Ubuntu\n\n{OUTPUT}", "", []) for path in ENGINES),
         *((path, OUTPUT, "No real run: only a docstring changed", []) for path in ENGINES),
         *((path, OUTPUT, "", [RUN]) for path in ENGINES),
+        (ENGINES[0], f"**Real run**: on Ubuntu\n{OUTPUT}", "", []),
         (ENGINES[0], f"Real run: not done\n\nThe tests:\n{OUTPUT}", "", [RUN]),
         (ENGINES[0], "Real run:\n```\n```\nIt works.", "", [ANY, RUN]),
         ("src/gitkeeper/relay/engine_notes.py", OUTPUT, "", []),
@@ -60,6 +64,31 @@ def test_each_kind_of_change_needs_its_own_proof(path, verification, notes, miss
     problems = found(path, verification, notes)
     assert len(problems) == len(missing)
     assert all(part in problem for part, problem in zip(missing, problems, strict=True))
+
+
+@pytest.mark.parametrize("line", ["## main...origin/main", "## Notes", "<!-- a page", "```text"])
+@pytest.mark.parametrize("new_line", ["\n", "\r\n"])
+def test_what_a_program_printed_is_neither_a_heading_nor_a_comment(line, new_line):
+    output = f"````\n$ git status -sb\n{line}\n````\nCompared with: home.png"
+    assert found(SCREEN, output.replace("\n", new_line)) == []
+    assert found(SCREEN, f"Real run:\n{output}".replace("\n", new_line)) == []
+
+
+def test_a_comment_sign_in_code_hides_nothing():
+    assert found(CODE, f"It also reads `<!--` now.\n{OUTPUT}") == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "## Verification\n<!-- never closed",
+        "## Verification\n<!-- closed -->\n",
+        f"<!--\n## Verification\n{OUTPUT}\n-->",
+        f"<!--\n## Verification\n{OUTPUT}",
+    ],
+)
+def test_a_hidden_verification_is_an_empty_one(body):
+    assert len(pr_guard.check_verification(body)) == 1
 
 
 @pytest.mark.parametrize("end", ["-->", ""])
