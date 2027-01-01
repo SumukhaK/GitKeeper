@@ -17,7 +17,7 @@ from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase, unreviewed
 from gitkeeper.relay.worker import run_worker
-from gitkeeper.relay.workspace import WorkspaceError
+from gitkeeper.relay.workspace import BranchMovedOn, WorkspaceError
 
 NO_PUSH_REST_MINUTES = 10
 _SIZE_CAP = re.compile(r"BLOCKED: size_cap ([0-9]+/[0-9]+)")
@@ -165,19 +165,34 @@ def _finish_fix(
     """Handle a finished run: push local commits, accept a model push, or report no push."""
     repository, number = record.repository, record.number
     after = github.get_pr_details(repository, number)
+    pushed = after.head_sha
     head = workspace.head(worktree)
-    if after.head_sha != pr.head_sha:
-        if head not in (pr.head_sha, after.head_sha):
-            return _moved_on(model)
-        return _pushed(
-            store, github, problems, repository, number, model, after.head_sha, wake_poller
-        )
-    if head != pr.head_sha:
+    if head not in (pr.head_sha, pushed) and not _size_cap(output):
         try:
-            workspace.push(worktree, pr.head_ref)
+            if not workspace.on_branch(worktree, pr.head_ref, head):
+                workspace.push(worktree, pr.head_ref)
+                pushed = head
+        except BranchMovedOn:
+            return _moved_on(model)
         except WorkspaceError as error:
-            return _moved_on(model, str(error).splitlines()[0])
-        return _pushed(store, github, problems, repository, number, model, head, wake_poller)
+            problems.record(
+                "fix", error, repository=repository, number=number, severity="warning", since=at
+            )
+            return _without_a_push(
+                actions,
+                store,
+                github,
+                record,
+                pr,
+                pr,
+                model,
+                "GitKeeper could not push the commit.",
+                at,
+                report,
+                wake_poller,
+            )
+    if pushed != pr.head_sha:
+        return _pushed(store, github, problems, repository, number, model, pushed, wake_poller)
 
     waiting = _checks_waiting(actions, github, record)
     if waiting:

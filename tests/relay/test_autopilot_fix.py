@@ -1091,3 +1091,110 @@ def test_a_fix_is_not_pushed_when_the_branch_moved_on(tmp_path):
     assert status == "not pushed by deepseek-v4.1-flash: the branch moved on"
     assert env.github.comments == []
     assert env.store.resting_models(NOW) == {}
+
+
+def test_a_size_cap_reply_blocks_without_pushing_the_local_commit(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+    worktree = env.workspace.root / "SumukhaK__Setu-mobile__pr18"
+
+    def commit():
+        local_commit(worktree)
+        return ok("Too big.\n\nBLOCKED: size_cap 520/400")
+
+    status = run(env, FakeRunner(commit))
+
+    assert git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip() == head
+    assert status == "blocked: size_cap 520/400"
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "size_cap: 520/400")
+
+
+def test_a_remote_that_refuses_push_is_a_problem_and_then_no_progress(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    hook = remote / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+    worktree = env.workspace.root / "SumukhaK__Setu-mobile__pr18"
+
+    def commit():
+        local_commit(worktree)
+        return ok("Fixed and committed.")
+
+    assert run(env, FakeRunner(commit)) == "no push by deepseek-v4.1-flash"
+    assert [
+        (problem.code, problem.severity, problem.number)
+        for problem in env.store.problems()
+        if problem.resolved_at is None
+    ] == [("workspace.error", "warning", 18)]
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · failed · no push\n\n"
+        "GitKeeper could not push the commit."
+    ]
+    assert str(tmp_path) not in env.github.comments[-1]
+
+    assert run(env, FakeRunner(commit)) == "blocked: worker_no_progress"
+    assert env.store.get(REPO, 18).phase is Phase.blocked
+    assert git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip() == head
+
+
+def test_a_model_push_and_a_remaining_local_commit_are_both_on_the_remote(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+    worktree = env.workspace.root / "SumukhaK__Setu-mobile__pr18"
+    pushed = []
+
+    def model():
+        local_commit(worktree, "first.txt")
+        git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{BRANCH}"])
+        pushed.append(git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip())
+        env.github.head = pushed[0]
+        local_commit(worktree, "second.txt")
+        return ok("Pushed one commit and left one.")
+
+    status = run(env, FakeRunner(model))
+
+    local = env.workspace.head(worktree)
+    remote_head = git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip()
+    ancestor = git(
+        ["git", "-C", str(remote), "merge-base", "--is-ancestor", pushed[0], BRANCH]
+    ).returncode
+    assert status == "pushed by deepseek-v4.1-flash"
+    assert local != pushed[0]
+    assert remote_head == local
+    assert ancestor == 0
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · pushed · {local}"]
+
+
+def test_a_model_push_is_not_overwritten_when_another_clone_pushes_on_top(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+    worktree = env.workspace.root / "SumukhaK__Setu-mobile__pr18"
+    theirs = []
+
+    def model():
+        local_commit(worktree, "model.txt")
+        git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{BRANCH}"])
+        git(["git", "-C", str(seed), "checkout", "-q", BRANCH])
+        git(["git", "-C", str(seed), "fetch", "-q", str(remote), BRANCH])
+        git(["git", "-C", str(seed), "reset", "-q", "--hard", "FETCH_HEAD"])
+        (seed / "theirs.txt").write_text("theirs\n", encoding="utf-8")
+        git(["git", "-C", str(seed), "add", "theirs.txt"])
+        owner = ("-C", str(seed), "-c", "user.name=T", "-c", "user.email=t@e")
+        git(["git", *owner, "commit", "-q", "-m", "theirs"])
+        git(["git", "-C", str(seed), "push", "-q", str(remote), BRANCH])
+        theirs.append(git(["git", "-C", str(seed), "rev-parse", "HEAD"]).stdout.strip())
+        env.github.head = theirs[0]
+        return ok("Pushed, then another clone pushed.")
+
+    status = run(env, FakeRunner(model))
+
+    remote_head = git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip()
+    assert status == "pushed by deepseek-v4.1-flash"
+    assert remote_head == theirs[0]
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · pushed · {theirs[0]}"]
