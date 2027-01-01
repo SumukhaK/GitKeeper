@@ -26,7 +26,13 @@ Item {
     onFrameChanged: turn()
     onWantedChanged: turn()
     Component.onCompleted: turn()
-    onLookChanged: { for (var i = 0; i < pages.count; ++i) if (pages.itemAt(i)) pages.itemAt(i).kept = false; turn() }
+    onLookChanged: {
+        for (var i = 0; i < pages.count; ++i) {
+            var old = pages.itemAt(i)
+            if (old) { old.kept = false; old.source = "" } // or her old look lies over her until the new picture is made
+        }
+        turn()
+    }
     // The room that she and her tails take in any of these poses. Only this one source is tied to her: a tie for each
     // picture made the memory grow with everything she did.
     ShaderEffectSource {

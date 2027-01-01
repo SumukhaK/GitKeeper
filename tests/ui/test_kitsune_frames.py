@@ -64,6 +64,9 @@ layer.setProperty("now", layer.property("now") // 6000 * 6000 + 5720)
 assert fox.opacity() == 1 and fox.property("eyelid") < 1, "she blinks herself"
 layer.setProperty("now", layer.property("now") // 6000 * 6000 + 6000)
 layer.setProperty("tails", 4)
+pages = [item for item in book.childItems() if item.property("kept") is not None]
+old = [page for page in pages if not page.property("kept") and page.property("source").toString()]
+assert len(pages) == 21 and not old, "her old tails don't stay in the pictures"
 walk(1)
 assert walk(20).count(True) <= 1, "new tails need new pictures"
 walk(2)
