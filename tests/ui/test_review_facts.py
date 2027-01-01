@@ -108,14 +108,14 @@ def test_home_and_reviews_count_the_same_points(monkeypatch, tmp_path):
         home.tick()
         assert reviews.items[0]["asks"] == ["One.", "Two.", "Three."]
         assert line(reviews) == "GitKeeper fixes this next · 3 review points"
-        assert home.reviewerCard["line"] == line(reviews)
+        assert home.buildersRows[1]["line"] == "GitKeeper starts it by itself · 3 review points"
 
         set_live(monkeypatch, live_step())
         reviews._poll_live_reviewer()
         reviews._live_timer.stop()
         home.tick()
         assert line(reviews).startswith("hy4 is fixing 3 points from round 1 · ")
-        assert home.reviewerCard["headline"] == "Fixing #56 · 3 review points"
+        assert home.buildersRows[1]["headline"] == "Fixing #56 · 3 review points"
     finally:
         store.close()
 

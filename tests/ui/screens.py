@@ -4,7 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt
+from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay.opencode import RunResult, RunUsage
@@ -30,6 +31,8 @@ from tests.ui.test_queue_viewmodel import A, B, GitHub
 WIDTH, HEIGHT = 1280, 800
 NOW = datetime(2026, 12, 8, 9, 30, tzinfo=timezone.utc)
 CONFIRM_DIALOG = "ConfirmDialog"
+# What a popup must keep away from its edge; boxes and lines may touch it.
+CONTENT = ("QQuickText", "QQuickTextInput", "QQuickTextEdit", "QQuickAbstractButton")
 LADDERS = (("opencode-go/kimi-k3.1-pro",), ("opencode-go/glm-5.3",))
 
 
@@ -39,6 +42,56 @@ class Screen:
     qml: tuple[str, ...]  # files under src/gitkeeper/ui/qml; the last one is what the screen shows
     design: str  # a picture in docs/design/final/, or CONFIRM_DIALOG
     show: Callable[[QObject], None]
+
+
+def drawn(item):
+    """Where the item draws, in its own pixels: words can run out of a text that doesn't clip."""
+    box = QRectF(0, 0, item.width(), item.height())
+    if not item.inherits("QQuickText") or item.clip():
+        return box
+    wide, high = item.property("contentWidth"), item.property("contentHeight")
+    if wide <= item.width() and high <= item.height():
+        return box
+    # PySide can't read this property itself. 1 is left, 2 is right and 4 is the middle.
+    asked = QQmlExpression(qmlContext(item), item, "effectiveHorizontalAlignment").evaluate()[0]
+    before = {2: 1, 4: 0.5}.get(asked, 0)
+    return box.united(QRectF((item.width() - wide) * before, 0, wide, high))
+
+
+def shown(item, clip):
+    """Each visible item below this one, with the part of the window it can be seen in."""
+    for child in item.childItems():
+        if child.isVisible() and child.opacity() > 0:
+            seen = child.mapRectToScene(drawn(child)).intersected(clip)
+            yield child, seen
+            yield from shown(child, seen if child.clip() else clip)
+
+
+def measured_popup(window):
+    """Where the open popup is and how far its text and buttons stay from its edges, in pixels."""
+    everywhere = QRectF(0, 0, window.width(), window.height())
+    for popup, at in shown(window.contentItem(), everywhere):
+        if not popup.inherits("QQuickPopupItem"):
+            continue
+        boxes, inside = {popup: at}, QRectF()
+        for item, box in shown(popup, at):
+            boxes[item] = box
+            if any(item.inherits(kind) for kind in CONTENT):
+                around = item.parentItem()
+                whole = boxes[around]
+                small = whole.width() < at.width() and whole.height() < at.height()
+                # A seal is a letter in a box: the box counts. The colour behind a row doesn't.
+                sealed = small and around.inherits("QQuickRectangle")
+                inside = inside.united(whole if sealed else box)
+        if inside.isNull():
+            return None
+        left, top = inside.x() - at.x(), inside.y() - at.y()
+        right, bottom = at.right() - inside.right(), at.bottom() - inside.bottom()
+        return {
+            "at": [round(number) for number in at.getRect()],
+            "margins": [round(number) for number in (left, top, right, bottom)],
+        }
+    return None
 
 
 def open_app(folder, setup=False):
@@ -135,7 +188,7 @@ def merge(window):
 
 
 def start_builder(window):
-    press(window, "builderCard", "Primary")
+    press(window, "builderCard", "Start")
 
 
 def details(window):

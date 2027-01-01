@@ -353,10 +353,15 @@ def test_the_now_row_shows_only_while_a_build_runs(queue, open_window):  # noqa:
             "Building #58 · Show a pairing QR code",
             "hy4",
         )
+        live_steps.begin_run("reviewer", "fix", "opencode-go/hy4", A, 606, "Clearer headline")
+        window._home_view_model.tick()
+        assert find_control(window, "queueNow").property("card")["number"] == 58
+        live_steps.end("builder")
+        window._home_view_model.tick()
+        assert not visible(window, "queueNow"), "a fix is no build"
     finally:
         live_steps.end("builder")
-    window._home_view_model.tick()
-    assert not visible(window, "queueNow")
+        live_steps.end("reviewer")
 
 
 @pytest.mark.parametrize("alone", [False, True])

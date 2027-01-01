@@ -1,5 +1,9 @@
 """Pure builders for the Home role cards."""
 
+from collections import Counter
+from dataclasses import replace
+
+from gitkeeper.relay.autopilot import work_order
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.engines import engine_for
 from gitkeeper.relay.ladder import name_in
@@ -11,8 +15,8 @@ PICK_MODELS = "builder.pickModels"
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
 _NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
 _FIELDS = _NAMES.split()
-_REVIEW_PHASES = (Phase.review_needed, Phase.awaiting_verdict)
 _FIX_PHASES = (Phase.changes_requested, Phase.ci_failed)
+_FIX_KINDS = ("fix", "fix_ci")
 _STOPPED_STATES = ("paused", "stopped", "auth_needed", "error")
 
 
@@ -31,18 +35,21 @@ def _first(models) -> str:
     return name_in(models[0], models) if models else ""
 
 
+def _live_line(translate, now, live) -> str:
+    if live.running and not (engine := engine_for(live.model)[0]).reports_steps:
+        return _text(translate, "step.none", engine=engine.label)
+    return f"{live.text} · {ago_text(translate, now, live.at)}"
+
+
 def _live_values(translate, now, live, models) -> dict:
     """The parts that every running model's card has."""
-    line = f"{live.text} · {ago_text(translate, now, live.at)}"
-    if live.running and not (engine := engine_for(live.model)[0]).reports_steps:
-        line = _text(translate, "step.none", engine=engine.label)
     return dict(
         model=name_in(live.model, models),
         repository=live.repository,
         number=live.number,
         timer=timer_text(now, live.started_at),
         edge="working",
-        line=line,
+        line=_live_line(translate, now, live),
     )
 
 
@@ -66,22 +73,22 @@ def on_its_way(translate, now, live) -> dict:
     )
 
 
-def _running(translate, now, build, models) -> dict:
-    num = build.number
+def _working(translate, now, live, models, **values) -> dict:
+    """A build model's run; once it gives no sign of life, that is all the row says."""
     note = ""
-    if build.took_over_from:
-        earlier = name_in(build.took_over_from, models)
+    if live.took_over_from:
+        earlier = name_in(live.took_over_from, models)
         note = _text(translate, "builder.tookOver", model=earlier)
-    values = _live_values(translate, now, build, models) | dict(modelNote=note)
-    if build.stale(now):
-        values |= dict(
-            state="stuck", edge="problem", headline=_text(translate, "builder.stuck", n=num)
-        )
-        values |= dict(line=_text(translate, "builder.stuckLine", timeout=_TIMEOUT))
-    else:
-        headline = _text(translate, "builder.building", n=num, title=build.title)
-        values |= dict(state="building", headline=headline)
-    return _card(**values)
+    if live.stale(now):
+        values = dict(state="stuck", edge="problem")
+        values["headline"] = _text(translate, "builder.stuck", n=live.number)
+        values["line"] = _text(translate, "builder.stuckLine", timeout=_TIMEOUT)
+    return _card(**_live_values(translate, now, live, models) | dict(modelNote=note) | values)
+
+
+def _running(translate, now, build, models) -> dict:
+    headline = _text(translate, "builder.building", n=build.number, title=build.title)
+    return _working(translate, now, build, models, state="building", headline=headline)
 
 
 def _buttons(translate, next_task, wait_key) -> dict:
@@ -201,6 +208,115 @@ def _builder_state(
     )
 
 
+def _points_from(translate, data, key) -> str:
+    """How much a review asked for, and which model did when that is known."""
+    points, model = data.points.get(key, []), data.asked_by.get(key)
+    if not model:
+        return points_text(translate, points)
+    count, name = len(points) or 1, name_in(model, data.review)
+    which = "builders.point" if count == 1 else "builders.points"
+    return _text(translate, which, n=count, model=name)
+
+
+def _attempt(translate, record) -> str:
+    return _text(translate, "reviewer.attempt", n=record.ci_attempts, max=MAX_CI_ATTEMPTS)
+
+
+def _fixing(translate, now, live, data) -> dict:
+    key = (live.repository, live.number)
+    record = next((r for r in data.active if (r.repository, r.number) == key), None)
+    if live.kind == "fix_ci":
+        state, count = "fixingCi", _attempt(translate, record) if record else ""
+    else:
+        done = max(1, record.review_rounds) if record else 1  # Reset sets the rounds to 0.
+        state, count = "fixing", _text(translate, "reviewer.round", n=done, max=MAX_REVIEW_ROUNDS)
+    args = dict(n=live.number, points=_points_from(translate, data, key))
+    line = " · ".join(filter(None, (_live_line(translate, now, live), count)))
+    headline = _text(translate, f"reviewer.{state}", **args)
+    return _working(translate, now, live, data.worker, state=state, headline=headline, line=line)
+
+
+def queued_row(translate, card, startable, answer) -> dict | None:
+    """The queue's next task, beside a build; None when there is nothing to name.
+
+    `startable` is what Start builder starts, and `answer` what the last lookup found: during
+    a build the first is the task being built.
+    """
+    task = startable if card["state"] == "stopped" else answer
+    if card["state"] not in ("building", "stuck", "stopped") or task is None or task.blocked_by:
+        return None
+    ready = ((task.repository, task.number), *task.following)
+    if card["state"] != "stopped":
+        ready = [key for key in ready if key != (card["repository"], card["number"])]
+    if not ready:
+        return None
+    values = dict(state="upNext", repository=ready[0][0], number=ready[0][1])
+    values["headline"] = _text(translate, "builders.queued", task=_task_names(ready[:1]))
+    return as_row(_card(**values, line=translate("builders.queuedLine")), quiet=True)
+
+
+def _review_before(live, data, order, fix) -> int:
+    """The number of the review that runs now or starts before this fix; 0 when none does."""
+    if live is not None and (live.repository, live.number) != (fix.repository, fix.number):
+        return live.number
+    kind, first = order[0]
+    free = kind == "review" and not data.no_models and not back_at(data.review, data.resting)
+    return first.number if free else 0
+
+
+def _waiting_fix(translate, live, data, order, fix) -> dict:
+    """A fix that GitKeeper starts by itself, and what it waits for."""
+    why = ""
+    if data.builds_off or data.no_build_models:
+        why = translate("reviews.owner.noBuildModel")
+    elif time := back_at(data.worker, data.resting):
+        why = _text(translate, "reviews.owner.restingFix", time=time)
+    elif before := _review_before(live, data, order, fix):
+        why = _text(translate, "builders.afterReview", n=before)
+    if why:
+        return _pr_card(translate, fix, "waiting", "reviewer.waitsFix", why)
+    if fix.phase is Phase.ci_failed:
+        what = _attempt(translate, fix)
+    else:
+        what = _points_from(translate, data, (fix.repository, fix.number))
+    line = f"{translate('builders.startsItself')} · {what}"
+    return _pr_card(translate, fix, "upNext", "builders.nextFix", line, model=_first(data.worker))
+
+
+def as_row(card, quiet=False) -> dict:
+    """A card's map with every key that a row of a card has."""
+    return dict(queue="", queueCount=0, thenLine="") | card | dict(quiet=quiet)
+
+
+def _counted(row) -> str:
+    """What the card's header counts a row as; one that waits or is quiet doesn't count."""
+    if (state := row.get("state")) in ("stuck", "stopped", "blocked"):
+        return state
+    return dict(working="working", ready="needsYou", needsYou="needsYou").get(row.get("edge"), "")
+
+
+def summary(translate, rows) -> str:
+    """How a card stands, in words: `1 working, 1 stuck`."""
+    counts = Counter(filter(None, map(_counted, rows)))
+    many = {"working": "workingMany", "stuck": "stuckMany"}
+    keys = ((many.get(what, what) if n > 1 else what, n) for what, n in counts.items())
+    return ", ".join(_text(translate, f"count.{key}", n=n) for key, n in keys)
+
+
+def fix_row(translate, now, live, data, home_state="working") -> dict:
+    """The fix that runs or comes next, for the Builders card; `live` is the relay's own run."""
+    if live is not None and live.kind in _FIX_KINDS:
+        return as_row(_fixing(translate, now, live, data))
+    order = work_order(data.active, data.focus)
+    fix = next((record for _, record in order if record.phase in _FIX_PHASES), None)
+    if fix is None:
+        idle = dict(headline=translate("builders.noFix"), line=translate("builders.noFixLine"))
+        return as_row(_card(state="idle", **idle), quiet=True)
+    if home_state in _STOPPED_STATES:
+        return as_row(_stopped(translate, fix, home_state))
+    return as_row(_waiting_fix(translate, live, data, order, fix), quiet=True)
+
+
 def _pick(data, *phases):
     """The open PR in one of the phases: the one GitKeeper works on, else the newest."""
     matches = (r for r in data.active if r.phase in phases)
@@ -215,8 +331,7 @@ def _pr_card(translate, record, state, key, line, **values) -> dict:
     return _card(state=state, headline=_text(translate, key, n=record.number), line=line, **values)
 
 
-def _your_turn(translate, data, now, first) -> dict | None:
-    """Ready to merge, or blocked: both wait for the owner."""
+def _ready(translate, data) -> dict | None:
     if ready := _pick(data, Phase.ready_to_merge):
         model = data.approved_by.get((ready.repository, ready.number), "")
         approved = _text(translate, "reviewer.approved", n=ready.review_rounds + 1)
@@ -224,6 +339,10 @@ def _your_turn(translate, data, now, first) -> dict | None:
         values["model"] = name_in(model, data.review) if model in data.review else ""
         line = " · ".join(filter(None, (ready.title, approved)))
         return _pr_card(translate, ready, "ready", "reviewer.ready", line, **values)
+    return None
+
+
+def _blocked(translate, data, now, first) -> dict | None:
     if blocked := _pick(data, Phase.blocked):
         context = blocked_context(blocked.blocked_reason or "")
         line = _owner_line(translate, now, blocked, context)
@@ -259,63 +378,89 @@ def back_at(models, resting) -> str:
     return min(resting[model] for model in models).astimezone().strftime("%H:%M")
 
 
-def _up_next(translate, data, now, waiting) -> dict:
-    fix = waiting.phase in _FIX_PHASES
-    models = data.worker if fix else data.review
-    context = dict(points=data.points.get((waiting.repository, waiting.number), []))
-    if time := back_at(models, data.resting):
-        context |= dict(restingKey="reviews.owner.restingFix", restingTime=time)
-    if fix and data.builds_off:
-        context |= dict(restingKey="reviews.owner.noBuildModel", restingTime="")
-    line = _owner_line(translate, now, waiting, context)
-    if fix and data.builds_off:
-        return _pr_card(translate, waiting, "upNext", "reviewer.waitsFix", line)
-    key = "reviewer.nextFix" if fix else "reviewer.nextReview"
-    return _pr_card(translate, waiting, "upNext", key, line, model=_first(models))
+def _round(translate, n) -> str:
+    return _text(translate, "reviewer.round", n=n, max=MAX_REVIEW_ROUNDS)
 
 
-def _waiting(translate, now, data, home_state) -> dict:
-    """The Reviewer card while no model works; the first match wins."""
-    first = _first(data.review)
-    if card := _your_turn(translate, data, now, first):
-        return card
-    waiting = _pick(data, *_REVIEW_PHASES, *_FIX_PHASES)
+def _reviewing(translate, now, live, data, record) -> dict:
+    values = _live_values(translate, now, live, data.review) | dict(state="reviewing")
+    values["headline"] = _text(translate, "reviewer.reviewing", n=live.number, title=live.title)
+    values["line"] += " · " + _round(translate, record.review_rounds + 1 if record else 1)
+    if live.stale(now):
+        values |= dict(state="stuck", edge="problem", line=translate("reviewer.stuckLine"))
+        values["headline"] = _text(translate, "builder.stuck", n=live.number)
+    return _card(**values)
+
+
+def _review_to_come(translate, now, fixing, data, home_state) -> dict | None:
+    """The review that comes next, or when a model for it is back."""
+    order = work_order(data.active, data.focus)
+    waiting = next((record for kind, record in order if kind == "review"), None)
     if waiting and home_state in _STOPPED_STATES:
-        return _stopped(translate, waiting, home_state)
+        return as_row(_stopped(translate, waiting, home_state))
     if time := back_at(data.review, data.resting):
         headline = _text(translate, "builder.resting", time=time)
-        return _card(state="resting", headline=headline, line=translate("reviewer.restingLine"))
-    if waiting:
-        return _up_next(translate, data, now, waiting)
+        line = translate("reviewer.restingLine")
+        return as_row(_card(state="resting", headline=headline, line=line))
+    if waiting and fixing:
+        line = _text(translate, "reviewers.afterFix", n=fixing.number)
+        card = _pr_card(translate, waiting, "waiting", "reviewer.waitsReview", line)
+        return as_row(card, quiet=True)
+    if waiting is None:
+        return None
+    line = _owner_line(translate, now, waiting, {})
+    values = dict(model=_first(data.review))
+    return as_row(_pr_card(translate, waiting, "upNext", "reviewer.nextReview", line, **values))
+
+
+def _held(translate, data, fixing, record) -> list:
+    """The pull requests that a fix or CI holds; `fixing` is the running fix of `record`."""
+    rows, first = [], _first(data.review)
+    order = work_order(data.active, data.focus)
+    if not fixing:
+        record = next((record for kind, record in order if kind == "fix"), None)
+    if fix := fixing or record:
+        rounds = record.review_rounds if record else 0
+        line = _text(translate, "reviewers.then", round=_round(translate, rounds + 1))
+        rows.append(_pr_card(translate, fix, "waiting", "reviewers.waitsFix", line, model=first))
     if pending := _pick(data, Phase.ci_pending):
-        line = translate("reviewer.ciLine")
-        return _pr_card(translate, pending, "waitingCi", "reviewer.waitingCi", line, model=first)
-    idle = dict(headline=translate("reviewer.idle"), line=translate("reviewer.idleLine"))
-    return _card(state="idle", model=first, **idle)
+        args = (pending, "waitingCi", "reviewer.waitingCi", translate("reviewer.ciLine"))
+        rows.append(_pr_card(translate, *args, model=first))
+    return [as_row(row, quiet=True) for row in rows]
 
 
-def reviewer_card(translate, now, live, data, home_state="working"):
-    """The Reviewer card's state from the running step and Home's snapshot of the store."""
-    if live is None:
-        return _waiting(translate, now, data, home_state)
-    key = (live.repository, live.number)
-    record = next((r for r in data.active if (r.repository, r.number) == key), None)
-    models = data.review if live.kind == "review" else data.worker
-    state, count, limit = "fixing", "reviewer.round", MAX_REVIEW_ROUNDS
-    done = max(1, record.review_rounds) if record else 1  # Reset sets the rounds to 0.
-    args = dict(n=live.number, title=live.title)
-    if live.kind == "review":
-        state, done = "reviewing", record.review_rounds + 1 if record else 1
-    elif live.kind == "fix_ci":
-        state, count, limit = "fixingCi", "reviewer.attempt", MAX_CI_ATTEMPTS
-        done = record.ci_attempts if record else 1
+def _the_rest(translate, data, rows) -> dict:
+    """The row after everything that has one of its own."""
+    named = {(row["repository"], row["number"]) for row in rows}
+    left = sum((r.repository, r.number) not in named for r in data.active)
+    if not left:
+        headline, line = translate("reviewers.noOther"), translate("reviewer.idleLine")
     else:
-        args["points"] = points_text(translate, data.points.get(key, []))
-    values = _live_values(translate, now, live, models) | dict(state=state)
-    values["headline"] = _text(translate, f"reviewer.{state}", **args)
-    values["line"] += " · " + _text(translate, count, n=done, max=limit)
-    if state != "reviewing":
-        values["modelNote"] = translate("reviewer.buildModel")
-    if live.stale(now):
-        values |= dict(edge="problem", line=translate("reviewer.stuckLine"))
-    return _card(**values)
+        key = "reviewers.moreOne" if left == 1 else "reviewers.more"
+        headline, line = _text(translate, key, n=left), translate("reviewers.moreLine")
+    return as_row(_card(state="idle", headline=headline, line=line), quiet=True)
+
+
+def reviewer_rows(translate, now, live, data, home_state="working") -> list[dict]:
+    """The two pull requests that matter most to a reviewer, the owner's turn first.
+
+    `live` is the relay's own run. The pull request it is about has one row, whatever its phase.
+    """
+    first = _first(data.review)
+    if live is None and not data.active:
+        idle = dict(headline=translate("reviewer.idle"), line=translate("reviewer.idleLine"))
+        return [as_row(_card(state="idle", model=first, **idle)), as_row(_card(), quiet=True)]
+    key = (live.repository, live.number) if live else None
+    record = next((r for r in data.active if (r.repository, r.number) == key), None)
+    others = replace(data, active=tuple(r for r in data.active if r is not record))
+    fixing = live if live and live.kind in _FIX_KINDS else None
+    ready, blocked = _ready(translate, others), _blocked(translate, others, now, first)
+    review = _reviewing(translate, now, live, data, record) if live and not fixing else None
+    order = (ready, review, blocked) if ready else (blocked, review)
+    rows = [as_row(row) for row in order if row]
+    if to_come := _review_to_come(translate, now, fixing, others, home_state):
+        rows.append(to_come)
+    rows = [*rows, *_held(translate, others, fixing, record)][:2]
+    while len(rows) < 2:
+        rows.append(_the_rest(translate, data, rows))
+    return rows

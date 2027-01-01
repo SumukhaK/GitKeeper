@@ -1,16 +1,19 @@
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.live_steps import LiveStep
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
-from gitkeeper.ui.viewmodels.role_cards import seal
+from gitkeeper.ui.viewmodels.role_cards import seal, summary
 from tests.ui.test_home_viewmodel import FakeStore, make, next_task, record
 
 NOW = datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc)
@@ -48,17 +51,19 @@ def task(number=306, blocked_by=()):
 
 @pytest.fixture
 def card(monkeypatch):
-    registry = SimpleNamespace(step=None)
+    registry = SimpleNamespace(steps=())
 
     def current(role):
-        step = registry.step
-        return step if step and (step.kind == "build") == (role == "builder") else None
+        runs = (step for step in registry.steps if step)
+        return next((run for run in runs if (run.kind == "build") == (role == "builder")), None)
 
     monkeypatch.setattr(home_module.live_steps, "current", current)
 
     def build(
         *,
         live=None,
+        build=None,
+        asked_by="",
         next_task=None,
         translator=None,
         prompt="",
@@ -66,9 +71,10 @@ def card(monkeypatch):
         ladders=LADDERS,
         **stored,
     ):
-        registry.step = live
+        registry.steps = (live, build)
         store = FakeStore(**stored)
         store.settings["prompt GitKeeper#606"] = prompt
+        store.settings["asked by GitKeeper#606"] = asked_by
         home = make(
             store=store,
             utcnow=lambda: NOW,
@@ -76,7 +82,7 @@ def card(monkeypatch):
             translator=translator,
             autopilot_on=not stopped,
         )
-        home._next_task_value = next_task
+        home._apply_next_task(next_task, "")
         home.tick()
         return home
 
@@ -328,46 +334,25 @@ ASKED = [pr(606, Phase.changes_requested, 1)]
 TWO_POINTS = "Fix it.\n\nEarlier asks that are still open:\nAsk 1 (reviewed head abc):\nOld one"
 BLOCKED = pr(309, Phase.blocked, 3, reason="review_rounds_exhausted")
 REVIEWER_SETUP = {
-    "fixingCi": dict(live=reviewer_step("fix_ci", 628), active=[pr(628, Phase.ci_failed, 1, 2)]),
-    "fixing": dict(live=reviewer_step("fix"), active=ASKED, prompt=TWO_POINTS),
-    "one point": dict(live=reviewer_step("fix"), active=ASKED, prompt="Fix it."),
-    "after reset": dict(live=reviewer_step("fix"), active=[pr(606, Phase.changes_requested)]),
-    "third fix": dict(live=reviewer_step("fix"), active=[pr(606, Phase.changes_requested, 3)]),
     "reviewing": dict(live=REVIEW, active=[pr()]),
     "third round": dict(live=REVIEW, active=[pr(606, Phase.awaiting_verdict, 2)]),
-    "stale": dict(live=reviewer_step("fix", ago=300), active=ASKED),
     "idle": {},
     "ready": dict(active=[pr(606, Phase.ready_to_merge), pr(700), BLOCKED]),
     "out of rounds": dict(active=[BLOCKED, pr(700)]),
     "blocked": dict(active=[pr(309, Phase.blocked, reason="checks_missing: build, lint")]),
     "stopped": dict(active=[pr()], stopped=True, resting=RESTING),
-    "stopped fix": dict(active=ASKED, stopped=True),
     "resting": dict(active=[pr()], resting=RESTING),
     "next review": dict(active=[pr(628, Phase.review_needed, 2), pr(700, Phase.ci_pending)]),
     "next verdict": dict(active=[pr(628, Phase.awaiting_verdict, 2)]),
-    "next fix": dict(active=ASKED, prompt=TWO_POINTS),
-    "next ci fix": dict(active=[pr(606, Phase.ci_failed, 0, 1)]),
     "newest": dict(active=[pr(628), pr()]),
     "focus": dict(active=[pr(628), pr()], focus=("GitKeeper", 606)),
     "waiting ci": dict(active=[pr(606, Phase.ci_pending)]),
 }
 REVIEWER_ROWS = """\
-fixingCi|fixingCi|hy4|fixes with a build model|GK|GitKeeper|628|Fixing CI on #628|\
-Editing home.py · 6 s ago · attempt 2 of 3|3:10|working||
-fixing|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 2 review points|\
-Editing home.py · 6 s ago · round 1 of 3|3:10|working||
-one point|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
-Editing home.py · 6 s ago · round 1 of 3|3:10|working||
-after reset|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
-Editing home.py · 6 s ago · round 1 of 3|3:10|working||
-third fix|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
-Editing home.py · 6 s ago · round 3 of 3|3:10|working||
 reviewing|reviewing|step-5||GK|GitKeeper|606|Reviewing #606 · Clearer headline on Home|\
 Reading the change · 3 s ago · round 1 of 3|3:10|working||
 third round|reviewing|step-5||GK|GitKeeper|606|Reviewing #606 · Clearer headline on Home|\
 Reading the change · 3 s ago · round 3 of 3|3:10|working||
-stale|fixing|hy4|fixes with a build model|GK|GitKeeper|606|Fixing #606 · 1 review point|\
-No sign of life for 5 min|3:10|problem||
 idle|idle|step-5||||0|No open PRs|Reviews start when CI passes||none||
 ready|ready|step-5||GK|GitKeeper|606|#606 is ready to merge|\
 Clearer headline on Home · approved in round 1||ready|Review and merge|
@@ -378,18 +363,12 @@ These required checks never ran: build, lint. Compare their names in Settings wi
 workflow on GitHub.||problem||Why?
 stopped|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for review|\
 Nothing runs until you start it||none|Start|
-stopped fix|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for a fix|\
-Nothing runs until you start it||none|Start|
 resting|resting|||||0|Models back at 22:40|Every review model is resting||none||
 next review|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
 GitKeeper reviews this next · round 3 of 3||none||
 next verdict|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
 GitKeeper reviews this next · round 3 of 3||none||
-next fix|upNext|hy4||GK|GitKeeper|606|Up next · fix #606|\
-GitKeeper fixes this next · 2 review points||none||
-next ci fix|upNext|hy4||GK|GitKeeper|606|Up next · fix #606|\
-GitKeeper fixes the failing checks next · attempt 1 of 3||none||
-newest|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
+newest|upNext|step-5||GK|GitKeeper|606|Up next · review #606|\
 GitKeeper reviews this next · round 1 of 3||none||
 focus|upNext|step-5||GK|GitKeeper|606|Up next · review #606|\
 GitKeeper reviews this next · round 1 of 3||none||
@@ -400,48 +379,82 @@ REVIEWER_EXPECTED = dict(row.split("|", 1) for row in REVIEWER_ROWS.splitlines()
 
 
 @pytest.mark.parametrize("state", REVIEWER_SETUP)
-def test_reviewer_card_state(card, state):
-    result = card(**REVIEWER_SETUP[state]).reviewerCard
-    assert set(result) == set(FIELDS) and isinstance(result["number"], int)
+def test_the_first_row_of_the_reviewer_card(card, state):
+    result = card(**REVIEWER_SETUP[state]).reviewerRows[0]
+    assert set(FIELDS) <= set(result) and isinstance(result["number"], int)
     assert "|".join(str(result[key]) for key in FIELDS) == REVIEWER_EXPECTED[state]
 
 
-def test_the_reviewer_card_speaks_the_chosen_language(card):
+def test_the_stopped_row_names_the_pr_gitkeeper_takes_next(card):
+    result = card(active=[pr(628), pr()], stopped=True).reviewerRows[0]
+    assert (result["state"], result["number"], result["headline"]) == (
+        "stoppedByYou",
+        606,
+        "Stopped by you · #606 waits for review",
+    )
+
+
+def test_home_and_autopilot_step_agree_on_the_next_pull_request(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        sha = "a" * 40
+        for number in (628, 606):
+            store.put(PrRecord("GitKeeper", number, sha, Phase.review_needed, 0, 0, None, None))
+        home = make(
+            store=store,
+            utcnow=lambda: NOW,
+            ladders=lambda _store: LADDERS,
+            autopilot_on=True,
+        )
+        taken = []
+
+        def review(*args, **kwargs):
+            taken.append(args[3])
+            return "done"
+
+        autopilot = Autopilot(
+            SimpleNamespace(),
+            store,
+            workspace=SimpleNamespace(pull_requests=lambda: []),
+            github=SimpleNamespace(),
+            config=Config(
+                owner="SumukhaK",
+                repositories=("GitKeeper",),
+                required_checks={"GitKeeper": ("Android CI",)},
+                autopilot=AutopilotConfig(enabled=True),
+            ),
+            review=review,
+            fix=review,
+        )
+        card = home.reviewerRows[0]
+        assert autopilot.step(NOW) == "#606: done"
+        assert (card["number"], card["headline"]) == (606, "Up next · review #606")
+        assert taken == [606]
+    finally:
+        store.close()
+
+
+def test_the_reviewer_rows_speak_the_chosen_language(card):
     german = Translator()
     german.set_language("de")
-    result = card(**REVIEWER_SETUP["fixing"], translator=german).reviewerCard
-    assert result["headline"] == "Behebt #606 · 2 Review-Punkte"
-    assert result["line"] == "Editing home.py · vor 6 s · Runde 1 von 3"
-    assert result["modelNote"] == "behebt mit einem Build-Modell"
-
-
-def test_a_waiting_card_speaks_the_chosen_language(card):
-    german = Translator()
-    german.set_language("de")
-    result = card(**REVIEWER_SETUP["next fix"], translator=german).reviewerCard
-    assert result["headline"] == "Als Nächstes · Fix für #606"
-    assert result["line"] == "GitKeeper behebt als Nächstes · 2 Review-Punkte"
-
-
-def test_a_fix_says_when_its_models_return(card):
-    ladders = (("opencode-go/step-5",), ("opencode-go/hy4",))
-    resting = {"opencode-go/hy4": BACK_AT}
-    result = card(active=ASKED, ladders=ladders, resting=resting).reviewerCard
-    assert result["headline"] == "Up next · fix #606"
-    assert result["line"].startswith("Every build model is resting until 22:40.")
+    running = card(**REVIEWER_SETUP["reviewing"], translator=german).reviewerRows[0]
+    assert running["headline"] == "Prüft #606 · Clearer headline on Home"
+    assert running["line"] == "Reading the change · vor 3 s · Runde 1 von 3"
+    waiting = card(**REVIEWER_SETUP["next review"], translator=german).reviewerRows[0]
+    assert waiting["headline"] == "Als Nächstes · Review von #628"
 
 
 @pytest.mark.parametrize("stopped", [True, False])
 @pytest.mark.parametrize("resting", [{}, RESTING])
 def test_a_pr_that_waits_for_review_is_never_idle(card, stopped, resting):
-    assert card(active=[pr()], stopped=stopped, resting=resting).reviewerCard["state"] != "idle"
+    assert card(active=[pr()], stopped=stopped, resting=resting).reviewerRows[0]["state"] != "idle"
 
 
 def test_a_tick_reads_nothing_from_the_store(card):
     home = card(active=[pr(606, Phase.ready_to_merge), pr(628)])
     home._store = None
     home.tick()
-    assert home.reviewerCard["state"] == "ready"
+    assert home.reviewerRows[0]["state"] == "ready"
 
 
 def test_a_running_build_is_on_its_way(card):
@@ -483,10 +496,10 @@ SARVAM = "sarvam-code:glm-5.3"
 
 def test_an_engine_without_steps_is_not_stuck_while_it_runs(card):
     quiet = replace(reviewer_step("review", ago=330, model=SARVAM, text="Starting"), running=True)
-    result = card(live=quiet, active=[pr()]).reviewerCard
+    result = card(live=quiet, active=[pr()]).reviewerRows[0]
     line = "Working · Sarvam Code reports no steps · round 1 of 3"
     assert (result["line"], result["edge"], result["timer"]) == (line, "working", "3:10")
-    gone = card(live=replace(quiet, running=False), active=[pr()]).reviewerCard
+    gone = card(live=replace(quiet, running=False), active=[pr()]).reviewerRows[0]
     assert (gone["line"], gone["edge"]) == ("No sign of life for 5 min", "problem")
 
     build = card(live=replace(STUCK, model=SARVAM, running=True)).builderCard
@@ -498,8 +511,382 @@ def test_a_long_tool_is_not_stuck(card):
     assert (result["state"], result["edge"]) == ("building", "working")
     assert result["line"] == "Running a tool · 5 min ago"
     fix = replace(reviewer_step("fix", ago=360, text="Running a tool"), running=True)
-    result = card(live=fix, active=ASKED).reviewerCard
+    result = card(live=fix, active=ASKED).buildersRows[1]
     assert (result["edge"], result["line"]) == (
         "working",
         "Running a tool · 6 min ago · round 1 of 3",
     )
+
+
+STEP_5 = "opencode-go/step-5"
+TOOK_OVER = replace(reviewer_step("fix"), took_over_from="opencode-go/qwen3.7-plus")
+FAILED_CI = [pr(606, Phase.ci_failed, 0, 2)]
+ASKED_TWICE = dict(active=ASKED, prompt=TWO_POINTS, asked_by=STEP_5)
+FIX_SETUP = {
+    "stuck": dict(live=reviewer_step("fix", ago=300), **ASKED_TWICE),
+    "fixing": dict(live=TOOK_OVER, **ASKED_TWICE),
+    "one point": dict(live=reviewer_step("fix"), **ASKED_TWICE | dict(prompt="Fix it.")),
+    "unknown model": dict(live=reviewer_step("fix"), active=ASKED, prompt=TWO_POINTS),
+    "fixing ci": dict(live=reviewer_step("fix_ci"), active=FAILED_CI),
+    "after reset": dict(live=reviewer_step("fix"), active=[pr(606, Phase.changes_requested)]),
+    "third fix": dict(live=reviewer_step("fix"), active=[pr(606, Phase.changes_requested, 3)]),
+    "stopped": dict(stopped=True, **ASKED_TWICE),
+    "resting": dict(resting=RESTING, **ASKED_TWICE),
+    "review runs": dict(live=replace(REVIEW, number=607), active=[*ASKED, pr(607)]),
+    "review first": dict(active=[*ASKED, pr(607)]),
+    "reviews rest": dict(active=[*ASKED, pr(607)], resting={STEP_5: BACK_AT}),
+    "fix in focus": dict(active=[*ASKED, pr(607)], focus=("GitKeeper", 606)),
+    "its own review ends": dict(live=REVIEW, **ASKED_TWICE),
+    "next": ASKED_TWICE,
+    "next ci": dict(active=FAILED_CI),
+    "none": dict(active=[pr(607)]),
+}
+FIX_ROWS = """\
+stuck|stuck|hy4||GK|GitKeeper|606|#606 may be stuck|\
+No sign of life for 5 min · stops at 30 min|3:10|problem|||False
+fixing|fixing|hy4|took over from qwen3.7-plus|GK|GitKeeper|606|Fixing #606 · 2 points from step-5|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+one point|fixing|hy4||GK|GitKeeper|606|Fixing #606 · 1 point from step-5|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+unknown model|fixing|hy4||GK|GitKeeper|606|Fixing #606 · 2 review points|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+fixing ci|fixingCi|hy4||GK|GitKeeper|606|Fixing CI on #606|\
+Editing home.py · 6 s ago · attempt 2 of 3|3:10|working|||False
+after reset|fixing|hy4||GK|GitKeeper|606|Fixing #606 · 1 review point|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+third fix|fixing|hy4||GK|GitKeeper|606|Fixing #606 · 1 review point|\
+Editing home.py · 6 s ago · round 3 of 3|3:10|working|||False
+stopped|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for a fix|\
+Nothing runs until you start it||none|Start||False
+resting|waiting|||GK|GitKeeper|606|#606 waits for a fix|\
+Every build model is resting until 22:40. Wait, or do this by hand.||none|||True
+review runs|waiting|||GK|GitKeeper|606|#606 waits for a fix|\
+Comes after the review of #607||none|||True
+review first|waiting|||GK|GitKeeper|606|#606 waits for a fix|\
+Comes after the review of #607||none|||True
+reviews rest|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 1 review point||none|||True
+fix in focus|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 1 review point||none|||True
+its own review ends|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 2 points from step-5||none|||True
+next|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 2 points from step-5||none|||True
+next ci|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · attempt 2 of 3||none|||True
+none|idle|||||0|No fixes waiting|Review points and failed checks are fixed here||none|||True\
+"""
+FIX_EXPECTED = dict(row.split("|", 1) for row in FIX_ROWS.splitlines())
+
+
+@pytest.mark.parametrize("state", FIX_SETUP)
+def test_the_second_row_of_the_builders_card(card, state):
+    home = card(**FIX_SETUP[state])
+    first, second = home.buildersRows
+    assert first == home.builderCard | dict(quiet=False)
+    assert set(second) == set(first)
+    assert "|".join(str(second[key]) for key in (*FIELDS, "quiet")) == FIX_EXPECTED[state]
+
+
+@pytest.mark.parametrize("known", [dict(no_build_models=True), dict(builds_off=("X", "missing"))])
+def test_a_fix_without_a_model_says_that_it_waits_for_one(card, known):
+    home = card(**ASKED_TWICE)
+    home._data = replace(home._data, **known)
+    home.tick()
+    row = home.buildersRows[1]
+    assert row["headline"] == "#606 waits for a fix"
+    assert row["line"].startswith("This waits for a build model.")
+
+
+def test_a_build_and_a_fix_at_the_same_time_are_two_running_rows(card):
+    home = card(live=reviewer_step("fix"), build=STEP, **ASKED_TWICE)
+    headlines = [row["headline"] for row in home.buildersRows]
+    assert headlines == [
+        "Building #58 · Show a pairing QR code",
+        "Fixing #606 · 2 points from step-5",
+    ]
+    assert [row["edge"] for row in home.buildersRows] == ["working", "working"]
+    alone = card(build=STEP)
+    assert home.builderCard == alone.builderCard  # The Queue page's "Now" row.
+    assert alone.buildersRows[0] == home.buildersRows[0]
+    assert alone.buildersRows[1]["headline"] == "No fixes waiting"
+
+
+def test_the_fix_row_speaks_the_chosen_language(card):
+    german = Translator()
+    german.set_language("de")
+    row = card(**ASKED_TWICE, translator=german).buildersRows[1]
+    assert row["headline"] == "Nächster Fix · #606"
+    assert row["line"] == "GitKeeper startet ihn von selbst · 2 Punkte von step-5"
+
+
+BUILT = replace(task(58), repository="setu-desktop", queue_count=3)
+THEN = replace(BUILT, following=(("SumukhaK/setu-mobile", 311), ("GitKeeper", 700)))
+NO_FIX = ("No fixes waiting", "Review points and failed checks are fixed here")
+
+
+def second_row(home):
+    row = home.buildersRows[1]
+    return row["headline"], row["line"]
+
+
+def next_up(name):
+    return f"Next in the queue · {name}", "Starts when you press Start builder"
+
+
+@pytest.mark.parametrize("live", [STEP, STUCK])
+def test_a_build_names_the_next_task_in_the_queue(card, live):
+    home = card(live=live, next_task=THEN)
+    assert second_row(home) == next_up("setu-mobile #311")
+    row = home.buildersRows[1]
+    assert (row["seal"], row["repository"]) == ("SM", "SumukhaK/setu-mobile")
+    assert (row["number"], row["quiet"], row["primary"]) == (311, True, "")
+    assert set(row) == set(home.buildersRows[0])
+
+
+def test_after_a_stopped_build_the_row_names_what_start_builder_starts(card):
+    assert second_row(card(failure=FAILURE, next_task=THEN)) == next_up("setu-desktop #58")
+    assert second_row(card(failure=FAILURE, next_task=task())) == next_up("setu-mobile #306")
+
+
+@pytest.mark.parametrize(
+    "known",
+    [
+        dict(live=STEP),
+        dict(live=STEP, next_task=BUILT),
+        dict(live=STEP, next_task=task(63, (61,))),
+        dict(failure=FAILURE, next_task=task(63, (61,))),
+        dict(next_task=THEN),
+        dict(resting=RESTING, next_task=THEN),
+    ],
+)
+def test_without_a_build_or_a_ready_task_the_row_is_about_fixes(card, known):
+    assert second_row(card(**known)) == NO_FIX
+
+
+def test_a_fix_that_starts_to_wait_takes_the_row_from_the_queue(card):
+    home = card(live=STEP, next_task=THEN)
+    home._store.active = ASKED
+    home.refreshStore()
+    assert second_row(home)[0] == "Next fix · #606"
+
+
+def test_a_new_order_during_a_build_changes_only_what_comes_next(card):
+    home = card(live=STEP, next_task=THEN)
+    home._builder_state = "running"
+    lookups, orders = [], [replace(task(700), following=(("setu-desktop", 58),)), None]
+    home._next_task, home._next_task_async = lambda: lookups.append(1) or orders.pop(0), False
+    before = (home.buildersRows[0], home.headline, home.footer)
+
+    for _ in range(3):
+        home.refreshNextTask()  # the clock looks up nothing during a build
+        home.tick()
+    assert (len(lookups), second_row(home)) == (0, next_up("setu-mobile #311"))
+
+    home.reloadNextTask()  # the Queue page closed
+    home.tick()
+    assert (len(lookups), second_row(home)) == (1, next_up("setu-mobile #700"))
+    assert (home.buildersRows[0], home.headline, home.footer) == before
+
+    home.reloadNextTask()
+    home.tick()
+    assert (len(lookups), second_row(home)) == (2, NO_FIX)
+
+
+def test_a_failed_lookup_during_a_build_keeps_the_last_order(card):
+    home = card(live=STEP, next_task=THEN)
+    home._builder_state = "running"
+    home._apply_next_task(None, "GitHub is unavailable.")
+    home.tick()
+    assert second_row(home) == next_up("setu-mobile #311")
+
+
+@pytest.mark.parametrize("language", ["en", "es", "fr", "de", "zh"])
+def test_the_queue_row_names_the_button_as_the_button_does(language):
+    translator = Translator()
+    translator.set_language(language)
+    assert translator.text("nextTask.start") in translator.text("builders.queuedLine")
+
+
+READY = pr(606, Phase.ready_to_merge)
+CI = pr(610, Phase.ci_pending)
+REVIEW_607 = replace(REVIEW, number=607)
+LIVE_FIX = reviewer_step("fix")
+NO_OTHER = "No other open PRs|Reviews start when CI passes"
+IN_REVIEW = "Reviewing #607 · Clearer headline on Home|Reading the change · 3 s ago · round 1 of 3"
+IS_READY = "#606 is ready to merge|Clearer headline on Home · approved in round 1"
+IS_BLOCKED = "#309 is blocked|Open point after 3 review rounds"
+FIX_606 = "Waiting for the fix to #606|Then CI and review round 2 of 3"
+WAITS_CI = "Waiting for CI on #610|Checks are still running"
+RESTS = "Models back at 22:40|Every review model is resting"
+NEXT_607 = "Up next · review #607|GitKeeper reviews this next · round 1 of 3"
+REVIEWER_ROW_SETUP = {
+    "ready": (dict(active=[READY]), IS_READY, NO_OTHER),
+    "blocked": (dict(active=[BLOCKED]), IS_BLOCKED, NO_OTHER),
+    "ready while a review runs": (
+        dict(live=REVIEW_607, active=[READY, pr(607), BLOCKED]),
+        IS_READY,
+        IN_REVIEW,
+    ),
+    "blocked while a review runs": (
+        dict(live=REVIEW_607, active=[pr(607), BLOCKED]),
+        IS_BLOCKED,
+        IN_REVIEW,
+    ),
+    "ready and blocked": (dict(active=[BLOCKED, READY, pr(607)]), IS_READY, IS_BLOCKED),
+    "stuck": (
+        dict(live=replace(REVIEW_607, at=NOW - timedelta(minutes=5)), active=[pr(607)]),
+        "#607 may be stuck|No sign of life for 5 min",
+        NO_OTHER,
+    ),
+    "a review waits": (dict(active=[pr(607), CI]), NEXT_607, WAITS_CI),
+    "stopped": (
+        dict(active=[pr(607), *ASKED], stopped=True, resting=RESTING),
+        "Stopped by you · #607 waits for review|Nothing runs until you start it",
+        FIX_606,
+    ),
+    "a fix runs while a review waits": (
+        dict(live=LIVE_FIX, active=[pr(607), *ASKED]),
+        "#607 waits for review|Comes after the fix of #606",
+        FIX_606,
+    ),
+    "models rest": (dict(active=[pr(607), CI], resting=RESTING), RESTS, WAITS_CI),
+    "a fix waits": (dict(active=[CI, *ASKED]), FIX_606, WAITS_CI),
+    "a CI fix runs": (
+        dict(live=reviewer_step("fix_ci"), active=[pr(606, Phase.ci_failed, 0, 1)]),
+        "Waiting for the fix to #606|Then CI and review round 1 of 3",
+        NO_OTHER,
+    ),
+    "ci": (dict(active=[CI]), WAITS_CI, NO_OTHER),
+    "one more": (
+        dict(active=[pr(607), pr(608)]),
+        NEXT_607,
+        "1 more open PR|See them in Reviews",
+    ),
+    "two more": (
+        dict(active=[pr(607), pr(608), pr(609)]),
+        NEXT_607,
+        "2 more open PRs|See them in Reviews",
+    ),
+    "no open PR": ({}, "No open PRs|Reviews start when CI passes", "|"),
+}
+
+
+@pytest.mark.parametrize("state", REVIEWER_ROW_SETUP)
+def test_the_rows_of_the_reviewer_card(card, state):
+    known, *expected = REVIEWER_ROW_SETUP[state]
+    home = card(**known)
+    rows = home.reviewerRows
+    assert [f"{row['headline']}|{row['line']}" for row in rows] == expected
+    for row in rows:
+        assert set(home.buildersRows[0]) <= set(row)
+        assert row["repository"] == ("GitKeeper" if row["number"] else "")
+
+
+def test_each_reviewer_row_keeps_its_buttons_edge_and_model(card):
+    def looks(**known):
+        names = ("state", "model", "edge", "primary", "secondary", "timer", "quiet")
+        return [[row[name] for name in names] for row in card(**known).reviewerRows]
+
+    ready = ["ready", "step-5", "ready", "Review and merge", "", "", False]
+    assert looks(live=REVIEW_607, active=[READY, pr(607)]) == [
+        ready,
+        ["reviewing", "step-5", "working", "", "", "3:10", False],
+    ]
+    blocked = ["blocked", "step-5", "problem", "", "Why?", "", False]
+    assert looks(active=[READY, BLOCKED]) == [ready, blocked]
+    assert looks(active=[*ASKED, CI]) == [
+        ["waiting", "step-5", "none", "", "", "", True],
+        ["waitingCi", "step-5", "none", "", "", "", True],
+    ]
+    stuck = replace(REVIEW_607, at=NOW - timedelta(minutes=5))
+    assert looks(live=stuck)[0] == ["stuck", "step-5", "problem", "", "", "3:10", False]
+    assert looks(active=[pr(607)], stopped=True)[0][3] == "Start"
+
+
+@pytest.mark.parametrize(
+    ("live", "phase", "first"),
+    [
+        # The verdict or the push is saved a moment before the run ends.
+        (REVIEW, Phase.ready_to_merge, "Reviewing #606"),
+        (REVIEW, Phase.changes_requested, "Reviewing #606"),
+        (REVIEW, Phase.blocked, "Reviewing #606"),
+        (LIVE_FIX, Phase.ci_pending, "Waiting for the fix to #606"),
+        (LIVE_FIX, Phase.review_needed, "Waiting for the fix to #606"),
+        (LIVE_FIX, None, "Waiting for the fix to #606"),
+    ],
+)
+def test_the_live_pr_is_not_repeated(card, live, phase, first):
+    rows = card(live=live, active=[pr(606, phase, 1)] if phase else []).reviewerRows
+    assert rows[0]["headline"].startswith(first)
+    assert rows[1]["headline"] == "No other open PRs"
+
+
+@pytest.mark.parametrize("kind", ["fix", "fix_ci"])
+def test_the_reviewer_rows_never_say_that_a_fix_runs(card, kind):
+    rows = card(live=reviewer_step(kind), active=[*ASKED, pr(607), CI]).reviewerRows
+    assert not any("Fixing" in row["headline"] or row["edge"] == "working" for row in rows)
+
+
+def states(*rows):
+    edges = dict(building="working", fixing="working", reviewing="working", ready="ready")
+    return [dict(state=state, edge=edges.get(state, "none")) for state in rows]
+
+
+@pytest.mark.parametrize(
+    ("rows", "text"),
+    [
+        (("building", "upNext"), "1 working"),
+        (("building", "fixing"), "2 working"),
+        (("building", "stuck"), "1 working, 1 stuck"),
+        (("stuck", "building"), "1 stuck, 1 working"),
+        (("stopped", "fixing"), "1 stopped, 1 working"),
+        (("ready", "stuck"), "1 needs you, 1 stuck"),
+        (("ready", "blocked"), "1 needs you, 1 blocked"),
+        (("stuck", "stuck"), "2 stuck"),
+        (("waiting", "upNext"), ""),
+        (("idle", "stoppedByYou"), ""),
+    ],
+)
+def test_the_header_counts_the_rows_in_their_order(rows, text):
+    assert summary(Translator().text, states(*rows)) == text
+
+
+def test_a_task_that_can_start_is_no_job_that_needs_the_owner(card):
+    home = card(next_task=task())
+    assert (home.buildersRows[0]["state"], home.buildersSummary) == ("ready", "")
+
+
+def test_both_cards_have_their_own_summary(card):
+    home = card(live=reviewer_step("fix", ago=300), build=STEP, **ASKED_TWICE)
+    assert (home.buildersSummary, home.reviewerSummary) == ("1 working, 1 stuck", "")
+    live = replace(REVIEW, number=607)
+    home = card(live=live, active=[pr(606, Phase.ready_to_merge), pr(607)])
+    assert (home.buildersSummary, home.reviewerSummary) == ("", "1 needs you, 1 working")
+
+
+@pytest.mark.parametrize("code", ["es", "fr", "de", "zh"])
+def test_the_summary_speaks_every_language(code):
+    translator = Translator()
+    translator.set_language(code)
+    for rows in (("building", "stuck"), ("stuck", "stuck"), ("stopped", "blocked")):
+        text = summary(translator.text, states(*rows))
+        assert text and text != summary(Translator().text, states(*rows))
+
+
+def test_the_cards_have_one_description_and_no_unused_string():
+    package = Path(home_module.__file__).parents[2]
+    sources = [path for kind in ("*.py", "*.qml") for path in package.rglob(kind)]
+    code = "".join(path.read_text("utf-8") for path in sources if path.name != "i18n.py")
+    code = code.replace("'", '"')
+    keys = [key for key in Translator().strings if key.split(".")[0] in CARD_STRINGS]
+    assert keys and [key for key in keys if not named(key, code)] == []
+    assert not hasattr(home_module.HomeViewModel, "reviewerCard")
+
+
+CARD_STRINGS = ("builder", "builders", "count", "reviewer", "reviewers")
+
+
+def named(key, code):
+    """A key stands in the code whole, or its last word does, as in f"count.{key}"."""
+    return f'"{key}"' in code or f'"{key.split(".")[-1]}"' in code

@@ -753,7 +753,10 @@ Item {
     }
     function scheduleSnap() { if (activity !== "") Qt.callLater(snapToEdge) }
     function watch(card) {
-        if (card) for (var name of ["x", "y", "width", "height"]) card[name + "Changed"].connect(scheduleSnap)
+        if (!card) return
+        for (var name of ["x", "y", "width", "height"]) card[name + "Changed"].connect(scheduleSnap)
+        // Longer words can reach under her tail. With motion she looks every second, without it only now.
+        card.summaryChanged?.connect(() => { if (!canAnimate) scheduleSnap() })
     }
     onNowChanged: {
         if (now > handledNow && canAnimate) advance(now - handledNow)

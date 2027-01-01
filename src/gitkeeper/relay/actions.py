@@ -28,7 +28,12 @@ from gitkeeper.relay.review_status import (
     pending_status,
     verdict_status,
 )
-from gitkeeper.relay.verdict import VerdictError, parse_earlier_review, parse_verdict
+from gitkeeper.relay.verdict import (
+    VerdictError,
+    parse_earlier_review,
+    parse_verdict,
+    reviewer_name,
+)
 
 _RERUNNABLE = frozenset(
     {
@@ -205,6 +210,8 @@ class RelayActions:
             follow_ups=len(verdict.follow_ups),
         )
         self._post_status(record, status)
+        asked_by = "" if verdict.approved else reviewer_name(byline)
+        self.store.set_asked_by(repository, pr_number, asked_by)
         self.store.put(updated, worker_prompt=prompt)
         self.store.set_last_reviewed(repository, pr_number, record.head_sha)
         self.store.finish_step(repository)

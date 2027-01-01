@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2027-01-01 (v0.2.1). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2027-01-02 (v0.2.2). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -329,12 +329,14 @@ which takes the hash algorithm from the server, so they need no change.
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
   reduced or disabled motion; state is always text, never colour alone.
-- **Home** (first tab): Kitsune, the headline, Start/Stop, the Builder and Reviewer cards, the activity log and the usage card
-  (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
-  fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
-  (CI or resting models), idle. Kitsune goes to the Reviewer card on the owner's turn and otherwise
-  chooses what she does herself; the status dot shows the
-  most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
+- **Home** (first tab): Kitsune, the headline, Start/Stop, the Builders and Reviewer cards, the activity log
+  and the usage card (§15). Each card has two rows, `buildersRows` (the build, then the fix) and
+  `reviewerRows` (the two PRs that matter most, one that waits for the owner first), and a header that counts
+  them. A fix is a row of the Builders card, because a build model does it. `HomeViewModel._headline_text`
+  picks one headline; the first that applies wins: a running review or fix, a running build, autopilot off,
+  the owner's turn (ready to merge or blocked), no usable model, waiting (CI or resting models), idle. Kitsune
+  goes to the Reviewer card on the owner's turn and otherwise chooses what she does herself; the status dot
+  shows the most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
 - **Kitsune** (`KitsuneLayer.qml`): one for each repository, with her colour. `kitsune.steps/<owner>/<repo>` in the
   store's settings counts its finished steps; 10, 30, 60, 100, 150, 210, 280 and 360 of them give the next tail.
 - **Title bar** (`qml/titlebar/`): GitKeeper draws the strip behind Windows' own buttons with compiled shaders. With
@@ -367,6 +369,9 @@ which takes the hash algorithm from the server, so they need no change.
   the ones that differ in the artifact `gitkeeper-screens` for 14 days: `<name>/before.png`,
   `after.png` and `design.png`, with `screens.json`. A new screen has no `before.png`. A difference
   never fails the check, only a screen that can't be drawn does. The job has no secrets.
+  For a popup, `screens.json` also holds the measured margins from its edges to the nearest text
+  or button (left, top, right, bottom; before, after and design). `closeup.png` shows the popup,
+  or the changed part of a page, enlarged: before, after and, for a popup, design (#1192).
 
 ## 14. v2: automatic worker launch (retired)
 
@@ -440,8 +445,9 @@ An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-o
   600 MB cap, with every tool switched off and the packet in the prompt. A build needs 1200 MB and refreshes a
   clone at `~/.cache/gitkeeper/<worktree>` in Ubuntu, keeping any `.venv`. GitKeeper commits the changed files
   there, then bundles that commit and fast-forwards the Windows worktree before the normal push. A fix runs the
-  same way, but nothing pushes its commit yet, so it doesn't reach the pull request (#1098). A dirty worktree
-  refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL. `relay/codex_events.py` reads its
+  same way, and `_finish_fix` in `relay/autopilot_fix.py` pushes a commit that the remote branch doesn't have yet.
+  A dirty worktree refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL.
+  `relay/codex_events.py` reads its
   output, and stops a run that called one of the account's connected servers.
 
 ### OpenCode runs

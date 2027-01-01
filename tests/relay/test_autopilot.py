@@ -11,7 +11,7 @@ import pytest
 from gitkeeper.__main__ import _autopilot_factory
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay.actions import RelayActions
-from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.autopilot import Autopilot, work_order
 from gitkeeper.relay.autopilot_review import review_once
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.credentials import CredentialStoreUnavailable
@@ -74,6 +74,10 @@ def store(tmp_path):
 
 def put(store, number, phase, *, head=SHA, reviewed=None):
     store.put(PrRecord(REPO, number, head, phase, 0, 0, reviewed, None))
+
+
+def waiting(number, phase=Phase.review_needed):
+    return PrRecord(REPO, number, SHA, phase, 0, 0, None, None)
 
 
 def pilot(
@@ -361,6 +365,55 @@ def test_oldest_pr_first_within_a_phase(store):
     autopilot, calls = pilot(store)
     autopilot.step(NOW)
     assert calls == [("review", 5)]
+
+
+def test_work_order_sorts_by_number_itself():
+    records = [waiting(628), waiting(606)]
+    assert [record.number for _, record in work_order(records, None)] == [606, 628]
+
+
+def test_work_order_puts_a_waiting_review_before_a_waiting_fix():
+    records = [waiting(500, Phase.changes_requested), waiting(606)]
+    assert [(kind, record.number) for kind, record in work_order(records, None)] == [
+        ("review", 606),
+        ("fix", 500),
+    ]
+
+
+def test_work_order_puts_changes_requested_before_ci_failed():
+    records = [waiting(500, Phase.ci_failed), waiting(606, Phase.changes_requested)]
+    assert [(kind, record.number) for kind, record in work_order(records, None)] == [
+        ("fix", 606),
+        ("fix", 500),
+    ]
+
+
+def test_work_order_puts_the_pr_in_focus_first():
+    records = [waiting(606), waiting(628, Phase.changes_requested)]
+    ordered = work_order(records, (REPO, 628))
+    assert [(kind, record.number) for kind, record in ordered] == [
+        ("fix", 628),
+        ("review", 606),
+    ]
+
+
+def test_work_order_lists_only_prs_waiting_for_a_review_or_a_fix():
+    waiting_phases = (Phase.review_needed, Phase.awaiting_verdict)
+    fix_phases = (Phase.changes_requested, Phase.ci_failed)
+    records = [
+        waiting(1, Phase.ci_pending),
+        waiting(2, Phase.ready_to_merge),
+        waiting(3, Phase.blocked),
+        waiting(4, Phase.done),
+        *[waiting(10 + n, phase) for n, phase in enumerate(waiting_phases)],
+        *[waiting(20 + n, phase) for n, phase in enumerate(fix_phases)],
+    ]
+    assert [(kind, record.number) for kind, record in work_order(records, None)] == [
+        ("review", 10),
+        ("review", 11),
+        ("fix", 20),
+        ("fix", 21),
+    ]
 
 
 def test_focus_pr_is_handled_before_older_prs(store):
