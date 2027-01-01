@@ -71,6 +71,11 @@ _BUILD_WAITS = {
 _ROLES = ("builder", "reviewer")
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
+# What a fix run says: a build model does it, so Activity names the builder.
+_FIX_LINE = re.compile(
+    r"#\d+: (?:fix(?:ing)? |(?:not )?pushed by |no push by |description updated by "
+    r"|blocked: (?:worker_no_progress|size_cap)|waiting: all worker models resting)"
+)
 _CI_LINE = re.compile(r"(?:#\d+: |idle: )?(?:waiting for )?CI\b")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
@@ -179,7 +184,7 @@ def default_run_command(command: str, timeout: int):
 
 def actor(message: str) -> str:
     """Whose line this is in Activity; empty for GitKeeper itself."""
-    if message.startswith("Builder"):
+    if message.startswith("Builder") or _FIX_LINE.match(message):
         return "builder"
     if _CI_LINE.match(message):
         return "ci"
