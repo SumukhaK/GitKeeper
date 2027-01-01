@@ -2,6 +2,18 @@
 
 Live notes from running GitKeeper. Issues stay canonical; this file is for observations only.
 
+## 2027-01-02
+
+- v0.2.2 prepared from `develop` (6257baf) and tested as the packaged Windows app, on copies of the data folder, with
+  free OpenCode models: two builds (#1211 and #1212, both closed without merging), and a fix that ran at the same time
+  as the second build. Also Stop during a build, a first start, a broken settings file, no connection, no OpenCode or
+  GitHub CLI, tray, Queue, every Settings page, and every page in 5 languages at two window sizes. v0.2.1 opens the
+  data of v0.2.2.
+- With Home open, memory stayed level, at about the same size as v0.2.1's beside it.
+- Nothing in the app had to be fixed first. One test failed on Windows, because of a font's width (#1207, fixed).
+- Can wait: the mark beside Home's headline can contradict it, a card's header counts only the rows it shows, and Stop
+  during the first clone says nothing for up to 40 seconds (#1213).
+
 ## 2027-01-01
 
 - v0.2.1 prepared from `develop` (b31333d) and tested as the packaged Windows app, on copies of the data folder, with
