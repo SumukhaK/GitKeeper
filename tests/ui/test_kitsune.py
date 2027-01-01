@@ -213,8 +213,8 @@ def test_perched_tail_swings_below_the_edge(show):
     for step in range(20):
         root.setProperty("phase", step / 20)
         tips.append(tail.property("tip"))
-    assert all(50 < tip.y() < 58 and abs(tip.x()) < 24 for tip in tips)
-    assert max(tip.x() for tip in tips) - min(tip.x() for tip in tips) > 12
+    assert all(40 < tip.y() < 44 and abs(tip.x()) < 24 for tip in tips)
+    assert max(tip.x() for tip in tips) - min(tip.x() for tip in tips) > 10
 
 
 def test_kitsune_is_decoration_not_an_input_control(show):

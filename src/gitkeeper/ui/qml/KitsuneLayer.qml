@@ -85,8 +85,8 @@ Item {
         : activity === "nap" ? Qt.rect(foxX, foxY, 96 * foxScale, 91 * foxScale)
         : activity === "peek" ? Qt.rect(foxX - 14, foxY, 96 * foxScale + 28, footerTop - foxY)
         : Qt.rect(foxX - 37 * drawnScale, foxY, 170 * drawnScale, 77 * drawnScale)
-    // Where her hanging tail can swing, in her own 96 px space and as she faces right.
-    readonly property rect hangingRoom: Qt.rect(12.5, 70, 32.6, 54)
+    // Where her hanging tail can swing, in her own 96 px space and as she faces right. It ends above the card's first line.
+    readonly property rect hangingRoom: Qt.rect(14.2, 70, 28.5, 42.5)
     readonly property rect tailBox: activity === "perch" || activity === "yawn" || activity === "guard" ? Qt.rect(
         foxX + (foxFacing > 0 ? hangingRoom.x : 96 - hangingRoom.right) * foxScale, foxY + hangingRoom.y * foxScale,
         hangingRoom.width * foxScale, hangingRoom.height * foxScale) : bodyBox
@@ -489,7 +489,7 @@ Item {
     }
     function startYawn() {
         if (activity !== "perch" || !card) return false; var flame = Qt.rect(
-            foxX + (foxFacing > 0 ? 80 : -55) * foxScale, foxY + 20 * foxScale, 55 * foxScale, 50 * foxScale)
+            foxX + (foxFacing > 0 ? 80 : -55) * foxScale, foxY, 55 * foxScale, footOffset)
         for (var block of obstacles()) if (flame.x < block.x + block.width && flame.x + flame.width > block.x
             && flame.y < block.y + block.height && flame.y + flame.height > block.y) return false
         activity = "yawn"; activityRemaining = 1250; puffCount++; return true
