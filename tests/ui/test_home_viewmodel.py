@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QApplication
 from gitkeeper.queue.errors import GitHubUnavailable
 from gitkeeper.relay import live_steps
 from gitkeeper.relay.queue_order import QueueState
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import ModelTotals, RelayStore
 from gitkeeper.relay.tasks import NextTask
 from gitkeeper.relay.usage import Meter, UsageSnapshot
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
+from gitkeeper.ui.viewmodels import home_snapshot
 from gitkeeper.ui.viewmodels.home import HomeViewModel
 
 NOW = datetime(2026, 12, 7, 10, 0, 0)
@@ -77,6 +78,9 @@ class FakeStore:
 
     def last_model(self, repository, number):
         return "opencode-go/step-5"
+
+    def asked_by(self, repository, number):
+        return self.settings.get(f"asked by {repository}#{number}", "")
 
     def usage_since(self, since):
         return []
@@ -1847,3 +1851,18 @@ def test_home_counts_only_the_merges_after_it_opened():
     home.refreshStore()
     home.refreshStore()
     assert home.property("merges") == 1
+
+
+def test_the_snapshot_knows_who_asked_for_each_waiting_fix(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        for number, phase in ((606, F), (607, F), (608, R)):
+            store.put(PrRecord("GitKeeper", number, "a" * 40, phase, 1, 0, None, None))
+        store.set_asked_by("GitKeeper", 606, "opencode-go/step-5")
+        store.set_asked_by("GitKeeper", 608, "opencode-go/step-5")
+        at = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        asked_by = home_snapshot.read_snapshot(store, None, at, at).asked_by
+        # 607 was reviewed before GitKeeper kept the name.
+        assert asked_by == {("GitKeeper", 606): "opencode-go/step-5", ("GitKeeper", 607): ""}
+    finally:
+        store.close()

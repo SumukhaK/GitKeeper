@@ -18,6 +18,7 @@ from gitkeeper.ui.viewmodels.kitsune import HOUSEHOLD
 class HomeSnapshot:
     active: tuple = ()
     points: dict[tuple[str, int], list[str]] = field(default_factory=dict)
+    asked_by: dict[tuple[str, int], str] = field(default_factory=dict)
     approved_by: dict[tuple[str, int], str] = field(default_factory=dict)
     focus: tuple[str, int] | None = None
     review: tuple[str, ...] = ()
@@ -73,6 +74,11 @@ def read_snapshot(
             active=active,
             points={
                 key: asked_points(store.get_prompt(*key) or "", (templates or {}).get(key[0], {}))
+                for key, pr in by_pr.items()
+                if pr.phase is Phase.changes_requested
+            },
+            asked_by={
+                key: store.asked_by(*key)
                 for key, pr in by_pr.items()
                 if pr.phase is Phase.changes_requested
             },

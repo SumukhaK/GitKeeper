@@ -311,6 +311,18 @@ def test_last_model_round_trips_per_repository_and_number_and_survives_reopen(tm
         reopened.close()
 
 
+def test_asked_by_is_kept_per_pull_request_and_empty_when_unknown(tmp_path) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        assert store.asked_by(REPO, 56) == ""
+        store.set_asked_by(REPO, 56, "opencode-go/step-5")
+        store.set_last_model(REPO, 56, "opencode-go/hy4")
+        assert store.asked_by(REPO, 56) == "opencode-go/step-5"
+        assert (store.asked_by(REPO, 57), store.asked_by("owner/other", 56)) == ("", "")
+    finally:
+        store.close()
+
+
 def test_count_events_matches_repository_number_kind_and_detail(tmp_path) -> None:
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:
