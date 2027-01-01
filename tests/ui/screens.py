@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtTest import QTest
 
 from gitkeeper.relay.opencode import RunResult, RunUsage
@@ -91,6 +91,8 @@ def open_app(folder, setup=False):
 
     def close():
         engine.deleteLater()
+        # Gone before the store closes: a late answer of a thread would still be drawn from it.
+        application.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         application.processEvents()
         store.close()
 

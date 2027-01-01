@@ -39,6 +39,22 @@ test_globs = [
   "tests/**",
 ]
 
+[proof]
+# What a PR must show under "## Verification" depends on what it changes.
+# A screen: what it was compared with (or "No screen change: <reason>").
+screen_globs = [
+  "src/gitkeeper/ui/qml/**",
+]
+# How another program is started or read: a real run (or "No real run: <reason>").
+engine_globs = [
+  "src/gitkeeper/relay/engine.py",
+  "src/gitkeeper/relay/engines.py",
+  "src/gitkeeper/relay/cli_engine.py",
+  "src/gitkeeper/relay/opencode.py",
+  "src/gitkeeper/relay/sarvam_code.py",
+  "src/gitkeeper/relay/process.py",
+]
+
 [codemap]
 roots = [
   "src",
