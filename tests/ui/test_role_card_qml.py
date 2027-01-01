@@ -313,3 +313,19 @@ def test_the_height_never_changes(show, width):
             _, root = show(card=card, second=second, width=width)
             assert root.property("implicitHeight") == HEIGHT
             assert [part(root, f"Row{n}").y() for n in (1, 2)] == [34, 34 + 48 + 1]
+
+
+def test_the_header_shows_the_summary_and_gives_way_to_the_buttons(show):
+    """French has the longest header with both buttons."""
+    french = {"primary": "Démarrer le builder", "queue": "File · 7"}
+    summary = "1 arrêté, 1 en cours"
+    _, root = show("Constructeurs", STOPPED | french, 423, start=french["primary"], summary=summary)
+    name = part(root, "Name")
+    assert name.property("text") == f"Constructeurs · {summary}"
+    assert name.property("truncated") is True
+    assert right_edge(root, "Name") <= right_edge(root, "Start") - part(root, "Start").width()
+    assert right_edge(root, "Queue") == pytest.approx(423 - 16, abs=1)
+    for button in ("Start", "Queue"):
+        assert part(root, button).property("width") >= part(root, button).property("implicitWidth")
+    spoken = QAccessible.queryAccessibleInterface(root).text(QAccessible.Text.Name)
+    assert spoken == f"Constructeurs, {summary}"

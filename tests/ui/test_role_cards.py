@@ -12,7 +12,7 @@ from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
-from gitkeeper.ui.viewmodels.role_cards import seal
+from gitkeeper.ui.viewmodels.role_cards import seal, summary
 from tests.ui.test_home_viewmodel import FakeStore, make, next_task, record
 
 NOW = datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc)
@@ -861,3 +861,49 @@ def test_the_live_pr_is_not_repeated(card, live, phase, first):
 def test_the_reviewer_rows_never_say_that_a_fix_runs(card, kind):
     rows = card(live=reviewer_step(kind), active=[*ASKED, pr(607), CI]).reviewerRows
     assert not any("Fixing" in row["headline"] or row["edge"] == "working" for row in rows)
+
+
+def states(*rows):
+    edges = dict(building="working", fixing="working", reviewing="working", ready="ready")
+    return [dict(state=state, edge=edges.get(state, "none")) for state in rows]
+
+
+@pytest.mark.parametrize(
+    ("rows", "text"),
+    [
+        (("building", "upNext"), "1 working"),
+        (("building", "fixing"), "2 working"),
+        (("building", "stuck"), "1 working, 1 stuck"),
+        (("stuck", "building"), "1 stuck, 1 working"),
+        (("stopped", "fixing"), "1 stopped, 1 working"),
+        (("ready", "stuck"), "1 needs you, 1 stuck"),
+        (("ready", "blocked"), "1 needs you, 1 blocked"),
+        (("stuck", "stuck"), "2 stuck"),
+        (("waiting", "upNext"), ""),
+        (("idle", "stoppedByYou"), ""),
+    ],
+)
+def test_the_header_counts_the_rows_in_their_order(rows, text):
+    assert summary(Translator().text, states(*rows)) == text
+
+
+def test_a_task_that_can_start_is_no_job_that_needs_the_owner(card):
+    home = card(next_task=task())
+    assert (home.buildersRows[0]["state"], home.buildersSummary) == ("ready", "")
+
+
+def test_both_cards_have_their_own_summary(card):
+    home = card(live=reviewer_step("fix", ago=300), build=STEP, **ASKED_TWICE)
+    assert (home.buildersSummary, home.reviewerSummary) == ("1 working, 1 stuck", "")
+    live = replace(REVIEW, number=607)
+    home = card(live=live, active=[pr(606, Phase.ready_to_merge), pr(607)])
+    assert (home.buildersSummary, home.reviewerSummary) == ("", "1 needs you, 1 working")
+
+
+@pytest.mark.parametrize("code", ["es", "fr", "de", "zh"])
+def test_the_summary_speaks_every_language(code):
+    translator = Translator()
+    translator.set_language(code)
+    for rows in (("building", "stuck"), ("stuck", "stuck"), ("stopped", "blocked")):
+        text = summary(translator.text, states(*rows))
+        assert text and text != summary(Translator().text, states(*rows))

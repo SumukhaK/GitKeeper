@@ -10,9 +10,11 @@ import PySide6.QtCore as core
 import pytest
 from PySide6.QtCore import Q_ARG, QObject, QPointF, QRectF, QSizeF, QUrl, qInstallMessageHandler
 from PySide6.QtQuick import QQuickView
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import gitkeeper.ui
+from gitkeeper.relay import live_steps
 from gitkeeper.relay.state import Phase
 from tests.ui.test_home_viewmodel import FakeStore as HomeFakeStore
 from tests.ui.test_home_viewmodel import record as home_record
@@ -602,6 +604,28 @@ def test_home_ready_and_blocked_states_drive_the_sentinel(phase):
     application.processEvents()
     assert layer.property("needsOwner") is False
     assert layer.property("activity") != "guard"
+    engine.deleteLater()
+
+
+def test_without_motion_her_tail_gives_way_to_a_longer_header():
+    store = HomeFakeStore([home_record(56, Phase.ready_to_merge)])
+    application, engine, window, settings, _ = load_main_window(home_store=store)
+    settings.set_motion_preference("reduced")
+    window.findChild(QObject, "foxPetButton").click()
+    window.resize(900, 680)
+    store.active.append(home_record(57, Phase.awaiting_verdict))
+    live_steps.begin_run("reviewer", "review", "opencode-go/step-5", "repo", 57, "A title")
+    try:
+        window._home_view_model.refreshStore()
+        QTest.qWait(50)
+    finally:
+        live_steps.end("reviewer")
+    layer = find_control(window, "kitsuneLayer")
+    name = window.findChild(QObject, "reviewerCard").findChild(QObject, "roleCardName")
+    assert name.property("text") == "Reviewer · 1 needs you, 1 working"
+    words = name.mapRectToItem(layer, QRectF(0, 0, name.property("contentWidth"), name.height()))
+    assert layer.property("activity") == "guard"
+    assert not layer.property("tailBox").intersects(words)
     engine.deleteLater()
 
 
