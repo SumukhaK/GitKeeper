@@ -58,7 +58,6 @@ QtObject {
     readonly property int space16: 16
     readonly property int space20: 20
     readonly property int space24: 24
-    readonly property int space32: 32
     readonly property int space48: 48
 
     readonly property int radius: 9

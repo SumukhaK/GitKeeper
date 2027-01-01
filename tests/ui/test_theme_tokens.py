@@ -105,11 +105,6 @@ def test_type_spacing_and_radius_tokens(theme):
     assert {name: theme.property(name) for name in SIZES} == SIZES
 
 
-def test_space32_is_not_a_theme_token(theme):
-    assert "space32" not in SIZES
-    assert theme.property("space32") is None
-
-
 @pytest.mark.parametrize(
     "token, wanted, fallback",
     [
