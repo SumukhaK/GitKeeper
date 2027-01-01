@@ -247,6 +247,16 @@ LONG = 'text: "words that run on and on and on and on and on, far out of the pop
     ids=["too-long", "right", "clipped", "too-high", "filled", "row", "seal", "no-text"],
 )
 def test_what_counts_as_the_content_of_a_popup(qapp, content, margins):
+    assert measured_content(content) == (margins and {"at": [50, 40, 200, 100], "margins": margins})
+
+
+def test_a_plain_button_with_too_long_a_text_is_measured(qapp):
+    """Qt makes that text itself and shortens it; asking it for its alignment crashed Python."""
+    found = measured_content("Button { x: 20; y: 30; width: 60; height: 20; " + LONG + "}")
+    assert found["margins"][:3] == [20, 30, 120], "the last one depends on the font"
+
+
+def measured_content(content):
     engine = QQmlEngine()
     component = QQmlComponent(engine)
     component.setData((WINDOW % content).encode(), "")
@@ -255,4 +265,4 @@ def test_what_counts_as_the_content_of_a_popup(qapp, content, margins):
     QTest.qWait(50)
     found = measured_popup(window)
     window.deleteLater()
-    assert found == (margins and {"at": [50, 40, 200, 100], "margins": margins})
+    return found

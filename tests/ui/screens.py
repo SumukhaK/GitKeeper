@@ -53,7 +53,9 @@ def drawn(item):
     if wide <= item.width() and high <= item.height():
         return box
     # PySide can't read this property itself. 1 is left, 2 is right and 4 is the middle.
-    asked = QQmlExpression(qmlContext(item), item, "effectiveHorizontalAlignment").evaluate()[0]
+    context = qmlContext(item)  # A text that Qt made itself, as in a plain Button, has none.
+    rule = context and QQmlExpression(context, item, "effectiveHorizontalAlignment")
+    asked = rule.evaluate()[0] if rule else 1
     before = {2: 1, 4: 0.5}.get(asked, 0)
     return box.united(QRectF((item.width() - wide) * before, 0, wide, high))
 
