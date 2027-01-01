@@ -27,21 +27,33 @@ Item {
     onWantedChanged: turn()
     Component.onCompleted: turn()
     onLookChanged: { for (var i = 0; i < pages.count; ++i) if (pages.itemAt(i)) pages.itemAt(i).kept = false; turn() }
+    // The room that she and her tails take in any of these poses. Only this one source is tied to her: a tie for each
+    // picture made the memory grow with everything she did.
+    ShaderEffectSource {
+        id: camera
+        x: -48; y: -24; width: 192; height: 156
+        sourceRect: Qt.rect(x, y, width, height)
+        sourceItem: root.wanted && !root.showing ? root.fox : null
+        visible: false
+    }
     Repeater {
         id: pages
         model: root.count
-        ShaderEffectSource {
+        Image {
             id: picture
             property bool kept: false
             property int facing: 1
-            function keep() { facing = root.fox.facing; sourceItem = root.fox; scheduleUpdate() }
-            // The room that she and her tails take in any of these poses.
-            x: -48; y: -24; width: 192; height: 156
-            sourceRect: Qt.rect(x, y, width, height)
-            visible: false; live: false; smooth: true
+            function keep() {
+                var side = root.fox.facing, look = root.look
+                camera.grabToImage(function(result) {
+                    // Too late if she has moved on meanwhile: then the next round keeps it.
+                    if (root.page !== picture || root.fox.facing !== side || root.look !== look) return
+                    facing = side; source = result.url; kept = true; root.showing = true
+                }, Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio))
+            }
+            x: camera.x; y: camera.y; width: camera.width; height: camera.height
+            visible: false; cache: false
             transform: Scale { origin.x: 96; xScale: root.fox.facing * picture.facing }
-            // Too late if she has moved on meanwhile: then the next round keeps it.
-            onScheduledUpdateCompleted: if (root.page === picture) { kept = true; root.showing = true }
         }
     }
 }

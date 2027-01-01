@@ -55,6 +55,8 @@ layer.setProperty("now", 6000 * (layer.property("now") // 6000 + 1))
 stroll()
 walk(22)
 assert settled(), "later rounds come from the pictures"
+tied = [item for item in book.childItems() if item.property("sourceItem") == fox]
+assert len(tied) <= 1, "a picture that stays tied to her makes the memory grow"
 x = book.x()
 assert fox.property("phase") == 0 and fox.x() == 0, "she is not worked out meanwhile"
 assert walk(1) == [True] and book.x() != x, "but she walks on"
