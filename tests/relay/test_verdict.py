@@ -343,7 +343,10 @@ def test_a_proof_may_be_a_command_with_a_pipe() -> None:
     [
         ("", "missing or empty"),
         ("PROOF:\n\n", "missing or empty"),
-        (f"{LISTED.rstrip()}\n- private-review | missing | a run\n", "^Line 2 of"),
+        *(
+            (f"{LISTED.rstrip()}\n{gap}- private-review | missing | a run\n", "^Line 2 of")
+            for gap in ("", "\n", "\n\n", "```\n\n")
+        ),
         ("PROOF:\n- It works, private-review\n", "can't be read"),
         ("PROOF:\n- private-review | shown |\n", "can't be read"),
     ],

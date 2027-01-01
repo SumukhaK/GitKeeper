@@ -32,6 +32,7 @@ BASE = "b" * 40
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 OPUS, SONNET = "opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"
 PROOF = "PROOF:\n- It works | shown | pytest: 3 passed"
+MISSING = "PROOF:\n- It works | missing | a real run"
 APPROVE = f"Looks good.\n\n{PROOF}\n\nVERDICT: APPROVE"
 CHANGES = (
     "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\n"
@@ -505,7 +506,7 @@ def test_an_approval_without_proof_gets_one_follow_up_for_only_the_list(env):
 
 @pytest.mark.parametrize(
     "follow_up",
-    ["It is fine.", "PROOF:", "PROOF:\n- It works", "PROOF:\n- It works | missing | a real run"],
+    ["It is fine.", "PROOF:\n- It works", MISSING, f"{PROOF}\n\n- It is fast | missing | a run"],
 )
 def test_an_approval_still_without_proof_blocks(env, follow_up):
     runner = FakeRunner(ok("PROOF:\n- fine\n\nVERDICT: APPROVE"), ok(follow_up))
@@ -529,11 +530,13 @@ def test_one_follow_up_asks_for_both_missing_lists(env):
     assert env.github.comments[0].endswith(f"{FIXED}\n\n{GOOD_ASKS}")
 
 
-def test_an_approval_that_says_proof_is_missing_is_never_recorded(env):
-    reply = ok("PROOF:\n- It works | missing | a real run\n\nVERDICT: APPROVE")
+def test_an_approval_that_says_proof_is_missing_is_never_recorded_or_asked_again(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(*[ok(f"{MISSING}\n\nVERDICT: APPROVE")] * 4)
 
-    assert run(env, FakeRunner(*[reply] * 4)) == "blocked: review_unreadable"
+    assert run(env, runner) == "blocked: review_unreadable"
     assert env.github.comments == []
+    assert not any("left out the" in " ".join(argv) for argv in runner.calls)
 
 
 def test_unreadable_then_readable_records_second_reply(env):

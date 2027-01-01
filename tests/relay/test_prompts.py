@@ -333,6 +333,7 @@ def test_the_review_prompt_and_the_addendum_describe_the_proof_list() -> None:
         assert "PROOF:\n- <criterion> | shown | <the command, output or picture" in text
         assert "- <criterion> | missing | <what is needed>\n" in text
         assert text.index("PROOF:\n") < text.rindex("request changes")
+        assert "leave it out of the list" in " ".join(text.split())
 
 
 def test_autopilot_push_addendum_fills_the_branch_into_the_push_rules() -> None:
