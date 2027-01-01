@@ -88,7 +88,7 @@ def test_an_empty_map_draws_nothing_and_keeps_its_height(show):
     root = show({})
     assert [name for name in PARTS if part(root, name).property("visible")] == []
     assert root.property("implicitHeight") == 48
-    assert root.property("spoken") == ""
+    assert root.property("accessibleLabel") == ""
 
 
 @pytest.mark.parametrize("width", [423, 340])

@@ -328,8 +328,7 @@ def test_each_card_has_a_tail_clear_perch_with_a_short_headline(open_home):
 def test_motion_off_sits_still_in_a_free_place(open_home, width):
     _, window, settings = open_home(width, long_headline=True)
     home = window._home_view_model
-    for attribute in ("_builder_card", "_reviewer_card"):
-        card = getattr(home, attribute)
+    for card in (*home._builders_rows, *home._reviewer_rows):
         card["headline"] = "A long card headline that leaves no free edge" * 20
         card["line"] = "A long card line that leaves no free edge for the hanging tail" * 20
     home.changed.emit()
@@ -438,7 +437,7 @@ def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color, fille
     window.findChild(QObject, "foxPetButton").click()
     home = window._home_view_model
     home._state = state
-    home._builder_card, home._reviewer_card = ({"edge": edge} for edge in cards)
+    home._builders_rows, home._reviewer_rows = ([{}, {"edge": edge}] for edge in cards)
     home.changed.emit()
     mark = find_control(window, "homeStatusDot").parentItem()
     assert mark.property("tint").name() == color
@@ -455,7 +454,7 @@ def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request()
     assert (dot.width(), dot.isVisible(), ring.isVisible()) == (12, True, False)
 
     home = window._home_view_model
-    home._reviewer_card = home._reviewer_card | {"edge": "working"}
+    home._builders_rows = [home._builders_rows[0], {"edge": "working"}]
     home.changed.emit()
     assert (dot.isVisible(), ring.isVisible(), spin.property("running")) == (False, True, True)
     settings.set_motion_preference("reduced")
@@ -688,8 +687,9 @@ def test_the_two_cards_share_a_row_and_stack_when_narrow():
     application, engine, window, *_ = load_main_window()
     show_next_task(window, next_task_card_task())
     builder, reviewer = (find_control(window, name) for name in ("builderCard", "reviewerCard"))
-    assert builder.property("accessibleLabel").startswith("Builder, ")
-    assert reviewer.property("accessibleLabel").startswith("Reviewer, ")
+    for card, name in ((builder, "Builders, "), (reviewer, "Reviewer, ")):
+        row = find_visual_child(card, "roleCardRow1")
+        assert row.property("accessibleLabel").startswith(name)
     window.setWidth(1000)
     application.processEvents()
     assert builder.y() == reviewer.y()
@@ -700,7 +700,7 @@ def test_the_two_cards_share_a_row_and_stack_when_narrow():
     application.processEvents()
     assert builder.x() == reviewer.x() and builder.width() == reviewer.width()
     assert reviewer.y() == builder.y() + builder.height() + 14
-    window.setHeight(720)
+    window.setHeight(740)
     QTest.qWait(50)
     page, activity = find_control(window, "homePage"), find_control(window, "homeActivity")
     assert activity.height() >= 44
@@ -717,6 +717,67 @@ def test_the_reviewer_card_opens_its_pull_request_in_reviews():
     window._home_view_model.openReviews.connect(lambda *pr: opened.append(pr))
     press(window, "reviewerCard", "Primary")
     assert opened == [("repo", 56)]
+    engine.deleteLater()
+
+
+def test_each_button_acts_on_the_pull_request_of_its_own_row(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    store.put(PrRecord(REPO, 606, "a" * 40, Phase.ready_to_merge, 0, 0, None, None))
+    store.put(PrRecord(REPO, 309, "b" * 40, Phase.blocked, 3, 0, None, "a_new_code"))
+    now = datetime.now(timezone.utc)
+    for number in (309, 606):
+        values = dict(repository=REPO, number=number, at=now)
+        store.record_problem("review", "stopped", "review.failing", "", f"of {number}", **values)
+    problems = ProblemsViewModel(store, Translator(), logs=tmp_path / "logs")
+    application, engine, window, *_ = load_main_window(home_store=store, problems=problems)
+    window.findChild(QObject, "foxPetButton").click()
+    home, opened = window._home_view_model, []
+    home.openReviews.connect(lambda *pr: opened.append(pr))
+    home.refreshStore()
+    application.processEvents()
+    card = find_control(window, "reviewerCard")
+    rows = [find_visual_child(card, f"roleCardRow{n}") for n in (1, 2)]
+    why = find_visual_child(rows[1], "roleCardSecondary")
+    why.forceActiveFocus()
+    for _ in range(3):  # Every second the rows get new maps.
+        home.tick()
+        application.processEvents()
+        assert window.activeFocusItem() == why
+
+    QMetaObject.invokeMethod(find_visual_child(rows[0], "roleCardPrimary"), "clicked")
+    assert opened == [(REPO, 606)]
+    QMetaObject.invokeMethod(why, "clicked")
+    assert problems.current["detail"] == "of 309"
+    engine.deleteLater()
+    application.processEvents()
+    store.close()
+
+
+def test_a_fix_starts_and_ends_on_the_left_card_and_moves_nothing():
+    record = home_record(56, Phase.changes_requested)
+    application, engine, window, *_ = load_main_window(home_store=HomeFakeStore([record]))
+    window.findChild(QObject, "foxPetButton").click()
+    home = window._home_view_model
+    home._state = "working"
+    names = ("builderCard", "reviewerCard", "homeActivityPanel", "quotaPanel")
+
+    def look():
+        home.tick()
+        QTest.qWait(20)
+        fix = find_visual_child(find_control(window, "builderCard"), "roleCardRow2")
+        items = [find_control(window, name) for name in names]
+        rects = [item.mapRectToScene(item.boundingRect()) for item in items]
+        assert [rect.height() for rect in rects[:2]] == [150, 150]
+        return find_visual_child(fix, "roleCardHeadline").property("text"), rects
+
+    waiting, before = look()
+    live_steps.begin_run("reviewer", "fix", "opencode-go/hy4", "repo", 56, "A title")
+    try:
+        running, during = look()
+    finally:
+        live_steps.end("reviewer")
+    assert running.startswith("Fixing #56") and not waiting.startswith("Fixing")
+    assert before == during == look()[1]
     engine.deleteLater()
 
 
@@ -773,12 +834,18 @@ def test_why_without_a_problem_opens_diagnostics(why):
     assert why.problems.current == {}
 
 
-def test_the_reviewer_card_starts_gitkeeper():
-    application, engine, window, *_ = load_main_window(home_store=HomeFakeStore([home_record(56)]))
+@pytest.mark.parametrize(
+    ("phase", "card", "row"),
+    [(Phase.review_needed, "reviewerCard", 1), (Phase.changes_requested, "builderCard", 2)],
+)
+def test_the_start_of_a_row_starts_gitkeeper(phase, card, row):
+    store = HomeFakeStore([home_record(56, phase)])
+    application, engine, window, *_ = load_main_window(home_store=store)
     home = window._home_view_model
     home.stop()
     window.findChild(QObject, "foxPetButton").click()
-    press(window, "reviewerCard", "Primary")
+    found = find_visual_child(find_control(window, card), f"roleCardRow{row}")
+    QMetaObject.invokeMethod(find_visual_child(found, "roleCardPrimary"), "clicked")
     assert home.state == "working"
     engine.deleteLater()
 
@@ -1146,10 +1213,10 @@ def test_the_usage_panel_has_one_line_per_meter_and_model():
 
 
 @pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
-def test_the_whole_usage_note_is_read_without_scrolling_at_900_by_620(code):
+def test_the_whole_usage_note_is_read_without_scrolling_at_900_by_680(code):
     application, engine, window, *_ = open_home_quota()
     window._home_view_model._translator.set_language(code)
-    window.resize(900, 620)
+    window.resize(900, 680)
     QTest.qWait(50)
     body, note = (find_control(window, n) for n in ("quotaBody", "usageNote"))
     assert body.property("contentY") == 0 and note.isVisible()
@@ -1198,7 +1265,7 @@ def test_a_period_without_runs_offers_the_other_one():
 
 
 @pytest.mark.parametrize("ladder", ["opencode-go/glm-5.3", "openai/gpt"])
-@pytest.mark.parametrize("size", [(900, 620), (900, 500), (720, 620)])
+@pytest.mark.parametrize("size", [(900, 680), (900, 500), (720, 680)])
 @pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
 def test_the_whole_message_and_button_fit_when_nothing_ran(code, size, ladder):
     application, engine, window, *_ = open_home_quota(ladders=((ladder,), (ladder,)))
@@ -1220,7 +1287,7 @@ def test_the_whole_message_and_button_fit_when_nothing_ran(code, size, ladder):
         for shown in (text, button):
             assert frame.contains(shown.topLeft()) and frame.contains(shown.bottomRight())
     assert button.bottom() <= scene("usageNote").top()
-    if size == (900, 620):  # The size Home opens with.
+    if size == (900, 680):  # The size Home opens with.
         assert find_control(window, "homePage").property("interactive") is False
     engine.deleteLater()
 
@@ -1265,7 +1332,7 @@ def test_every_meter_says_its_reset_in_full_in_a_narrow_window(code):
 
 def test_the_wheel_over_the_usage_panel_scrolls_home():
     application, engine, window, *_ = open_home_quota(home_store=UsageStore())
-    window.resize(720, 530)
+    window.resize(720, 640)
     QTest.qWait(50)
     page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
     assert page.property("contentY") == 0
