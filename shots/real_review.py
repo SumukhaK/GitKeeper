@@ -19,7 +19,7 @@ from gitkeeper.relay.token import gh_token_provider
 REPO = "SumukhaK/GitKeeper"
 number, model, out = int(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
-posted, calls = [], []
+posted, calls, attached = [], [], []
 
 
 class ReadOnly(GitHubRestClient):
@@ -28,6 +28,10 @@ class ReadOnly(GitHubRestClient):
 
     def get_pr_details(self, repository, n):
         found = super().get_pr_details(repository, n)  # as it stood before its merge
+        if n == 1185:  # The demo's own text says what is wrong with it; the reviewer must see it.
+            found = dataclasses.replace(found, title="Tidy the button row of the popups", linked_issue=None,
+                body="Shorter layout code for the popups' buttons. The look stays as it is.\n\n"
+                     "## Verification\n```\n$ python -m pytest -q\n3571 passed, 10 skipped\n```\n")
         return dataclasses.replace(found, is_open=True, is_merged=False)
 
     def get_pr_comments(self, repository, n):
@@ -42,6 +46,7 @@ class Recorded(OpenCodeEngine):
     def run(self, request, on_step=None):
         result = super().run(request, on_step)
         calls.append((request.message, result))
+        attached.extend(request.files)
         return result
 
 
@@ -55,7 +60,8 @@ config = Config(owner="SumukhaK", repositories=(REPO,), required_checks={REPO: (
 now = datetime.now(timezone.utc)
 status = review_once(RelayActions(github, store, {REPO: prompt}, config.required_checks), store, REPO, number,
                      config=config, engine=(globals().get("FAKE") or Recorded)(), now=now, folder_root=out / "review")
-lines = [f"PR {number} at {head}", f"model {model}", f"status: {status}"]
+lines = [f"PR {number} at {head}", f"model {model}", f"status: {status}",
+         "attached: " + " ".join(Path(*Path(f).parts[-3:]).as_posix() for f in attached)]
 for i, (message, result) in enumerate(calls, 1):
     lines += ["", f"===== reply {i} (error: {result.error_kind} {result.raw_error[:200]}) =====", result.text]
 lines += ["", "===== what GitKeeper would have posted =====", *posted]
