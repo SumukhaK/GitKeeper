@@ -155,3 +155,7 @@ def test_text_on_buttons_is_readable(theme, text, ground, below):
     ratio = contrast(QColor(theme.property(text)), surface)
     print(f"{text} on {ground}: {ratio:.1f}:1")
     assert ratio >= 4.5
+
+
+def test_space32_is_gone():
+    assert "space32" not in THEME.read_text()
