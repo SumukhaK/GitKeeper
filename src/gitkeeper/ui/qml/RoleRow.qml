@@ -71,7 +71,7 @@ Item {
                 Seal {
                     objectName: "roleCardSeal"
                     visible: (root.job.number || 0) > 0
-                    size: 20
+                    size: 20; Layout.preferredWidth: 28  // two wide letters, such as WM, at 12 px
                     letters: root.job.seal || ""
                     repository: root.job.repository || ""
                     repositories: root.repositories
