@@ -52,8 +52,20 @@ def test_each_size_shows_the_kitsune_artwork(icon, size):
     image = icon().pixmap(size, size).toImage()
 
     assert image.width() == size
-    # The ground, the forehead and the snout, each in the middle of a plain area.
-    for x, y in ((0.5, 0.12), (0.5, 0.45), (0.47, 0.67)):
+    # The ground, the flank and the chest, each in the middle of a plain area.
+    for x, y in ((0.12, 0.2), (0.58, 0.58), (0.34, 0.53)):
         shown = image.pixelColor(int(x * size), int(y * size)).getRgb()
         drawn = artwork.pixelColor(int(x * 512), int(y * 512)).getRgb()
         assert max(abs(a - b) for a, b in zip(shown, drawn, strict=True)) <= 20, (x, y)
+
+
+@pytest.mark.parametrize("icon", [window_icon, shipped_icon])
+@pytest.mark.parametrize("size", SIZES)
+def test_the_corners_outside_the_tile_are_see_through(icon, size):
+    application()
+    image = icon().pixmap(size, size).toImage()
+    last = size - 1
+
+    # At 16 pixels the rounded edge itself reaches a little into the corner pixel.
+    for x, y in ((0, 0), (last, 0), (0, last), (last, last)):
+        assert image.pixelColor(x, y).alpha() <= 16, (x, y)
