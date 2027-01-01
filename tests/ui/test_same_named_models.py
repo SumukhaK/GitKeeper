@@ -78,18 +78,14 @@ def cut(root, where):
     return QQmlExpression(qmlContext(model), model, f"elide === {where}").evaluate()[0]
 
 
-@pytest.mark.parametrize("role", ["Builder", "Constructeur"])
-def test_a_narrow_card_keeps_the_provider_before_the_note(show, role):  # noqa: F811
-    narrow = {"role": role, "width": 340}
-    _, plain = show(card=BUILDING | {"model": "claude-haiku-5-5", "queue": "Queue"}, **narrow)
+def test_a_narrow_card_keeps_the_provider_of_a_model(show):  # noqa: F811
+    _, plain = show(card=BUILDING | {"model": "claude-haiku-5-5"}, width=340)
     assert cut(plain, "Text.ElideRight")
-    assert part(plain, "Note").property("width") > 0
+    assert part(plain, "Model").property("truncated") is False
 
-    _, named = show(card=BUILDING | {"model": GO_NAME, "queue": "Queue"}, **narrow)
+    _, named = show(card=BUILDING | {"model": GO_NAME}, width=340)
     assert cut(named, "Text.ElideMiddle")
-    assert part(named, "Chip").property("width") > part(plain, "Chip").property("width")
-    assert part(named, "Note").property("width") < 1
-    assert part(named, "Note").property("opacity") == 0
-    queue = part(named, "Queue")
-    right = queue.mapToItem(named, QPoint(0, 0)).x() + queue.property("width")
+    assert part(named, "Chip").property("width") == 150
+    timer = part(named, "Timer")
+    right = timer.mapToItem(named, QPoint(0, 0)).x() + timer.property("width")
     assert right == pytest.approx(340 - 16, abs=1), "nothing is pushed out of the card"

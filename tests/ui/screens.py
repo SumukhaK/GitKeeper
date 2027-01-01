@@ -135,7 +135,7 @@ def merge(window):
 
 
 def start_builder(window):
-    press(window, "builderCard", "Primary")
+    press(window, "builderCard", "Start")
 
 
 def details(window):

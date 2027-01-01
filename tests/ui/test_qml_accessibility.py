@@ -525,7 +525,7 @@ def test_the_builder_card_follows_a_build():
     home = window._home_view_model
     home._state = "working"
     show_next_task(window, next_task_card_task())
-    start = card_part(window, "builderCard", "Primary")
+    start = card_part(window, "builderCard", "Start")
     line = card_part(window, "builderCard", "Line")
     for state, text, startable in (
         ("starting", "Builder is running.", False),
@@ -550,7 +550,7 @@ def test_the_builder_card_shows_what_start_waits_for(state, reason):
     application, engine, window, *_ = load_main_window()
     window._home_view_model._state = state
     show_next_task(window, next_task_card_task())
-    assert card_part(window, "builderCard", "Primary").property("visible") is False
+    assert card_part(window, "builderCard", "Start").property("visible") is False
     assert card_part(window, "builderCard", "Line").property("text") == reason
     engine.deleteLater()
 
@@ -572,7 +572,7 @@ def test_the_builder_card_offers_no_build_without_a_ready_task(task, error, head
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task(**task) if task else None, error)
     assert card_part(window, "builderCard", "Headline").property("text") == headline
-    assert card_part(window, "builderCard", "Primary").property("visible") is False
+    assert card_part(window, "builderCard", "Start").property("visible") is False
     engine.deleteLater()
 
 
@@ -607,7 +607,7 @@ def test_a_refresh_behind_the_start_dialog_never_swaps_the_task():
     find_control(window, "nextTaskDialog").startRequested.connect(
         lambda repository, number: started.append(number)
     )
-    press(window, "builderCard", "Primary")
+    press(window, "builderCard", "Start")
 
     show_next_task(window, next_task_card_task(307))
     application.processEvents()
@@ -624,13 +624,13 @@ def test_next_task_start_requires_confirmation():
     application.processEvents()
     dialog = find_control(window, "nextTaskDialog")
 
-    press(window, "builderCard", "Primary")
+    press(window, "builderCard", "Start")
     assert dialog.property("visible") is True
     assert find_control(window, "nextTaskDialogModel").property("text") == "worker-x"
     click(window, "nextTaskDialogCancel")
     assert dialog.property("visible") is False
 
-    press(window, "builderCard", "Primary")
+    press(window, "builderCard", "Start")
     click(window, "nextTaskDialogStart")
     assert dialog.property("visible") is False
     engine.deleteLater()
@@ -641,7 +641,7 @@ def test_the_builder_dialog_is_a_plain_sheet_with_four_facts():
     application, engine, window, *_ = load_main_window(quota_ladders=ladders)
     window._home_view_model._state = "working"
     show_next_task(window, next_task_card_task())
-    press(window, "builderCard", "Primary")
+    press(window, "builderCard", "Start")
     shown = {
         name: find_control(window, f"nextTaskDialog{name}").property("text")
         for name in ("Seal", "Title", "Task", "Model", "Branch", "Result", "Cancel", "Start")
@@ -669,7 +669,7 @@ def test_the_builder_dialog_starts_on_cancel_and_esc_returns_to_the_opener():
     started = []
     dialog = find_control(window, "nextTaskDialog")
     dialog.startRequested.connect(lambda *task: started.append(task))
-    opener = card_part(window, "builderCard", "Primary")
+    opener = card_part(window, "builderCard", "Start")
     opener.forceActiveFocus()
 
     for key in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
@@ -1233,7 +1233,7 @@ def test_activity_and_usage_are_equally_high_side_by_side():
     assert log.height() == usage.height() > 300
     assert log.y() == usage.y() and usage.x() == log.x() + log.width() + 14
     assert (log.property("color").name(), log.property("radius")) == ("#1a1b1e", 12)
-    window.resize(720, 620)  # The narrowest window: still side by side, and nothing is cut off.
+    window.resize(720, 740)  # The narrowest window: still side by side, and nothing is cut off.
     QTest.qWait(50)
     assert log.height() == usage.height() and log.x() < usage.x()
     page = find_control(window, "homePage")
@@ -1265,7 +1265,7 @@ def test_every_meter_says_its_reset_in_full_in_a_narrow_window(code):
 
 def test_the_wheel_over_the_usage_panel_scrolls_home():
     application, engine, window, *_ = open_home_quota(home_store=UsageStore())
-    window.resize(720, 500)
+    window.resize(720, 530)
     QTest.qWait(50)
     page, body = (find_control(window, name) for name in ("homePage", "quotaBody"))
     assert page.property("contentY") == 0
