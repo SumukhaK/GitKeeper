@@ -3050,7 +3050,7 @@ _GERMAN = {
     "builders.afterReview": "Kommt nach dem Review von #{n}",
     "builders.noFix": "Kein Fix wartet",
     "builders.noFixLine": "Review-Punkte und fehlgeschlagene Checks werden hier behoben",
-    "builders.queued": "Als Nächstes in der Warteschlange · {task}",
+    "builders.queued": "Als Nächstes · {task}",
     "builders.queuedLine": "Startet, wenn du auf Builder starten drückst",
     "reviewers.afterFix": "Kommt nach dem Fix für #{n}",
     "reviewers.waitsFix": "Wartet auf den Fix für #{n}",
