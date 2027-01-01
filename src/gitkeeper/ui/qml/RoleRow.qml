@@ -3,9 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // One job or pull request, drawn from the map the view model builds. It knows nothing else.
+// It is one stop for the keyboard and one group for a screen reader, unless it is empty.
 Item {
     id: root
     property var job: ({})
+    // The card's name, which a screen reader says first.
+    property string roleName: ""
     property bool motionEnabled: true
     // Settings' order of repositories, for the seal's colour.
     property var repositories: []
@@ -16,9 +19,15 @@ Item {
     readonly property string edge: job.edge || "none"
     readonly property string mood: edge !== "none" ? edge
         : ["waiting", "waitingCi", "resting"].includes(job.state) ? "waiting" : "none"
-    readonly property string spoken: [job.model, job.headline, job.line].filter(Boolean).join(", ")
+    readonly property bool empty: !job.headline && !job.line
+    readonly property string accessibleLabel: empty ? ""
+        : [roleName, job.model, job.headline, job.line].filter(Boolean).join(", ")
 
     implicitHeight: 48
+    activeFocusOnTab: !empty
+    Accessible.ignored: empty
+    Accessible.role: Accessible.Grouping
+    Accessible.name: accessibleLabel
     Theme { id: theme }
     // A text that gives way under Kitsune's paws.
     component DipLabel: Label {
@@ -28,6 +37,13 @@ Item {
         transform: Translate { y: dipLabel.kitsuneDip }
     }
 
+    Rectangle {
+        objectName: "roleRowFocus"
+        visible: root.activeFocus
+        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+        color: "transparent"; radius: theme.radiusSmall
+        border.width: 2; border.color: theme.ink
+    }
     Rectangle {
         objectName: "roleRowBar"
         visible: root.edge === "problem"
@@ -39,7 +55,7 @@ Item {
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 16; anchors.rightMargin: 16
-        visible: !!(root.job.headline || root.job.line)
+        visible: !root.empty
         spacing: 13
 
         StateMark {
