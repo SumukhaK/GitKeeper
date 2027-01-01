@@ -30,6 +30,7 @@ from gitkeeper.ui.viewmodels.role_cards import (
     builds_off_line,
     fix_row,
     on_its_way,
+    queued_row,
     reviewer_card,
 )
 
@@ -280,6 +281,7 @@ class HomeViewModel(QObject):
         self._next_task_fetched_at = None
         self._next_task_thread = None
         self._next_task_value = None
+        self._queue_answer = None  # the last lookup's task, also one that ended during a build
         self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
@@ -639,6 +641,8 @@ class HomeViewModel(QObject):
         self._next_task_loading = False
         self._next_task_thread = None
         again, self._next_task_again = self._next_task_again, False
+        if not error:
+            self._queue_answer = task
         if self._building():
             self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
@@ -920,7 +924,11 @@ class HomeViewModel(QObject):
             self._data,
             self._state,
         )
-        self._builders_rows = [as_row(self._builder_card), fix_row(*relay)]
+        second = fix_row(*relay)
+        if second["state"] == "idle":
+            queue = (self._next_task_value, self._queue_answer)
+            second = queued_row(self.translate, self._builder_card, *queue) or second
+        self._builders_rows = [as_row(self._builder_card), second]
         self._reviewer_card = reviewer_card(*relay)
         self._choose_kitsune()
         self.changed.emit()

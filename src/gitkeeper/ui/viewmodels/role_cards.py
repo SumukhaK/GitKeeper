@@ -233,6 +233,25 @@ def _fixing(translate, now, live, data) -> dict:
     return _working(translate, now, live, data.worker, state=state, headline=headline, line=line)
 
 
+def queued_row(translate, card, startable, answer) -> dict | None:
+    """The queue's next task, beside a build; None when there is nothing to name.
+
+    `startable` is what Start builder starts, and `answer` what the last lookup found: during
+    a build the first is the task being built.
+    """
+    task = startable if card["state"] == "stopped" else answer
+    if card["state"] not in ("building", "stuck", "stopped") or task is None or task.blocked_by:
+        return None
+    ready = ((task.repository, task.number), *task.following)
+    if card["state"] != "stopped":
+        ready = [key for key in ready if key != (card["repository"], card["number"])]
+    if not ready:
+        return None
+    values = dict(state="upNext", repository=ready[0][0], number=ready[0][1])
+    values["headline"] = _text(translate, "builders.queued", task=_task_names(ready[:1]))
+    return as_row(_card(**values, line=translate("builders.queuedLine")), quiet=True)
+
+
 def _review_before(live, data, order, fix) -> int:
     """The number of the review that runs now or starts before this fix; 0 when none does."""
     if live is not None and (live.repository, live.number) != (fix.repository, fix.number):
