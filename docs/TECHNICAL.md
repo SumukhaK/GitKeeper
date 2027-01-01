@@ -502,6 +502,8 @@ Settings name such a ladder and the other skipped entries.
    expected → one follow-up asking only for that list; if it doesn't give exactly
    the expected asks, `block(asks_missing | asks_invalid)` naming the problem. An approval
    without a readable `PROOF:` list gets the same single follow-up, then `block(proof_missing)`.
+   When CI kept an artifact `gitkeeper-screens` for this commit (#1016), its pictures are attached
+   and only a model that can see them reviews; otherwise `block(screens_unseen | screens_missing)`.
 4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
    then apply it with the normal owner actions (packet copied → verdict recorded).
 

@@ -419,6 +419,10 @@ _ENGLISH = {
     "blocked.asks_invalid": (
         "The follow-up's ASKS list was invalid: {asks}. Press Reset to review again."
     ),
+    "blocked.screens_unseen": "No review model sees pictures. Add one in Settings and press Reset.",
+    "blocked.screens_missing": "The pictures from CI can't be used. Rerun CI, then press Reset.",
+    "problem.review.screens.title": "No one looked at the changed screens",
+    "problem.review.screens.step": "Check that a review model can see pictures, then press Reset.",
     "blocked.proof_missing": "The approval names no proof. Press Reset to review again.",
     "autopilot.off": "autopilot off",
     "autopilot.paused": "autopilot paused",
@@ -1148,6 +1152,10 @@ _SPANISH = {
         "La lista ASKS del seguimiento no era válida: {asks}. Pulsa Restablecer para revisar "
         "de nuevo."
     ),
+    "blocked.screens_unseen": "Ningún modelo ve imágenes. Añade uno y pulsa Restablecer.",
+    "blocked.screens_missing": "Las imágenes de CI no sirven. Repite CI y pulsa Restablecer.",
+    "problem.review.screens.title": "Nadie miró las pantallas cambiadas",
+    "problem.review.screens.step": "Añade un modelo que vea imágenes y pulsa Restablecer.",
     "blocked.proof_missing": "La aprobación no indica pruebas. Pulsa Restablecer para repetir.",
     "autopilot.off": "piloto automático desactivado",
     "autopilot.paused": "piloto automático en pausa",
@@ -1899,6 +1907,10 @@ _FRENCH = {
         "La liste ASKS du suivi était invalide : {asks}. Cliquez sur Réinitialiser pour "
         "recommencer."
     ),
+    "blocked.screens_unseen": "Aucun modèle ne voit les images. Ajoutez-en un, puis Réinitialiser.",
+    "blocked.screens_missing": "Images de la CI inutilisables. Relancez-la, puis Réinitialiser.",
+    "problem.review.screens.title": "Personne n'a regardé les écrans modifiés",
+    "problem.review.screens.step": "Ajoutez un modèle qui voit les images, puis Réinitialiser.",
     "blocked.proof_missing": (
         "L’approbation ne cite aucune preuve. Cliquez sur Réinitialiser pour recommencer."
     ),
@@ -2655,6 +2667,10 @@ _GERMAN = {
         "Die ASKS-Liste der Nachfrage war ungültig: {asks}. Klicke auf Zurücksetzen, um es zu "
         "wiederholen."
     ),
+    "blocked.screens_unseen": "Kein Modell sieht Bilder. Füge eins hinzu, dann Zurücksetzen.",
+    "blocked.screens_missing": "Die CI-Bilder sind unbrauchbar. Starte CI neu, dann Zurücksetzen.",
+    "problem.review.screens.title": "Niemand hat die geänderten Ansichten gesehen",
+    "problem.review.screens.step": "Füge ein Modell hinzu, das Bilder sieht, dann Zurücksetzen.",
     "blocked.proof_missing": (
         "Die Zustimmung nennt keinen Beleg. Klicke auf Zurücksetzen, um es zu wiederholen."
     ),
@@ -3361,6 +3377,10 @@ _CHINESE = {
     "blocked.review_unreadable": "自动审查没有给出明确结论。点击“重置”重新审查。",
     "blocked.asks_missing": "审查者没有说明这些之前的要求是否已完成：{asks}。点击“重置”重新审查。",
     "blocked.asks_invalid": "后续回复的 ASKS 列表无效：{asks}。点击“重置”重新审查。",
+    "blocked.screens_unseen": "没有审查模型能看图片。请在设置中添加一个，然后点击“重置”。",
+    "blocked.screens_missing": "无法使用 CI 的图片。请重新运行 CI，然后点击“重置”。",
+    "problem.review.screens.title": "没有人看过更改的界面",
+    "problem.review.screens.step": "请确认有审查模型能看图片，然后点击“重置”。",
     "blocked.proof_missing": "审查者批准了，但没有给出证据。点击“重置”重新审查。",
     "autopilot.off": "自动驾驶已关闭",
     "autopilot.paused": "自动驾驶已暂停",
