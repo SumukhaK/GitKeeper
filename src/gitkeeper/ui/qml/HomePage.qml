@@ -16,7 +16,7 @@ Flickable {
     property bool active: true
     property string motionPreference: ""
     readonly property bool motionEnabled: motionPreference !== "reduced" && motionPreference !== "disabled"
-    readonly property bool needsOwner: reviewer.card.state === "ready" || reviewer.card.state === "blocked"
+    readonly property bool needsOwner: ["ready", "blocked"].some(state => reviewer.rows[0]?.state === state || reviewer.rows[1]?.state === state)
     // The card under Kitsune's paws. While she climbs, it is the one whose text she steps on.
     readonly property Item litCard: {
         if (kitsune.card) return kitsune.card
@@ -30,11 +30,20 @@ Flickable {
     property Item footerItem: null
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
     readonly property string mood: {
-        var moods = [builder.mood, reviewer.mood, homeViewModel?.headlineMood]
+        var moods = [...builder.moods, ...reviewer.moods, homeViewModel?.headlineMood]
         if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
         return ["working", "problem", "needsYou", "ready", "waiting"].find(mood => moods.includes(mood)) ?? "none"
     }
     readonly property var t: i18n.strings
+    // The buttons of a row act on that row's own pull request and problem.
+    function act(job) {
+        if (job.state === "stoppedByYou") homeViewModel.start()
+        else homeViewModel.openReviewsFor(job.repository, job.number)
+    }
+    function explain(job) {
+        if (job.problem) problemWanted(job.problem)
+        else diagnosticsWanted()
+    }
     Component.onCompleted: if (homeViewModel) homeViewModel.refreshNextTask()
     onActiveChanged: if (active && homeViewModel) homeViewModel.refreshNextTask()
 
@@ -173,26 +182,26 @@ Flickable {
                 id: builder
                 objectName: "builderCard"
                 Layout.fillWidth: true
-                roleName: t["home.builder"]
-                card: root.homeViewModel?.builderCard ?? ({})
+                roleName: t["home.builders"]; summary: root.homeViewModel?.buildersSummary ?? ""
+                rows: root.homeViewModel?.buildersRows ?? []
+                start: rows[0]?.primary || ""
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled; lit: root.litCard === this
-                onPrimaryClicked: builderDialog.open()
-                onSecondaryClicked: root.problemWanted(card.problem)
+                onStartClicked: builderDialog.open()
+                onPrimaryClicked: job => root.act(job)
+                onSecondaryClicked: job => root.explain(job)
                 onQueueClicked: root.queueRequested()
             }
             RoleCard {
                 id: reviewer
                 objectName: "reviewerCard"
                 Layout.fillWidth: true
-                roleName: t["home.reviewer"]
-                card: root.homeViewModel?.reviewerCard ?? ({})
+                roleName: t["home.reviewer"]; summary: root.homeViewModel?.reviewerSummary ?? ""
+                rows: root.homeViewModel?.reviewerRows ?? []
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled; lit: root.litCard === this || root.needsOwner
-                onPrimaryClicked: card.state === "stoppedByYou" ? root.homeViewModel.start()
-                    : root.homeViewModel.openReviewsFor(card.repository, card.number)
-                onSecondaryClicked: card.problem ? root.problemWanted(card.problem)
-                    : root.diagnosticsWanted()
+                onPrimaryClicked: job => root.act(job)
+                onSecondaryClicked: job => root.explain(job)
             }
         }
 

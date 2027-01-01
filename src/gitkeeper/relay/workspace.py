@@ -33,6 +33,10 @@ class WorkspaceError(ValueError):
     """A git command failed, or the requested head is not on the PR branch."""
 
 
+class BranchMovedOn(WorkspaceError):
+    """The remote branch has commits the push would overwrite."""
+
+
 class Workspace:
     """One clone per repository plus one git worktree per pull request.
 
@@ -160,9 +164,23 @@ class Workspace:
     def head(self, worktree: Path) -> str:
         return self._git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip()
 
+    def on_branch(self, worktree: Path, branch: str, sha: str) -> bool:
+        """True when `sha` is already an ancestor of the remote branch."""
+        self._git(["git", "-C", str(worktree), "fetch", "origin", branch])
+        check = self._run(
+            ["git", "-C", str(worktree), "merge-base", "--is-ancestor", sha, "FETCH_HEAD"]
+        )
+        return check.returncode == 0
+
     def push(self, worktree: Path, branch: str) -> None:
-        """Push, then let go of the branch: git allows it in one worktree, and fixes need it."""
-        self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+        """Push without force, then let go of the branch: git allows it in one worktree."""
+        try:
+            self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+        except WorkspaceError as error:
+            reasons = ("non-fast-forward", "fetch first", "stale info")
+            if any(reason in str(error) for reason in reasons):
+                raise BranchMovedOn("the branch moved on") from error
+            raise
         self._git(["git", "-C", str(worktree), "checkout", "--detach"])
 
     def pull_requests(self) -> list[tuple[str, int]]:

@@ -26,6 +26,7 @@ protected_globs = [
   "tools/**",
   "AGENTS.md",
   "pyproject.toml",
+  "uv.lock",
 ]
 guardrail_branch_prefix = "upkeep/"
 

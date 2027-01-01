@@ -10,7 +10,7 @@
 - `src/gitkeeper/queue/github.py`: GitHub control-plane REST adapter. `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`: GitKeeper relay package.
 - `src/gitkeeper/relay/actions.py`: Relay-layer owner actions shared by manual and autopilot callers. `class RelayActions`
-- `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def off_status`, `class Autopilot`
+- `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def work_order`, `def off_status`, `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: One autopilot fix run: run the worker ladder on a worktree and check for a new head. `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_once`
 - `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def end_cut_off_build`, `def build_once`
@@ -52,7 +52,7 @@
 - `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Proof`, `class Verdict`, `class VerdictError`, `def parse_follow_up_proof`, `def parse_follow_up_asks`, `def parse_verdict`, `def read_reply`, `def parse_earlier_review`, `def reviewer_name`, `def count_changes_requested`
 - `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def error_line`, `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: The worker-only GitHub token: workers push and open PRs, but cannot merge. `def worker_environment`
-- `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class Workspace`
+- `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class BranchMovedOn`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`: PySide6 companion UI.
 - `src/gitkeeper/ui/app.py`: Start Qt, load the QML window and give it the view models. `def main`
 - `src/gitkeeper/ui/i18n.py`: Runtime translations for the GitKeeper interface. `class Translator`
@@ -70,5 +70,5 @@
 - `src/gitkeeper/ui/viewmodels/review_groups.py`: What Reviews says about each pull request: its group, step, status line and asked points. `def pr_facts`, `def show`, `def local_midnight`, `def finished_facts`, `def finished_rows`
 - `src/gitkeeper/ui/viewmodels/review_points.py`: Short texts that Home and Reviews both show. `def points_text`, `def ago_text`, `def timer_text`, `def seal`
 - `src/gitkeeper/ui/viewmodels/reviews.py`: Reviews page state: pull request cards, their actions and the autopilot status. `def blocked_context`, `def blocked_line`, `def owner`, `class ReviewsViewModel`
-- `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def on_its_way`, `def builds_off_line`, `def builder_card`, `def back_at`, `def reviewer_card`
+- `src/gitkeeper/ui/viewmodels/role_cards.py`: Pure builders for the Home role cards. `def on_its_way`, `def builds_off_line`, `def builder_card`, `def queued_row`, `def as_row`, `def summary`, `def fix_row`, `def back_at`, `def reviewer_rows`
 - `src/gitkeeper/ui/viewmodels/settings.py`: Settings and first-run setup state: repositories, connections, models, updates. `def translated_error`, `class SettingsViewModel`, `class SetupViewModel`

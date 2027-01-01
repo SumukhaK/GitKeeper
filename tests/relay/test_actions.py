@@ -26,6 +26,8 @@ REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
 SCOPE = "## Re-review scope"
 APPROVE = "PROOF:\n- It works | shown | pytest: 3 passed\n\nVERDICT: APPROVE"
+CHANGES = "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
+STEP_5 = "opencode-go/step-5"
 worker_prompt = "Fix the fox."
 
 
@@ -218,6 +220,47 @@ def test_a_manual_changes_requested_verdict_can_be_counted_later():
     )
     body = relay.post_pr_comment.call_args.args[2]
     assert count_changes_requested((body,)) == 1
+
+
+@pytest.fixture
+def step_5_asked(tmp_path):
+    """Actions over a real store, after step-5 asked for changes on PR 56."""
+    relay, _ = make()
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    actions = RelayActions(relay, store, {REPO: {"changes": "x"}}, {REPO: ()})
+    store.put(PrRecord(REPO, 56, HEAD, Phase.awaiting_verdict, 0, 0, None, None))
+    byline = f"GitKeeper autopilot review · {STEP_5} · {HEAD}"
+    actions.submit_verdict(REPO, 56, CHANGES, byline=byline)
+    assert store.asked_by(REPO, 56) == STEP_5
+    yield store, actions
+    store.close()
+
+
+def review_again(store):
+    store.put(replace(store.get(REPO, 56), phase=Phase.awaiting_verdict))
+
+
+def test_a_fix_run_after_the_review_keeps_who_asked(step_5_asked):
+    store, _ = step_5_asked
+    store.set_last_model(REPO, 56, "opencode-go/hy4")  # What a fix run saves.
+    assert store.asked_by(REPO, 56) == STEP_5
+
+
+@pytest.mark.parametrize("quoted", ["", f"GitKeeper autopilot review · {STEP_5} · {HEAD}\n\n"])
+def test_a_pasted_verdict_clears_who_asked(step_5_asked, quoted):
+    store, actions = step_5_asked
+    review_again(store)
+    actions.submit_verdict(REPO, 56, quoted + CHANGES)
+    assert store.get(REPO, 56).phase is Phase.changes_requested
+    assert store.asked_by(REPO, 56) == ""
+
+
+def test_an_approval_clears_who_asked(step_5_asked):
+    store, actions = step_5_asked
+    review_again(store)
+    byline = f"GitKeeper autopilot review · {STEP_5} · {HEAD}"
+    actions.submit_verdict(REPO, 56, APPROVE, byline=byline)
+    assert store.asked_by(REPO, 56) == ""
 
 
 def test_the_summary_skips_the_byline():

@@ -75,7 +75,7 @@ def test_a_start_with_it_off_brings_the_title_bar_of_windows(monkeypatch, tmp_pa
         store.set_setting("titleBar.motion", "false")
         scheme = start(monkeypatch, store, check)
         assert store.get_setting("titleBar.motion", "") == "true"
-    assert seen == [(Qt.Window, 620, 500), (0, None), (Qt.Window, 0, None)]
+    assert seen == [(Qt.Window, 680, 500), (0, None), (Qt.Window, 0, None)]
     scheme.assert_not_called()
 
 
@@ -84,7 +84,7 @@ def test_a_start_with_it_on_brings_our_title_bar(monkeypatch, tmp_path):
         window.setProperty("panelVisible", True)
         set_strip(window, 25)
         assert window.flags() & Qt.ExpandedClientAreaHint
-        assert (window.height(), window.minimumHeight()) == (645, 525)
+        assert (window.height(), window.minimumHeight()) == (705, 525)
         assert art_of(window) is not None
 
     with closing(RelayStore(tmp_path / "relay.sqlite3")) as store:
