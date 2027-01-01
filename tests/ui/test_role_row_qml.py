@@ -104,3 +104,10 @@ def test_a_long_job_keeps_its_model_and_gives_way_to_its_button(show, width):
         right = item.mapToItem(root, QPoint(0, 0)).x() + item.property("width")
         assert right <= width - 16 + 1
     assert right == pytest.approx(width - 16, abs=1)
+
+
+def test_two_wide_letters_fit_in_the_seal(show):
+    seal = part(show(JOB | {"seal": "WM"}), "Seal")
+    letters = seal.childItems()[-1]
+    assert letters.property("text") == "WM" and letters.property("font").pixelSize() == 12
+    assert letters.property("implicitWidth") <= seal.width() - 2

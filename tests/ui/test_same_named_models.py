@@ -63,14 +63,16 @@ def test_the_builder_card_and_its_dialog_name_the_provider(card):  # noqa: F811
 
 
 @pytest.mark.parametrize(("kind", "shown"), [("review", "claude-haiku-5-5"), ("fix", GO_NAME)])
-def test_the_reviewer_card_looks_at_the_list_that_the_run_took_its_model_from(card, kind, shown):  # noqa: F811
+def test_a_row_looks_at_the_list_that_the_run_took_its_model_from(card, kind, shown):  # noqa: F811
     live = replace(STEP, kind=kind, model=GO)
-    assert card(live=live, ladders=((GO, HY4), BOTH)).reviewerCard["model"] == shown
+    home = card(live=live, ladders=((GO, HY4), BOTH))
+    row = home.reviewerRows[0] if kind == "review" else home.buildersRows[1]
+    assert row["model"] == shown
 
 
 def test_the_reviewer_card_names_the_provider_of_the_next_model(card):  # noqa: F811
     active = [record(606, Phase.review_needed)]
-    assert card(active=active, ladders=(BOTH, (GO,))).reviewerCard["model"] == GO_NAME
+    assert card(active=active, ladders=(BOTH, (GO,))).reviewerRows[0]["model"] == GO_NAME
 
 
 def cut(root, where):
