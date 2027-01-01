@@ -9,7 +9,11 @@ Live notes from running GitKeeper. Issues stay canonical; this file is for obser
   merging). Also Stop during a build, a check that never ran, a third refusal, a broken settings file and a broken
   database, no connection, no OpenCode, a repository that isn't there, notifications, tray, Queue, and 9 pages in 5
   languages at two window sizes. The title bar ran for 21 minutes, and v0.2.0 opens the data of v0.2.1.
-- Nothing had to be fixed first. Can wait: Kitsune needs 3 to 8% of one processor core while Home is in front (#1156),
+- One thing was fixed first: with Home open, memory grew by about 110 MB an hour, because each stored picture of
+  Kitsune's steps stayed tied to her (#1172). The app was built again from `develop` with the fix (964a9cf). Its memory
+  stayed at 209 to 211 MB from minute 9 to minute 30, and her looks, a change of repository and her processor use were
+  checked again. v0.2.0 takes about 125 MB. The other parts of the test were not repeated on that build.
+- Can wait: Kitsune needs 3 to 8% of one processor core while Home is in front (#1156),
   her outline is a little jagged on Windows (#1162), and some small texts (#1169). Known from before: a fix by Sarvam
   Code never reaches the pull request (#1098), and its used-up budget counts as a failed run, not as a limit (#1104).
 - Not tested: OpenCode Go's models, because the month's allowance was used up; Sarvam Code's models; GitKeeper's own
