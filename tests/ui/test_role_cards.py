@@ -50,17 +50,19 @@ def task(number=306, blocked_by=()):
 
 @pytest.fixture
 def card(monkeypatch):
-    registry = SimpleNamespace(step=None)
+    registry = SimpleNamespace(steps=())
 
     def current(role):
-        step = registry.step
-        return step if step and (step.kind == "build") == (role == "builder") else None
+        runs = (step for step in registry.steps if step)
+        return next((run for run in runs if (run.kind == "build") == (role == "builder")), None)
 
     monkeypatch.setattr(home_module.live_steps, "current", current)
 
     def build(
         *,
         live=None,
+        build=None,
+        asked_by="",
         next_task=None,
         translator=None,
         prompt="",
@@ -68,9 +70,10 @@ def card(monkeypatch):
         ladders=LADDERS,
         **stored,
     ):
-        registry.step = live
+        registry.steps = (live, build)
         store = FakeStore(**stored)
         store.settings["prompt GitKeeper#606"] = prompt
+        store.settings["asked by GitKeeper#606"] = asked_by
         home = make(
             store=store,
             utcnow=lambda: NOW,
@@ -554,3 +557,99 @@ def test_a_long_tool_is_not_stuck(card):
         "working",
         "Running a tool · 6 min ago · round 1 of 3",
     )
+
+
+STEP_5 = "opencode-go/step-5"
+TOOK_OVER = replace(reviewer_step("fix"), took_over_from="opencode-go/qwen3.7-plus")
+FAILED_CI = [pr(606, Phase.ci_failed, 0, 2)]
+ASKED_TWICE = dict(active=ASKED, prompt=TWO_POINTS, asked_by=STEP_5)
+FIX_SETUP = {
+    "stuck": dict(live=reviewer_step("fix", ago=300), **ASKED_TWICE),
+    "fixing": dict(live=TOOK_OVER, **ASKED_TWICE),
+    "one point": dict(live=reviewer_step("fix"), **ASKED_TWICE | dict(prompt="Fix it.")),
+    "unknown model": dict(live=reviewer_step("fix"), active=ASKED, prompt=TWO_POINTS),
+    "fixing ci": dict(live=reviewer_step("fix_ci"), active=FAILED_CI),
+    "stopped": dict(stopped=True, **ASKED_TWICE),
+    "resting": dict(resting=RESTING, **ASKED_TWICE),
+    "review runs": dict(live=replace(REVIEW, number=607), active=[*ASKED, pr(607)]),
+    "review first": dict(active=[*ASKED, pr(607)]),
+    "reviews rest": dict(active=[*ASKED, pr(607)], resting={STEP_5: BACK_AT}),
+    "fix in focus": dict(active=[*ASKED, pr(607)], focus=("GitKeeper", 606)),
+    "its own review ends": dict(live=REVIEW, **ASKED_TWICE),
+    "next": ASKED_TWICE,
+    "next ci": dict(active=FAILED_CI),
+    "none": dict(active=[pr(607)]),
+}
+FIX_ROWS = """\
+stuck|stuck|hy4||GK|GitKeeper|606|#606 may be stuck|\
+No sign of life for 5 min · stops at 30 min|3:10|problem|||False
+fixing|fixing|hy4|took over from qwen3.7-plus|GK|GitKeeper|606|Fixing #606 · 2 points from step-5|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+one point|fixing|hy4||GK|GitKeeper|606|Fixing #606 · 1 point from step-5|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+unknown model|fixing|hy4||GK|GitKeeper|606|Fixing #606 · 2 review points|\
+Editing home.py · 6 s ago · round 1 of 3|3:10|working|||False
+fixing ci|fixingCi|hy4||GK|GitKeeper|606|Fixing CI on #606|\
+Editing home.py · 6 s ago · attempt 2 of 3|3:10|working|||False
+stopped|stoppedByYou|||GK|GitKeeper|606|Stopped by you · #606 waits for a fix|\
+Nothing runs until you start it||none|Start||False
+resting|waiting|||GK|GitKeeper|606|#606 waits for a fix|\
+Every build model is resting until 22:40. Wait, or do this by hand.||none|||True
+review runs|waiting|||GK|GitKeeper|606|#606 waits for a fix|\
+Comes after the review of #607||none|||True
+review first|waiting|||GK|GitKeeper|606|#606 waits for a fix|\
+Comes after the review of #607||none|||True
+reviews rest|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 1 review point||none|||True
+fix in focus|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 1 review point||none|||True
+its own review ends|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 2 points from step-5||none|||True
+next|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · 2 points from step-5||none|||True
+next ci|upNext|hy4||GK|GitKeeper|606|Next fix · #606|\
+GitKeeper starts it by itself · attempt 2 of 3||none|||True
+none|idle|||||0|No fixes waiting|Review points and failed checks are fixed here||none|||True\
+"""
+FIX_EXPECTED = dict(row.split("|", 1) for row in FIX_ROWS.splitlines())
+
+
+@pytest.mark.parametrize("state", FIX_SETUP)
+def test_the_second_row_of_the_builders_card(card, state):
+    home = card(**FIX_SETUP[state])
+    first, second = home.buildersRows
+    assert first == home.builderCard | dict(quiet=False)
+    assert set(second) == set(first)
+    assert "|".join(str(second[key]) for key in (*FIELDS, "quiet")) == FIX_EXPECTED[state]
+
+
+@pytest.mark.parametrize("known", [dict(no_build_models=True), dict(builds_off=("X", "missing"))])
+def test_a_fix_without_a_model_says_that_it_waits_for_one(card, known):
+    home = card(**ASKED_TWICE)
+    home._data = replace(home._data, **known)
+    home.tick()
+    row = home.buildersRows[1]
+    assert row["headline"] == "#606 waits for a fix"
+    assert row["line"].startswith("This waits for a build model.")
+
+
+def test_a_build_and_a_fix_at_the_same_time_are_two_running_rows(card):
+    home = card(live=reviewer_step("fix"), build=STEP, **ASKED_TWICE)
+    headlines = [row["headline"] for row in home.buildersRows]
+    assert headlines == [
+        "Building #58 · Show a pairing QR code",
+        "Fixing #606 · 2 points from step-5",
+    ]
+    assert [row["edge"] for row in home.buildersRows] == ["working", "working"]
+    alone = card(build=STEP)
+    assert home.builderCard == alone.builderCard  # The Queue page's "Now" row.
+    assert alone.buildersRows[0] == home.buildersRows[0]
+    assert alone.buildersRows[1]["headline"] == "No fixes waiting"
+
+
+def test_the_fix_row_speaks_the_chosen_language(card):
+    german = Translator()
+    german.set_language("de")
+    row = card(**ASKED_TWICE, translator=german).buildersRows[1]
+    assert row["headline"] == "Nächster Fix · #606"
+    assert row["line"] == "GitKeeper startet ihn von selbst · 2 Punkte von step-5"
