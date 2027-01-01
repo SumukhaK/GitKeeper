@@ -28,13 +28,18 @@ import tomllib
 
 _ISSUE_LINK = re.compile(r"\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d+\b", re.IGNORECASE)
 _NO_TESTS = re.compile(r"^No tests:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-_HIDDEN = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _PICTURE = re.compile(r"!\[[^\]]*\]\([^)\s]+|<img\s")
-_FENCE = r"[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<output>.*?)(?:^[ \t]*(?P=fence)|\Z)"
+_FENCE = (
+    r"[ \t]*(?P<fence>`{3,}|~{3,})[^\n`]*\n(?P<output>.*?)"
+    r"(?:^[ \t]*(?P=fence)[`~]*[ \t\r]*$|\Z)"
+)
 _OUTPUT = re.compile("^" + _FENCE, re.MULTILINE | re.DOTALL)
 _REAL_RUN = re.compile(
-    r"^[ \t*-]*Real run:[^\n]*\n\s*?^" + _FENCE, re.IGNORECASE | re.MULTILINE | re.DOTALL
+    r"^[ \t*_-]*Real run[*_]*:[^\n]*\n\s*?^" + _FENCE, re.IGNORECASE | re.MULTILINE | re.DOTALL
+)
+# Code comes first: a comment sign that a program printed hides nothing.
+_CODE_OR_COMMENT = re.compile(
+    rf"^{_FENCE}|`[^`\n]+`|(?P<comment><!--.*?(?:-->|\Z))", re.MULTILINE | re.DOTALL
 )
 _RENAME = re.compile(r"\{[^{}]* => ([^{}]*)\}")
 
@@ -172,13 +177,20 @@ def check_issue_link(body: str) -> list[str]:
     return ["Link the issue this PR implements, e.g. 'Closes #12'."]
 
 
+def _visible(body: str) -> str:
+    """The body without its comments; what stands in a code block is no heading either."""
+    return _CODE_OR_COMMENT.sub(
+        lambda found: "" if found["comment"] else found[0].replace("\n#", "\n #"), body
+    )
+
+
 def _verification(body: str) -> str:
     match = re.search(r"^##\s+Verification\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
     return match.group(1) if match else ""
 
 
 def check_verification(body: str) -> list[str]:
-    if _COMMENT.sub("", _verification(body)).strip():
+    if _verification(_visible(body)).strip():
         return []
     return [
         "The '## Verification' section is empty. Show proof the change works: test output, "
@@ -188,7 +200,7 @@ def check_verification(body: str) -> list[str]:
 
 def _says(text: str, label: str) -> bool:
     """A line that starts with the label and goes on; a hint like ``<reason>`` is not an answer."""
-    line = rf"^[ \t*-]*{label}:[ \t*]*(?!<)\S"
+    line = rf"^[ \t*_-]*{label}[*_]*:[ \t*_]*[^\s<*_]"
     return re.search(line, text, re.IGNORECASE | re.MULTILINE) is not None
 
 
@@ -200,7 +212,7 @@ def check_proof(paths: list[str], body: str, branch: str, config: Config) -> lis
     """The proof that fits the change is there. Whether it is good is the reviewer's work."""
     if branch in config.integration_branches:
         return []
-    body = _HIDDEN.sub("", body)
+    body = _visible(body)
     proof = _verification(body)
     problems = []
     if proof.strip() and not (
