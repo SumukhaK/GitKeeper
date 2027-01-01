@@ -1,5 +1,6 @@
 """Pure builders for the Home role cards."""
 
+from gitkeeper.relay.autopilot import work_order
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.engines import engine_for
 from gitkeeper.relay.ladder import name_in
@@ -11,7 +12,6 @@ PICK_MODELS = "builder.pickModels"
 _TIMEOUT = AutopilotConfig().fix_timeout_s // 60
 _NAMES = "state model modelNote seal repository number headline line timer edge primary secondary"
 _FIELDS = _NAMES.split()
-_REVIEW_PHASES = (Phase.review_needed, Phase.awaiting_verdict)
 _FIX_PHASES = (Phase.changes_requested, Phase.ci_failed)
 _STOPPED_STATES = ("paused", "stopped", "auth_needed", "error")
 
@@ -279,7 +279,7 @@ def _waiting(translate, now, data, home_state) -> dict:
     first = _first(data.review)
     if card := _your_turn(translate, data, now, first):
         return card
-    waiting = _pick(data, *_REVIEW_PHASES, *_FIX_PHASES)
+    waiting = next((record for _, record in work_order(data.active, data.focus)), None)
     if waiting and home_state in _STOPPED_STATES:
         return _stopped(translate, waiting, home_state)
     if time := back_at(data.review, data.resting):

@@ -5,8 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from gitkeeper.relay.autopilot import Autopilot
+from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.live_steps import LiveStep
-from gitkeeper.relay.state import Phase
+from gitkeeper.relay.state import Phase, PrRecord
 from gitkeeper.relay.store import RelayStore
 from gitkeeper.ui.i18n import Translator
 from gitkeeper.ui.viewmodels import home as home_module
@@ -389,7 +391,7 @@ next fix|upNext|hy4||GK|GitKeeper|606|Up next · fix #606|\
 GitKeeper fixes this next · 2 review points||none||
 next ci fix|upNext|hy4||GK|GitKeeper|606|Up next · fix #606|\
 GitKeeper fixes the failing checks next · attempt 1 of 3||none||
-newest|upNext|step-5||GK|GitKeeper|628|Up next · review #628|\
+newest|upNext|step-5||GK|GitKeeper|606|Up next · review #606|\
 GitKeeper reviews this next · round 1 of 3||none||
 focus|upNext|step-5||GK|GitKeeper|606|Up next · review #606|\
 GitKeeper reviews this next · round 1 of 3||none||
@@ -404,6 +406,55 @@ def test_reviewer_card_state(card, state):
     result = card(**REVIEWER_SETUP[state]).reviewerCard
     assert set(result) == set(FIELDS) and isinstance(result["number"], int)
     assert "|".join(str(result[key]) for key in FIELDS) == REVIEWER_EXPECTED[state]
+
+
+def test_the_stopped_card_names_the_pr_gitkeeper_takes_next(card):
+    result = card(active=[pr(628), pr()], stopped=True).reviewerCard
+    assert (result["state"], result["number"], result["headline"]) == (
+        "stoppedByYou",
+        606,
+        "Stopped by you · #606 waits for review",
+    )
+
+
+def test_home_and_autopilot_step_agree_on_the_next_pull_request(tmp_path):
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        sha = "a" * 40
+        for number in (628, 606):
+            store.put(PrRecord("GitKeeper", number, sha, Phase.review_needed, 0, 0, None, None))
+        home = make(
+            store=store,
+            utcnow=lambda: NOW,
+            ladders=lambda _store: LADDERS,
+            autopilot_on=True,
+        )
+        taken = []
+
+        def review(*args, **kwargs):
+            taken.append(args[3])
+            return "done"
+
+        autopilot = Autopilot(
+            SimpleNamespace(),
+            store,
+            workspace=SimpleNamespace(pull_requests=lambda: []),
+            github=SimpleNamespace(),
+            config=Config(
+                owner="SumukhaK",
+                repositories=("GitKeeper",),
+                required_checks={"GitKeeper": ("Android CI",)},
+                autopilot=AutopilotConfig(enabled=True),
+            ),
+            review=review,
+            fix=review,
+        )
+        card = home.reviewerCard
+        assert autopilot.step(NOW) == "#606: done"
+        assert (card["number"], card["headline"]) == (606, "Up next · review #606")
+        assert taken == [606]
+    finally:
+        store.close()
 
 
 def test_the_reviewer_card_speaks_the_chosen_language(card):

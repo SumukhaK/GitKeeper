@@ -10,7 +10,7 @@
 - `src/gitkeeper/queue/github.py`: GitHub control-plane REST adapter. `class GitHubRestClient`
 - `src/gitkeeper/relay/__init__.py`: GitKeeper relay package.
 - `src/gitkeeper/relay/actions.py`: Relay-layer owner actions shared by manual and autopilot callers. `class RelayActions`
-- `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def off_status`, `class Autopilot`
+- `src/gitkeeper/relay/autopilot.py`: The autopilot driver: after each poll, take at most one action across all active PRs. `def work_order`, `def off_status`, `class Autopilot`
 - `src/gitkeeper/relay/autopilot_fix.py`: One autopilot fix run: run the worker ladder on a worktree and check for a new head. `def fix_once`
 - `src/gitkeeper/relay/autopilot_review.py`: One autopilot review: run the review ladder on a packet and record the verdict. `def review_once`
 - `src/gitkeeper/relay/builder.py`: Owner-triggered builder: claim one task, run one worker, open one PR, stop. `def claim`, `def reset_claim`, `def end_cut_off_build`, `def build_once`
