@@ -172,21 +172,31 @@ Documentation changes only when a decision changes, and always inside the PR tha
 
 ## Shipped in v0.2.0 (2026-12-29)
 
-- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code, for reviews, fixes and builds.
-- **Reviews and builds on Sarvam Code alone.** OpenCode must still be installed and signed in for a model that
-  runs on it. Home and Settings name the engines my lists use.
-- **Reviews don't need OpenCode** (from v0.2.1). When the tool that builds isn't there, only builds are off. Home
-  says why, and a pull request that needs a fix waits for a build model.
+- **More than one AI tool:** each model runs on its own engine, OpenCode or Sarvam Code. Sarvam Code only reviews in this
+  version. Home and Settings name the engines my lists use.
 - **Settings shows the engines**, and a model on a new engine is tested before I can add it.
 - **A review that changed a file doesn't count**, whichever engine ran it.
 - **Prove it works:** every build, fix and review shows that the real thing works, or names what it couldn't prove.
 - **Home and Why? tell the truth:** a failed build, GitHub out of reach and the reason of a block are said in words.
 - **Less waiting:** a fix starts while the reviewers rest.
 
+## Shipped in v0.2.1 (2027-01-01)
+
+- **Kitsune is a real fox:** she walks around Home, climbs its text, naps, and waits at the Reviewer card when it's
+  my turn. She never covers a button and stands still when I turn motion off.
+- **She grows with the work:** each repository has its own Kitsune with her own colour, and she goes from one tail to
+  nine as builds, reviews, fixes and merges finish.
+- **GitKeeper's own title bar**, with five pictures to choose from. I can turn it off.
+- **Sarvam Code builds** as well as reviews. Its fixes don't reach the pull request yet (#1098), so fixes need a model
+  on OpenCode.
+- **Reviews don't need OpenCode.** When the tool that builds isn't there, only builds are off. Home says why, and a
+  pull request that needs a fix waits for a build model.
+- **It says what is wrong:** settings or data that can't be read, a repository that isn't there, GitHub out of reach,
+  and a check that never ran.
+
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: Kitsune as a real fox who walks around
-Home in v0.2.1, and Telegram in v0.3.0. Design of the screens:
+#762 lists every open issue in the order it is built. In short: Telegram in v0.3.0. Design of the screens:
 [`design/final/`](design/final/README.md).
 
 ## Upcoming: Telegram remote control (planned 2026-12-10)
@@ -213,8 +223,8 @@ Any provider OpenCode is signed in to (Anthropic, OpenAI, Google, OpenRouter, Gi
 a local model) can run reviews, fixes and builds. When none of a ladder's models is available,
 GitKeeper says so and waits. Home shows the tokens and estimated cost of GitKeeper's own runs
 for any provider, and the Go plan limits appear only for Go users. GitKeeper stores no provider
-keys. Phase B lets each model run on its own coding tool: Sarvam Code runs reviews, fixes and builds beside OpenCode, and GitKeeper
-checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
+keys. Phase B lets each model run on its own coding tool: Sarvam Code runs reviews and builds beside OpenCode (its
+fixes don't reach the pull request yet, #1098), and GitKeeper checks only the tools my lists use. Claude Code, Codex CLI and Gemini CLI come later. Design:
 [ADR 0004](adr/0004-bring-your-own-provider.md). Tasks: BYO1–BYO18 in [`TRACKER.md`](TRACKER.md).
 
 ## Future: GitKeeper GitHub App (not scheduled, noted 2026-12-10)

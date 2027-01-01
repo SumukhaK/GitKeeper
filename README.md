@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-orange">
+  <img alt="release: v0.2.1" src="https://img.shields.io/badge/release-v0.2.1-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -36,7 +36,7 @@ that defines the rules, prompts and verdict format this relay depends on.
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)
 
 **▶ [Watch the 119-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@93303a1ca5120458d57e30d1199b4784256b2adc/docs/demo-video/demo.mp4)** (v0.2.0, December 2026), narrated
-and captioned. The real app with sample data, showing what is new:
+and captioned. The real app with sample data, showing what was new in that version:
 - the Engines card in Settings, with Sarvam Code beside OpenCode;
 - a Sarvam Code model that is tested and then added to the Review list;
 - one engine that builds while the other one reviews;
@@ -45,60 +45,47 @@ and captioned. The real app with sample data, showing what is new:
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.2.0
+## What's new in v0.2.1
 
-**Other AI tools beside OpenCode**
-- **Every model runs on its own tool**, called an engine. OpenCode stays the default, and **Sarvam Code** is the
-  first new one. It reviews for now; it can't build or fix yet.
-- **Reviews can run on Sarvam Code alone.** In v0.2.0 itself, **Start** still asks for OpenCode. From v0.2.1 on,
-  reviews don't need it.
-- **Home and Settings name the engines your two lists use** in their messages and sign-in commands.
-- **When a review model reaches its limit, the next one can be on another engine**, so one used-up plan no longer
-  stops every review.
+**A new Kitsune on Home**
+- **She walks around the page.** She strolls and sits on the cards, climbs the lines of text, chases a butterfly,
+  naps and stretches. When it's your turn, she waits at the Reviewer card. At night small flames float around her.
+- **She grows with the work.** Every finished build, review, fix and merge counts for its repository. The second
+  tail comes after 10 steps, the ninth after 360. On a merge she opens all her tails.
+- **Each repository has a Kitsune of its own**, with its own colour, mark and tails. The one that a model works for
+  is awake, and up to two others sleep in Activity.
+- She never takes your clicks. She stands still when Settings → General → **Motion preference** says so.
 
-**Set it up in Settings → Models**
-- **The Engines card** shows whether each tool is installed, the providers OpenCode is signed in to and the number
-  of models. OpenCode has **How to install** there, and Sarvam Code has its own **Sign in**.
-- **Add model** takes a model from OpenCode's list, or a name you type for another engine. **Test** asks the model
-  for a reply first, and for a reviewer checks that it can't write a file.
-- The model lists show the engine of each model, and say so when one can't run. Two models with the same name also
-  show their provider.
+**A new look**
+- **GitKeeper draws its own title bar** with fire, a katana, water, golden cracks or an eclipse, or lets them take
+  turns. Choose in Settings → General, or turn the animation off: after a restart you have Windows' own bar again.
+- **The cards on Home** have more depth, and a soft glow where Kitsune is.
 
-**Home and Reviews say what is really going on**
-- **A build that failed, or GitHub that can't be reached**, is Home's headline now. It used to say "nothing to do".
-- **A blocked pull request says why**: the review or fix limit, or a check that never ran. **Why?** opens the reason
-  with the next step.
-- **Every popup and menu has one look**, and the Autopilot switch stays readable in Windows light mode.
-
-**Safer and better reviews**
-- **Prove it works:** every build, fix and review must show that the real thing works, with the command and its
-  output, and name what it couldn't prove. A build without proof no longer passes the proof check.
-- **A review that changed a file is thrown away**, whichever engine ran it, and the next model takes over.
-- The reviewer gets the changed files in full, not only the changed lines, and none of the extra tools you
-  connected to OpenCode.
-- A waiting fix starts while every review model rests, and a fix that only changes the pull request's
-  description is reviewed too.
+**Sarvam Code can build**
+- **It builds too**, not only reviews. Its fixes don't reach the pull request yet
+  ([#1098](https://github.com/SumukhaK/GitKeeper/issues/1098)), so keep an OpenCode model for them.
+- **Reviews don't need OpenCode any more.** Without it only builds are off, until a model of another engine is in
+  the **Build and fix** list.
 
 **Fixes**
-- A pull request that is ready to merge is green.
-- An old failed check no longer keeps a green pull request blocked.
-- A review that starts or ends while GitKeeper reads GitHub is no longer lost.
-- Windows notifications are headed "GitKeeper", Reviews says when a build runs, and Activity says when a pull request
-  was merged on GitHub.
-- Settings refuses a check name with an unclosed quote instead of saving it.
-- The note under Usage is no longer cut off, and a used-up GitHub limit or a slow answer isn't called a sign-in
-  problem any more.
-- **Sign in** works without Windows Terminal and where PowerShell blocks scripts, and leaves out GitHub when you are
-  already signed in to it.
+- One repository that GitHub can't find no longer stops the others.
+- When the settings or the data can't be read, GitKeeper says so at the start instead of closing without a word.
+- The start screen says when GitHub can't be reached, instead of asking you to sign in.
+- The merge window no longer says that all checks passed when one never ran.
+- **Why?** shows the reason after a verdict you recorded by hand, and the Builder card no longer says that a build
+  stopped when its pull request is open.
+- A model that works in silence no longer turns red after 5 minutes.
+- A double-click on the tray icon opens a hidden window, and Shift+F10 opens the menu of a row in the Queue.
+- Screen readers get the names of the setup fields and only the page on screen. Several small texts that were wrong
+  or cut off are right now.
 
-> **Updating from v0.1.9:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
+> **Updating from v0.2.0:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
 > folder. The database format didn't change, and your model lists stay as they are.
 
 ## Release plan
 
 | Version | Planned features |
 | --- | --- |
-| **v0.2.1** | A new kitsune that walks around Home, climbs the text and has a few surprises. |
 | **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |
 
 The plan can change. The issues behind each version are in the
@@ -113,7 +100,7 @@ are signed in. **Sign in** opens Windows Terminal, or PowerShell where that isn'
 asks for GitHub only when you aren't signed in to it.
 OpenCode is listed only when one of your models runs on it.
 
-**Home** is the landing tab. The nine-tailed kitsune follows the current stage, the Builder and Reviewer
+**Home** is the landing tab. Kitsune walks around on it, the Builder and Reviewer
 cards show the work in progress, the activity log shows what GitKeeper is doing, and Start/Stop
 control the runtime without a restart. Start checks authentication first; Stop ends the running
 model and starts nothing new. The Reviews tab keeps the per-PR detail.
@@ -165,20 +152,22 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 ### Path B: another engine, Sarvam Code
 
-Sarvam Code is Sarvam's own coding tool. It can only **review** for now, so Settings doesn't let you add it to
-**Build and fix**. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+Sarvam Code is Sarvam's own coding tool. It can build and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+**Fixes need an OpenCode model.** A fix by Sarvam Code stays on your PC and doesn't reach the pull request yet
+([#1098](https://github.com/SumukhaK/GitKeeper/issues/1098)). The **Build and fix** list is used from the top for both,
+so put an OpenCode model first there.
 **Reviews don't need OpenCode.** Without it you can leave the **Build and fix** list as it is: Home says that builds
 are off, and a pull request that needs a fix waits for a build model.
 
 1. Install Sarvam Code 0.69.1 or later inside Ubuntu.
 2. In Settings → **Models**, press **Check again** in the **Engines** card. Sarvam Code should say that it's
    installed. Press **Sign in** in its row, or run `sarvam-code login` in Ubuntu yourself.
-3. In the **Review** list, press **Add model**, choose **Sarvam Code** and type the model's name.
+3. In the list you want it for, press **Add model**, choose **Sarvam Code** and type the model's name.
    With a wrong name, **Test** fails and shows the names that Sarvam Code offers.
-4. Press **Test**. GitKeeper asks the model for a short reply and checks that it can't write a file. Then add it to
-   the Review list and press **Save**.
+4. Press **Test**. GitKeeper asks the model for a short reply and, for the Review list, checks that it can't write a
+   file. Then add it to the list and press **Save**.
 
-A review needs 600 MB of free memory inside WSL. With less, GitKeeper goes on to the next model.
+A review needs 600 MB of free memory inside WSL, and a build or a fix 1200 MB. With less, GitKeeper goes on to the next model.
 
 Codex CLI, Claude Code and Gemini CLI are planned as engines for later.
 
