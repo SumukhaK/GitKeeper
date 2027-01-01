@@ -1,4 +1,5 @@
 import sqlite3
+import subprocess
 import threading
 from contextlib import closing
 from dataclasses import replace
@@ -22,6 +23,7 @@ from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_
 from gitkeeper.relay.prompts import PROVE_IT, autopilot_push_addendum
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance, verdict_recorded
 from gitkeeper.relay.store import RelayStore
+from gitkeeper.relay.workspace import Workspace, _git as git
 from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_opencode import in_thread
 
@@ -982,3 +984,104 @@ def test_a_description_only_fix_drops_the_verdict_of_the_reviewed_head(env):
     assert autopilot.step(NOW) == "#18: done"
     assert reviews == [18]
     assert env.store.get(REPO, 18).review_rounds == reviewed.review_rounds
+
+
+def local_remote(tmp_path):
+    seed = tmp_path / "seed"
+    git(["git", "init", "-q", "-b", "main", str(seed)])
+    (seed / "hello.txt").write_text("hi", encoding="utf-8")
+    git(["git", "-C", str(seed), "add", "hello.txt"])
+    owner = ("-C", str(seed), "-c", "user.name=T", "-c", "user.email=t@e")
+    git(["git", *owner, "commit", "-q", "-m", "seed"])
+    git(["git", "-C", str(seed), "checkout", "-q", "-b", BRANCH])
+    (seed / "fix.txt").write_text("fixed", encoding="utf-8")
+    git(["git", "-C", str(seed), "add", "fix.txt"])
+    git(["git", *owner, "commit", "-q", "-m", "fix"])
+    head = git(["git", "-C", str(seed), "rev-parse", "HEAD"]).stdout.strip()
+    git(["git", "-C", str(seed), "checkout", "-q", "main"])
+    remote = tmp_path / "remote.git"
+    git(["git", "clone", "--bare", "-q", str(seed), str(remote)])
+    return remote, seed, head
+
+
+def local_workspace(tmp_path, remote):
+    def run(argv):
+        argv = list(argv)
+        if argv[:2] == ["git", "clone"] and argv[2].startswith("https://github.com/"):
+            argv = ["git", "clone", str(remote), argv[3]]
+        return git(argv)
+
+    return Workspace(tmp_path / "work", run=run)
+
+
+def local_env(tmp_path, head):
+    store = RelayStore(tmp_path / "data" / "relay.sqlite3")
+    store.put(
+        PrRecord(REPO, 18, head, Phase.changes_requested, 1, 0, None, None),
+        worker_prompt="1. Fix the host.",
+    )
+    github = FakeGitHub()
+    github.head = head
+    actions = RelayActions(github, store, {REPO: {}}, {REPO: ("Android CI",)})
+    return SimpleNamespace(store=store, github=github, actions=actions)
+
+
+def local_commit(folder, name="changed.txt"):
+    (folder / name).write_text("fixed\n", encoding="utf-8")
+    owner = ("-C", str(folder), "-c", "user.name=Sarvam", "-c", "user.email=s@e")
+    git(["git", "-C", str(folder), "add", "--all"])
+    git(["git", *owner, "commit", "-q", "-m", "Changes by Sarvam Code"])
+
+
+def test_a_fix_with_local_commits_is_pushed_to_the_pull_request(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+    woken = []
+
+    worktree = env.workspace.root / "SumukhaK__Setu-mobile__pr18"
+
+    def commit():
+        local_commit(worktree)
+        return ok("Fixed and committed.")
+
+    status = run(env, FakeRunner(commit), on_push=lambda: woken.append("wake"))
+
+    pushed = git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip()
+    local = env.workspace.head(worktree)
+    assert status == "pushed by deepseek-v4.1-flash"
+    assert pushed == local and pushed != head
+    assert woken == ["wake"]
+    assert env.github.comments == [
+        f"GitKeeper autopilot fix · {FLASH} · pushed · {pushed}"
+    ]
+    assert env.store.finished_steps() == {REPO: 1}
+    assert events(env) == []
+
+
+def test_a_fix_is_not_pushed_when_the_branch_moved_on(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+    moved = []
+    worktree = env.workspace.root / "SumukhaK__Setu-mobile__pr18"
+
+    def commit():
+        local_commit(worktree)
+        git(["git", "-C", str(seed), "checkout", "-q", BRANCH])
+        (seed / "theirs.txt").write_text("theirs\n", encoding="utf-8")
+        git(["git", "-C", str(seed), "add", "theirs.txt"])
+        owner = ("-C", str(seed), "-c", "user.name=T", "-c", "user.email=t@e")
+        git(["git", *owner, "commit", "-q", "-m", "theirs"])
+        git(["git", "-C", str(seed), "push", "-q", str(remote), BRANCH])
+        moved.append(git(["git", "-C", str(seed), "rev-parse", "HEAD"]).stdout.strip())
+        env.github.head = moved[0]
+        return ok("Fixed and committed.")
+
+    status = run(env, FakeRunner(commit))
+
+    remote_head = git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip()
+    assert remote_head == moved[0]
+    assert status == "not pushed by deepseek-v4.1-flash: the branch moved on"
+    assert env.github.comments == []
+    assert env.store.resting_models(NOW) == {}
