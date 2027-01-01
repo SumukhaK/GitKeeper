@@ -175,6 +175,7 @@ Flickable {
                 Layout.fillWidth: true
                 roleName: t["home.builder"]
                 card: root.homeViewModel?.builderCard ?? ({})
+                start: card.primary || ""
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled; lit: root.litCard === this
                 onPrimaryClicked: builderDialog.open()
