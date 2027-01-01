@@ -1,5 +1,4 @@
 import sqlite3
-import subprocess
 import threading
 from contextlib import closing
 from dataclasses import replace
@@ -23,7 +22,8 @@ from gitkeeper.relay.opencode import RunResult, allow_runs, interrupt_runs, run_
 from gitkeeper.relay.prompts import PROVE_IT, autopilot_push_addendum
 from gitkeeper.relay.state import Phase, PrFacts, PrRecord, advance, verdict_recorded
 from gitkeeper.relay.store import RelayStore
-from gitkeeper.relay.workspace import Workspace, _git as git
+from gitkeeper.relay.workspace import Workspace
+from gitkeeper.relay.workspace import _git as git
 from tests.relay.argv_engine import ArgvEngine
 from tests.relay.test_opencode import in_thread
 
@@ -81,10 +81,18 @@ class FakeGitHub:
 class FakeWorkspace:
     def __init__(self):
         self.calls = []
+        self.head_sha = HEAD
 
     def prepare(self, repository, number, branch, head_sha):
         self.calls.append((repository, number, branch, head_sha))
+        self.head_sha = head_sha
         return Path("worktree")
+
+    def head(self, worktree):
+        return self.head_sha
+
+    def push(self, worktree, branch):
+        raise AssertionError("no local push expected")
 
     def pull_requests(self):
         return []
@@ -1052,9 +1060,7 @@ def test_a_fix_with_local_commits_is_pushed_to_the_pull_request(tmp_path):
     assert status == "pushed by deepseek-v4.1-flash"
     assert pushed == local and pushed != head
     assert woken == ["wake"]
-    assert env.github.comments == [
-        f"GitKeeper autopilot fix · {FLASH} · pushed · {pushed}"
-    ]
+    assert env.github.comments == [f"GitKeeper autopilot fix · {FLASH} · pushed · {pushed}"]
     assert env.store.finished_steps() == {REPO: 1}
     assert events(env) == []
 

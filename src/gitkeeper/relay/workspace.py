@@ -161,8 +161,14 @@ class Workspace:
         return self._git(["git", "-C", str(worktree), "rev-parse", "HEAD"]).stdout.strip()
 
     def push(self, worktree: Path, branch: str) -> None:
-        """Push, then let go of the branch: git allows it in one worktree, and fixes need it."""
-        self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+        """Push without force, then let go of the branch: git allows it in one worktree."""
+        try:
+            self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+        except WorkspaceError as error:
+            reasons = ("non-fast-forward", "fetch first", "stale info")
+            if any(reason in str(error) for reason in reasons):
+                raise WorkspaceError("the branch moved on") from error
+            raise
         self._git(["git", "-C", str(worktree), "checkout", "--detach"])
 
     def pull_requests(self) -> list[tuple[str, int]]:

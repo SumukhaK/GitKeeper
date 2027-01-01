@@ -17,6 +17,7 @@ from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase, unreviewed
 from gitkeeper.relay.worker import run_worker
+from gitkeeper.relay.workspace import WorkspaceError
 
 NO_PUSH_REST_MINUTES = 10
 _SIZE_CAP = re.compile(r"BLOCKED: size_cap ([0-9]+/[0-9]+)")
@@ -116,6 +117,22 @@ def _without_a_push(
     return f"no push by {ladder.short_name(model)}"
 
 
+def _pushed(
+    store, github, problems, repository: str, number: int, model: str, head_sha: str, wake
+) -> str:
+    github.post_pr_comment(
+        repository, number, f"GitKeeper autopilot fix · {model} · pushed · {head_sha}"
+    )
+    store.finish_step(repository)
+    problems.settle(repository, number)
+    wake()
+    return f"pushed by {ladder.short_name(model)}"
+
+
+def _moved_on(model: str, reason: str = "the branch moved on") -> str:
+    return f"not pushed by {ladder.short_name(model)}: {reason}"
+
+
 def fix_once(*args, **kwargs) -> str:
     try:
         return _fix_once(*args, **kwargs)
@@ -128,6 +145,47 @@ def _no_result(store, repository: str, number: int, failure: str, at: datetime) 
         return "fix stopped"
     store.record_event(repository, number, "fix_failed", failure[-800:], at=at)
     return f"fix failed: {failure}"
+
+
+def _finish_fix(
+    actions,
+    store,
+    workspace,
+    github,
+    record,
+    pr,
+    worktree,
+    model: str,
+    output: str,
+    at: datetime,
+    report,
+    wake_poller,
+    problems,
+) -> str:
+    """Handle a finished run: push local commits, accept a model push, or report no push."""
+    repository, number = record.repository, record.number
+    after = github.get_pr_details(repository, number)
+    head = workspace.head(worktree)
+    if after.head_sha != pr.head_sha:
+        if head not in (pr.head_sha, after.head_sha):
+            return _moved_on(model)
+        return _pushed(
+            store, github, problems, repository, number, model, after.head_sha, wake_poller
+        )
+    if head != pr.head_sha:
+        try:
+            workspace.push(worktree, pr.head_ref)
+        except WorkspaceError as error:
+            return _moved_on(model, str(error).splitlines()[0])
+        return _pushed(store, github, problems, repository, number, model, head, wake_poller)
+
+    waiting = _checks_waiting(actions, github, record)
+    if waiting:
+        wake_poller()
+        return waiting
+    return _without_a_push(
+        actions, store, github, record, pr, after, model, output, at, report, wake_poller
+    )
 
 
 def _fix_once(
@@ -217,20 +275,18 @@ def _fix_once(
             return "blocked: worker_no_progress"
         return ladder.waiting("worker", store, models, at)
 
-    after = github.get_pr_details(repository, number)
-    if after.head_sha != pr.head_sha:
-        github.post_pr_comment(
-            repository, number, f"GitKeeper autopilot fix · {model} · pushed · {after.head_sha}"
-        )
-        store.finish_step(repository)
-        problems.settle(repository, number)
-        wake_poller()
-        return f"pushed by {ladder.short_name(model)}"
-
-    waiting = _checks_waiting(actions, github, record)
-    if waiting:
-        wake_poller()
-        return waiting
-    return _without_a_push(
-        actions, store, github, record, pr, after, model, output, at, report, wake_poller
+    return _finish_fix(
+        actions,
+        store,
+        workspace,
+        github,
+        record,
+        pr,
+        worktree,
+        model,
+        output,
+        at,
+        report,
+        wake_poller,
+        problems,
     )
