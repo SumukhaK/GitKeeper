@@ -25,8 +25,10 @@ from gitkeeper.ui.viewmodels import home_snapshot
 from gitkeeper.ui.viewmodels.kitsune import HOUSEHOLD, Household, tails_for
 from gitkeeper.ui.viewmodels.role_cards import (
     PICK_MODELS,
+    as_row,
     builder_card,
     builds_off_line,
+    fix_row,
     on_its_way,
     reviewer_card,
 )
@@ -362,6 +364,7 @@ class HomeViewModel(QObject):
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
+    buildersRows = Property("QVariantList", lambda self: self._builders_rows, notify=changed)
     reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
 
     # Merges seen since GitKeeper opened: each one is a small celebration for Kitsune.
@@ -910,13 +913,15 @@ class HomeViewModel(QObject):
             offline=self._offline(),
             builds_off=self._data.builds_off,
         )
-        self._reviewer_card = reviewer_card(
+        relay = (
             self.translate,
             self._utcnow(),
             live_steps.current("reviewer"),
             self._data,
             self._state,
         )
+        self._builders_rows = [as_row(self._builder_card), fix_row(*relay)]
+        self._reviewer_card = reviewer_card(*relay)
         self._choose_kitsune()
         self.changed.emit()
         self._report_stopped()

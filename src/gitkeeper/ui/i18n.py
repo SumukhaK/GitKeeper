@@ -727,6 +727,13 @@ _ENGLISH = {
     "reviewer.restingLine": "Every review model is resting",
     "reviewer.waitingCi": "Waiting for CI on #{n}",
     "reviewer.ciLine": "Checks are still running",
+    "builders.point": "{n} point from {model}",
+    "builders.points": "{n} points from {model}",
+    "builders.nextFix": "Next fix · #{n}",
+    "builders.startsItself": "GitKeeper starts it by itself",
+    "builders.afterReview": "Comes after the review of #{n}",
+    "builders.noFix": "No fixes waiting",
+    "builders.noFixLine": "Review points and failed checks are fixed here",
 }
 
 _SPANISH = {
@@ -1474,6 +1481,13 @@ _SPANISH = {
     "reviewer.restingLine": "Todos los modelos de revisión descansan",
     "reviewer.waitingCi": "Esperando la CI de #{n}",
     "reviewer.ciLine": "Las comprobaciones siguen en marcha",
+    "builders.point": "{n} punto de {model}",
+    "builders.points": "{n} puntos de {model}",
+    "builders.nextFix": "Próximo arreglo · #{n}",
+    "builders.startsItself": "GitKeeper lo inicia por sí solo",
+    "builders.afterReview": "Va después de la revisión de #{n}",
+    "builders.noFix": "Ningún arreglo en espera",
+    "builders.noFixLine": "Aquí se arreglan los puntos de revisión y las comprobaciones fallidas",
 }
 
 _FRENCH = {
@@ -2237,6 +2251,13 @@ _FRENCH = {
     "reviewer.restingLine": "Tous les modèles de revue sont en pause",
     "reviewer.waitingCi": "En attente de la CI de #{n}",
     "reviewer.ciLine": "Les vérifications sont encore en cours",
+    "builders.point": "{n} point de {model}",
+    "builders.points": "{n} points de {model}",
+    "builders.nextFix": "Prochaine correction · #{n}",
+    "builders.startsItself": "GitKeeper la lance tout seul",
+    "builders.afterReview": "Vient après la revue de #{n}",
+    "builders.noFix": "Aucune correction en attente",
+    "builders.noFixLine": "Les points de revue et les vérifications échouées sont corrigés ici",
 }
 
 _GERMAN = {
@@ -2991,6 +3012,13 @@ _GERMAN = {
     "reviewer.restingLine": "Alle Review-Modelle pausieren",
     "reviewer.waitingCi": "Warten auf die CI von #{n}",
     "reviewer.ciLine": "Die Checks laufen noch",
+    "builders.point": "{n} Punkt von {model}",
+    "builders.points": "{n} Punkte von {model}",
+    "builders.nextFix": "Nächster Fix · #{n}",
+    "builders.startsItself": "GitKeeper startet ihn von selbst",
+    "builders.afterReview": "Kommt nach dem Review von #{n}",
+    "builders.noFix": "Kein Fix wartet",
+    "builders.noFixLine": "Review-Punkte und fehlgeschlagene Checks werden hier behoben",
 }
 
 _CHINESE = {
@@ -3634,6 +3662,13 @@ _CHINESE = {
     "reviewer.restingLine": "所有审查模型都在休息",
     "reviewer.waitingCi": "等待 #{n} 的 CI",
     "reviewer.ciLine": "检查仍在运行",
+    "builders.point": "{model} 提出 {n} 点",
+    "builders.points": "{model} 提出 {n} 点",
+    "builders.nextFix": "下一个修复 · #{n}",
+    "builders.startsItself": "GitKeeper 会自动开始",
+    "builders.afterReview": "在 #{n} 的审查之后",
+    "builders.noFix": "没有等待的修复",
+    "builders.noFixLine": "审查意见和失败的检查在这里修复",
 }
 
 _CATALOGUES = {
