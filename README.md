@@ -248,19 +248,20 @@ come from the Python view models.
 
 ## Tech stack
 
-Version numbers are the ones CI and the walkthrough recording ran with on 3 December 2026.
-`pyproject.toml` sets minimums only, so newer versions install too.
+The Python packages have the versions in [`uv.lock`](uv.lock), which CI and the Windows release
+install exactly. `pyproject.toml` sets minimums only, so plain `pip` can install newer ones. The other
+version numbers are from 3 December 2026.
 
 | Layer | What | Version |
 | --- | --- | --- |
 | Language | Python (CI runs the tests on 3.12 and 3.10) | 3.12 / ≥ 3.10 |
-| Desktop UI | PySide6 (Qt for Python), Qt Quick / QML, Qt Quick Controls "Basic" style | PySide6 6.12.0, Qt 6.12.0 |
+| Desktop UI | PySide6 (Qt for Python), Qt Quick / QML, Qt Quick Controls "Basic" style | PySide6 6.12.1, Qt 6.12.1 |
 | GitHub | GitHub REST API over `urllib` (standard library), token from the GitHub CLI `gh auth token` | gh 2.89 |
 | HTTPS | `certifi` CA certificates for `urllib` requests | certifi ≥ 2024.2.2 |
 | Storage | SQLite through the standard `sqlite3` module (relay state, events, settings, resting models, run usage) | SQLite 3.53 |
 | Config | TOML through the standard `tomllib` (`tomli` on Python 3.10) | tomli ≥ 2.0 on 3.10 |
-| Tests | pytest, pytest-qt, pytest-cov | pytest 9.1.1, pytest-qt 4.5.0 |
-| Lint and format | Ruff (E, W, F, I, B, UP, SIM, C90, ERA, TID, BLE; line length 100) | ruff 0.17.6 |
+| Tests | pytest, pytest-qt, pytest-cov | pytest 9.2.0, pytest-qt 4.5.0 |
+| Lint and format | Ruff (E, W, F, I, B, UP, SIM, C90, ERA, TID, BLE; line length 100) | ruff 0.17.8 |
 | Guardrails | `tools/pr_guard.py` (size, scope, branch), `tools/codemap.py`, jscpd for copy-paste | jscpd 4 (Node 20) |
 | CI | GitHub Actions: `actions/checkout@v4`, `setup-python@v5`, `setup-node@v4` on ubuntu-latest | — |
 | Walkthrough video | Pillow for cards, `edge-tts` (en-GB-RyanNeural) for narration, ffmpeg for H.264/AAC | Pillow 13.0.0, edge-tts 7.4.2, ffmpeg 6.1 |
@@ -284,6 +285,23 @@ Run `py -m pip install -e ".[test,ui]"` again after every pull, not only after a
 The editable install picks up changed source files, but it does not install a dependency that
 `pyproject.toml` gained since, so the next start can fail with `ModuleNotFoundError`. Settings →
 General says so when an update changes `pyproject.toml`.
+
+`pip` doesn't read `uv.lock`, so it installs whatever is newest. To get exactly the versions CI
+tests with, use [uv](https://docs.astral.sh/uv/), which puts them in `.venv`:
+
+```powershell
+uv sync --locked --extra test --extra ui
+.venv\Scripts\activate
+```
+
+After a change to the dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock` with it;
+CI fails if the two don't match. Package versions change only in a PR of their own, on an
+`upkeep/` branch:
+
+```powershell
+uv lock --upgrade                          # everything
+uv lock --upgrade-package pyside6          # one package
+```
 
 Contributing a task: pick the next issue from the [tracker](docs/TRACKER.md), branch
 exactly as the issue says, write the failing tests first, open one PR with verification,
