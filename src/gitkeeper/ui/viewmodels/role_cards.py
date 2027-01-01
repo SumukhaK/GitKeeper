@@ -1,5 +1,6 @@
 """Pure builders for the Home role cards."""
 
+from collections import Counter
 from dataclasses import replace
 
 from gitkeeper.relay.autopilot import work_order
@@ -285,6 +286,21 @@ def _waiting_fix(translate, live, data, order, fix) -> dict:
 def as_row(card, quiet=False) -> dict:
     """A card's map with every key that a row of a card has."""
     return dict(queue="", queueCount=0, thenLine="") | card | dict(quiet=quiet)
+
+
+def _counted(row) -> str:
+    """What the card's header counts a row as; one that waits or is quiet doesn't count."""
+    if (state := row.get("state")) in ("stuck", "stopped", "blocked"):
+        return state
+    return dict(working="working", ready="needsYou", needsYou="needsYou").get(row.get("edge"), "")
+
+
+def summary(translate, rows) -> str:
+    """How a card stands, in words: `1 working, 1 stuck`."""
+    counts = Counter(filter(None, map(_counted, rows)))
+    many = {"working": "workingMany", "stuck": "stuckMany"}
+    keys = ((many.get(what, what) if n > 1 else what, n) for what, n in counts.items())
+    return ", ".join(_text(translate, f"count.{key}", n=n) for key, n in keys)
 
 
 def fix_row(translate, now, live, data, home_state="working") -> dict:

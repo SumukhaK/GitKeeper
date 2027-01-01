@@ -182,7 +182,7 @@ Flickable {
                 id: builder
                 objectName: "builderCard"
                 Layout.fillWidth: true
-                roleName: t["home.builders"]
+                roleName: t["home.builders"]; summary: root.homeViewModel?.buildersSummary ?? ""
                 rows: root.homeViewModel?.buildersRows ?? []
                 start: rows[0]?.primary || ""
                 repositories: root.repositories
@@ -196,7 +196,7 @@ Flickable {
                 id: reviewer
                 objectName: "reviewerCard"
                 Layout.fillWidth: true
-                roleName: t["home.reviewer"]
+                roleName: t["home.reviewer"]; summary: root.homeViewModel?.reviewerSummary ?? ""
                 rows: root.homeViewModel?.reviewerRows ?? []
                 repositories: root.repositories
                 motionEnabled: root.motionEnabled; lit: root.litCard === this || root.needsOwner

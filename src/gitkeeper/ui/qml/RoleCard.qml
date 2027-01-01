@@ -8,6 +8,8 @@ Item {
     // each time and lose the keyboard focus, so the two rows are fixed.
     property var rows: []
     property string roleName: ""
+    // How the two rows stand, in words.
+    property string summary: ""
     // What the button in the header says; the first row's own button gives way to it.
     property string start: ""
     property bool motionEnabled: true
@@ -28,7 +30,7 @@ Item {
 
     implicitHeight: content.implicitHeight + 19
     Accessible.role: Accessible.Grouping
-    Accessible.name: roleName
+    Accessible.name: [roleName, summary].filter(Boolean).join(", ")
     Theme { id: theme }
 
     CardSurface {
@@ -52,8 +54,8 @@ Item {
             RoleRow.DipLabel {
                 objectName: "roleCardName"
                 Layout.fillWidth: true
-                text: root.roleName
-                color: theme.muted; font.pixelSize: 13; elide: Text.ElideRight
+                text: [root.roleName, root.summary].filter(Boolean).join(" · ")
+                color: theme.ink2; font.pixelSize: 13; elide: Text.ElideRight
             }
             GkButton {
                 objectName: "roleCardStart"
