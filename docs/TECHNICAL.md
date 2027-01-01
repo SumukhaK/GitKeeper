@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2027-01-01 (v0.2.1). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2027-01-02 (v0.2.2). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -445,8 +445,9 @@ An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-o
   600 MB cap, with every tool switched off and the packet in the prompt. A build needs 1200 MB and refreshes a
   clone at `~/.cache/gitkeeper/<worktree>` in Ubuntu, keeping any `.venv`. GitKeeper commits the changed files
   there, then bundles that commit and fast-forwards the Windows worktree before the normal push. A fix runs the
-  same way, but nothing pushes its commit yet, so it doesn't reach the pull request (#1098). A dirty worktree
-  refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL. `relay/codex_events.py` reads its
+  same way, and `_finish_fix` in `relay/autopilot_fix.py` pushes a commit that the remote branch doesn't have yet.
+  A dirty worktree refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL.
+  `relay/codex_events.py` reads its
   output, and stops a run that called one of the account's connected servers.
 
 ### OpenCode runs

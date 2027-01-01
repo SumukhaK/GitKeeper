@@ -12,7 +12,7 @@
   <img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="release: v0.2.1" src="https://img.shields.io/badge/release-v0.2.1-orange">
+  <img alt="release: v0.2.2" src="https://img.shields.io/badge/release-v0.2.2-orange">
   <img alt="status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-yellow">
 </p>
 
@@ -36,7 +36,7 @@ that defines the rules, prompts and verdict format this relay depends on.
 [![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@39d40bf804cd164611559476510a4bfed77315fb/docs/demo-video/demo.mp4)
 
 **▶ [Watch the 122-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@39d40bf804cd164611559476510a4bfed77315fb/docs/demo-video/demo.mp4)** (v0.2.1, January 2027), narrated
-and captioned. The real app with sample data, showing what is new in this version:
+and captioned. The real app with sample data, showing what was new in v0.2.1:
 - the animated title bar, and where you choose it in Settings;
 - Kitsune on Home: she walks, climbs the lines of text, chases a butterfly and naps;
 - one Kitsune for each repository, which grows tails with the work;
@@ -45,42 +45,28 @@ and captioned. The real app with sample data, showing what is new in this versio
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
-## What's new in v0.2.1
+## What's new in v0.2.2
 
-**A new Kitsune on Home**
-- **She walks around the page.** She strolls and sits on the cards, climbs the lines of text, chases a butterfly,
-  naps and stretches. When it's your turn, she waits at the Reviewer card. At night small flames float around her.
-- **She grows with the work.** Every finished build, review, fix and merge counts for its repository. The second
-  tail comes after 10 steps, the ninth after 360. On a merge she opens all her tails.
-- **Each repository has a Kitsune of its own**, with its own colour, mark and tails. The one that a model works for
-  is awake, and up to two others sleep in Activity.
-- She never takes your clicks. She stands still when Settings → General → **Motion preference** says so.
+**Home shows two jobs at a time**
+- **The Builders card** has one row for the build and one for the fix, each with its own model, step and time. While
+  one is running, the other row says what comes next.
+- **The Reviewer card** has two rows as well: the review that runs, and the pull request that needs you or comes next.
+- **The header of each card** says how its jobs stand, such as "2 working" or "1 blocked".
+- **Activity** says "Builder" for everything a fix does.
 
-**A new look**
-- **GitKeeper draws its own title bar** with fire, a katana, water, golden cracks or an eclipse, or lets them take
-  turns. Choose in Settings → General, or turn the animation off: after a restart you have Windows' own bar again.
-- **The cards on Home** have more depth, and a soft glow where Kitsune is.
+**Kitsune is drawn anew**
+- She has longer legs, taller ears, curved tails with a light tip, and a warm line of light along her back. She is the
+  app's icon too.
 
-**Sarvam Code can build**
-- **It builds too**, not only reviews. Its fixes don't reach the pull request yet
-  ([#1098](https://github.com/SumukhaK/GitKeeper/issues/1098)), so keep an OpenCode model for them.
-- **Reviews don't need OpenCode any more.** Without it only builds are off, until a model of another engine is in
-  the **Build and fix** list.
+**Sarvam Code can fix**
+- Its fixes now reach the pull request, like its builds do.
 
-**Fixes**
-- One repository that GitHub can't find no longer stops the others.
-- When the settings or the data can't be read, GitKeeper says so at the start instead of closing without a word.
-- The start screen says when GitHub can't be reached, instead of asking you to sign in.
-- The merge window no longer says that all checks passed when one never ran.
-- **Why?** shows the reason after a verdict you recorded by hand, and the Builder card no longer says that a build
-  stopped when its pull request is open.
-- A model that works in silence no longer turns red after 5 minutes.
-- A double-click on the tray icon opens a hidden window, and Shift+F10 opens the menu of a row in the Queue.
-- Screen readers get the names of the setup fields and only the page on screen. Several small texts that were wrong
-  or cut off are right now.
+**Proof before "done"**
+- An approval has to name, for each acceptance criterion of the issue, what shows that it works. GitKeeper refuses one
+  that doesn't.
 
-> **Updating from v0.2.0:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
-> folder. The database format didn't change, and your model lists stay as they are.
+> **Updating from v0.2.1:** close GitKeeper, copy `%LOCALAPPDATA%\GitKeeper` as a backup, then replace the app
+> folder. Your model lists stay as they are, and v0.2.1 can still open the data.
 
 ## Release plan
 
@@ -100,7 +86,7 @@ are signed in. **Sign in** opens Windows Terminal, or PowerShell where that isn'
 asks for GitHub only when you aren't signed in to it.
 OpenCode is listed only when one of your models runs on it.
 
-**Home** is the landing tab. Kitsune walks around on it, the Builder and Reviewer
+**Home** is the landing tab. Kitsune walks around on it, the Builders and Reviewer
 cards show the work in progress, the activity log shows what GitKeeper is doing, and Start/Stop
 control the runtime without a restart. Start checks authentication first; Stop ends the running
 model and starts nothing new. The Reviews tab keeps the per-PR detail.
@@ -152,10 +138,8 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 ### Path B: another engine, Sarvam Code
 
-Sarvam Code is Sarvam's own coding tool. It can build and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
-**Fixes need an OpenCode model.** A fix by Sarvam Code stays on your PC and doesn't reach the pull request yet
-([#1098](https://github.com/SumukhaK/GitKeeper/issues/1098)). The **Build and fix** list is used from the top for both,
-so put an OpenCode model first there.
+Sarvam Code is Sarvam's own coding tool. It can build, fix and review. GitKeeper starts it inside WSL 2, in the distribution called `Ubuntu`.
+The **Build and fix** list is used from the top for builds and fixes, whichever engine a model runs on.
 **Reviews don't need OpenCode.** Without it you can leave the **Build and fix** list as it is: Home says that builds
 are off, and a pull request that needs a fix waits for a build model.
 
