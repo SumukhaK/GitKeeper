@@ -55,6 +55,8 @@ layer.setProperty("now", 6000 * (layer.property("now") // 6000 + 1))
 stroll()
 walk(22)
 assert settled(), "later rounds come from the pictures"
+tied = [item for item in book.childItems() if item.property("sourceItem") == fox]
+assert len(tied) <= 1, "a picture that stays tied to her makes the memory grow"
 x = book.x()
 assert fox.property("phase") == 0 and fox.x() == 0, "she is not worked out meanwhile"
 assert walk(1) == [True] and book.x() != x, "but she walks on"
@@ -62,6 +64,9 @@ layer.setProperty("now", layer.property("now") // 6000 * 6000 + 5720)
 assert fox.opacity() == 1 and fox.property("eyelid") < 1, "she blinks herself"
 layer.setProperty("now", layer.property("now") // 6000 * 6000 + 6000)
 layer.setProperty("tails", 4)
+pages = [item for item in book.childItems() if item.property("kept") is not None]
+old = [page for page in pages if not page.property("kept") and page.property("source").toString()]
+assert len(pages) == 21 and not old, "her old tails don't stay in the pictures"
 walk(1)
 assert walk(20).count(True) <= 1, "new tails need new pictures"
 walk(2)
