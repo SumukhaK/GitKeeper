@@ -31,7 +31,6 @@ from gitkeeper.ui.viewmodels.role_cards import (
     fix_row,
     on_its_way,
     queued_row,
-    reviewer_card,
     reviewer_rows,
     summary,
 )
@@ -376,7 +375,6 @@ class HomeViewModel(QObject):
     reviewerSummary = Property(
         str, lambda self: summary(self.translate, self._reviewer_rows), notify=changed
     )
-    reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
 
     # Merges seen since GitKeeper opened: each one is a small celebration for Kitsune.
     merges = Property(
@@ -939,7 +937,6 @@ class HomeViewModel(QObject):
             second = queued_row(self.translate, self._builder_card, *queue) or second
         self._builders_rows = [as_row(self._builder_card), second]
         self._reviewer_rows = reviewer_rows(*relay)
-        self._reviewer_card = reviewer_card(*relay)
         self._choose_kitsune()
         self.changed.emit()
         self._report_stopped()
