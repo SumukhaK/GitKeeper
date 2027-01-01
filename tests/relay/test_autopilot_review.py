@@ -31,7 +31,9 @@ HEAD = "a" * 40
 BASE = "b" * 40
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 OPUS, SONNET = "opencode/claude-opus-5-5", "opencode/claude-sonnet-5-5"
-APPROVE = "Looks good.\n\nVERDICT: APPROVE"
+PROOF = "PROOF:\n- It works | shown | pytest: 3 passed"
+MISSING = "PROOF:\n- It works | missing | a real run"
+APPROVE = f"Looks good.\n\n{PROOF}\n\nVERDICT: APPROVE"
 CHANGES = (
     "Two fixes.\n\nVERDICT: CHANGES_REQUESTED\n"
     "WORKER PROMPT:\nStop the host when the screen is cleared."
@@ -41,9 +43,10 @@ EARLIER_ASK = (
     "VERDICT: CHANGES_REQUESTED\n"
     "WORKER PROMPT:\n1. Fix the parser.\n2. Add the regression test.\n3. Run the suite."
 )
-GOOD_ASKS = "ASKS:\n1. done\n\nVERDICT: APPROVE"
-BAD_ASKS = "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
-NO_ASKS = "The parser fix is in place and the regression test passes.\n\nVERDICT: APPROVE"
+GOOD_ASKS = f"{PROOF}\n\nASKS:\n1. done\n\nVERDICT: APPROVE"
+BAD_ASKS = f"{PROOF}\n\nASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE"
+FIXED = "The parser fix is in place and the regression test passes."
+NO_ASKS = f"{FIXED}\n\n{PROOF}\n\nVERDICT: APPROVE"
 NO_ASKS_CHANGES = "Still broken.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the parser."
 FOLLOW_UP_ASKS = "ASKS:\n1. done"
 BARE_OPEN_ASKS = "1. open"
@@ -367,8 +370,7 @@ def test_a_reply_without_asks_gets_one_targeted_follow_up(env):
     assert env.store.get(REPO, 18).phase is Phase.ready_to_merge
     assert env.github.comments == [
         f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n"
-        "The parser fix is in place and the regression test passes.\n\n"
-        "ASKS:\n1. done\n\nVERDICT: APPROVE"
+        f"{FIXED}\n\n{PROOF}\n\nASKS:\n1. done\n\nVERDICT: APPROVE"
     ]
 
 
@@ -488,6 +490,53 @@ def test_a_follow_up_without_exactly_the_expected_asks_blocks_without_reviewing_
     assert status == f"blocked: {reason}"
     assert env.github.comments == []
     assert len(runner.calls) == 2
+
+
+def test_an_approval_without_proof_gets_one_follow_up_for_only_the_list(env):
+    runner = FakeRunner(ok("Looks good.\n\nVERDICT: APPROVE"), ok(f"Sure:\n\n{PROOF}\n\nBye."))
+
+    assert run(env, runner) == "approved by claude-opus-5-5"
+
+    assert [c[c.index("-m") + 1] for c in runner.calls] == [OPUS, OPUS]
+    follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert "left out the PROOF list." in follow_up and "ASKS" not in follow_up
+    assert "- <criterion> | missing | <what is needed>" in follow_up
+    assert env.github.comments == [f"GitKeeper autopilot review · {OPUS} · {HEAD}\n\n{APPROVE}"]
+
+
+@pytest.mark.parametrize(
+    "follow_up",
+    ["It is fine.", "PROOF:\n- It works", MISSING, f"{PROOF}\n\n- It is fast | missing | a run"],
+)
+def test_an_approval_still_without_proof_blocks(env, follow_up):
+    runner = FakeRunner(ok("PROOF:\n- fine\n\nVERDICT: APPROVE"), ok(follow_up))
+
+    assert run(env, runner) == "blocked: proof_missing"
+
+    record = env.store.get(REPO, 18)
+    assert (record.phase, record.blocked_reason) == (Phase.blocked, "proof_missing")
+    assert env.github.comments == []
+    assert [p.code for p in env.store.problems()] == ["review.unreadable"]
+
+
+def test_one_follow_up_asks_for_both_missing_lists(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(ok(f"{FIXED}\n\nVERDICT: APPROVE"), ok(f"{PROOF}\n\nASKS:\n1. done"))
+
+    assert run(env, runner) == "approved by claude-opus-5-5"
+
+    follow_up = runner.calls[1][runner.calls[1].index("-f") - 1]
+    assert "left out the PROOF list and the ASKS list." in follow_up
+    assert env.github.comments[0].endswith(f"{FIXED}\n\n{GOOD_ASKS}")
+
+
+def test_an_approval_that_says_proof_is_missing_is_never_recorded_or_asked_again(env):
+    env.github.get_pr_comments = lambda repository, number: (EARLIER_ASK,)
+    runner = FakeRunner(*[ok(f"{MISSING}\n\nVERDICT: APPROVE")] * 4)
+
+    assert run(env, runner) == "blocked: review_unreadable"
+    assert env.github.comments == []
+    assert not any("left out the" in " ".join(argv) for argv in runner.calls)
 
 
 def test_unreadable_then_readable_records_second_reply(env):

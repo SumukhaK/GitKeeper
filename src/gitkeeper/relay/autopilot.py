@@ -36,6 +36,19 @@ def _one_line(error: Exception) -> str:
     return lines[-1] if lines else ""
 
 
+def work_order(
+    records: Iterable[PrRecord], focus: tuple[str, int] | None
+) -> list[tuple[str, PrRecord]]:
+    ordered = sorted(records, key=lambda r: r.number)
+    waiting = [
+        (kind, record) for phase, kind in _ORDER for record in ordered if record.phase is phase
+    ]
+    if focus is None:
+        return waiting
+    focused = [item for item in waiting if (item[1].repository, item[1].number) == focus]
+    return focused + [item for item in waiting if item not in focused]
+
+
 def off_status(records: Iterable[PrRecord]) -> str:
     for record in sorted(records, key=lambda r: r.number):
         if record.phase in (Phase.review_needed, Phase.awaiting_verdict):
@@ -211,24 +224,11 @@ class Autopilot:
     def _next_action(
         self, records: list[PrRecord], blocked: set[str]
     ) -> tuple[str, PrRecord] | None:
-        focus = self.store.focus_pr()
-        if focus is not None:
-            focused = [r for r in records if (r.repository, r.number) == focus]
-            chosen = self._ordered_action(focused, blocked)
-            if chosen is not None:
-                return chosen
-        return self._ordered_action(records, blocked)
-
-    def _ordered_action(
-        self, records: list[PrRecord], blocked: set[str]
-    ) -> tuple[str, PrRecord] | None:
-        for phase, kind in _ORDER:
-            for record in records:
-                if record.phase is phase and kind not in blocked:
-                    key = (record.repository, record.number)
-                    if kind == "review" and key in self._reviews_in_progress:
-                        continue
-                    return kind, record
+        for kind, record in work_order(records, self.store.focus_pr()):
+            key = (record.repository, record.number)
+            if kind in blocked or (kind == "review" and key in self._reviews_in_progress):
+                continue
+            return kind, record
         return None
 
     def _waiting_status(self, records: list[PrRecord]) -> str:

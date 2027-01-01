@@ -141,7 +141,7 @@ def test_the_mark_beside_the_headline_has_its_colour(known, color):
     window.findChild(QObject, "foxPetButton").click()
     home, quiet = window._home_view_model, quiet_home(**known)
     home._state, home._data = "working", quiet._data
-    home._builder_card, home._reviewer_card = quiet.builderCard, quiet.reviewerCard
+    home._builders_rows, home._reviewer_rows = quiet.buildersRows, quiet.reviewerRows
     home.changed.emit()
     mark = find_control(window, "homeStatusDot").parentItem()
     assert mark.property("tint").name() == color

@@ -22,6 +22,14 @@ Item {
         radius: width / 2
         color: root.filled ? root.tint : "transparent"
         border.width: 2; border.color: root.tint
+        Text {
+            objectName: root.name + "Alert"
+            anchors.centerIn: parent
+            visible: root.mood === "problem"
+            text: "!"; color: theme.canvas
+            font.family: theme.sans; font.weight: Font.Bold
+            font.pixelSize: Math.round(root.height * 0.72)
+        }
     }
     Canvas {
         objectName: root.name + "Ring"

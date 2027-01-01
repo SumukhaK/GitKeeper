@@ -33,8 +33,8 @@ def test_the_window_grows_by_the_strip_and_the_page_starts_below_it(window, stri
     window.findChild(QObject, "foxPetButton").click()
     set_strip(window, strip)
     panel = find_control(window, "handscrollPanel")
-    assert (window.height(), window.minimumHeight()) == (620 + strip, 500 + strip)
-    assert (top_of(panel), panel.height()) == (strip, 620)
+    assert (window.height(), window.minimumHeight()) == (680 + strip, 500 + strip)
+    assert (top_of(panel), panel.height()) == (strip, 680)
 
 
 def test_a_strip_that_changes_on_another_screen_keeps_the_height_the_owner_chose(window):
@@ -59,7 +59,7 @@ def test_a_window_comes_back_as_high_as_it_was(window, application, away, strip)
         window.showNormal()
         application.processEvents()
         set_strip(window, 25)
-        assert window.height() == 645
+        assert window.height() == 705
 
 
 @pytest.mark.parametrize("strip", [0, 25])
@@ -72,10 +72,10 @@ def test_popups_stay_below_the_strip(window, strip, application):
         popup.open()
         application.processEvents()
     background = sheet.property("background")
-    assert (top_of(background), background.height()) == (strip, 620)
+    assert (top_of(background), background.height()) == (strip, 680)
     background = dialog.property("background")
     middle = top_of(background) + background.height() / 2
-    assert middle == pytest.approx(strip + 310, abs=1)
+    assert middle == pytest.approx(strip + 340, abs=1)
 
 
 def test_windows_draws_only_the_buttons(window):

@@ -9,8 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject, QPointF, QUrl, qInstallMessageHandler
-from PySide6.QtGui import QAccessible, QColor
+from PySide6.QtCore import QObject, QPointF, QRectF, QUrl, qInstallMessageHandler
+from PySide6.QtGui import QAccessible, QColor, QPolygonF
 from PySide6.QtQml import QQmlProperty
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
@@ -213,8 +213,8 @@ def test_perched_tail_swings_below_the_edge(show):
     for step in range(20):
         root.setProperty("phase", step / 20)
         tips.append(tail.property("tip"))
-    assert all(50 < tip.y() < 58 and abs(tip.x()) < 24 for tip in tips)
-    assert max(tip.x() for tip in tips) - min(tip.x() for tip in tips) > 12
+    assert all(40 < tip.y() < 44 and abs(tip.x()) < 24 for tip in tips)
+    assert max(tip.x() for tip in tips) - min(tip.x() for tip in tips) > 10
 
 
 def test_kitsune_is_decoration_not_an_input_control(show):
@@ -241,7 +241,7 @@ def test_every_paw_passed_to_the_leg_solver_is_within_reach(show, pose):
 def test_every_coat_is_lit_from_above(show, colour):
     view, root = show("sit", colour=colour, motionEnabled=False)
     image = view.grabWindow()
-    top, bottom = (image.pixelColor(45, y) for y in (45, 71))
+    top, bottom = (image.pixelColor(40, y) for y in (45, 71))
     assert contrast(top, bottom) > 1.25, "she has volume"
     assert abs(top.hslHueF() - bottom.hslHueF()) < 0.06, "in the colour of her own coat"
 
@@ -250,3 +250,66 @@ def test_a_dark_haze_goes_with_her_paws_only_while_she_climbs(show):
     for pose in POSES + ("trot",):
         _, root = show(pose, motionEnabled=False)
         assert part(root, "kitsuneHaze").property("visible") is (pose == "trot")
+
+
+def outline_box(root, tail):
+    """All of a tail's outline, its light and shade included, in her 96 px space."""
+    shape = tail.property("shape").toVariant()
+    numbers = [
+        float(number)
+        for name in ("fur", "cream", "shade", "rim")
+        for number in re.findall(r"-?[0-9.]+", shape[name])
+    ]
+    points = zip(numbers[::2], numbers[1::2], strict=True)
+    return QPolygonF([tail.mapToItem(root, QPointF(*pair)) for pair in points]).boundingRect()
+
+
+def tails_of(item):
+    own = [item] if item.objectName() in ("kitsuneTail", "kitsuneHangingTail") else []
+    return own + [tail for child in item.childItems() for tail in tails_of(child)]
+
+
+def test_her_hanging_tail_swings_inside_the_room_kept_for_it(show):
+    layer = (KITSUNE.parent / "KitsuneLayer.qml").read_text(encoding="utf-8")
+    room = re.search(r"hangingRoom: Qt\.rect\(([^)]*)\)", layer)
+    kept = QRectF(*(float(number) for number in room[1].split(",")))
+    _, root = show("perch", motionEnabled=False)
+    for step in range(36):
+        root.setProperty("phase", step / 36)
+        swung = outline_box(root, part(root, "kitsuneHangingTail"))
+        below = swung.intersected(QRectF(-100, kept.top(), 300, 200))  # above that is her body
+        assert kept.contains(below), (step, below)
+
+
+@pytest.mark.parametrize("pose", ["walk", "run", "perch"])
+@pytest.mark.parametrize("facing", [1, -1])
+def test_her_kept_pictures_hold_every_tail_with_its_light(show, pose, facing):
+    frames = (KITSUNE.parent / "KitsuneFrames.qml").read_text(encoding="utf-8")
+    camera = re.search(r"id: camera\s+x: (\S+); y: (\S+); width: (\d+); height: (\d+)", frames)
+    picture = QRectF(*map(float, camera.groups()))
+    _, root = show(pose, tails=9, facing=facing, motionEnabled=False)
+    for step in range(21):
+        root.setProperty("phase", step / 21)
+        tails = [tail for tail in tails_of(root) if tail.isVisible()]
+        assert len(tails) == 9
+        for tail in tails:
+            assert picture.adjusted(2, 2, -2, -2).contains(outline_box(root, tail))
+
+
+@pytest.mark.parametrize("colour", range(6))
+def test_every_tone_of_a_coat_comes_from_its_fur(show, colour):
+    _, root = show(colour=colour, motionEnabled=False)
+    rim, fur, shade, far, far_shade = (
+        root.property(name) for name in ("furRim", "fur", "furShade", "farFur", "farShade")
+    )
+    brightness = [tone.valueF() for tone in (rim, fur, shade, far, far_shade)]
+    assert brightness == sorted(brightness, reverse=True) and len(set(brightness)) == 5
+    assert all(abs(tone.hsvHueF() - fur.hsvHueF()) < 0.01 for tone in (shade, far, far_shade))
+    assert rim.redF() - rim.blueF() > fur.redF() - fur.blueF() - 0.15, "the light is warm"
+
+
+def test_a_resting_tail_keeps_its_own_shape_after_another_pose(show):
+    _, root = show("crouch", motionEnabled=False)
+    streaming = root.property("tailShape").toVariant()["fur"]
+    root.setProperty("pose", "sit")
+    assert root.property("tailShape").toVariant()["fur"] != streaming

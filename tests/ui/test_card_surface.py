@@ -140,6 +140,6 @@ def test_the_reviewer_glows_when_it_needs_the_owner(home):
     window, layer = home
     go(layer, "startStroll(builderCard)")
     assert lit_cards(window) == ["builderCard"]
-    find_control(window, "reviewerCard").setProperty("card", {"state": "blocked"})
+    find_control(window, "reviewerCard").setProperty("rows", [{}, {"state": "blocked"}])
     assert find_control(window, "homePage").property("needsOwner")
     assert "reviewerCard" in lit_cards(window)

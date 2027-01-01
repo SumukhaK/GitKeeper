@@ -85,8 +85,11 @@ Item {
         : activity === "nap" ? Qt.rect(foxX, foxY, 96 * foxScale, 91 * foxScale)
         : activity === "peek" ? Qt.rect(foxX - 14, foxY, 96 * foxScale + 28, footerTop - foxY)
         : Qt.rect(foxX - 37 * drawnScale, foxY, 170 * drawnScale, 77 * drawnScale)
+    // Where her hanging tail can swing, in her own 96 px space and as she faces right. It ends above the card's first line.
+    readonly property rect hangingRoom: Qt.rect(14.2, 70, 28.5, 42.5)
     readonly property rect tailBox: activity === "perch" || activity === "yawn" || activity === "guard" ? Qt.rect(
-        foxX + (foxFacing > 0 ? 22 : 55) * foxScale, foxY + 70 * foxScale, 18 * foxScale, 57 * foxScale) : bodyBox
+        foxX + (foxFacing > 0 ? hangingRoom.x : 96 - hangingRoom.right) * foxScale, foxY + hangingRoom.y * foxScale,
+        hangingRoom.width * foxScale, hangingRoom.height * foxScale) : bodyBox
     readonly property bool puffing: activity === "yawn" && 1250 - activityRemaining >= 420 && 1250 - activityRemaining < 760
     readonly property real puffProgress: Math.max(0, Math.min(1, (830 - activityRemaining) / 340))
     readonly property real poseProgress: activity === "stretch" ? (1400 - activityRemaining) / 1400 : 0
@@ -145,13 +148,13 @@ Item {
         var width = perched ? 96 * foxScale : bodyWidth
         var y = cardTop(card) - footOffset
         var spans = [{ start: cardLeft(card) - offset, end: cardRight(card) - width - offset }]
-        var tailOffset = (card === builderCard ? 22 : 55) * foxScale
+        var tailOffset = (card === builderCard ? hangingRoom.x : 96 - hangingRoom.right) * foxScale
         for (var block of obstacles()) {
             if (verticalOverlap(y, footOffset, block))
                 spans = cutSpans(spans, block.x - offset - width, block.x + block.width - offset)
-            if (perched && verticalOverlap(y + 70 * foxScale, 57 * foxScale, block)) {
+            if (perched && verticalOverlap(y + hangingRoom.y * foxScale, hangingRoom.height * foxScale, block)) {
                 var tailX = block.x - tailOffset
-                spans = cutSpans(spans, tailX - 18 * foxScale, tailX + block.width)
+                spans = cutSpans(spans, tailX - hangingRoom.width * foxScale, tailX + block.width)
             }
         }
         return spans.filter(span => span.end > span.start)
@@ -486,7 +489,7 @@ Item {
     }
     function startYawn() {
         if (activity !== "perch" || !card) return false; var flame = Qt.rect(
-            foxX + (foxFacing > 0 ? 80 : -55) * foxScale, foxY + 20 * foxScale, 55 * foxScale, 50 * foxScale)
+            foxX + (foxFacing > 0 ? 80 : -55) * foxScale, foxY, 55 * foxScale, footOffset)
         for (var block of obstacles()) if (flame.x < block.x + block.width && flame.x + flame.width > block.x
             && flame.y < block.y + block.height && flame.y + flame.height > block.y) return false
         activity = "yawn"; activityRemaining = 1250; puffCount++; return true
@@ -750,7 +753,10 @@ Item {
     }
     function scheduleSnap() { if (activity !== "") Qt.callLater(snapToEdge) }
     function watch(card) {
-        if (card) for (var name of ["x", "y", "width", "height"]) card[name + "Changed"].connect(scheduleSnap)
+        if (!card) return
+        for (var name of ["x", "y", "width", "height"]) card[name + "Changed"].connect(scheduleSnap)
+        // Longer words can reach under her tail. With motion she looks every second, without it only now.
+        card.summaryChanged?.connect(() => { if (!canAnimate) scheduleSnap() })
     }
     onNowChanged: {
         if (now > handledNow && canAnimate) advance(now - handledNow)

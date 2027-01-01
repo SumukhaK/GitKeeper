@@ -25,6 +25,9 @@ from gitkeeper.relay.verdict import VerdictError
 REPO = "SumukhaK/Setu-mobile"
 HEAD = "a" * 40
 SCOPE = "## Re-review scope"
+APPROVE = "PROOF:\n- It works | shown | pytest: 3 passed\n\nVERDICT: APPROVE"
+CHANGES = "No.\n\nVERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n1. Add the test."
+STEP_5 = "opencode-go/step-5"
 worker_prompt = "Fix the fox."
 
 
@@ -129,7 +132,7 @@ def test_a_refused_reset_records_no_event():
 
 def test_an_approval_forgets_the_prompt_of_an_earlier_verdict():
     relay, actions = make(phase=Phase.awaiting_verdict)
-    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+    actions.submit_verdict(REPO, 56, APPROVE)
     assert relay.stored_prompt == ""
 
 
@@ -150,7 +153,7 @@ def test_stale_head_raises_on_remote_record():
     relay, actions = make()
     relay.pr.head_sha = "b" * 40
     with pytest.raises(StaleHead):
-        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+        actions.submit_verdict(REPO, 56, APPROVE)
 
 
 PR_URL = f"https://github.com/{REPO}/pull/56"
@@ -181,7 +184,7 @@ def test_starting_a_review_posts_pending_on_the_head_sha():
 
 def test_approval_posts_success_on_the_reviewed_sha_with_the_comment_link():
     relay, actions = opted_in(Phase.awaiting_verdict)
-    actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
+    actions.submit_verdict(REPO, 56, f"Meets the issue.\n\n{APPROVE}")
     assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
     assert relay.record.reviewed_sha == HEAD
     relay.finish_step.assert_called_once_with(REPO)
@@ -198,12 +201,12 @@ def test_changes_requested_posts_failure_with_the_reason():
 
 def test_a_manual_verdict_is_posted_with_an_owner_byline():
     relay, actions = opted_in(Phase.awaiting_verdict)
-    actions.submit_verdict(REPO, 56, "Meets the issue.\n\nVERDICT: APPROVE")
+    actions.submit_verdict(REPO, 56, f"Meets the issue.\n\n{APPROVE}")
     byline = f"GitKeeper review · recorded by the owner · {HEAD}"
     relay.post_pr_comment.assert_called_once_with(
         REPO,
         56,
-        f"{byline}\n\nMeets the issue.\n\nVERDICT: APPROVE",
+        f"{byline}\n\nMeets the issue.\n\n{APPROVE}",
     )
     assert posted(relay) == [(HEAD, "success", "Approved: Meets the issue.", COMMENT_URL)]
 
@@ -219,11 +222,52 @@ def test_a_manual_changes_requested_verdict_can_be_counted_later():
     assert count_changes_requested((body,)) == 1
 
 
+@pytest.fixture
+def step_5_asked(tmp_path):
+    """Actions over a real store, after step-5 asked for changes on PR 56."""
+    relay, _ = make()
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    actions = RelayActions(relay, store, {REPO: {"changes": "x"}}, {REPO: ()})
+    store.put(PrRecord(REPO, 56, HEAD, Phase.awaiting_verdict, 0, 0, None, None))
+    byline = f"GitKeeper autopilot review · {STEP_5} · {HEAD}"
+    actions.submit_verdict(REPO, 56, CHANGES, byline=byline)
+    assert store.asked_by(REPO, 56) == STEP_5
+    yield store, actions
+    store.close()
+
+
+def review_again(store):
+    store.put(replace(store.get(REPO, 56), phase=Phase.awaiting_verdict))
+
+
+def test_a_fix_run_after_the_review_keeps_who_asked(step_5_asked):
+    store, _ = step_5_asked
+    store.set_last_model(REPO, 56, "opencode-go/hy4")  # What a fix run saves.
+    assert store.asked_by(REPO, 56) == STEP_5
+
+
+@pytest.mark.parametrize("quoted", ["", f"GitKeeper autopilot review · {STEP_5} · {HEAD}\n\n"])
+def test_a_pasted_verdict_clears_who_asked(step_5_asked, quoted):
+    store, actions = step_5_asked
+    review_again(store)
+    actions.submit_verdict(REPO, 56, quoted + CHANGES)
+    assert store.get(REPO, 56).phase is Phase.changes_requested
+    assert store.asked_by(REPO, 56) == ""
+
+
+def test_an_approval_clears_who_asked(step_5_asked):
+    store, actions = step_5_asked
+    review_again(store)
+    byline = f"GitKeeper autopilot review · {STEP_5} · {HEAD}"
+    actions.submit_verdict(REPO, 56, APPROVE, byline=byline)
+    assert store.asked_by(REPO, 56) == ""
+
+
 def test_the_summary_skips_the_byline():
     relay, actions = opted_in(Phase.awaiting_verdict)
-    actions.submit_verdict(REPO, 56, "Fine.\n\nVERDICT: APPROVE", byline="GitKeeper autopilot")
+    actions.submit_verdict(REPO, 56, f"Fine.\n\n{APPROVE}", byline="GitKeeper autopilot")
     relay.post_pr_comment.assert_called_once_with(
-        REPO, 56, "GitKeeper autopilot\n\nFine.\n\nVERDICT: APPROVE"
+        REPO, 56, f"GitKeeper autopilot\n\nFine.\n\n{APPROVE}"
     )
     assert posted(relay)[0][2] == "Approved: Fine."
 
@@ -270,7 +314,7 @@ def test_repositories_not_opted_in_get_no_status():
     relay.pr.configure_mock(number=56, title="Fox", body="", url=PR_URL, linked_issue=None)
     relay.get_commit_diff.return_value = "+ fox"
     actions.review_packet(REPO, 56)
-    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+    actions.submit_verdict(REPO, 56, APPROVE)
     relay.post_commit_status.assert_not_called()
 
 
@@ -290,7 +334,7 @@ def test_review_packet_diff_is_pinned_to_the_stored_head():
 def test_verdict_for_an_older_head_is_refused_before_anything_is_posted():
     relay, actions = opted_in(Phase.awaiting_verdict)
     with pytest.raises(StaleHead):
-        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE", "c" * 40)
+        actions.submit_verdict(REPO, 56, APPROVE, "c" * 40)
     relay.post_pr_comment.assert_not_called()
     assert posted(relay) == []
     assert relay.record.phase is Phase.awaiting_verdict
@@ -298,7 +342,7 @@ def test_verdict_for_an_older_head_is_refused_before_anything_is_posted():
 
 def test_verdict_for_the_reviewed_head_is_recorded():
     relay, actions = opted_in(Phase.awaiting_verdict)
-    actions.submit_verdict(REPO, 56, "VERDICT: APPROVE", HEAD)
+    actions.submit_verdict(REPO, 56, APPROVE, HEAD)
     assert relay.record.reviewed_sha == HEAD
 
 
@@ -526,7 +570,7 @@ def test_follow_ups_are_posted_and_counted_but_not_sent_to_the_worker():
 
 def test_an_approval_with_follow_ups_is_ready_to_merge():
     relay, actions = opted_in(Phase.awaiting_verdict)
-    actions.submit_verdict(REPO, 56, "Good.\n\nFOLLOW-UPS:\n- Rename x.\n\nVERDICT: APPROVE")
+    actions.submit_verdict(REPO, 56, f"Good.\n\nFOLLOW-UPS:\n- Rename x.\n\n{APPROVE}")
     assert relay.record.phase is Phase.ready_to_merge
     assert posted(relay)[0][2] == "Approved, 1 follow-up: Good."
 
@@ -591,7 +635,7 @@ def test_a_commit_github_cannot_compare_gets_a_full_review(reviewed, error):
 def test_a_refused_verdict_does_not_count_as_a_review(reviewed):
     reviewed.actions.review_packet(REPO, 56)
     with pytest.raises(VerdictError):
-        reviewed.actions.submit_verdict(REPO, 56, "ASKS:\n1. open\n\nVERDICT: APPROVE")
+        reviewed.actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
     assert reviewed.actions.store.last_reviewed(REPO, 56) == HEAD
     assert reviewed.actions.store.finished_steps() == {REPO: 1}  # the review before it
 
@@ -615,7 +659,7 @@ def test_a_failing_comment_read_is_not_accepted_as_an_approval():
     relay.get_pr_comments.side_effect = GitHubResponseError()
 
     with pytest.raises(GitHubResponseError):
-        actions.submit_verdict(REPO, 56, "VERDICT: APPROVE")
+        actions.submit_verdict(REPO, 56, APPROVE)
 
     relay.post_pr_comment.assert_not_called()
     assert relay.record.phase is Phase.awaiting_verdict
@@ -633,7 +677,7 @@ def test_a_numbered_worker_prompt_is_one_ask_and_an_asks_line_answering_it_is_ac
     assert "needs exactly one ASKS line" in packet
     assert numbered in packet
 
-    assert actions.submit_verdict(REPO, 56, "ASKS:\n1. done\n\nVERDICT: APPROVE") == ""
+    assert actions.submit_verdict(REPO, 56, f"ASKS:\n1. done\n\n{APPROVE}") == ""
     assert relay.record.phase is Phase.ready_to_merge
     relay.post_pr_comment.assert_called_once()
 
@@ -643,17 +687,17 @@ def test_a_numbered_worker_prompt_is_one_ask_and_an_asks_line_answering_it_is_ac
     [
         (
             earlier_reviews(*["Ask"] * 4),
-            "ASKS:\n1. done\n\nVERDICT: APPROVE",
+            f"ASKS:\n1. done\n\n{APPROVE}",
             "expected Ask 1, Ask 2, Ask 3, Ask 4, got 1",
         ),
         (
             earlier_reviews("1. Fix it.\n2. Test it.\n3. Lint it."),
-            "ASKS:\n1. done\n2. done\n3. done\n\nVERDICT: APPROVE",
+            f"ASKS:\n1. done\n2. done\n3. done\n\n{APPROVE}",
             "expected Ask 1, got 1, 2, 3",
         ),
         (
             (),
-            "ASKS:\n1. done\n\nVERDICT: APPROVE",
+            f"ASKS:\n1. done\n\n{APPROVE}",
             "expected no asks, got 1",
         ),
     ],

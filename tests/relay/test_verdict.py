@@ -4,6 +4,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from gitkeeper.relay.verdict import (
+    Proof,
     Verdict,
     VerdictError,
     count_changes_requested,
@@ -19,6 +20,8 @@ FORMATTED_VERDICT = (
     "The verdict line must start with VERDICT: exactly, "
     "without formatting such as **bold**, quotes or headings."
 )
+LISTED = "PROOF:\n- It works | shown | pytest | tail -1: 3 passed\n\n"
+SHOWN = (Proof("It works", True, "pytest | tail -1: 3 passed"),)
 
 
 def test_verdict_is_frozen() -> None:
@@ -38,7 +41,7 @@ def test_verdict_is_frozen() -> None:
     ],
 )
 def test_accepts_approve_with_optional_fence_and_whitespace(text: str) -> None:
-    assert parse_verdict(text) == Verdict(approved=True, worker_prompt=None)
+    assert parse_verdict(LISTED + text) == Verdict(True, None, proof=SHOWN)
 
 
 def test_real_review_can_mention_approve_in_prose() -> None:
@@ -47,7 +50,7 @@ def test_real_review_can_mention_approve_in_prose() -> None:
 The validation looks correct. I would APPROVE this after the documentation typo is fixed.
 
 VERDICT: APPROVE"""
-    assert parse_verdict(text) == Verdict(approved=True, worker_prompt=None)
+    assert parse_verdict(LISTED + text) == Verdict(True, None, proof=SHOWN)
 
 
 @pytest.mark.parametrize(
@@ -171,11 +174,12 @@ def test_rejects_missing_or_empty_worker_prompt(text: str) -> None:
 )
 def test_rejects_text_after_approve(text: str) -> None:
     with pytest.raises(VerdictError, match="^Approval must be the final text\\.$"):
-        parse_verdict(text)
+        parse_verdict(LISTED + text)
 
 
 def test_approval_uses_the_last_identical_verdict_line() -> None:
-    assert parse_verdict("VERDICT: APPROVE\nVERDICT: APPROVE") == Verdict(True, None)
+    text = LISTED + "VERDICT: APPROVE\nVERDICT: APPROVE"
+    assert parse_verdict(text) == Verdict(True, None, proof=SHOWN)
 
 
 @pytest.mark.parametrize(
@@ -222,7 +226,7 @@ def test_approval_is_refused_while_an_earlier_ask_is_open(text: str) -> None:
 def test_verdict_exposes_every_ask_entry_and_derives_the_open_ones(
     text: str, asks: tuple[tuple[int, str], ...]
 ) -> None:
-    verdict = parse_verdict(text)
+    verdict = parse_verdict(LISTED + text)
     assert verdict.asks == asks
     assert verdict.open_asks == tuple(number for number, status in asks if status == "open")
 
@@ -277,14 +281,14 @@ POINTS = ("Rename `x` to say what it holds.", "Add a two-model case.")
     ids=["before-asks", "straight-after-asks", "fenced", "after-the-verdict"],
 )
 def test_follow_ups_are_read_and_leave_the_approval_and_the_asks_alone(text: str) -> None:
-    assert parse_verdict(text) == Verdict(True, None, ((1, "done"),), POINTS)
+    assert parse_verdict(LISTED + text) == Verdict(True, None, ((1, "done"),), POINTS, SHOWN)
 
 
 @pytest.mark.parametrize(
     "text", ["", "FOLLOW-UPS:\n", "FOLLOW-UPS: none\n", "FOLLOW-UPS:\n- None.\n"]
 )
 def test_no_follow_ups_is_an_empty_list(text: str) -> None:
-    assert parse_verdict(f"{text}\nVERDICT: APPROVE") == Verdict(True, None)
+    assert parse_verdict(f"{LISTED}{text}\nVERDICT: APPROVE") == Verdict(True, None, proof=SHOWN)
 
 
 def test_follow_ups_do_not_let_an_open_ask_through() -> None:
@@ -311,3 +315,49 @@ def test_only_a_gitkeeper_review_carries_follow_ups_forward() -> None:
     ours = parse_earlier_review(f"GitKeeper autopilot review · m · {'a' * 40}\n\n{reply}")
     assert ours.follow_ups == POINTS
     assert parse_earlier_review(reply).follow_ups == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Fine.\n\n{LISTED}VERDICT: APPROVE",
+        "PROOF:\n- It works | shown | pytest | tail -1: 3 passed\nASKS:\n1. done\nVERDICT: APPROVE",
+        "PROOF:\n\n1. It works | **Shown** | pytest | tail -1:\n   3 passed\nVERDICT: APPROVE",
+        "PROOF:\n| It works | shown | pytest | tail -1: 3 passed |\n\nVERDICT: APPROVE",
+        "PROOF:\n```\n- It works | shown | pytest | tail -1: 3 passed\n```\nVERDICT: APPROVE",
+        f"```\n{LISTED}VERDICT: APPROVE\n```",
+        f"VERDICT: APPROVE\n\n{LISTED}",
+    ],
+)
+def test_an_approval_says_what_proved_each_criterion(text: str) -> None:
+    assert parse_verdict(text).proof == SHOWN
+
+
+@pytest.mark.parametrize(
+    ("proof", "message"),
+    [
+        ("", "missing or empty"),
+        ("PROOF:\n\n", "missing or empty"),
+        *(
+            (f"{LISTED.rstrip()}\n{gap}- private-review | missing | a run\n", "^Line 2 of")
+            for gap in ("", "\n", "\n\n", "```\n\n")
+        ),
+        ("PROOF:\n- It works, private-review\n", "can't be read"),
+        ("PROOF:\n- private-review | shown |\n", "can't be read"),
+    ],
+)
+def test_an_approval_without_full_proof_is_refused_but_an_old_one_still_reads(
+    proof: str, message: str
+) -> None:
+    text = f"{proof}VERDICT: APPROVE"
+    with pytest.raises(VerdictError, match=message) as caught:
+        parse_verdict(text)
+    assert "private-review" not in str(caught.value)
+    review = parse_earlier_review(text)
+    assert review is not None and review.verdict == "APPROVE"
+
+
+def test_a_request_for_changes_needs_no_list_and_keeps_one_in_its_prompt() -> None:
+    prompt = "1. Print this:\nPROOF:\n- broken"
+    verdict = parse_verdict(f"VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\n{prompt}")
+    assert (verdict.worker_prompt, verdict.proof) == (prompt, ())

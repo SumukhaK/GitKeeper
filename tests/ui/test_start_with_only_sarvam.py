@@ -103,7 +103,8 @@ def test_home_and_reviews_say_that_the_fix_waits(pc):
     home = started(pc)
     line = "This waits for a build model. Set one up in Settings, or fix it by hand."
     assert home.headline == "Waiting · #2 waits for a fix"
-    assert (home.reviewerCard["headline"], home.reviewerCard["line"]) == (
+    fix = home.buildersRows[1]
+    assert (fix["headline"], fix["line"]) == (
         "#2 waits for a fix",
         line,
     )

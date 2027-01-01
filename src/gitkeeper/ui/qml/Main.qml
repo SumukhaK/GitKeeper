@@ -7,7 +7,7 @@ ApplicationWindow {
 
     objectName: "companionWindow"
     width: 900
-    height: 620
+    height: 680
     minimumWidth: 720
     minimumHeight: 500 + strip
     readonly property bool ownTitleBar: typeof appOwnTitleBar === "undefined" || appOwnTitleBar

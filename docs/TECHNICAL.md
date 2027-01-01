@@ -1,6 +1,6 @@
 # GitKeeper — Technical Design
 
-**Status:** current, 2027-01-01 (v0.2.1). Implements [`PRD.md`](PRD.md). Work is tracked in
+**Status:** current, 2027-01-02 (v0.2.2). Implements [`PRD.md`](PRD.md). Work is tracked in
 [`TRACKER.md`](TRACKER.md) and GitHub issues. This document replaces the pilot design spec
 and the seven plans formerly under `docs/superpowers/`; their safety rules that still apply
 are carried over below, and the rest is in git history.
@@ -172,6 +172,10 @@ When the packet has Asks, the review also ends with an `ASKS:` list just before 
 one line per Ask label: `1. done`, `2. open` or `3. waived`. An approval with an open ask is
 refused. Autopilot's handling of a missing or wrong list is in §15, Review run.
 
+An approval also needs a `PROOF:` list (#1017), one line per acceptance criterion:
+`- <criterion> | shown | <evidence>`. Without it, or with a `missing` line, it is refused, also when
+the owner pastes it. Reviews already on GitHub are read as before.
+
 A review may also carry a `FOLLOW-UPS:` list, one point per line, for small points that don't
 block. It ends at a blank line or the next block. Follow-ups never change the verdict and never
 reach the worker; the next packet lists them under their review as already noted, and an
@@ -325,12 +329,14 @@ which takes the hash algorithm from the server, so they need no change.
 
 - **Fox pet:** a badge with an accessible name when any PR waits on the owner. Works with
   reduced or disabled motion; state is always text, never colour alone.
-- **Home** (first tab): Kitsune, the headline, Start/Stop, the Builder and Reviewer cards, the activity log and the usage card
-  (§15). `HomeViewModel._headline_text` picks one headline; the first that applies wins: a running review or
-  fix, a running build, autopilot off, the owner's turn (ready to merge or blocked), no usable model, waiting
-  (CI or resting models), idle. Kitsune goes to the Reviewer card on the owner's turn and otherwise
-  chooses what she does herself; the status dot shows the
-  most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
+- **Home** (first tab): Kitsune, the headline, Start/Stop, the Builders and Reviewer cards, the activity log
+  and the usage card (§15). Each card has two rows, `buildersRows` (the build, then the fix) and
+  `reviewerRows` (the two PRs that matter most, one that waits for the owner first), and a header that counts
+  them. A fix is a row of the Builders card, because a build model does it. `HomeViewModel._headline_text`
+  picks one headline; the first that applies wins: a running review or fix, a running build, autopilot off,
+  the owner's turn (ready to merge or blocked), no usable model, waiting (CI or resting models), idle. Kitsune
+  goes to the Reviewer card on the owner's turn and otherwise chooses what she does herself; the status dot
+  shows the most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
 - **Kitsune** (`KitsuneLayer.qml`): one for each repository, with her colour. `kitsune.steps/<owner>/<repo>` in the
   store's settings counts its finished steps; 10, 30, 60, 100, 150, 210, 280 and 360 of them give the next tail.
 - **Title bar** (`qml/titlebar/`): GitKeeper draws the strip behind Windows' own buttons with compiled shaders. With
@@ -358,6 +364,14 @@ which takes the hash algorithm from the server, so they need no change.
 - CI (R2): ruff on every Python file, the full pytest suite. Windows-only tests are
   skipped on Linux CI.
 - PR guard and generated code map come from Vibe-code-Architect (R1).
+- **Screens** (#1014): when a PR changes a file under `src/gitkeeper/ui/`, CI draws every page and
+  popup (`tests/ui/screens.py`) at the merge base and at the PR's commit. `tools/screens.py` keeps
+  the ones that differ in the artifact `gitkeeper-screens` for 14 days: `<name>/before.png`,
+  `after.png` and `design.png`, with `screens.json`. A new screen has no `before.png`. A difference
+  never fails the check, only a screen that can't be drawn does. The job has no secrets.
+  For a popup, `screens.json` also holds the measured margins from its edges to the nearest text
+  or button (left, top, right, bottom; before, after and design). `closeup.png` shows the popup,
+  or the changed part of a page, enlarged: before, after and, for a popup, design (#1192).
 
 ## 14. v2: automatic worker launch (retired)
 
@@ -431,8 +445,9 @@ An engine is the coding tool that runs a model ([ADR 0004](adr/0004-bring-your-o
   600 MB cap, with every tool switched off and the packet in the prompt. A build needs 1200 MB and refreshes a
   clone at `~/.cache/gitkeeper/<worktree>` in Ubuntu, keeping any `.venv`. GitKeeper commits the changed files
   there, then bundles that commit and fast-forwards the Windows worktree before the normal push. A fix runs the
-  same way, but nothing pushes its commit yet, so it doesn't reach the pull request (#1098). A dirty worktree
-  refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL. `relay/codex_events.py` reads its
+  same way, and `_finish_fix` in `relay/autopilot_fix.py` pushes a commit that the remote branch doesn't have yet.
+  A dirty worktree refuses before the model starts, and no GitHub token or `WSLENV` reaches WSL.
+  `relay/codex_events.py` reads its
   output, and stops a run that called one of the account's connected servers.
 
 ### OpenCode runs
@@ -496,7 +511,8 @@ Settings name such a ladder and the other skipped entries.
    `ASKS:` list → one retry on the same model, then the next model, then
    `block(review_unreadable)`. A valid verdict with no `ASKS:` list when one is
    expected → one follow-up asking only for that list; if it doesn't give exactly
-   the expected asks, `block(asks_missing | asks_invalid)` naming the problem.
+   the expected asks, `block(asks_missing | asks_invalid)` naming the problem. An approval
+   without a readable `PROOF:` list gets the same single follow-up, then `block(proof_missing)`.
 4. Post the whole review as a PR comment headed `GitKeeper autopilot review · <model> · <head sha>`,
    then apply it with the normal owner actions (packet copied → verdict recorded).
 

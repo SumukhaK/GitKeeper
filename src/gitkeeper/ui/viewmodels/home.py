@@ -25,10 +25,14 @@ from gitkeeper.ui.viewmodels import home_snapshot
 from gitkeeper.ui.viewmodels.kitsune import HOUSEHOLD, Household, tails_for
 from gitkeeper.ui.viewmodels.role_cards import (
     PICK_MODELS,
+    as_row,
     builder_card,
     builds_off_line,
+    fix_row,
     on_its_way,
-    reviewer_card,
+    queued_row,
+    reviewer_rows,
+    summary,
 )
 
 _log = logging.getLogger(__name__)
@@ -67,6 +71,11 @@ _BUILD_WAITS = {
 _ROLES = ("builder", "reviewer")
 _NOTHING_RUNS = "Stopped. Nothing is running."
 _STEP_LINE = re.compile(r"#\d+: ")
+# What a fix run says: a build model does it, so Activity names the builder.
+_FIX_LINE = re.compile(
+    r"#\d+: (?:fix(?:ing)? |(?:not )?pushed by |no push by |description updated by "
+    r"|blocked: (?:worker_no_progress|size_cap)|waiting: all worker models resting)"
+)
 _CI_LINE = re.compile(r"(?:#\d+: |idle: )?(?:waiting for )?CI\b")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
@@ -175,7 +184,7 @@ def default_run_command(command: str, timeout: int):
 
 def actor(message: str) -> str:
     """Whose line this is in Activity; empty for GitKeeper itself."""
-    if message.startswith("Builder"):
+    if message.startswith("Builder") or _FIX_LINE.match(message):
         return "builder"
     if _CI_LINE.match(message):
         return "ci"
@@ -278,6 +287,7 @@ class HomeViewModel(QObject):
         self._next_task_fetched_at = None
         self._next_task_thread = None
         self._next_task_value = None
+        self._queue_answer = None  # the last lookup's task, also one that ended during a build
         self._next_task_loading = self._next_task_again = False
         self._next_task_quiet = False
         self._next_task_error = ""
@@ -362,7 +372,14 @@ class HomeViewModel(QObject):
     builderState = Property(str, lambda self: self._builder_state, notify=changed)
     builderMessage = Property(str, lambda self: self._builder_message, notify=changed)
     builderCard = Property("QVariantMap", lambda self: self._builder_card, notify=changed)
-    reviewerCard = Property("QVariantMap", lambda self: self._reviewer_card, notify=changed)
+    buildersRows = Property("QVariantList", lambda self: self._builders_rows, notify=changed)
+    reviewerRows = Property("QVariantList", lambda self: self._reviewer_rows, notify=changed)
+    buildersSummary = Property(
+        str, lambda self: summary(self.translate, self._builders_rows), notify=changed
+    )
+    reviewerSummary = Property(
+        str, lambda self: summary(self.translate, self._reviewer_rows), notify=changed
+    )
 
     # Merges seen since GitKeeper opened: each one is a small celebration for Kitsune.
     merges = Property(
@@ -636,6 +653,8 @@ class HomeViewModel(QObject):
         self._next_task_loading = False
         self._next_task_thread = None
         again, self._next_task_again = self._next_task_again, False
+        if not error:
+            self._queue_answer = task
         if self._building():
             self._next_task_fetched_at = None  # look again as soon as the build ends
             return  # the card and headline name the task being built
@@ -910,13 +929,19 @@ class HomeViewModel(QObject):
             offline=self._offline(),
             builds_off=self._data.builds_off,
         )
-        self._reviewer_card = reviewer_card(
+        relay = (
             self.translate,
             self._utcnow(),
             live_steps.current("reviewer"),
             self._data,
             self._state,
         )
+        second = fix_row(*relay)
+        if second["state"] == "idle":
+            queue = (self._next_task_value, self._queue_answer)
+            second = queued_row(self.translate, self._builder_card, *queue) or second
+        self._builders_rows = [as_row(self._builder_card), second]
+        self._reviewer_rows = reviewer_rows(*relay)
         self._choose_kitsune()
         self.changed.emit()
         self._report_stopped()

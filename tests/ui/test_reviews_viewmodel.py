@@ -35,7 +35,7 @@ TEMPLATES = {
         "task": "Task <ISSUE_NUMBER>: <ISSUE_TITLE> on <BASE_BRANCH>\n<ISSUE_BODY>",
     }
 }
-APPROVE = "VERDICT: APPROVE"
+APPROVE = "PROOF:\n- It works | shown | pytest: 3 passed\n\nVERDICT: APPROVE"
 CHANGES = "VERDICT: CHANGES_REQUESTED\nWORKER PROMPT:\nFix the fox."
 R = Phase.review_needed
 A = Phase.awaiting_verdict
@@ -308,6 +308,7 @@ BLOCKED_LINES = {
     "Press Reset to review again.",
     "asks_invalid: Ask 2": "The follow-up's ASKS list was invalid: Ask 2. "
     "Press Reset to review again.",
+    "proof_missing": "The approval names no proof. Press Reset to review again.",
     "a_new_code": "Something went wrong",  # Never the raw code.
 }
 
