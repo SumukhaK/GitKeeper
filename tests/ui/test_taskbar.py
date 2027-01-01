@@ -20,8 +20,9 @@ def test_the_pngs_carry_the_app_mark():
     image = QImage.fromData(taskbar.png(window_icon(), 32))
 
     assert (image.width(), image.height()) == (32, 32)
-    colours = {image.pixelColor(x, y).name() for x in range(32) for y in range(32)}
-    assert "#e8894a" in colours, "the mark did not reach the class icon"
+    flank = image.pixelColor(18, 18)
+    assert flank.red() > 200 > flank.green() > flank.blue(), "the fox did not reach the class icon"
+    assert image.pixelColor(0, 0).alpha() == 0, "the see-through corners were lost"
 
 
 def test_the_window_class_gets_the_app_icon(monkeypatch):
