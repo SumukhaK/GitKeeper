@@ -3,129 +3,117 @@
 GitKeeper runs the pull-request loop between your AI reviewer and your AI workers.
 
 2
-00:00:06,037 --> 00:00:09,300
-This is version 0.2.1.
+00:00:06,037 --> 00:00:09,400
+This is version 0.2.2.
 
 3
-00:00:09,850 --> 00:00:13,775
-GitKeeper waits on your desktop as a small fox.
+00:00:09,950 --> 00:00:14,062
+GitKeeper has a new icon: Kitsune, the fox.
 
 4
-00:00:13,825 --> 00:00:15,933
-Click it to open Home.
+00:00:14,113 --> 00:00:18,467
+Open it, and click the small fox to go to Home.
 
 5
-00:00:16,483 --> 00:00:18,783
-The window has a new look.
+00:00:19,017 --> 00:00:21,254
+Kitsune is drawn anew.
 
 6
-00:00:18,833 --> 00:00:22,421
-GitKeeper now draws its own title bar.
+00:00:21,304 --> 00:00:25,942
+She has longer legs, taller ears, and curved tails with a light tip.
 
 7
-00:00:22,471 --> 00:00:25,296
-Here, fire forges a katana.
+00:00:25,992 --> 00:00:29,054
+A warm line of light runs along her back.
 
 8
-00:00:25,346 --> 00:00:32,200
-Every four minutes, the next picture takes its turn.
+00:00:29,104 --> 00:00:35,233
+The Kitsunes of your other repositories have the new look, too, each in its own colour.
 
 9
-00:00:32,750 --> 00:00:34,862
-Or choose the one you like.
+00:00:35,783 --> 00:00:38,858
+Home now shows two jobs at a time.
 
 10
-00:00:34,912 --> 00:00:38,712
-In Settings, under General, pick the golden cracks.
+00:00:38,908 --> 00:00:42,696
+On the Builders card, one model builds a new task.
 
 11
-00:00:38,762 --> 00:00:40,575
-Or pick the eclipse.
+00:00:42,746 --> 00:00:46,546
+In the row below, another model fixes a pull request.
 
 12
-00:00:40,625 --> 00:00:43,367
-You can also turn the animation off.
+00:00:46,596 --> 00:00:50,083
+Each row has its own model, step and time.
 
 13
-00:00:43,917 --> 00:00:46,304
-Kitsune is new, too.
+00:00:50,133 --> 00:00:55,500
+When the fix is pushed, the row says what comes next.
 
 14
-00:00:46,354 --> 00:00:48,654
-She walks along the cards.
+00:00:56,050 --> 00:00:58,000
+The Reviewer card has two rows as well.
 
 15
-00:00:48,704 --> 00:00:51,229
-She climbs the lines of text.
+00:00:59,050 --> 00:01:02,225
+First, the pull request that needs you.
 
 16
-00:00:51,279 --> 00:00:53,529
-She chases a butterfly.
+00:01:02,275 --> 00:01:04,975
+Below it, the review that runs.
 
 17
-00:00:53,579 --> 00:00:56,733
-And then, she takes a nap.
+00:01:05,025 --> 00:01:10,133
+And the header says how they stand: one needs you, one is working.
 
 18
-00:00:57,283 --> 00:01:01,196
-Each repository has a Kitsune of its own, with its own colour.
+00:01:10,683 --> 00:01:13,658
+Sarvam Code can fix now, too.
 
 19
-00:01:01,246 --> 00:01:05,321
-When a model starts work in another one, they change places.
+00:01:13,708 --> 00:01:16,821
+Here, it takes up two review points.
 
 20
-00:01:05,371 --> 00:01:07,058
-And she grows.
+00:01:16,871 --> 00:01:22,167
+Its fix reaches the pull request, and the checks start again.
 
 21
-00:01:07,108 --> 00:01:13,100
-Finished builds, reviews, fixes and merges earn her more tails, up to nine.
+00:01:22,717 --> 00:01:25,254
+An approval now needs proof.
 
 22
-00:01:13,650 --> 00:01:16,150
-Sarvam Code could only review.
+00:01:25,304 --> 00:01:29,579
+For each requirement, the reviewer has to name what shows that it works.
 
 23
-00:01:16,200 --> 00:01:18,500
-Now it can build, too.
+00:01:29,629 --> 00:01:33,704
+This approval named nothing, so GitKeeper refused it.
 
 24
-00:01:18,550 --> 00:01:22,112
-Add it to the Build and fix list, below OpenCode.
+00:01:33,754 --> 00:01:38,433
+Press Reset, and the review runs again.
 
 25
-00:01:22,162 --> 00:01:27,900
-Keep OpenCode there for fixes: a fix by Sarvam Code doesn't reach the pull request yet.
+00:01:38,983 --> 00:01:43,671
+When a pull request is approved, Kitsune waits for you on the Reviewer card.
 
 26
-00:01:28,450 --> 00:01:32,262
-Here, OpenCode builds a task, and reaches its limit.
-
-27
-00:01:32,312 --> 00:01:36,667
-Sarvam Code takes over, and the build goes on.
-
-28
-00:01:37,217 --> 00:01:42,517
-When a pull request is ready, Kitsune runs to the Reviewer card, and waits for you.
-
-29
-00:01:42,567 --> 00:01:46,042
+00:01:43,721 --> 00:01:47,196
 Open the pull request, check it, and merge.
 
-30
-00:01:46,092 --> 00:01:48,233
+27
+00:01:47,246 --> 00:01:49,367
 Only you click Merge.
 
-31
-00:01:48,783 --> 00:01:55,067
+28
+00:01:49,917 --> 00:01:56,200
 And after a merge, she opens all her tails.
 
-32
-00:01:55,617 --> 00:01:58,929
-GitKeeper 0.2.1.
+29
+00:01:56,750 --> 00:02:00,175
+GitKeeper 0.2.2.
 
-33
-00:01:58,979 --> 00:02:01,467
+30
+00:02:00,225 --> 00:02:02,700
 Your local PR companion.
