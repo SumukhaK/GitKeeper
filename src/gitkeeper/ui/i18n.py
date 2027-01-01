@@ -736,6 +736,13 @@ _ENGLISH = {
     "builders.noFixLine": "Review points and failed checks are fixed here",
     "builders.queued": "Next in the queue · {task}",
     "builders.queuedLine": "Starts when you press Start builder",
+    "reviewers.afterFix": "Comes after the fix of #{n}",
+    "reviewers.waitsFix": "Waiting for the fix to #{n}",
+    "reviewers.then": "Then CI and review {round}",
+    "reviewers.moreOne": "{n} more open PR",
+    "reviewers.more": "{n} more open PRs",
+    "reviewers.moreLine": "See them in Reviews",
+    "reviewers.noOther": "No other open PRs",
 }
 
 _SPANISH = {
@@ -1492,6 +1499,13 @@ _SPANISH = {
     "builders.noFixLine": "Aquí se arreglan los puntos de revisión y las comprobaciones fallidas",
     "builders.queued": "Siguiente en la cola · {task}",
     "builders.queuedLine": "Empieza cuando pulses Iniciar constructor",
+    "reviewers.afterFix": "Va después del arreglo de #{n}",
+    "reviewers.waitsFix": "Esperando el arreglo de #{n}",
+    "reviewers.then": "Después, CI y revisión, {round}",
+    "reviewers.moreOne": "{n} PR abierto más",
+    "reviewers.more": "{n} PR abiertos más",
+    "reviewers.moreLine": "Míralos en Revisiones",
+    "reviewers.noOther": "No hay más PR abiertos",
 }
 
 _FRENCH = {
@@ -2264,6 +2278,13 @@ _FRENCH = {
     "builders.noFixLine": "Les points de revue et les vérifications échouées sont corrigés ici",
     "builders.queued": "Suivant dans la file · {task}",
     "builders.queuedLine": "Commence quand vous appuyez sur Démarrer le builder",
+    "reviewers.afterFix": "Vient après la correction de #{n}",
+    "reviewers.waitsFix": "En attente de la correction de #{n}",
+    "reviewers.then": "Ensuite, CI et revue, {round}",
+    "reviewers.moreOne": "{n} autre PR ouverte",
+    "reviewers.more": "{n} autres PR ouvertes",
+    "reviewers.moreLine": "À voir dans Revues",
+    "reviewers.noOther": "Aucune autre PR ouverte",
 }
 
 _GERMAN = {
@@ -3027,6 +3048,13 @@ _GERMAN = {
     "builders.noFixLine": "Review-Punkte und fehlgeschlagene Checks werden hier behoben",
     "builders.queued": "Als Nächstes in der Warteschlange · {task}",
     "builders.queuedLine": "Startet, wenn du auf Builder starten drückst",
+    "reviewers.afterFix": "Kommt nach dem Fix für #{n}",
+    "reviewers.waitsFix": "Wartet auf den Fix für #{n}",
+    "reviewers.then": "Dann CI und Review, {round}",
+    "reviewers.moreOne": "{n} weiterer offener PR",
+    "reviewers.more": "{n} weitere offene PRs",
+    "reviewers.moreLine": "Zu sehen unter Reviews",
+    "reviewers.noOther": "Keine weiteren offenen PRs",
 }
 
 _CHINESE = {
@@ -3679,6 +3707,13 @@ _CHINESE = {
     "builders.noFixLine": "审查意见和失败的检查在这里修复",
     "builders.queued": "队列中的下一个 · {task}",
     "builders.queuedLine": "按“启动构建器”后开始",
+    "reviewers.afterFix": "在 #{n} 的修复之后",
+    "reviewers.waitsFix": "正在等待 #{n} 的修复",
+    "reviewers.then": "然后是 CI 和审查，{round}",
+    "reviewers.moreOne": "还有 {n} 个打开的 PR",
+    "reviewers.more": "还有 {n} 个打开的 PR",
+    "reviewers.moreLine": "在“审查”中查看",
+    "reviewers.noOther": "没有其他打开的 PR",
 }
 
 _CATALOGUES = {
