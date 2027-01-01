@@ -22,7 +22,7 @@ GkDialog {
     Theme { id: theme }
 
     contentItem: ColumnLayout {
-        spacing: theme.space8
+        spacing: theme.space12
         Repeater {
             model: root.facts
             RowLayout {
