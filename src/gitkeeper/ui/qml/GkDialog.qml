@@ -52,7 +52,7 @@ Dialog {
     }
 
     footer: Control {
-        padding: theme.space24; topPadding: 0
+        padding: 0; topPadding: 0
         contentItem: RowLayout {
             id: actionRow
             spacing: theme.space8
