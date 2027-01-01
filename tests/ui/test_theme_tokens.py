@@ -52,7 +52,7 @@ ALIASES = {
     "ghostText": "ink2",
 }
 SIZES = {
-    **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 32, 48)},
+    **{f"space{size}": size for size in (4, 8, 12, 16, 20, 24, 48)},
     "fontDisplay": 28,
     "fontTitle": 20,
     "fontHeading": 16,
@@ -103,6 +103,11 @@ def test_old_names_and_meaning_names_point_at_the_palette(theme):
 
 def test_type_spacing_and_radius_tokens(theme):
     assert {name: theme.property(name) for name in SIZES} == SIZES
+
+
+def test_space32_is_not_a_theme_token(theme):
+    assert "space32" not in SIZES
+    assert theme.property("space32") is None
 
 
 @pytest.mark.parametrize(
