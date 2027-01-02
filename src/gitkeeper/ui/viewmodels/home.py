@@ -254,7 +254,7 @@ class HomeViewModel(QObject):
         self._retry_timeout = retry_timeout
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
-        self._loop_stopped = self._say_when_stopped = False
+        self._loop_stopped = self._say_when_stopped = self._say_again = False
         self._queue = 0
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
@@ -713,7 +713,7 @@ class HomeViewModel(QObject):
 
     @Slot(str)
     def _builder_line(self, message: str) -> None:
-        if self._builder_state != "running":
+        if self._builder_state != "running" or _BUILDING.search(message):  # Each model starts at 0.
             self._builder_started = self._now()
         self._builder_state = "running"
         self._builder_message = message
@@ -1135,7 +1135,7 @@ class HomeViewModel(QObject):
             self._stop_runtime()
         if self._set_autopilot(False):
             self._state, self._status, self._stage = "paused", "Autopilot off", ""
-            self._say_when_stopped = True
+            self._say_when_stopped = self._say_again = True
             self.append("INFO", "Autopilot off.")
         self.tick()
 
@@ -1208,8 +1208,9 @@ class HomeViewModel(QObject):
         _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", status)
         if status == _NOTHING_RUNS:
             return
-        if self._state == "paused" and _STEP_LINE.match(status):
-            self._say_when_stopped = True  # The step that Stop ended has the status line again.
+        if self._say_again and not self._say_when_stopped and _STEP_LINE.match(status):
+            # The step that Stop ended has the status line again. Once: each PR read has a line too.
+            self._say_when_stopped, self._say_again = True, False
         self._refresh()  # A status line follows a change in the store.
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered

@@ -155,6 +155,10 @@ def builder_card(translate, now, live, *, next_task=None, builds_off=None, **kno
     return dict(thenLine="") | card | dict(queueCount=count)
 
 
+def _joined(*parts) -> str:
+    return " · ".join(filter(None, parts))
+
+
 def _builder_state(
     translate,
     now,
@@ -188,7 +192,9 @@ def _builder_state(
             values |= dict(secondary=translate("details.show"), problem=problem)
         if wait_key == PICK_MODELS:
             return _card(**values, line=translate(wait_key))
-        return _card(**values, line=message.splitlines()[0] if message else "")
+        # Without a next task there is no Start builder; the reason comes first, ahead of any cut.
+        no_start = (translate("headline.offline") if offline else error) * (next_task is None)
+        return _card(**values, line=_joined(no_start, *message.splitlines()[:1]))
     if wait_key != PICK_MODELS and build_models and all(model in resting for model in build_models):
         until = min(resting[model] for model in build_models)
         time = until.astimezone().strftime("%H:%M")

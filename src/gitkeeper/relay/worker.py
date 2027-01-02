@@ -54,6 +54,20 @@ def error_line(result: RunResult) -> str:
     return lines[-1] if lines else "no error message"
 
 
+def _gave_up(name: str, result: RunResult, timeout_s: int) -> str:
+    """Why the next model takes over. The error itself stays in the store: it can quote a reply."""
+    if result.error_kind == "limit":
+        return f"{name} is at its limit or can't be used"
+    if result.raw_error == "timeout":
+        return f"{name} ran out of time after {timeout_s // 60} min"
+    return f"{name} ended without a result"
+
+
+def _announce(notify, number: int, *lines: str) -> None:
+    for line in filter(None, lines):
+        notify(f"#{number}: {line}")
+
+
 def run_worker(
     store,
     repository: str,
@@ -91,7 +105,7 @@ def run_worker(
     if problem:
         notify(f"#{number}: cgrep could not index the folder: {problem}")
     tried: set[str] = set()
-    failure = earlier = code = ""
+    failure = earlier = code = why_next = ""
     cause = "no worker ran"
     while True:
         at = tick()
@@ -114,7 +128,7 @@ def run_worker(
                 )
             return None, "", failure
         tried.add(candidate)
-        notify(f"#{number}: {action} with {ladder.short_name(candidate)}")
+        _announce(notify, number, why_next, f"{action} with {ladder.short_name(candidate)}")
         on_model(candidate)
         runs_on, model = engine_for(candidate, engine)
         request = Run(
@@ -130,6 +144,7 @@ def run_worker(
         record_run(store, kind, repository, number, candidate, result.argv, result, started, at)
         if result.error_kind == INTERRUPTED:
             return None, earlier, INTERRUPTED
+        why_next = _gave_up(ladder.short_name(candidate), result, autopilot.fix_timeout_s)
         if result.error_kind == "limit":
             failure = earlier = f"{ladder.short_name(candidate)}: {result.raw_error or 'limit'}"
             gone = "model not found" in result.raw_error.lower()

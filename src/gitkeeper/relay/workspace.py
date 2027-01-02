@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,9 @@ from gitkeeper.relay.config import data_dir
 
 # GitHub owner names have no underscore, so the first "__" ends the owner.
 _PR_WORKTREE = re.compile(r"(?P<owner>[^_]+)__(?P<name>.+)__pr(?P<number>\d+)")
+
+# A build and a fix each have a Workspace; the second must not see a half-made clone.
+_clone_lock = threading.Lock()
 
 GitCommand = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
@@ -52,14 +56,20 @@ class Workspace:
         self.root = resolved
         self._run = _git if run is None else run
 
+    def _current_clone(self, repository: str, *options: str) -> Path:
+        """The repository's clone with what GitHub has now; made when there is none yet."""
+        clone = self.root / _clone_name(repository)
+        with _clone_lock:
+            if not clone.exists():
+                self._git(["git", "clone", f"https://github.com/{repository}.git", str(clone)])
+                return clone
+        self._git(["git", "-C", str(clone), "fetch", *options, "origin"])
+        return clone
+
     def prepare(self, repository: str, number: int, branch: str, head_sha: str) -> Path:
         """Check out `head_sha` of `branch` in the PR's worktree and return its path."""
-        clone = self.root / _clone_name(repository)
+        clone = self._current_clone(repository)
         worktree = self.root / f"{_clone_name(repository)}__pr{number}"
-        if clone.exists():
-            self._git(["git", "-C", str(clone), "fetch", "origin"])
-        else:
-            self._git(["git", "clone", f"https://github.com/{repository}.git", str(clone)])
         on_branch = self._run(
             ["git", "-C", str(clone), "merge-base", "--is-ancestor", head_sha, f"origin/{branch}"]
         )
@@ -97,12 +107,8 @@ class Workspace:
         Unfinished work on `branch` is kept when `resume` allows it. Any other unfinished
         work is saved to a local branch before the folder starts again from `origin/<base>`.
         """
-        clone = self.root / _clone_name(repository)
-        if clone.exists():
-            # Prune, so that a branch deleted on GitHub doesn't count as pushed.
-            self._git(["git", "-C", str(clone), "fetch", "--prune", "origin"])
-        else:
-            self._git(["git", "clone", f"https://github.com/{repository}.git", str(clone)])
+        # Prune, so that a branch deleted on GitHub doesn't count as pushed.
+        clone = self._current_clone(repository, "--prune")
         base_sha = self._git(
             ["git", "-C", str(clone), "rev-parse", f"origin/{base}"]
         ).stdout.strip()
