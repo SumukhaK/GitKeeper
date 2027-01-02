@@ -33,14 +33,15 @@ that defines the rules, prompts and verdict format this relay depends on.
 > Telegram remote control, is in the [tracker](docs/TRACKER.md). Download the Windows build from
 > [Releases](https://github.com/SumukhaK/GitKeeper/releases/latest), or run the source with `py -m gitkeeper`.
 
-[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@39d40bf804cd164611559476510a4bfed77315fb/docs/demo-video/demo.mp4)
+[![Watch the walkthrough](docs/demo-video/thumbnail.png)](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@d9617a228357a9db04330ee46b94f909effb5fc4/docs/demo-video/demo.mp4)
 
-**▶ [Watch the 122-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@39d40bf804cd164611559476510a4bfed77315fb/docs/demo-video/demo.mp4)** (v0.2.1, January 2027), narrated
-and captioned. The real app with sample data, showing what was new in v0.2.1:
-- the animated title bar, and where you choose it in Settings;
-- Kitsune on Home: she walks, climbs the lines of text, chases a butterfly and naps;
-- one Kitsune for each repository, which grows tails with the work;
-- Sarvam Code in the **Build and fix** list, taking over a build when OpenCode reaches its limit;
+**▶ [Watch the 123-second walkthrough](https://cdn.jsdelivr.net/gh/SumukhaK/GitKeeper@d9617a228357a9db04330ee46b94f909effb5fc4/docs/demo-video/demo.mp4)** (v0.2.2, January 2027), narrated
+and captioned. The real app with sample data, showing what is new in v0.2.2:
+- Kitsune as the app icon, and how she is drawn now;
+- the **Builders** card with a build and a fix at the same time, and what comes next when one of them ends;
+- the **Reviewer** card with the pull request that needs you above the review that runs;
+- Sarvam Code fixing a pull request, and the checks that start again after its push;
+- an approval without proof, which GitKeeper refuses, and **Reset**, which starts the review again;
 - Kitsune waiting at the Reviewer card when it's your turn, the merge that only you click, and her nine tails after it.
 
 Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
