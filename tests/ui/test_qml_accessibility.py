@@ -899,7 +899,7 @@ def test_pet_keeps_its_own_space_in_the_home_layout():
     application, engine, window, _, _ = load_main_window()
     application.processEvents()
     fox = window.findChild(QQuickItem, "foxPetButton")
-    assert (fox.width(), fox.height()) == (176, 176)
+    assert (fox.width(), fox.height()) == (216, 216)
     fox_box = fox.mapRectToScene(fox.boundingRect())
     texts = [item for item in fox.parentItem().childItems() if item is not fox]
     assert texts

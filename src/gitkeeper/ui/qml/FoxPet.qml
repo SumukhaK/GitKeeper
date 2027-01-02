@@ -5,8 +5,8 @@ Button {
     id: root
 
     objectName: "foxPetButton"
-    implicitWidth: 176
-    implicitHeight: 176
+    implicitWidth: 216
+    implicitHeight: 216
     text: ""
     activeFocusOnTab: true
     focusPolicy: Qt.StrongFocus
@@ -15,7 +15,7 @@ Button {
     property string accessibleLabel: t["fox.open"]
     property string motionPreference: "reduced"
     Accessible.name: accessibleLabel
-    Accessible.description: "A fox's face from the front"
+    Accessible.description: "Fox with nine tails, seen from the front"
     Accessible.role: Accessible.Button
 
     Theme { id: theme }
@@ -38,11 +38,10 @@ Button {
     }
 
     contentItem: Item {
-        FoxMark {
+        FoxPortrait {
             anchors.centerIn: parent
-            width: 144
-            height: 144
-            detailed: true
+            width: 248
+            height: 248
         }
     }
 }
