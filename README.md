@@ -74,8 +74,8 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 | Version | Planned features |
 | --- | --- |
 | **v0.2.3** | Kitsune's face in the title bar and on the launch screen, and the first fixes for the problems left from v0.2.x. |
-| **v0.2.4** | The rest of those fixes. GitKeeper pushes with the worker account instead of your own login. |
-| **v0.2.5** | Sealed agents: each agent works in a closed box in Linux and sees only its repository, not your files or your GitHub login. Running them directly on Windows stays as a marked fallback that only you switch on. |
+| **v0.2.4** | The rest of those fixes. Once you have set up a worker account, GitKeeper pushes with it instead of your own login. |
+| **v0.2.5** | Sealed agents: once you switch it on, each agent works in a closed box in Linux and sees only its repository, not your files or your GitHub login. It never goes back to running them directly on Windows by itself; only you can choose that. |
 | **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |
 | **v0.3.5** (in planning) | Add more AI agents yourself, with a short form in Settings. It works for agents that speak the [Agent Client Protocol](https://agentclientprotocol.com), and they run only in the closed box. |
 | **v0.4.0** (in planning) | Up to three repositories at the same time, each with its own builder and reviewer, starting with two. See the [feature requirements](docs/three-repositories-frd.md). |

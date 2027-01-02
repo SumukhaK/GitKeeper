@@ -105,7 +105,7 @@ Building starts only when every line is true. The first one that fails stops the
 | ID | Requirement | Level | Issue |
 | --- | --- | --- | --- |
 | L1 | With 1, everything behaves as it does without this feature | Must | all |
-| L2 | A lane has one builder and one reviewer. Builds and fixes of a repository never overlap | Must | [#931] |
+| L2 | With more than one lane, each has one builder and one reviewer. Builds and fixes of a repository never overlap | Must | [#931] |
 | L3 | When a build and a fix both wait, the fix goes first | Must | [#931] |
 | L4 | A repository with a running model keeps its lane. Free lanes go to the next repository with work, in Settings' order | Must | [#928] |
 | L5 | A waiting repository gets a lane as soon as one runs out of work, and is never skipped | Must | [#928] |
