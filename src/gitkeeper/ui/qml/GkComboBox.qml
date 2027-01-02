@@ -7,8 +7,8 @@ ComboBox {
 
     Theme { id: theme }
 
-    font.family: "Segoe UI"
-    font.pixelSize: 11
+    font.family: theme.sans
+    font.pixelSize: theme.fontBody
 
     palette.button: theme.raised
     palette.buttonText: theme.text
@@ -21,8 +21,8 @@ ComboBox {
 
     readonly property color popupFill: theme.surface
     readonly property color optionText: theme.text
-    readonly property color optionHighlightFill: theme.accent
-    readonly property color optionHighlightText: theme.accentInk
+    readonly property color optionHighlightFill: theme.hover
+    readonly property color optionHighlightText: theme.ink
     readonly property color controlFill: theme.raised
     readonly property color controlHoverFill: theme.hover
     readonly property color controlLine: theme.buttonLine
@@ -30,7 +30,7 @@ ComboBox {
 
     background: Rectangle {
         implicitWidth: 140
-        implicitHeight: 40
+        implicitHeight: 36
 
         radius: theme.radiusSmall
         color: control.down || control.hovered ? control.controlHoverFill : control.controlFill
@@ -77,6 +77,7 @@ ComboBox {
         width: control.width
         implicitHeight: 28
         highlighted: control.highlightedIndex === index
+        hoverEnabled: control.hoverEnabled
 
         contentItem: Text {
             leftPadding: 10
@@ -91,9 +92,7 @@ ComboBox {
 
         background: Rectangle {
             radius: theme.radiusSmall
-            color: item.highlighted
-                ? control.optionHighlightFill
-                : item.hovered ? theme.hover : "transparent"
+            color: item.highlighted ? control.optionHighlightFill : "transparent"
         }
     }
 
@@ -110,11 +109,16 @@ ComboBox {
             border.width: 1
         }
 
+        onOpened: options.positionViewAtIndex(options.currentIndex, ListView.Contain)
+
         contentItem: ListView {
+            id: options; objectName: "comboOptions"
             clip: true
             implicitHeight: contentHeight
             model: control.popup.visible ? control.delegateModel : null
             currentIndex: control.highlightedIndex
+            highlightFollowsCurrentItem: false
+            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
             boundsBehavior: Flickable.StopAtBounds
             ScrollIndicator.vertical: ScrollIndicator {}
         }
