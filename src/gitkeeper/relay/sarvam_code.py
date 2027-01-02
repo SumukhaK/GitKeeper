@@ -80,7 +80,7 @@ class SarvamCodeEngine(CliEngine):
     # Sarvam has no public page for it (30 Dec 2026), and it has to be inside Ubuntu.
     install_url = "https://github.com/SumukhaK/GitKeeper#path-b-another-engine-sarvam-code"
     min_version = (0, 69, 1)
-    extra_limit_patterns = ("not found. Choose from",)
+    extra_limit_patterns = ("not found. Choose from", "Seat spend budget exhausted")
     review_only = False
     failed_start_means_missing = True  # `wsl.exe` starts even where Sarvam Code is not installed.
 
