@@ -566,3 +566,12 @@ def test_every_failure_has_a_title_and_a_next_step(language):
     )
     assert "Press Start to resume" in english["problem.crash.thread.step"]
     assert "restart" not in english["problem.crash.thread.step"].lower()
+
+
+@pytest.mark.parametrize("language", [code for code, _ in LANGUAGES])
+def test_the_sign_in_hint_names_the_command_that_powershell_runs(language):
+    translator = Translator()
+    translator.language = language
+    hint = translator.text("settings.catalogHint")
+    assert "`cmd /c opencode auth login`" in hint
+    assert hint.count("opencode auth login") == 1
