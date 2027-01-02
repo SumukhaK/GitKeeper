@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from gitkeeper.relay.cli_output import json_lines
 from gitkeeper.relay.codex_events import parse
 from gitkeeper.relay.engine import RunUsage
 
@@ -51,9 +52,44 @@ def test_a_review_that_called_a_connected_server_is_thrown_away(event, exit_code
     assert "excalidraw" in result.raw_error
 
 
-def test_the_recorded_server_calls_throw_the_review_away():
+def test_the_recorded_server_calls_throw_the_review_away_and_keep_its_tokens():
     result = parse(recorded("connector_call.jsonl"), "", 0, ())
     assert (result.text, result.error_kind) == ("", "limit")
+    events = json_lines(recorded("connector_call.jsonl"))
+    done = next(event for event in events if event["type"] == "turn.completed")
+    assert result.usage.input + result.usage.cache_read == done["usage"]["input_tokens"] > 0
+
+
+def totals(**counts):
+    return json.dumps({"type": "session.usage", "usage": {"totals": counts}})
+
+
+@pytest.mark.parametrize("name", ["success.jsonl", "locked_down.jsonl", "denied_write.jsonl"])
+def test_a_run_cut_before_its_end_counts_what_it_had_used_so_far(name):
+    lines = recorded(name).splitlines()
+    cut = "\n".join(line for line in lines if "turn.completed" not in line)
+    assert parse(cut, "", 1, ()).usage == parse(recorded(name), "", 0, ()).usage
+
+
+def test_the_final_count_wins_over_the_totals_so_far():
+    late = totals(input=1, cached_input=0, output=1, reasoning_output=0)
+    result = parse(f"{recorded('success.jsonl')}\n{late}", "", 0, ())
+    assert result.usage == RunUsage(13738, 98, 41, 10240, 0, None)
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    [
+        '{"type":"session.usage"}',
+        '{"type":"session.usage","usage":{"totals":null}}',
+        totals(input=9),
+        totals(input="9", cached_input=0, output=1, reasoning_output=0),
+    ],
+)
+def test_totals_that_cannot_be_read_change_nothing(unreadable):
+    good = totals(input=30, cached_input=20, output=7, reasoning_output=2)
+    assert parse(unreadable, "", 1, ()).usage is None
+    assert parse(f"{good}\n{unreadable}", "", 1, ()).usage == RunUsage(10, 5, 2, 20, 0, None)
 
 
 @pytest.mark.parametrize(("patterns", "kind"), [((UNKNOWN,), "limit"), (("rate limit",), "other")])
