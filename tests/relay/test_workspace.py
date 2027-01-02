@@ -515,8 +515,9 @@ def test_a_folder_that_cannot_be_removed_is_saved_only_once(tmp_path):
     assert len(saved_branches(build)) == 1
 
 
-def pushing_workspace(tmp_path, environment):
+def pushing_workspace(tmp_path, monkeypatch, environment):
     """A build with one commit to push, the environments git got, and the progress lines."""
+    monkeypatch.setattr("gitkeeper.relay.workspace._WORKER_PROTOCOLS", "https:file")
     remote, _ = seed_bare_remote(tmp_path)
     local, seen, lines = run_against_remote(remote), [], []
 
@@ -532,21 +533,21 @@ def pushing_workspace(tmp_path, environment):
     return workspace, build, remote, seen, lines
 
 
-def test_only_the_push_gets_the_worker_environment(tmp_path):
+def test_only_the_push_gets_the_worker_environment(tmp_path, monkeypatch):
     worker = {**os.environ, "GH_TOKEN": "made-up"}
-    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, lambda: worker)
+    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, monkeypatch, lambda: worker)
 
     workspace.push(build, "feature/new")
     assert workspace.on_branch(build, "feature/new", workspace.head(build))
 
     assert git_out(remote, "rev-parse", "feature/new") == workspace.head(build)
-    assert [name for name, env in seen if env is worker] == ["push"]
+    assert [name for name, env in seen if env and env.get("GH_TOKEN") == "made-up"] == ["push"]
     assert {"clone", "fetch"} <= {name for name, env in seen if env is None}
     assert lines == []
 
 
-def test_without_a_worker_token_every_push_says_whose_login_it_uses(tmp_path):
-    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, lambda: None)
+def test_without_a_worker_token_every_push_says_whose_login_it_uses(tmp_path, monkeypatch):
+    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, monkeypatch, lambda: None)
     assert lines == []
 
     workspace.push(build, "feature/new")
@@ -555,11 +556,11 @@ def test_without_a_worker_token_every_push_says_whose_login_it_uses(tmp_path):
     assert lines == ["no worker token saved; GitKeeper pushes with your own GitHub login"]
 
 
-def test_a_worker_token_that_cannot_be_read_stops_the_push(tmp_path):
+def test_a_worker_token_that_cannot_be_read_stops_the_push(tmp_path, monkeypatch):
     def locked():
         raise CredentialStoreUnavailable("Windows Credential Manager error 1312.")
 
-    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, locked)
+    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, monkeypatch, locked)
 
     with pytest.raises(WorkspaceError, match="Credential Manager error 1312"):
         workspace.push(build, "feature/new")
@@ -569,8 +570,10 @@ def test_a_worker_token_that_cannot_be_read_stops_the_push(tmp_path):
     assert lines == []
 
 
-def test_hooks_in_the_clone_never_run(tmp_path):
-    workspace, build, remote, *_ = pushing_workspace(tmp_path, lambda: dict(os.environ))
+def test_hooks_in_the_clone_never_run(tmp_path, monkeypatch):
+    workspace, build, remote, *_ = pushing_workspace(
+        tmp_path, monkeypatch, lambda: dict(os.environ)
+    )
     hooks, mark = workspace.root / "octo__demo" / ".git" / "hooks", tmp_path / "hook-ran"
     hooks.mkdir(exist_ok=True)
     for name in ("pre-push", "post-checkout", "reference-transaction"):
@@ -584,8 +587,8 @@ def test_hooks_in_the_clone_never_run(tmp_path):
     assert not mark.exists()
 
 
-def test_a_refused_workflow_change_is_named_and_the_commit_stays(tmp_path):
-    workspace, build, remote, *_ = pushing_workspace(tmp_path, lambda: None)
+def test_a_refused_workflow_change_is_named_and_the_commit_stays(tmp_path, monkeypatch):
+    workspace, build, remote, *_ = pushing_workspace(tmp_path, monkeypatch, lambda: None)
     hook = remote / "hooks" / "pre-receive"
     hook.write_text(
         "#!/bin/sh\necho 'refusing to allow a Personal Access Token to create or update "
@@ -600,3 +603,42 @@ def test_a_refused_workflow_change_is_named_and_the_commit_stays(tmp_path):
 
     assert str(tmp_path) not in str(refused.value)
     assert workspace.head(build) == head and git_out(build, "branch", "--show-current")
+
+
+@pytest.mark.parametrize("setting", ["insteadOf", "pushInsteadOf", "pushurl"])
+def test_a_worker_push_never_uses_the_owners_ssh_key(tmp_path, monkeypatch, setting):
+    workspace, build, *_ = pushing_workspace(tmp_path, monkeypatch, lambda: dict(os.environ))
+    monkeypatch.setattr("gitkeeper.relay.workspace._WORKER_PROTOCOLS", "https")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)  # This PC may rewrite the address too.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "0")
+    called = tmp_path / "ssh-called"
+    ssh = f"sh -c \"touch '{called.as_posix()}'; exit 1\""
+    monkeypatch.setenv("GIT_SSH_COMMAND", ssh)
+    git_out(build, "remote", "set-url", "origin", "https://github.com/octo/demo.git")
+    if setting == "pushurl":
+        git_out(build, "config", "remote.origin.pushurl", "git@github.com:octo/demo.git")
+    else:
+        git_out(build, "config", f"url.git@github.com:.{setting}", "https://github.com/")
+
+    with pytest.raises(WorkspaceError, match="Not pushed: a git setting"):
+        workspace.push(build, "feature/new")
+    assert not called.exists()
+
+    workspace._environment = lambda: None  # The owner's own push goes on using SSH.
+    with pytest.raises(WorkspaceError):
+        workspace.push(build, "feature/new")
+    assert called.exists()
+
+
+def test_hooks_in_gits_settings_are_switched_off_for_every_command(tmp_path, monkeypatch):
+    workspace, build, *_ = pushing_workspace(tmp_path, monkeypatch, lambda: dict(os.environ))
+    mark = tmp_path / "config-hook-ran"
+    for name, event in (("a=b", "pre-push"), ("two.dots", "post-checkout")):
+        git_out(build, "config", f"hook.{name}.event", event)
+        git_out(build, "config", f"hook.{name}.command", f"touch '{mark.as_posix()}'")
+        # What git reads, also when this git is too old to run such a hook.
+        assert git_out(build, "config", "--type=bool", f"hook.{name}.enabled") == "false"
+
+    workspace.push(build, "feature/new")
+    workspace.prepare_new("octo/demo", "feature/next", "main")
+    assert not mark.exists()

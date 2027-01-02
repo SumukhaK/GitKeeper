@@ -20,6 +20,27 @@ _PR_WORKTREE = re.compile(r"(?P<owner>[^_]+)__(?P<name>.+)__pr(?P<number>\d+)")
 
 # Called with the arguments, and with `env` for a push that has an environment of its own.
 GitCommand = Callable[..., subprocess.CompletedProcess[str]]
+# The worker's token works only here. Git may rewrite the address to SSH, where the owner's key is.
+_WORKER_PROTOCOLS = "https"
+
+
+def _without_config_hooks(folder: Sequence[str], env: Mapping[str, str] | None) -> dict[str, str]:
+    """The environment that switches off each hook in git's settings (Git 2.54 and newer)."""
+    found = process.run(
+        ["git", *folder, "config", "-z", "--name-only", "--get-regexp", r"^hook\."],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    changed = dict(os.environ if env is None else env)
+    count = int(changed.get("GIT_CONFIG_COUNT") or 0)
+    # Not with `-c`: a name with "=" in it would end up as another setting.
+    for name in {key.rpartition(".")[0] for key in found.stdout.split("\0") if key}:
+        changed[f"GIT_CONFIG_KEY_{count}"] = f"{name}.enabled"
+        changed[f"GIT_CONFIG_VALUE_{count}"] = "false"
+        count += 1
+    changed["GIT_CONFIG_COUNT"] = str(count)
+    return changed
 
 
 def _git(
@@ -28,6 +49,7 @@ def _git(
     # Gradle and npm write paths past Windows' 260 characters; git can't delete them without this.
     # A worker can write to the clone, so a hook in it is the worker's code: none may run.
     options = ("-c", "core.longpaths=true", "-c", "core.hooksPath=/dev/null")
+    env = _without_config_hooks(argv[1:3] if argv[1] == "-C" else (), env)
     argv = [argv[0], *options, *argv[1:]]
     return process.run(argv, capture_output=True, text=True, shell=False, env=env)
 
@@ -201,9 +223,16 @@ class Workspace:
             raise PushRefused(f"Not pushed, the worker token can't be read: {error}") from error
         if env is None:
             self._progress("no worker token saved; GitKeeper pushes with your own GitHub login")
+        else:
+            env = {**env, "GIT_ALLOW_PROTOCOL": _WORKER_PROTOCOLS}
         try:
             self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"], env)
         except WorkspaceError as error:
+            if env is not None and "not allowed" in str(error) and "transport '" in str(error):
+                raise PushRefused(
+                    "Not pushed: a git setting sends the push over another protocol than https, "
+                    "such as SSH with your own key. The worker account pushes only over https."
+                ) from error
             if "refusing to allow" in str(error) and "workflow" in str(error):
                 raise PushRefused(
                     "GitHub refused the push: it changes a workflow, and the account that "

@@ -21,7 +21,10 @@ GitKeeper's own pushes of a worker's commits (a finished build, or commits that 
 its folder) use the same environment. So the worker account needs access to every repository
 that GitKeeper builds in, and GitHub refuses a push that changes a workflow. The build or fix
 then ends with that reason, and the commits stay in the folder. Cloning and fetching keep your
-login. Git hooks in GitKeeper's clones never run during its own git commands.
+login. Git hooks never run during
+GitKeeper's own git commands, also those in git's settings. If your git settings send pushes to
+GitHub over SSH (`insteadOf`), a push with the worker account stops and says so, because SSH
+would use your own key.
 
 If the entry is missing, workers run as before, with your login, and the activity log says
 `no worker token saved; workers use your own GitHub login`, and for GitKeeper's own push
