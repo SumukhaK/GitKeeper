@@ -62,7 +62,7 @@ Building starts only when every line is true. The first one that fails stops the
 
 | # | Condition | Where |
 | --- | --- | --- |
-| G1 | v0.2.3 (fixes), v0.2.4 (sealed agents), v0.3.0 and v0.3.5 (adding agents) are released | Milestones |
+| G1 | The fix-release, v0.2.4 (sealed agents), v0.3.0 and v0.3.5 (adding agents) are released | Milestones |
 | G2 | Linux's memory is handed out by one counter, and too little memory means waiting | [#1229] |
 | G3 | An interrupted build in Linux keeps its unfinished work | [#1230] |
 | G4 | After a crash, GitKeeper ends its own leftovers on Windows and in Linux, and nothing else | [#783] (done), [#1232] |

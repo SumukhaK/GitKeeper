@@ -204,7 +204,7 @@ Documentation changes only when a decision changes, and always inside the PR tha
 
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: fixes in v0.2.3,
+#762 lists every open issue in the order it is built. In short: v0.2.3, a fix-release,
 then sealed agents in v0.2.4 (#1223), then Telegram in v0.3.0.
 In planning: adding agents through Settings in v0.3.5, and
 [several repositories at a time](three-repositories-frd.md) in v0.4.0. Design of the screens:
