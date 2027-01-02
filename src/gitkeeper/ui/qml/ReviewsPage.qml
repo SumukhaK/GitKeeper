@@ -197,10 +197,7 @@ Item {
         anchors.top: reviewsMessage.visible ? reviewsMessage.bottom : autopilotBar.bottom
         spacing: 10
         activeFocusOnTab: false
-        ScrollBar.vertical: ScrollBar {
-            palette.mid: theme.buttonLine
-            palette.window: theme.raised
-        }
+        ScrollBar.vertical: ScrollBar {}
         rows: reviewsViewModel ? reviewsViewModel.items : []
         footer: Column {
             readonly property var finished: reviewsViewModel ? reviewsViewModel.finished : []
@@ -345,8 +342,6 @@ Item {
                         anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom
                         policy: ScrollBar.AlwaysOn
                         visible: size < 1
-                        palette.mid: theme.buttonLine
-                        palette.window: theme.raised
                     }
                     background: Rectangle {
                         radius: theme.radiusSmall

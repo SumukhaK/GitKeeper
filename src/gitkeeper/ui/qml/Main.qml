@@ -27,6 +27,12 @@ ApplicationWindow {
     visible: true
     title: "GitKeeper"
     color: theme.canvas
+    // For every control in the window: what isn't named here comes from Windows, in light or dark.
+    palette {
+        text: theme.text; highlight: theme.accent; highlightedText: theme.accentInk
+        mid: theme.controlLine; dark: theme.controlLine  // scroll bars
+        toolTipBase: theme.surface; toolTipText: theme.text
+    }
     property bool panelVisible: false
     property string motionPreference: "reduced"
     readonly property var t: i18n.strings

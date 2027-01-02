@@ -119,7 +119,6 @@ ColumnLayout {
                             textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                             readOnly: true; selectByMouse: true; persistentSelection: true
                             color: theme.text; font.family: theme.mono; font.pixelSize: 11
-                            selectionColor: theme.accent; selectedTextColor: theme.accentInk
                             background: Rectangle { color: theme.surface; radius: theme.radiusSmall }
                             Accessible.name: t["runs.title"]
                         }
