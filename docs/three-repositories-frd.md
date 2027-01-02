@@ -69,7 +69,7 @@ Building starts only when every line is true. The first one that fails stops the
 | G5 | The step approval of v0.3.0 works, and Autopilot is removed | [#758] to [#761] |
 | G6 | The measurement is done and recommends at least two lanes | [#925] |
 | G7 | The issues [#926] to [#940] are brought in line with this document and with the code of that day | [#924] |
-| G8 | The open decisions at the end of this document are answered | The owner |
+| G8 | The decisions at the end of this document are made | Done, 2 January 2027 |
 | G9 | Pictures of two and three lanes are agreed by the owner | [#938] |
 | G10 | The owner says "build it" | The owner |
 
@@ -142,7 +142,7 @@ Building starts only when every line is true. The first one that fails stops the
 | S2 | A crash in one lane is reported with its repository, and the other lanes go on | Must | [#930] |
 | S3 | After a crash of GitKeeper or Linux, the next start ends leftovers first, then offers each interrupted step again | Must | [#1232] |
 | S4 | Finished work is handed over whole or not at all. Unfinished work is kept | Must | [#1230] |
-| S5 | The computer doesn't go to sleep by itself during a run. Closing the lid and choosing Sleep still work | Should | new |
+| S5 | While it is plugged in, the computer doesn't go to sleep by itself during a run. On battery it sleeps as usual. Closing the lid and choosing Sleep still work | Should | new |
 | S6 | After waking up, a run that lost its connection ends with a clear reason within its normal time limit and can be started again | Must | new |
 
 ### Windows and Linux in step
@@ -270,13 +270,14 @@ Not edited yet. This belongs to G7.
 - [#643], [#646] and [#759] offer one step at a time. With lanes, each lane has its own.
 - New issues are needed for R2, R4, R6, S5, S6, W3, W5 and U8.
 
-## Open decisions for the owner
+## Decided by the owner
 
-1. In a lane, a fix waits for a running build of the same repository. Today the two can run together.
-   In return, a review and a fix can. Is that fine? (Proposed: yes.)
-2. Do lanes go to repositories by themselves, in Settings' order, or does the owner pick them?
-   (Proposed: by themselves.)
-3. May GitKeeper keep the computer awake during a run, also on battery? (Proposed: only when plugged in.)
+On 2 January 2027:
+
+1. In a lane, a fix waits for a running build of the same repository. In return, a review and a fix of
+   one repository can run together.
+2. Lanes go to repositories by themselves, in Settings' order.
+3. GitKeeper keeps the computer awake during a run only while it is plugged in.
 
 [#643]: https://github.com/SumukhaK/GitKeeper/issues/643
 [#646]: https://github.com/SumukhaK/GitKeeper/issues/646
