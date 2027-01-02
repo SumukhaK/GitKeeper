@@ -26,7 +26,12 @@ def parse(stdout: str, stderr: str, exit_code: int, limit_patterns: Sequence[str
         if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
             usage = _usage(event["usage"])
     if exit_code != 0:
-        limited = any(matches_limit(p, f"{stdout}\n{stderr}", set()) for p in limit_patterns)
+        # An item holds what the model wrote or a command printed, which may only mention a limit.
+        own = (
+            line for line in stdout.split("\n") if not any("item" in e for e in json_lines(line))
+        )
+        evidence = "\n".join([*own, stderr])
+        limited = any(matches_limit(p, evidence, set()) for p in limit_patterns)
         # The tool's own words come last, because the app shows the last line.
         reasons = "\n".join(filter(None, [stderr.strip(), error]))
         reason = reasons or f"The run ended with exit code {exit_code}."

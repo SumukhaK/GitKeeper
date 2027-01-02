@@ -61,7 +61,10 @@ _COMMIT_ARGS = (
 _BUILD_SHELL = 'export UV_CACHE_DIR="$1/.cache/uv"; shift; exec "$@"'
 _WORKSPACE_NOTE = (
     "`.git` in this clone is read-only. Do not commit or push; GitKeeper commits your changes. "
-    "Put a virtual environment in `.venv`."
+    "Put a virtual environment in `.venv`.\n\n"
+    "While you work and at the end, run only the tests of the files you change, and only after "
+    "you have changed them. Never run the whole test suite here, whatever the text above says: it "
+    "can hang in this clone. Under `## Verification`, say that the full suite is left to CI."
 )
 
 

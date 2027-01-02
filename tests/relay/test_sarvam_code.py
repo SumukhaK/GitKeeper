@@ -391,6 +391,15 @@ def test_a_used_up_budget_is_a_limit_for_a_build_and_a_fix(tmp_path, monkeypatch
     assert head(runner.worktree) == before
 
 
+def test_a_build_is_told_last_to_leave_the_whole_suite_to_ci(tmp_path, monkeypatch):
+    runner = LocalWSL(tmp_path, monkeypatch)
+    SarvamCodeEngine().run(build(runner.worktree, message="Run the full test suite."))
+    prompt = next(k["input"] for argv, k in runner.calls if "sarvam-code" in argv)
+    note = prompt.partition("Run the full test suite.")[2]
+    assert "only the tests of the files you change" in note
+    assert "Never run the whole test suite" in note and "left to CI" in note
+
+
 @pytest.mark.parametrize(
     ("outcome", "status", "state"),
     [
