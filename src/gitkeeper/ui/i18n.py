@@ -45,6 +45,7 @@ _ENGLISH = {
     "headline.build": "building #{n}",
     "headline.ci": "CI on #{n}",
     "headline.pickModels": "pick models in Settings",
+    "headline.resting": "models back at {time}",
     "headline.buildFailed": "Stopped · the build of #{n} failed",
     "headline.offline": "GitHub can't be reached",
     "headline.idle": "Idle · nothing to do",
@@ -97,7 +98,7 @@ _ENGLISH = {
     "quota.source.official": "official",
     "quota.source.server": "server",
     "reviews.unavailable": "reviews unavailable",
-    "reviews.none": "no reviews waiting",
+    "reviews.none": "No reviews waiting",
     "reviews.offline": "offline",
     "reviews.one": "{n} review waiting",
     "reviews.many": "{n} reviews waiting",
@@ -105,7 +106,7 @@ _ENGLISH = {
     "nav.reviews": "Reviews",
     "nav.settings": "Settings",
     "panel.close": "Close",
-    "queue.empty": "no open PRs",
+    "queue.empty": "No open PRs",
     "queue.one": "1 open PR",
     "queue.many": "{n} open PRs",
     "details.severity.build": "Build stopped",
@@ -264,18 +265,18 @@ _ENGLISH = {
     ),
     "settings.configOwner": "Watching PRs by @{owner}",
     "settings.motion": "Motion preference",
-    "settings.motionSystem": "system",
-    "settings.motionReduced": "reduced",
-    "settings.motionDisabled": "disabled",
+    "settings.motionSystem": "System",
+    "settings.motionReduced": "Reduced",
+    "settings.motionDisabled": "Disabled",
     "settings.titleBar": "Title bar",
     "settings.titleBarMotion": "Title bar animation",
     "settings.titleBarMotionHint": "Off: Windows' own title bar after a restart",
-    "settings.titleBarTurns": "take turns",
-    "settings.titleBarBreath": "fire",
-    "settings.titleBarKatana": "katana",
-    "settings.titleBarWater": "water",
-    "settings.titleBarKintsugi": "golden cracks",
-    "settings.titleBarEclipse": "eclipse",
+    "settings.titleBarTurns": "Take turns",
+    "settings.titleBarBreath": "Fire",
+    "settings.titleBarKatana": "Katana",
+    "settings.titleBarWater": "Water",
+    "settings.titleBarKintsugi": "Golden cracks",
+    "settings.titleBarEclipse": "Eclipse",
     "settings.updates": "Updates",
     "settings.check": "Check",
     "settings.signedInAs": "Signed in as {account}",
@@ -589,19 +590,19 @@ _ENGLISH = {
     "problem.review.unreadable.title": "The review reply could not be read",
     "problem.review.unreadable.step": (
         "Press Reset to review again. If it keeps happening with this model, move it down the "
-        "review ladder."
+        "review list."
     ),
     "problem.review.asks_missing.title": "A review reply skipped an earlier ask",
     "problem.review.asks_missing.step": (
         "Press Reset to review again. If it keeps happening with this model, move it down the "
-        "review ladder."
+        "review list."
     ),
     "problem.review.failing.title": "The automatic review failed 3 times",
     "problem.review.failing.step": "Check the review models in Settings, then press Reset.",
     "problem.review.model_failed.title": "A model failed during a review",
     "problem.review.model_failed.step": (
         "Wait for the next try, which starts on its own. If this model keeps failing, move it "
-        "down the review ladder."
+        "down the review list."
     ),
     "problem.review.models_resting.title": "All review models are resting",
     "problem.review.models_resting.step": (
@@ -613,7 +614,7 @@ _ENGLISH = {
     ),
     "problem.model.timeout.title": "A model took too long and was stopped",
     "problem.model.timeout.step": (
-        "Let GitKeeper try again. If this model is often too slow, move it down its ladder in "
+        "Let GitKeeper try again. If this model is often too slow, move it down its list in "
         "Settings."
     ),
     "problem.opencode.version.title": "GitKeeper can't use the installed OpenCode version",
@@ -782,6 +783,7 @@ _SPANISH = {
     "headline.build": "construyendo #{n}",
     "headline.ci": "la CI de #{n}",
     "headline.pickModels": "elige modelos en Ajustes",
+    "headline.resting": "modelos de vuelta a las {time}",
     "headline.buildFailed": "Detenido · la construcción de #{n} falló",
     "headline.offline": "GitHub no está disponible",
     "headline.idle": "Inactivo · nada que hacer",
@@ -835,7 +837,7 @@ _SPANISH = {
     "quota.source.official": "oficial",
     "quota.source.server": "servidor",
     "reviews.unavailable": "revisiones no disponibles",
-    "reviews.none": "no hay revisiones pendientes",
+    "reviews.none": "No hay revisiones pendientes",
     "reviews.offline": "sin conexión",
     "reviews.one": "{n} revisión pendiente",
     "reviews.many": "{n} revisiones pendientes",
@@ -843,7 +845,7 @@ _SPANISH = {
     "nav.reviews": "Revisiones",
     "nav.settings": "Ajustes",
     "panel.close": "Cerrar",
-    "queue.empty": "no hay PR abiertos",
+    "queue.empty": "No hay PR abiertos",
     "queue.one": "1 PR abierto",
     "queue.many": "{n} PR abiertos",
     "details.severity.build": "Construcción detenida",
@@ -1007,18 +1009,18 @@ _SPANISH = {
     ),
     "settings.configOwner": "Vigilando los PR de @{owner}",
     "settings.motion": "Preferencia de movimiento",
-    "settings.motionSystem": "sistema",
-    "settings.motionReduced": "reducido",
-    "settings.motionDisabled": "desactivado",
+    "settings.motionSystem": "Sistema",
+    "settings.motionReduced": "Reducido",
+    "settings.motionDisabled": "Desactivado",
     "settings.titleBar": "Barra de título",
     "settings.titleBarMotion": "Animación de la barra de título",
     "settings.titleBarMotionHint": "Sin ella: la barra de Windows tras reiniciar",
-    "settings.titleBarTurns": "por turnos",
-    "settings.titleBarBreath": "fuego",
-    "settings.titleBarKatana": "katana",
-    "settings.titleBarWater": "agua",
-    "settings.titleBarKintsugi": "grietas doradas",
-    "settings.titleBarEclipse": "eclipse",
+    "settings.titleBarTurns": "Por turnos",
+    "settings.titleBarBreath": "Fuego",
+    "settings.titleBarKatana": "Katana",
+    "settings.titleBarWater": "Agua",
+    "settings.titleBarKintsugi": "Grietas doradas",
+    "settings.titleBarEclipse": "Eclipse",
     "settings.updates": "Actualizaciones",
     "settings.check": "Buscar",
     "settings.signedInAs": "Sesión iniciada como {account}",
@@ -1551,7 +1553,8 @@ _FRENCH = {
     "headline.fix": "corrige #{n}",
     "headline.build": "construit #{n}",
     "headline.ci": "la CI de #{n}",
-    "headline.pickModels": "choisissez des modèles dans Paramètres",
+    "headline.pickModels": "choisissez des modèles dans Réglages",
+    "headline.resting": "modèles de retour à {time}",
     "headline.buildFailed": "Arrêté · la construction de #{n} a échoué",
     "headline.offline": "GitHub est injoignable",
     "headline.idle": "Inactif · rien à faire",
@@ -1605,7 +1608,7 @@ _FRENCH = {
     "quota.source.official": "officiel",
     "quota.source.server": "serveur",
     "reviews.unavailable": "revues indisponibles",
-    "reviews.none": "aucune revue en attente",
+    "reviews.none": "Aucune revue en attente",
     "reviews.offline": "hors ligne",
     "reviews.one": "{n} revue en attente",
     "reviews.many": "{n} revues en attente",
@@ -1613,7 +1616,7 @@ _FRENCH = {
     "nav.reviews": "Revues",
     "nav.settings": "Réglages",
     "panel.close": "Fermer",
-    "queue.empty": "aucune PR ouverte",
+    "queue.empty": "Aucune PR ouverte",
     "queue.one": "1 PR ouverte",
     "queue.many": "{n} PR ouvertes",
     "details.severity.build": "Construction arrêtée",
@@ -1701,7 +1704,7 @@ _FRENCH = {
     "settings.notifications": "Notifications",
     "settings.general": "Général",
     "settings.notifyWindows": "Notifications Windows",
-    "settings.notifyWindowsHint": "Une PR est prête ou bloquée, ou le builder s'est arrêté",
+    "settings.notifyWindowsHint": "Une PR est prête ou bloquée, ou le constructeur s'est arrêté",
     "settings.notifyLimits": "Me prévenir quand tous les modèles atteignent leur limite",
     "settings.repositoriesNote": "Tous les dépôts configurés sont surveillés.",
     "settings.ownerHint": (
@@ -1778,18 +1781,18 @@ _FRENCH = {
     ),
     "settings.configOwner": "Surveillance des PR de @{owner}",
     "settings.motion": "Préférence de mouvement",
-    "settings.motionSystem": "système",
-    "settings.motionReduced": "réduit",
-    "settings.motionDisabled": "désactivé",
+    "settings.motionSystem": "Système",
+    "settings.motionReduced": "Réduit",
+    "settings.motionDisabled": "Désactivé",
     "settings.titleBar": "Barre de titre",
     "settings.titleBarMotion": "Animation de la barre de titre",
     "settings.titleBarMotionHint": "Sans elle : la barre de Windows après redémarrage",
-    "settings.titleBarTurns": "à tour de rôle",
-    "settings.titleBarBreath": "feu",
-    "settings.titleBarKatana": "katana",
-    "settings.titleBarWater": "eau",
-    "settings.titleBarKintsugi": "fissures dorées",
-    "settings.titleBarEclipse": "éclipse",
+    "settings.titleBarTurns": "À tour de rôle",
+    "settings.titleBarBreath": "Feu",
+    "settings.titleBarKatana": "Katana",
+    "settings.titleBarWater": "Eau",
+    "settings.titleBarKintsugi": "Fissures dorées",
+    "settings.titleBarEclipse": "Éclipse",
     "settings.updates": "Mises à jour",
     "settings.check": "Vérifier",
     "settings.signedInAs": "Connecté en tant que {account}",
@@ -1917,7 +1920,7 @@ _FRENCH = {
         "Réinitialiser pour 3 de plus."
     ),
     "blocked.review_rounds_exhausted": (
-        "La revue demande encore des modifications après 3 tours. Cliquez sur Réinitialiser pour "
+        "La revue demande encore des modifications après 3 rondes. Cliquez sur Réinitialiser pour "
         "3 de plus."
     ),
     "blocked.ci_infrastructure": (
@@ -2040,7 +2043,7 @@ _FRENCH = {
     "notify.reviewLimit": "Tous les modèles de revue ont atteint leur limite",
     "notify.buildLimit": "Tous les modèles de construction ont atteint leur limite",
     "notify.limitUntil": "GitKeeper reprend à {time}.",
-    "nextTask.start": "Démarrer le builder",
+    "nextTask.start": "Démarrer le constructeur",
     "nextTask.paused": "Le pilote automatique est désactivé. Activez-le pour construire.",
     "nextTask.signingIn": "En attente de la connexion",
     "nextTask.signIn": "Connectez-vous pour construire",
@@ -2051,8 +2054,8 @@ _FRENCH = {
     "build.then": "{first}, puis {second}",
     "build.branch": "Branche",
     "build.result": "Résultat",
-    "build.onePr": "Un PR. Il ne fusionne jamais tout seul.",
-    "nextTask.busy": "Le builder est en cours.",
+    "build.onePr": "Une PR. Elle ne fusionne jamais toute seule.",
+    "nextTask.busy": "Le constructeur est en cours.",
     "builder.stuck": "#{n} est peut-être bloqué",
     "builder.stuckLine": "Aucun signe de vie depuis 5 min · arrêt à {timeout} min",
     "builder.building": "Construction de #{n} · {title}",
@@ -2185,9 +2188,9 @@ _FRENCH = {
         "Ouvrez la PR et relancez sur GitHub les vérifications en échec. Cliquez ensuite sur "
         "Réinitialiser."
     ),
-    "problem.review.rounds.title": "Les revues demandent encore des modifications après 3 tours",
+    "problem.review.rounds.title": "Les revues demandent encore des modifications après 3 rondes",
     "problem.review.rounds.step": (
-        "Cliquez sur Réinitialiser pour 3 tours de plus. Si vous poussez vous-même un correctif, "
+        "Cliquez sur Réinitialiser pour 3 rondes de plus. Si vous poussez vous-même un correctif, "
         "cliquez ensuite sur Réinitialiser."
     ),
     "problem.fix.size.title": "Le correctif est trop gros pour une seule PR",
@@ -2217,7 +2220,7 @@ _FRENCH = {
     ),
     "problem.github.repository_missing.title": "Impossible de trouver {repository}",
     "problem.github.repository_missing.step": (
-        "Corrigez le nom dans Paramètres, Dépôts, ou supprimez-le."
+        "Corrigez le nom dans Réglages, Dépôts, ou supprimez-le."
     ),
     "problem.github.stale_head.title": "La PR a reçu de nouveaux commits entre-temps",
     "problem.github.stale_head.step": (
@@ -2240,7 +2243,8 @@ _FRENCH = {
     ),
     "problem.builder.failed.title": "La construction d'une tâche a échoué",
     "problem.builder.failed.step": (
-        "Ouvrez le journal pour voir pourquoi, puis cliquez sur Démarrer le builder pour réessayer."
+        "Ouvrez le journal pour voir pourquoi, puis cliquez sur Démarrer le constructeur pour "
+        "réessayer."
     ),
     "problem.unknown.title": "Un problème est survenu",
     "problem.unknown.step": (
@@ -2300,7 +2304,7 @@ _FRENCH = {
     "builders.noFix": "Aucune correction en attente",
     "builders.noFixLine": "Les points de revue et les vérifications échouées sont corrigés ici",
     "builders.queued": "Suivant dans la file · {task}",
-    "builders.queuedLine": "Commence quand vous appuyez sur Démarrer le builder",
+    "builders.queuedLine": "Commence quand vous appuyez sur Démarrer le constructeur",
     "reviewers.afterFix": "Vient après la correction de #{n}",
     "reviewers.waitsFix": "En attente de la correction de #{n}",
     "reviewers.then": "Ensuite, CI et revue, {round}",
@@ -2327,7 +2331,7 @@ _GERMAN = {
     "home.reviewer": "Reviewer",
     "home.stopping.fix": "Wird gestoppt… der Fix von #{n} mit {model} endet",
     "home.stopping.review": "Wird gestoppt… das Review von #{n} mit {model} endet",
-    "home.stopping.build": "Wird gestoppt… der Bau von #{n} mit {model} endet",
+    "home.stopping.build": "Wird gestoppt… der Build von #{n} mit {model} endet",
     "home.nothingRuns": "Gestoppt. Es läuft nichts mehr.",
     "headline.off": "Autopilot aus",
     "headline.turn": "Du bist dran",
@@ -2338,7 +2342,8 @@ _GERMAN = {
     "headline.build": "baut #{n}",
     "headline.ci": "CI von #{n}",
     "headline.pickModels": "wähle Modelle in den Einstellungen",
-    "headline.buildFailed": "Gestoppt · der Bau von #{n} ist fehlgeschlagen",
+    "headline.resting": "Modelle zurück um {time}",
+    "headline.buildFailed": "Gestoppt · der Build von #{n} ist fehlgeschlagen",
     "headline.offline": "GitHub ist nicht erreichbar",
     "headline.idle": "Bereit · nichts zu tun",
     "headline.checking": "Anmeldung · wird geprüft",
@@ -2388,7 +2393,7 @@ _GERMAN = {
     "quota.source.official": "offiziell",
     "quota.source.server": "Server",
     "reviews.unavailable": "Reviews nicht verfügbar",
-    "reviews.none": "keine Reviews in der Warteschlange",
+    "reviews.none": "Keine Reviews in der Warteschlange",
     "reviews.offline": "offline",
     "reviews.one": "{n} Review wartet",
     "reviews.many": "{n} Reviews warten",
@@ -2396,7 +2401,7 @@ _GERMAN = {
     "nav.reviews": "Reviews",
     "nav.settings": "Einstellungen",
     "panel.close": "Schließen",
-    "queue.empty": "keine offenen PRs",
+    "queue.empty": "Keine offenen PRs",
     "queue.one": "1 offener PR",
     "queue.many": "{n} offene PRs",
     "details.severity.build": "Build gestoppt",
@@ -2429,7 +2434,7 @@ _GERMAN = {
     "runs.cost": "Kosten",
     "runs.kind.build": "Build",
     "runs.kind.review": "Review",
-    "runs.kind.fix": "Korrektur",
+    "runs.kind.fix": "Fix",
     "runs.result.ok": "fertig",
     "runs.result.limit": "Limit erreicht",
     "runs.result.not_found": "Modell nicht gefunden",
@@ -2563,12 +2568,12 @@ _GERMAN = {
     "settings.configOwner": "PRs von @{owner} werden beobachtet",
     "settings.motion": "Bewegungspräferenz",
     "settings.motionSystem": "System",
-    "settings.motionReduced": "reduziert",
-    "settings.motionDisabled": "aus",
+    "settings.motionReduced": "Reduziert",
+    "settings.motionDisabled": "Aus",
     "settings.titleBar": "Titelleiste",
     "settings.titleBarMotion": "Animation der Titelleiste",
     "settings.titleBarMotionHint": "Aus: die Windows-Titelleiste nach dem Neustart",
-    "settings.titleBarTurns": "abwechselnd",
+    "settings.titleBarTurns": "Abwechselnd",
     "settings.titleBarBreath": "Feuer",
     "settings.titleBarKatana": "Katana",
     "settings.titleBarWater": "Wasser",
@@ -2626,10 +2631,10 @@ _GERMAN = {
     "reviews.owner.minutes": "{n} Minuten",
     "onItsWay.title": "Unterwegs",
     "onItsWay.line": "{model} baut diese Aufgabe. Der PR erscheint hier, sobald er fertig ist.",
-    "onItsWay.build": "Bau",
+    "onItsWay.build": "Build",
     "onItsWay.review": "Review",
     "reviews.step.fix": "Fix",
-    "onItsWay.accessible": "Unterwegs, {repo} Issue {n}, {title}, Bau mit {model}, {time}",
+    "onItsWay.accessible": "Unterwegs, {repo} Issue {n}, {title}, Build mit {model}, {time}",
     "reviews.owner.runningFix": "{model} behebt das gerade · {time}",
     "reviews.owner.runningReview": "{model} prüft das gerade · {time}",
     "reviews.owner.stopped": "GitKeeper ist gestoppt. Starte es auf der Startseite oder "
@@ -2693,7 +2698,7 @@ _GERMAN = {
     "phase.blocked": "blockiert",
     "phase.done": "fertig",
     "blocked.ci_attempts_exhausted": (
-        "Die CI schlägt nach 3 Versuchen weiter fehl. Pushe selbst eine Korrektur oder klicke "
+        "Die CI schlägt nach 3 Versuchen weiter fehl. Pushe selbst einen Fix oder klicke "
         "auf Zurücksetzen."
     ),
     "blocked.review_rounds_exhausted": (
@@ -2711,12 +2716,12 @@ _GERMAN = {
         "mit dem Workflow auf GitHub."
     ),
     "blocked.worker_no_progress": (
-        "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst eine Korrektur "
+        "Der Agent hat es zweimal versucht und nichts gepusht. Pushe selbst einen Fix "
         "oder klicke auf Zurücksetzen."
     ),
     "blocked.size_cap": (
-        "Die Korrektur braucht etwa {size} Zeilen; das Limit ist {limit}. Teile die Arbeit in "
-        "ein zweites Issue auf oder pushe selbst eine kleinere Korrektur."
+        "Der Fix braucht etwa {size} Zeilen; das Limit ist {limit}. Teile die Arbeit in "
+        "ein zweites Issue auf oder pushe selbst einen kleineren Fix."
     ),
     "blocked.review_failing": (
         "Das automatische Review schlug 3-mal fehl. Prüfe die Review-Modelle in den "
@@ -2833,14 +2838,14 @@ _GERMAN = {
     "nextTask.busy": "Builder läuft.",
     "builder.stuck": "#{n} steckt vielleicht fest",
     "builder.stuckLine": "Seit 5 min kein Lebenszeichen · Stopp bei {timeout} min",
-    "builder.building": "Bau von #{n} · {title}",
+    "builder.building": "Build von #{n} · {title}",
     "queuePage.title": "Warteschlange",
     "queuePage.back": "Zurück",
     "queuePage.mixed": "Gemischt",
     "queuePage.grouped": "Nach Repository",
     "queuePage.loading": "Lädt",
     "queuePage.waiting": "{n} wartend",
-    "queuePage.waitingIn": "{n} wartend in {repositories} Repositorys",
+    "queuePage.waitingIn": "{n} wartend in {repositories} Repositories",
     "queuePage.next": "Nächste",
     "queuePage.ready": "bereit",
     "queuePage.new": "Neu",
@@ -2883,7 +2888,7 @@ _GERMAN = {
     "queue.openedDays": "vor {n} Tagen eröffnet",
     "builder.secondsAgo": "vor {n} s",
     "builder.minutesAgo": "vor {n} min",
-    "builder.stopped": "Der Bau von #{n} wurde gestoppt",
+    "builder.stopped": "Der Build von #{n} wurde gestoppt",
     "builder.pickModels": "Kein Build-Modell verfügbar. Wähle eins in Einstellungen.",
     "builder.off": "Builds sind aus",
     "builder.off.missing": "{engine} baut und behebt, ist aber nicht installiert",
@@ -3115,6 +3120,7 @@ _CHINESE = {
     "headline.build": "正在构建 #{n}",
     "headline.ci": "#{n} 的 CI",
     "headline.pickModels": "请在设置中选择模型",
+    "headline.resting": "模型将于 {time} 恢复",
     "headline.buildFailed": "已停止 · #{n} 的构建失败",
     "headline.offline": "无法连接 GitHub",
     "headline.idle": "空闲 · 无事可做",

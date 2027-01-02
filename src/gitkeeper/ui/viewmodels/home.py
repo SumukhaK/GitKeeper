@@ -93,6 +93,7 @@ def _lowest(records, phases) -> int:
 
 
 def _in_sentence(text: str) -> str:
+    """For texts that start with a verb: a German noun keeps its capital in a sentence."""
     return text[0].lower() + text[1:]
 
 
@@ -816,8 +817,8 @@ class HomeViewModel(QObject):
             return f"{waiting} · {translate('headline.offline')}", "waiting"
         until = self._resting_until(active)
         if until is not None:
-            back = translate("builder.resting").format(time=f"{until.astimezone():%H:%M}")
-            return f"{waiting} · {_in_sentence(back)}", "waiting"
+            back = translate("headline.resting").format(time=f"{until.astimezone():%H:%M}")
+            return f"{waiting} · {back}", "waiting"
         if self._builder_card.get("state") == "unknown":
             return f"{translate('headline.error')} · {self._builder_card['headline']}", "problem"
         return translate("headline.idle"), "none"
