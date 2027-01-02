@@ -1127,6 +1127,16 @@ def open_home_quota(
     return application, engine, window, settings, provider
 
 
+def show_home_in(code, engine, window):
+    """Switch what Home's page reads and what its view model writes: here each has a translator."""
+    page_texts = engine.rootContext().contextProperty("i18n")
+    for texts in (page_texts, window._home_view_model._translator):
+        texts.set_language(code)
+    shown = find_control(window, "quotaRefresh").property("text")
+    assert shown == page_texts.strings["quota.refresh"]
+    assert (shown == "Refresh") is (code == "en")
+
+
 def test_home_quota_panel_names_meters_and_refresh():
     application, engine, window, _, provider = open_home_quota()
 
@@ -1215,7 +1225,7 @@ def test_the_usage_panel_has_one_line_per_meter_and_model():
 @pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
 def test_the_whole_usage_note_is_read_without_scrolling_at_900_by_680(code):
     application, engine, window, *_ = open_home_quota()
-    window._home_view_model._translator.set_language(code)
+    show_home_in(code, engine, window)
     window.resize(900, 680)
     QTest.qWait(50)
     body, note = (find_control(window, n) for n in ("quotaBody", "usageNote"))
@@ -1311,7 +1321,7 @@ def test_activity_and_usage_are_equally_high_side_by_side():
 @pytest.mark.parametrize("code", ["en", "es", "fr", "de", "zh"])
 def test_every_meter_says_its_reset_in_full_in_a_narrow_window(code):
     application, engine, window, *_ = open_home_quota()
-    window._home_view_model._translator.set_language(code)
+    show_home_in(code, engine, window)
     window.resize(720, 700)
     body = find_control(window, "quotaBody")
     names = [f"quota{part}{index}" for index in range(3) for part in ("Label", "Value")]
@@ -1357,7 +1367,7 @@ def test_the_wheel_over_the_usage_panel_scrolls_home():
 @pytest.mark.parametrize("code", ["en", "fr", "de"])
 def test_the_last_control_on_home_can_be_reached_in_the_smallest_window(code):
     application, engine, window, *_ = open_home_quota()
-    window._home_view_model._translator.set_language(code)
+    show_home_in(code, engine, window)
     page, refresh = (find_control(window, name) for name in ("homePage", "quotaRefresh"))
 
     def lower_edge():
@@ -2798,7 +2808,7 @@ def test_the_start_screen_offline_asks_for_no_sign_in_and_recovers_by_itself():
             break
         QTest.qWait(5)
     assert status.property("text") == "GitHub: @Octo-Dev"
-    assert (button.isVisible(), pill.property("text")) == (True, "no reviews waiting")
+    assert (button.isVisible(), pill.property("text")) == (True, "No reviews waiting")
     assert retry.property("running") is False
     engine.deleteLater()
 
@@ -3203,10 +3213,10 @@ def test_owner_strings_are_in_every_language():
 @pytest.mark.parametrize(
     ("code", "none", "one"),
     (
-        ("en", "no open PRs", "1 open PR"),
-        ("es", "no hay PR abiertos", "1 PR abierto"),
-        ("fr", "aucune PR ouverte", "1 PR ouverte"),
-        ("de", "keine offenen PRs", "1 offener PR"),
+        ("en", "No open PRs", "1 open PR"),
+        ("es", "No hay PR abiertos", "1 PR abierto"),
+        ("fr", "Aucune PR ouverte", "1 PR ouverte"),
+        ("de", "Keine offenen PRs", "1 offener PR"),
         ("zh", "没有打开的 PR", "1 个打开的 PR"),
     ),
 )

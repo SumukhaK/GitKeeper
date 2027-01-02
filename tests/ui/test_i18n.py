@@ -139,7 +139,7 @@ def test_switching_language_retranslates_the_open_window():
 
     assert reviews_tab.property("text") == "Revisiones"
     idle = window.findChild(QObject, "idleStatusText")
-    assert idle.property("text") == "no hay revisiones pendientes"
+    assert idle.property("text") == "No hay revisiones pendientes"
     assert window.findChild(QObject, "settingsLanguage").property("currentIndex") == 1
     engine.deleteLater()
 
@@ -153,7 +153,7 @@ def test_settings_page_follows_the_chosen_language():
     assert find_control(window, "settingsRepositoryAdd").property("text") == "Añadir repositorio"
     assert find_control(window, "settingsSignIn").property("text") == "Iniciar sesión"
     assert find_control(window, "settingsSignOut").property("text") == "Cerrar sesión"
-    assert find_control(window, "settingsMotionPreference").property("currentText") == "sistema"
+    assert find_control(window, "settingsMotionPreference").property("currentText") == "Sistema"
     engine.deleteLater()
 
 
@@ -562,7 +562,7 @@ def test_every_failure_has_a_title_and_a_next_step(language):
     assert english["problem.review.asks_missing.title"] == "A review reply skipped an earlier ask"
     assert english["problem.review.asks_missing.step"] == (
         "Press Reset to review again. If it keeps happening with this model, move it down the "
-        "review ladder."
+        "review list."
     )
     assert "Press Start to resume" in english["problem.crash.thread.step"]
     assert "restart" not in english["problem.crash.thread.step"].lower()

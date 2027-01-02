@@ -127,7 +127,7 @@ def test_the_motion_box_keeps_its_choice_in_another_language(window, application
     i18n.forceActiveFocus()
     QTest.keyClick(window, Qt.Key_Down)
     application.processEvents()
-    assert combo.property("displayText") == "reducido"
+    assert combo.property("displayText") == "Reducido"
     assert combo.property("currentIndex") == 1
 
 

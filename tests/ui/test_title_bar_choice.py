@@ -70,7 +70,7 @@ def test_the_row_lists_taking_turns_and_then_every_style(window):
     row = find_control(window, "settingsTitleBar")
     assert row.property("values").toVariant() == ["turns", *STYLES]
     assert row.property("count") == 1 + len(STYLES)
-    assert row.property("displayText") == "take turns"
+    assert row.property("displayText") == "Take turns"
 
 
 def test_the_band_follows_the_choice_at_once(window):

@@ -114,7 +114,7 @@ def test_the_choice_of_the_picture_is_greyed_out_and_kept_while_it_is_off(window
     choice = find_control(window, "settingsTitleBar")
     press(window)
     assert not choice.isEnabled() and choice.opacity() < 0.5
-    assert choice.property("displayText") == "katana" and window.settings.titleBar == "Katana"
+    assert choice.property("displayText") == "Katana" and window.settings.titleBar == "Katana"
     press(window)
     assert choice.isEnabled() and choice.opacity() == 1
 
