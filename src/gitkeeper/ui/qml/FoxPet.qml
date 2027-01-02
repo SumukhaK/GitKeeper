@@ -5,8 +5,8 @@ Button {
     id: root
 
     objectName: "foxPetButton"
-    implicitWidth: 104
-    implicitHeight: 104
+    implicitWidth: 208
+    implicitHeight: 208
     text: ""
     activeFocusOnTab: true
     focusPolicy: Qt.StrongFocus
@@ -15,7 +15,7 @@ Button {
     property string accessibleLabel: t["fox.open"]
     property string motionPreference: "reduced"
     Accessible.name: accessibleLabel
-    Accessible.description: "Abstract fox mark"
+    Accessible.description: "Fox with nine tails"
     Accessible.role: Accessible.Button
 
     Theme { id: theme }
@@ -24,8 +24,8 @@ Button {
         objectName: "reviewWaitingBadge"; property string accessibleLabel: t["reviews.waiting"]
         visible: !!appReviewsViewModel && appReviewsViewModel.review_waiting
         width: 9; height: 9; radius: 4.5
-        anchors.right: parent.right; anchors.rightMargin: 15
-        anchors.top: parent.top; anchors.topMargin: 15
+        anchors.right: parent.right; anchors.rightMargin: 16
+        anchors.top: parent.top; anchors.topMargin: 16
         color: theme.fail
         border.color: theme.canvas
         border.width: 2
@@ -33,16 +33,18 @@ Button {
     }
 
     background: Rectangle {
-        radius: 14
+        radius: 24
         color: root.down ? "#121215" : root.hovered ? theme.hover : "transparent"
     }
 
     contentItem: Item {
-        FoxMark {
+        Image {
+            objectName: "launchFox"
             anchors.centerIn: parent
-            width: 84
-            height: 84
-            ground: root.down || root.hovered ? theme.hover : theme.canvas
+            width: 184
+            height: 184
+            source: "../assets/kitsune-launch.png"
+            mipmap: true
         }
     }
 }
