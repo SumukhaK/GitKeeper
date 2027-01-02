@@ -72,12 +72,20 @@ Rectangle {
             name: t["settings.motion"]
             GkComboBox {
                 objectName: "settingsMotionPreference"
+                readonly property var values: ["system", "reduced", "disabled"]
+                function saved() {
+                    return Math.max(0, values.indexOf(root.settingsViewModel?.motion_preference ?? ""))
+                }
                 implicitContentWidthPolicy: ComboBox.WidestText
                 model: [t["settings.motionSystem"], t["settings.motionReduced"],
                     t["settings.motionDisabled"]]
+                currentIndex: saved()
+                onModelChanged: currentIndex = Qt.binding(saved)  // Another language starts the list anew.
                 Accessible.name: t["settings.motion"]
-                onActivated: root.settingsViewModel.set_motion_preference(
-                    ["system", "reduced", "disabled"][currentIndex])
+                onActivated: {
+                    root.settingsViewModel.set_motion_preference(values[currentIndex])
+                    currentIndex = Qt.binding(saved)  // Goes back when it could not be saved.
+                }
             }
         }
         Entry {

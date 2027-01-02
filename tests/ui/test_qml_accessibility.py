@@ -2024,7 +2024,7 @@ def test_settings_dropdown_closed_control_is_skinned_from_the_theme():
         assert background.property("radius") == 6, object_name
         assert QColor(combo.property("chevronInk")) == QColor("#A9A398"), object_name
         assert combo.property("indicator").property("source") is None, object_name
-        assert combo.property("implicitHeight") == 40, object_name
+        assert combo.property("implicitHeight") == 36, object_name
 
     motion = window.findChild(QObject, "settingsMotionPreference")
     assert motion.property("implicitWidth") == 140

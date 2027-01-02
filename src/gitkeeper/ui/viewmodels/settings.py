@@ -229,7 +229,7 @@ class SettingsViewModel(QObject):
         self._update_available = False
         self._update_mode = getattr(updates, "mode", "source") if updates else "unavailable"
         self._update_url = ""
-        self._motion_preference = ""
+        self._motion_preference = "" if store is None else store.get_setting("motion", "")
         if config is None:
             self._review = []
             self._worker = []
@@ -580,7 +580,11 @@ class SettingsViewModel(QObject):
 
     @Slot(str)
     def set_motion_preference(self, preference: str) -> None:
-        self._motion_preference = preference or ""
+        preference = preference or ""
+        with suppress(sqlite3.Error, QueueError):  # Not saved: the box goes back.
+            if self._store is not None:
+                self._store.set_setting("motion", preference)
+            self._motion_preference = preference
         self.changed.emit()
 
     @Slot(str, str)
