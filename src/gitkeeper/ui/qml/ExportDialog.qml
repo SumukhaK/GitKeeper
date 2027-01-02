@@ -29,11 +29,10 @@ GkDialog {
             text: t["settings.diagnostics.exportHint"]; wrapMode: Text.Wrap
             color: theme.ink2; font.family: theme.sans; font.pixelSize: theme.fontCaption
         }
-        CheckBox {
-            id: replies; leftPadding: 0
+        GkCheckBox {
+            id: replies; Layout.fillWidth: true
             objectName: "exportReplies"
             text: t["settings.diagnostics.exportReplies"]; Accessible.name: text
-            palette { windowText: theme.ink; base: theme.inset; text: theme.accent; mid: theme.dim }
         }
         DiagnosticsNotice {
             objectName: "exportNotice"
