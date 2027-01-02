@@ -97,7 +97,7 @@ Popup {
                     objectName: "problemSeverity"
                     Layout.fillWidth: true
                     text: t["details.severity." + sheet.severity]
-                    color: sheet.problem.severity === "stopped" ? theme.fail : theme.accent
+                    color: sheet.problem.severity === "stopped" ? theme.fail : theme.waiting
                     font.pixelSize: 12; font.weight: Font.DemiBold
                     Accessible.name: text
                 }

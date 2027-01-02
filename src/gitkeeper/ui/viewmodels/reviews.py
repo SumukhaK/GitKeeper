@@ -201,7 +201,7 @@ class ReviewsViewModel(QObject):
         self._templates = templates
         self._required_checks = required_checks
         self._items = []
-        self._error = ""
+        self._error = self._error_pr = ""
         self._autopilot_enabled = autopilot_enabled
         self._autopilot_status = "autopilot starting" if autopilot_enabled else "autopilot off"
         self._resting = ""
@@ -412,7 +412,7 @@ class ReviewsViewModel(QObject):
             self._refresh_again = False
             self.refresh()
         if "error" in data:
-            self._error = data["error"]
+            self._error, self._error_pr = data["error"], ""
             self.changed.emit()
             return False
         self._items = data["items"]
@@ -506,6 +506,13 @@ class ReviewsViewModel(QObject):
         self.prOpened.emit()
 
     @Slot(str, int)
+    def rowOpened(self, repository: str, number: int) -> None:
+        """An error about another pull request has nothing to say here."""
+        if self._error_pr and self._error_pr != f"{repository}#{number}":
+            self._error = self._error_pr = ""
+            self.changed.emit()
+
+    @Slot(str, int)
     def mergeOpened(self, repository: str, number: int) -> None:
         key = f"{repository}#{number}"
         item = next((dict(i) for i in self._items if i["id"] == key), None)
@@ -591,6 +598,7 @@ class ReviewsViewModel(QObject):
     def _finish_action(self, action, repository, pr_number, result, error):
         self._action_thread = None
         self._error = error
+        self._error_pr = f"{repository}#{pr_number}" if error else ""
         if action == "merge" and not error:
             # The card stays disabled until a refresh takes it off the list.
             self._merged.add(f"{repository}#{pr_number}")
