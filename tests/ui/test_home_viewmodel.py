@@ -1095,6 +1095,19 @@ def test_the_ended_steps_own_line_does_not_stay_on_the_status_line(stopping_home
     assert home.activity[-1]["message"] == "GitHub is unavailable."
 
 
+def test_reading_many_pull_requests_does_not_repeat_that_nothing_runs(stopping_home):
+    home, said = stopping_home
+    home._state = "paused"  # as at a start with autopilot off
+    for number in range(701, 719):
+        home.autopilotStatus(f"#{number}: CI green")
+    assert said == []
+
+    home.stop()
+    for number in range(701, 719):
+        home.autopilotStatus(f"#{number}: CI failed")
+    assert said == [STOPPED, STOPPED]
+
+
 def test_a_build_without_a_model_yet_still_counts_as_running(stopping_home):
     home, said = stopping_home
     home._next_task_value = next_task()
@@ -1883,3 +1896,13 @@ def test_the_snapshot_knows_who_asked_for_each_waiting_fix(tmp_path):
         assert asked_by == {("GitKeeper", 606): "opencode-go/step-5", ("GitKeeper", 607): ""}
     finally:
         store.close()
+
+
+def test_the_builds_timer_starts_again_with_the_next_model():
+    home = building_home()
+    start = datetime(2026, 12, 9, 10, 0)
+    home._now = lambda: start
+    home._builder_line("#591: hy4 ran out of time after 30 min")
+    home._builder_line("#591: building with qwen3.7-plus")
+    home._now = lambda: start + timedelta(seconds=5)
+    assert home.headline == "Working · building #591 with qwen3.7-plus · 0:05"

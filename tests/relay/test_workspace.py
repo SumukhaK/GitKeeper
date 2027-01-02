@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import threading
 
 import pytest
 
@@ -512,3 +513,31 @@ def test_a_folder_that_cannot_be_removed_is_saved_only_once(tmp_path):
             workspace.prepare_new("octo/demo", "feature/other", "main")
 
     assert len(saved_branches(build)) == 1
+
+
+def test_a_fix_waits_until_the_build_has_made_the_first_clone(tmp_path):
+    root, cloning, finish = tmp_path / "root", threading.Event(), threading.Event()
+    calls = []
+
+    def git(argv):
+        calls.append(argv[1] if argv[1] == "clone" else argv[3])
+        if argv[1] == "clone":
+            (root / "o__r").mkdir()  # git makes the folder first and fills it later
+            cloning.set()
+            assert finish.wait(5)
+            calls.append("cloned")
+        return ok()
+
+    build = threading.Thread(
+        target=Workspace(root, run=git).prepare_new, args=("o/r", "task/1", "develop")
+    )
+    fix = threading.Thread(target=Workspace(root, run=git).prepare, args=("o/r", 2, "b", "abc"))
+    build.start()
+    assert cloning.wait(5)
+    fix.start()
+    fix.join(0.2)
+    assert calls == ["clone"]  # The fix has not touched the half-made clone.
+    finish.set()
+    build.join(5)
+    fix.join(5)
+    assert calls[:2] == ["clone", "cloned"] and "fetch" in calls

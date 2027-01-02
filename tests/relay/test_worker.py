@@ -376,7 +376,11 @@ def test_a_limit_on_the_first_engine_falls_back_to_the_next_entrys_engine(tmp_pa
     assert outcome == (MODEL, "done", "")
     assert [request.model for request in sarvam.requests] == ["sarvam-105b"]
     assert (resting, last) == ([SARVAM], MODEL)
-    assert notes[-2:] == ["#7: fixing with sarvam-105b (Sarvam Code)", "#7: fixing with glm-5.3"]
+    assert notes[-3:] == [
+        "#7: fixing with sarvam-105b (Sarvam Code)",
+        "#7: sarvam-105b (Sarvam Code) is at its limit or can't be used",
+        "#7: fixing with glm-5.3",
+    ]
     assert sarvam.requests[0].limit_patterns == (*autopilot.limit_patterns, "credits are used up")
     assert runner.kwargs[0]["limit_patterns"] == autopilot.limit_patterns
 
@@ -399,3 +403,29 @@ def test_the_entry_that_finished_is_remembered_with_its_engine(tmp_path, monkeyp
             environment=lambda: {},
         )
         assert model == store.last_model("o/r", 7) == SARVAM
+
+
+@pytest.mark.parametrize(
+    ("result", "line"),
+    [
+        (RunResult("", "other", "timeout"), "#7: glm-5.3 ran out of time after 30 min"),
+        (RunResult("", "limit", "quota"), "#7: glm-5.3 is at its limit or can't be used"),
+        (RunResult("the reply", "other", "crash"), "#7: glm-5.3 ended without a result"),
+    ],
+)
+def test_the_log_says_why_the_next_model_takes_over(tmp_path, result, line):
+    results, notes = [result, RunResult("done", "none", "")], []
+    run_worker(
+        RelayStore(tmp_path / "relay.db"),
+        "o/r",
+        7,
+        [MODEL, "opencode-go/hy4"],
+        "do it",
+        tmp_path,
+        ArgvEngine(lambda argv, **kwargs: results.pop(0)),
+        AutopilotConfig(),
+        NOW,
+        notes.append,
+        environment=lambda: {"GH_TOKEN": "x"},
+    )
+    assert notes[-3:] == ["#7: fixing with glm-5.3", line, "#7: fixing with hy4"]
