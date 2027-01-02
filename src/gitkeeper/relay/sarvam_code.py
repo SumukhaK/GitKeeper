@@ -72,6 +72,9 @@ class _WorkspaceError(RuntimeError):
     pass
 
 
+_SETUP_ERRORS = (OSError, subprocess.TimeoutExpired, _WorkspaceError)
+
+
 class SarvamCodeEngine(CliEngine):
     """Reviews without tools, and builds or fixes in a workspace-write Ubuntu clone."""
 
@@ -134,10 +137,8 @@ class SarvamCodeEngine(CliEngine):
             return self._build_in_clone(request, on_step, cut, env)
         except InterruptedError:
             raise
-        except subprocess.TimeoutExpired:
-            return RunResult("", "other", "timeout")
-        except (OSError, _WorkspaceError) as error:
-            return RunResult("", "other", str(error) or "Sarvam Code setup failed.")
+        except _SETUP_ERRORS as error:
+            return RunResult("", "other", _reason(error))
 
     def _build_in_clone(self, request, on_step, cut, env):
         worktree = request.directory
@@ -155,7 +156,12 @@ class SarvamCodeEngine(CliEngine):
         result = self._execute(build, self._build_argv(build, clone), on_step, cut)
         if result.error_kind != "none" or cut.is_set():
             return result
-        return self._commit_and_merge(build, result, clone, worktree, head, cut, env)
+        try:
+            return self._commit_and_merge(build, result, clone, worktree, head, cut, env)
+        except InterruptedError:
+            raise
+        except _SETUP_ERRORS as error:  # The model did run: keep what it printed and used.
+            return replace(result, text="", error_kind="other", raw_error=_reason(error))
 
     def _wsl_home(self, cut, env):
         done = self._wsl_run("bash", "-lc", 'printf %s "$HOME"', cut=cut, env=env)
@@ -238,6 +244,12 @@ class SarvamCodeEngine(CliEngine):
             raise  # GitKeeper is closing, which says nothing about the model.
         except (OSError, subprocess.TimeoutExpired, StopIteration, IndexError, ValueError):
             return None
+
+
+def _reason(error: Exception) -> str:
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "timeout"
+    return str(error) or "Sarvam Code setup failed."
 
 
 def _wsl_path(folder: Path) -> str:

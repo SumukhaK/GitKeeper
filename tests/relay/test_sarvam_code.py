@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from gitkeeper.relay import cli_engine, engines, sarvam_code
-from gitkeeper.relay.engine import EngineStatus, Run
+from gitkeeper.relay.engine import EngineStatus, Run, RunResult, RunUsage
 from gitkeeper.relay.sarvam_code import SarvamCodeEngine
 from tests.relay.test_cli_engine import completed, stub_process
 from tests.relay.test_codex_events import USED_UP
@@ -307,6 +307,79 @@ def test_a_failed_timed_out_or_stopped_build_leaves_the_worktree_unchanged(
     assert (head(runner.worktree), porcelain(runner.worktree)) == (before, "")
 
 
+def cut_short(argv):
+    """What a run had printed when its time was over."""
+    lines = recorded("success.jsonl").splitlines()
+    printed = "\n".join(line for line in lines if "turn.completed" not in line)
+    return subprocess.TimeoutExpired(argv, 900, printed, "a warning")
+
+
+USED = RunUsage(13738, 98, 41, 10240, 0, None)
+
+
+def test_a_timed_out_build_keeps_its_output_and_its_tokens(tmp_path, monkeypatch):
+    runner = LocalWSL(tmp_path, monkeypatch)
+    before = head(runner.worktree)
+
+    def model(clone, argv, kwargs):
+        (Path(clone) / "new.txt").write_text("half done\n", encoding="utf-8")
+        raise cut_short(argv)
+
+    runner.model = model
+    result = SarvamCodeEngine().run(build(runner.worktree))
+    assert result == RunResult("", "other", "timeout", USED)
+    assert "session.usage" in result.stdout and result.stderr == "a warning" and result.argv
+    assert (head(runner.worktree), porcelain(runner.worktree)) == (before, "")
+
+
+def test_a_timed_out_review_keeps_its_output_and_its_tokens(monkeypatch):
+    stub_process(monkeypatch, free(), cut_short(["wsl.exe"]))
+    result = SarvamCodeEngine().run(review())
+    assert result == RunResult("", "other", "timeout", USED)
+    assert "session.usage" in result.stdout and result.argv
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (completed("", "fatal: no space left", 128), "fatal: no space left"),
+        (subprocess.TimeoutExpired(["git"], 120), "timeout"),
+        (OSError("wsl.exe is gone"), "wsl.exe is gone"),
+    ],
+)
+def test_a_build_whose_commit_fails_keeps_its_output_and_its_tokens(
+    tmp_path, monkeypatch, outcome, reason
+):
+    runner = LocalWSL(tmp_path, monkeypatch)
+    before = head(runner.worktree)
+
+    def fail_to_commit(argv, **kwargs):
+        if "commit" not in argv:
+            return runner(argv, **kwargs)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(cli_engine, "run_process", fail_to_commit)
+    result = SarvamCodeEngine().run(build(runner.worktree))
+    assert result == RunResult("", "other", reason, USED)
+    assert result.stdout == recorded("success.jsonl") and "sarvam-code" in result.argv
+    assert (head(runner.worktree), porcelain(runner.worktree)) == (before, "")
+
+
+def test_closing_gitkeeper_during_the_commit_is_not_a_failed_build(tmp_path, monkeypatch):
+    runner = LocalWSL(tmp_path, monkeypatch)
+
+    def closing(argv, **kwargs):
+        if "commit" in argv:
+            raise InterruptedError("GitKeeper is closing")
+        return runner(argv, **kwargs)
+
+    monkeypatch.setattr(cli_engine, "run_process", closing)
+    with pytest.raises(InterruptedError):
+        SarvamCodeEngine().run(build(runner.worktree))
+
+
 def test_a_dirty_worktree_stops_before_the_model_runs(tmp_path, monkeypatch):
     runner = LocalWSL(tmp_path, monkeypatch)
     (runner.worktree / "calc.py").write_text("dirty\n", encoding="utf-8")
@@ -322,6 +395,7 @@ def test_a_connector_call_is_not_committed(tmp_path, monkeypatch):
     runner.model = writes("new.txt", "not kept\n", "connector_call.jsonl")
     result = SarvamCodeEngine().run(build(runner.worktree))
     assert result.error_kind == "limit" and "connected server" in result.raw_error
+    assert result.text == "" and result.usage.input > 0
     assert (head(runner.worktree), porcelain(runner.worktree)) == (before, "")
     assert not (runner.worktree / "new.txt").exists()
 
