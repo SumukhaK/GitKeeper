@@ -253,6 +253,25 @@ def test_a_failed_build_can_be_followed_by_the_next_one(card):
     assert (waiting["primary"], waiting["queue"]) == ("", "Queue")
 
 
+def test_a_stopped_card_without_a_start_button_says_why(card):
+    home = card(failure=FAILURE)
+    home._next_task_error = "The next task could not be loaded."
+    home.tick()
+    line = home.builderCard["line"]
+    assert (home.builderCard["primary"], line) == (
+        "",
+        f"The next task could not be loaded. · {LINE}",
+    )
+
+    home._next_task_offline = True
+    home.tick()
+    assert home.builderCard["line"] == f"GitHub can't be reached · {LINE}"
+
+    home._next_task_value = task()
+    home.tick()
+    assert (home.builderCard["primary"], home.builderCard["line"]) == ("Start builder", LINE)
+
+
 def test_a_failed_lookup_is_not_nothing_to_build(card):
     home = card()
     home._next_task_error = "GitHub is unavailable."
