@@ -375,7 +375,7 @@ def run_process(
         _refuse_if_ended(cut)
         process = subprocess.Popen(
             command,
-            stdin=None if input is None else subprocess.PIPE,
+            stdin=subprocess.DEVNULL if input is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
