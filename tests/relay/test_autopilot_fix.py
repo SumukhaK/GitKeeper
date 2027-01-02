@@ -673,12 +673,19 @@ def test_a_failed_fix_keeps_the_models_reply_out_of_its_status_line(env):
     assert status == "fix failed: no error message"
 
 
-@pytest.mark.parametrize("last", ["Nothing to change.", "BLOCKED: size_cap 412/400"])
-def test_a_pr_blocked_after_a_fix_without_a_push_is_a_problem(env, last):
+@pytest.mark.parametrize(
+    ("last", "code"),
+    [("Nothing to change.", "worker.no_push"), ("BLOCKED: size_cap 412/400", "fix.size")],
+)
+def test_a_pr_blocked_after_a_fix_without_a_push_is_a_problem_until_reset(env, last, code):
     env.store.record_event(REPO, 18, "fix_no_push", f"{HEAD} changes_requested", at=NOW)
     run(env, FakeRunner(ok(last)))
     assert env.store.get(REPO, 18).phase is Phase.blocked
-    assert problems(env) == [("worker.no_push", "stopped", 18, True)]
+    assert problems(env) == [(code, "stopped", 18, True)]
+
+    env.actions.reset(REPO, 18)
+
+    assert problems(env) == []
 
 
 def ci_failed(env):
