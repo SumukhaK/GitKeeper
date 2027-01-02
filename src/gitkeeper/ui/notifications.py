@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 
 from PySide6.QtCore import Property, QObject, Signal
 
-from gitkeeper.relay.ladder import short_name
+from gitkeeper.relay.ladder import name_in
 from gitkeeper.relay.state import Phase
 from gitkeeper.ui.viewmodels.home_snapshot import HomeSnapshot
 from gitkeeper.ui.viewmodels.reviews import blocked_context, blocked_line
@@ -75,7 +75,8 @@ class Notifier(QObject):
                 model = data.approved_by.get((record.repository, record.number), "")
                 line = self._text("notify.approved")
                 if model in data.review:  # Else the last model fixed it and a person approved.
-                    line = self._text("notify.approvedBy").replace("{model}", short_name(model))
+                    name = name_in(model, data.review)
+                    line = self._text("notify.approvedBy").replace("{model}", name)
                 yield (*key, record.phase), self._lines("reviewer.ready", record.number, line)
             elif record.phase is Phase.blocked:
                 line = blocked_line(blocked_context(record.blocked_reason or ""), self._text)

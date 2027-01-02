@@ -6,7 +6,7 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,7 +17,7 @@ from PySide6.QtGui import QGuiApplication
 from gitkeeper.queue.errors import QueueError
 from gitkeeper.relay.diagnostics import log_excerpt, logs_dir, redact
 from gitkeeper.relay.explain import explain
-from gitkeeper.relay.ladder import short_name
+from gitkeeper.relay.ladder import name_in
 from gitkeeper.relay.opencode import INTERRUPTED
 from gitkeeper.relay.run_archive import RunArchive, archive_for
 from gitkeeper.relay.store import ModelRun, Problem, RelayStore
@@ -69,6 +69,7 @@ class ProblemsViewModel(QObject):
         reads_async: bool = False,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         logs: Path | None = None,
+        ladders: Callable[[RelayStore], tuple] = lambda store: ((), ()),
     ) -> None:
         super().__init__()
         self._store, self._translator, self._now = store, translator, now
@@ -77,6 +78,7 @@ class ProblemsViewModel(QObject):
         self._open_count = 0
         self._problem: Problem | None = None
         self._models: list[str] = []
+        self._ladders, self._lists = ladders, ((), ())
         self._reply: str | None = None
         self._log_text = ""
         self._tab = "error"
@@ -129,7 +131,9 @@ class ProblemsViewModel(QObject):
             "time": self._time(problem.last_at),
             "repository": problem.repository,
             "number": problem.number,
-            "models": ", ".join(short_name(model) for model in self._models),
+            "models": ", ".join(
+                self._name(model, problem.source, self._models) for model in self._models
+            ),
             "count": problem.count,
             "detail": words or problem.detail,
             "cause": words or problem.detail.strip().rpartition("\n")[2],
@@ -182,10 +186,15 @@ class ProblemsViewModel(QObject):
             "meta": " · ".join(filter(None, (place, self._time(problem.last_at), seen))),
         }
 
+    def _name(self, model: str, kind: str, shown: Sequence[str]) -> str:
+        """Told apart from the models beside it and from those in the list that it came from."""
+        return name_in(model, (*shown, *self._lists[kind != "review"]))
+
     @Property("QVariantList", notify=changed)
     def runs(self) -> list[dict]:
         """The newest model runs; result is ok, limit, timeout, failed or stopped."""
         unknown = self._translator.text("runs.unknown")
+        shown = [run.model for run, _ in self._runs]
         return [
             {
                 "id": run.id,
@@ -193,7 +202,7 @@ class ProblemsViewModel(QObject):
                 "time": self._time(run.at),
                 "kind": run.kind,
                 "task": f"#{run.number}",
-                "model": short_name(run.model),
+                "model": self._name(run.model, run.kind, shown),
                 "result": result,
                 "tokens": compact(run.tokens) if run.tokens else unknown,
                 "cost": unknown if run.cost is None else dollars(run.cost),
@@ -301,7 +310,7 @@ class ProblemsViewModel(QObject):
         QGuiApplication.clipboard().setText(redact(report) + "\n")
 
     def _count(self, store: RelayStore) -> dict:
-        found: dict = {"count": store.open_problem_count()}
+        found: dict = {"count": store.open_problem_count(), "lists": self._ladders(store)}
         if self._listing:
             archive = archive_for(store)
             found["rows"] = store.problems(open_only=False, limit=-1)
@@ -343,6 +352,7 @@ class ProblemsViewModel(QObject):
         self._models = data.get("models", self._models)
         self._reply = data.get("reply", self._reply)
         self._log_text = data.get("log", self._log_text)
+        self._lists = data.get("lists", self._lists)
         self._rows = data.get("rows", self._rows)
         self._runs = data.get("runs", self._runs)
         self._opened_run = data.get("opened_run", self._opened_run)
