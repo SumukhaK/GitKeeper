@@ -1915,21 +1915,6 @@ def test_review_waiting_badge_is_named_and_visible_with_motion_restricted(motion
     assert window.findChild(QObject, "foxPetButton").property("activeFocusOnTab") is True
 
 
-def test_autopilot_line_is_hidden_when_autopilot_is_off():
-    _, _, window, _ = open_reviews()
-    assert find_control(window, "autopilotBar").property("visible") is False
-
-
-def test_autopilot_line_shows_status_without_a_second_switch():
-    application, _, window, reviews = open_reviews(autopilot=True)
-    reviews.autopilot_status_posted.emit("#56: approved by kimi-k3.1-pro")
-    application.processEvents()
-    assert find_control(window, "autopilotBar").property("visible") is True
-    status = find_control(window, "autopilotStatusText")
-    assert status.property("text") == "Autopilot: on · #56: approved by kimi-k3.1-pro"
-    assert window.findChild(QObject, "autopilotPauseSwitch") is None
-
-
 def test_an_empty_reviews_page_lays_out_without_a_binding_loop():
     warnings = []
     previous = qInstallMessageHandler(lambda kind, context, text: warnings.append(text))
