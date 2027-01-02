@@ -109,9 +109,7 @@ def test_without_problems_the_page_says_so(window):  # noqa: F811
     click(window, "diagnosticsSolved")
     assert rows(window) == []
     assert find_control(window, "diagnosticsEmpty").property("visible")
-    assert shown(window, "diagnosticsEmpty") == (
-        "No problems. GitKeeper will list them here if something fails."
-    )
+    assert shown(window, "diagnosticsEmpty") == "Nothing solved yet."
 
 
 @pytest.fixture

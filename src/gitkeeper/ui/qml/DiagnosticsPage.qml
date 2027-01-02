@@ -83,7 +83,7 @@ ColumnLayout {
             objectName: "diagnosticsEmpty"
             anchors.centerIn: parent
             visible: list.count === 0
-            text: t["diagnostics.empty"]
+            text: t[root.solved ? "diagnostics.emptySolved" : "diagnostics.empty"]
         }
         delegate: Rectangle {
             id: entry

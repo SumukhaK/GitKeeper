@@ -58,16 +58,16 @@ CardSurface {
                 Accessible.role: Accessible.ListItem
                 Accessible.name: texts.join(" · ")
                 DipLabel {
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignBaseline
                     text: texts[0]; color: theme.ink3; font.family: theme.mono; font.pixelSize: 12
                 }
                 DipLabel {
-                    Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 80
+                    Layout.alignment: Qt.AlignBaseline; Layout.preferredWidth: 80
                     text: texts[1]; elide: Text.ElideRight
                     color: theme.ink2; font.family: theme.sans; font.pixelSize: 12
                 }
                 DipLabel {
-                    Layout.alignment: Qt.AlignTop; Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignBaseline; Layout.fillWidth: true
                     text: texts[2]; textFormat: Text.PlainText; wrapMode: Text.Wrap
                     color: root.tones[modelData.level]
                         ?? (index === activity.count - 1 ? theme.ink : theme.ink2)

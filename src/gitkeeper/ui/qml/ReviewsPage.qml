@@ -15,9 +15,6 @@ Item {
     property var workerPromptExpanded: ({})
     property var opened: ({})
     readonly property var t: i18n.strings
-    readonly property string reviewsStatus: reviewsViewModel ? reviewsViewModel.autopilotStatus : ""
-    readonly property bool buildRunning: (root.onItsWay.number || 0) > 0
-        && !!reviewsViewModel && !reviewsViewModel.liveReviewer.kind
     readonly property var mergeCurrent: !root.mergeItem || !reviewsViewModel ? root.mergeItem
         : (reviewsViewModel.items.find(row => row.repository === root.mergeItem.repository
             && row.pr_number === root.mergeItem.pr_number) || null)
@@ -98,8 +95,8 @@ Item {
     }
     function actionTone(action, item) {
         if (action === "reviewVerdictRecord") return "primary"
-        if (action === "reviewPacket") return item.phase === "review_needed" ? "primary" : "ghost"
-        return "ghost"
+        if (action === "reviewPacket") return item.phase === "review_needed" ? "primary" : "secondary"
+        return "secondary"
     }
     // An open row closes when a model takes it, and when GitKeeper has its next step.
     function pruneOpened() {
@@ -114,7 +111,10 @@ Item {
     function toggle(item) {
         var next = Object.assign({}, root.opened)
         if (next[root.itemKey(item)]) delete next[root.itemKey(item)]
-        else next[root.itemKey(item)] = item.phase
+        else {
+            next[root.itemKey(item)] = item.phase
+            reviewsViewModel.rowOpened(item.repository, item.pr_number)
+        }
         root.opened = next
     }
     function chipText(item) {
@@ -139,43 +139,21 @@ Item {
             .replace("{line}", line.split(" · ").join(", "))
     }
 
-    ColumnLayout {
-        id: autopilotBar
-        objectName: "autopilotBar"
+    Text {
+        id: resting
+        objectName: "reviewsResting"
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-        visible: !!reviewsViewModel && reviewsViewModel.autopilotEnabled
+        visible: text !== ""
         height: visible ? implicitHeight + 8 : 0
-        spacing: 2
-        readonly property bool paused: !!reviewsViewModel && reviewsViewModel.autopilotPaused
-
-        RowLayout {
-            Layout.fillWidth: true
-            Text {
-                objectName: "autopilotStatusText"
-                Layout.fillWidth: true
-                text: reviewsViewModel ? t["reviews.autopilotState"].replace("{state}",
-                    autopilotBar.paused ? t["reviews.statePaused"] : t["reviews.stateOn"])
-                    + " · " + (root.buildRunning
-                        ? t["reviews.building"].replace("{n}", root.onItsWay.number)
-                        : root.reviewsStatus) : ""
-                textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; Accessible.name: text
-                color: theme.text; font.pixelSize: 12
-            }
-        }
-        Text {
-            objectName: "autopilotRestingText"
-            Layout.fillWidth: true
-            visible: !!reviewsViewModel && reviewsViewModel.restingModels !== ""
-            text: reviewsViewModel
-                ? t["reviews.resting"].replace("{models}", reviewsViewModel.restingModels) : ""
-            textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
-            color: theme.dim; font.family: theme.mono; font.pixelSize: 10
-        }
+        text: reviewsViewModel?.autopilotEnabled && reviewsViewModel.restingModels !== ""
+            ? t["reviews.resting"].replace("{models}", reviewsViewModel.restingModels) : ""
+        textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text
+        color: theme.muted; font.pixelSize: 12
     }
 
     Text {
         id: reviewsMessage
-        anchors.left: parent.left; anchors.right: parent.right; anchors.top: autopilotBar.bottom
+        anchors.left: parent.left; anchors.right: parent.right; anchors.top: resting.bottom
         visible: !reviewsViewModel || reviewsViewModel.error_message !== ""
             || reviewsViewModel.focusNotice !== "" || reviewsViewModel.items.length === 0
         objectName: !reviewsViewModel ? "reviewsUnavailableText"
@@ -194,7 +172,7 @@ Item {
         id: reviewList
         objectName: "reviewsList"
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        anchors.top: reviewsMessage.visible ? reviewsMessage.bottom : autopilotBar.bottom
+        anchors.top: reviewsMessage.visible ? reviewsMessage.bottom : resting.bottom
         spacing: 10
         activeFocusOnTab: false
         ScrollBar.vertical: ScrollBar {
@@ -330,7 +308,7 @@ Item {
                     visible: card.open && card.hasTools
                     property string accessibleLabel: t["reviews.headAccessible"].replace("{sha}", item.head_sha)
                     text: "HEAD " + item.head_sha.substring(0, 7)
-                    color: theme.dim; font.family: theme.mono; font.pixelSize: 10
+                    color: theme.muted; font.family: theme.mono; font.pixelSize: 12
                     Accessible.name: accessibleLabel
                 }
                 ScrollView {
@@ -388,9 +366,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: t["reviews.workerPrompt"]
-                                color: theme.dim
-                                font.family: theme.mono; font.pixelSize: 9; font.letterSpacing: 1.1
-                                font.capitalization: Font.AllUppercase
+                                color: theme.muted; font.pixelSize: 12; font.weight: Font.DemiBold
                             }
                             GkButton {
                                 objectName: "reviewWorkerPromptToggle" + item.pr_number + "Button"
@@ -405,11 +381,10 @@ Item {
                         Text {
                             objectName: "reviewWorkerPrompt" + item.pr_number + "Text"
                             visible: promptOpen
-                            height: promptOpen ? implicitHeight : 0
                             width: parent.width
                             text: prompt; textFormat: Text.PlainText; wrapMode: Text.Wrap
                             color: theme.mutedSoft
-                            font.family: theme.mono; font.pixelSize: 11
+                            font.family: theme.mono; font.pixelSize: 12
                             Accessible.name: root.forPr(t["reviews.workerPrompt"], item)
                         }
                     }
@@ -450,7 +425,7 @@ Item {
                     Text {
                         objectName: "reviewCopyFeedback" + item.pr_number
                         visible: notice !== ""; text: notice; textFormat: Text.PlainText; Accessible.name: text
-                        color: theme.pass; font.family: theme.mono; font.pixelSize: 10
+                        color: theme.pass; font.pixelSize: 12
                     }
                 }
             }

@@ -323,6 +323,8 @@ Rectangle {
 
             GkButton {
                 objectName: "panelProblemCount"
+                // No part of the row's height: the page must not move when a problem comes.
+                Layout.topMargin: -theme.space12; Layout.bottomMargin: -theme.space12
                 visible: root.problemCount > 0
                 text: root.problemCount === 1 ? t["details.one"]
                     : t["details.many"].replace("{n}", root.problemCount)
