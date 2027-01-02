@@ -51,7 +51,7 @@
 - `src/gitkeeper/relay/verdict.py`: Parse the strict verdict block at the end of a reviewer reply. `class Proof`, `class Verdict`, `class VerdictError`, `def parse_follow_up_proof`, `def parse_follow_up_asks`, `def parse_verdict`, `def read_reply`, `def parse_earlier_review`, `def reviewer_name`, `def count_changes_requested`
 - `src/gitkeeper/relay/worker.py`: One worker ladder pass shared by fixes and the owner-triggered builder. `def error_line`, `def run_worker`
 - `src/gitkeeper/relay/worker_token.py`: The worker-only GitHub token: workers push and open PRs, but cannot merge. `def worker_environment`
-- `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class BranchMovedOn`, `class Workspace`
+- `src/gitkeeper/relay/workspace.py`: Git workspace: one clone per repository, one git worktree per pull request. `class WorkspaceError`, `class BranchMovedOn`, `class PushRefused`, `class Workspace`
 - `src/gitkeeper/ui/__init__.py`: PySide6 companion UI.
 - `src/gitkeeper/ui/app.py`: Start Qt, load the QML window and give it the view models. `def main`
 - `src/gitkeeper/ui/i18n.py`: Runtime translations for the GitKeeper interface. `class Translator`
