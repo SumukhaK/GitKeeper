@@ -193,7 +193,7 @@ def test_saved_ladders_live_under_one_key_until_reset(tmp_path) -> None:
     "review, worker, match",
     [
         ((KIMI,), (FLASH, "opencode-go/gpt-6-luna"), "not in your model list"),
-        ((KIMI,), (FLASH, FLASH), "worker_models"),
+        ((KIMI,), (FLASH, FLASH), f"{FLASH} is in the list twice"),
     ],
 )
 def test_invalid_ladders_are_rejected_without_saving(tmp_path, review, worker, match) -> None:

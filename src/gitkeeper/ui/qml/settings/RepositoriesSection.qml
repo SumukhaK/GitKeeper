@@ -71,6 +71,7 @@ Rectangle {
         }
         Small {
             objectName: "settingsRepositoryWatchedNote"
+            visible: !(root.settingsViewModel?.repositoriesPending ?? false)
             text: t["settings.repositoriesNote"]
         }
         Repeater {
