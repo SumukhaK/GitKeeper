@@ -91,10 +91,14 @@ Item {
                     objectName: "roleCardChip"
                     visible: modelText.text !== ""
                     Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
-                    implicitWidth: Math.min(150, Math.ceil(modelText.implicitWidth) + 17)
+                    // Room for a model of another engine, such as "glm-5.3 (Sarvam Code)".
+                    implicitWidth: Math.min(176, Math.ceil(modelText.implicitWidth) + 17)
                     implicitHeight: modelText.implicitHeight + 2
                     radius: 6
                     color: theme.cardLight
+                    ToolTip.visible: chipHover.hovered && modelText.truncated
+                    ToolTip.text: modelText.text
+                    HoverHandler { id: chipHover }
                     DipLabel {
                         id: modelText
                         objectName: "roleCardModel"
