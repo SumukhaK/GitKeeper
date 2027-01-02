@@ -62,7 +62,7 @@ Building starts only when every line is true. The first one that fails stops the
 
 | # | Condition | Where |
 | --- | --- | --- |
-| G1 | The fix-release, v0.2.4 (sealed agents), v0.3.0 and v0.3.5 (adding agents) are released | Milestones |
+| G1 | v0.2.4 (fixes), v0.2.5 (sealed agents), v0.3.0 and v0.3.5 (adding agents) are released | Milestones |
 | G2 | Linux's memory is handed out by one counter, and too little memory means waiting | [#1229] |
 | G3 | An interrupted build in Linux keeps its unfinished work | [#1230] |
 | G4 | After a crash, GitKeeper ends its own leftovers on Windows and in Linux, and nothing else | [#783] (done), [#1232] |
@@ -257,7 +257,7 @@ data has to be converted for that.
 | Rare timing errors that tests don't show | Race tests, breaking on purpose, and 1 as the default |
 | The computer gets slow or runs out of memory | The measurement, reserved memory, two lanes at first |
 | The plan is used up in days | R6, and the measurement says how long it lasts with two lanes |
-| v0.2.4 or v0.3.0 change the code under these issues | G7: the issues are read again before building |
+| v0.2.5 or v0.3.0 change the code under these issues | G7: the issues are read again before building |
 | More open questions for the owner at once | Each lane asks for one thing at a time |
 
 ## What changes in the issues

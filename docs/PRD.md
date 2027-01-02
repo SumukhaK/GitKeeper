@@ -204,8 +204,8 @@ Documentation changes only when a decision changes, and always inside the PR tha
 
 ## Upcoming: the order of the releases (agreed 2026-12-23)
 
-#762 lists every open issue in the order it is built. In short: v0.2.3, a fix-release,
-then sealed agents in v0.2.4 (#1223), then Telegram in v0.3.0.
+#762 lists every open issue in the order it is built. In short: fixes in v0.2.3 and v0.2.4,
+then sealed agents in v0.2.5 (#1223), then Telegram in v0.3.0.
 In planning: adding agents through Settings in v0.3.5, and
 [several repositories at a time](three-repositories-frd.md) in v0.4.0. Design of the screens:
 [`design/final/`](design/final/README.md).
@@ -257,9 +257,9 @@ GitKeeper will get its own GitHub App.
   anyone else.
 - **Workers can't touch protected files:** today only the worker prompt and the token's missing
   `workflow` scope keep a worker away from guard files (`tools/`, `guardrails.toml`), workflows
-  and `CODEOWNERS`. From v0.2.4 (#1226), GitKeeper will check a worker's commits before they are
+  and `CODEOWNERS`. From v0.2.5 (#1226), GitKeeper will check a worker's commits before they are
   pushed and refuse any that change those files. Running workers in a sandbox is
-  planned for v0.2.4 (#1223).
+  planned for v0.2.5 (#1223).
 - **Open question:** how installation tokens are minted. Either a small hosted service holds the
   App's private key and hands out tokens, or each PC holds the private key itself (simpler, but
   every install then carries a key that can act on every installation).
