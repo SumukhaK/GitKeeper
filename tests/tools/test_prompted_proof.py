@@ -14,15 +14,16 @@ PROMPTS = [builder_addendum("feature/x", "develop"), autopilot_push_addendum("fe
 @pytest.mark.parametrize(
     ("label", "path", "problem"),
     [
-        ("Compared with", SCREEN, LOOK),
-        ("No screen change", SCREEN, LOOK),
-        ("Real run", ENGINES[0], RUN),
-        ("No real run", ENGINES[0], RUN),
+        ("Compared with:", SCREEN, LOOK),
+        ("Compared with: nothing", SCREEN, LOOK),
+        ("No screen change:", SCREEN, LOOK),
+        ("Real run:", ENGINES[0], RUN),
+        ("No real run:", ENGINES[0], RUN),
     ],
 )
 def test_the_line_a_prompt_asks_for_passes_the_pr_rules(prompt, label, path, problem):
-    line = re.search(rf"`({label}:[^`]*)`", prompt)
-    assert line, f"The prompt doesn't ask for `{label}:`."
+    line = re.search(rf"`({label}[^`]*)`", prompt)
+    assert line, f"The prompt doesn't ask for `{label}`."
     filled = re.sub(r"<[^>]*>", "something", line[1])
 
     assert any(problem in text for text in found(path, OUTPUT))

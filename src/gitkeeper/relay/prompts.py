@@ -17,6 +17,16 @@ PROVE_IT = (
     "is not enough on its own. Under `## Verification`, put the exact command and the output it "
     "printed. For everything you could not check on the real thing, add a line "
     "`Not proven: <what, and why>`. Never write that something works when you did not see it work."
+    "\n\n"
+    "Two kinds of change need one more line there, at the start of a line and spelled as here, "
+    "because the repository's checks may look for it:\n\n"
+    "- A file that draws a screen: `Compared with: <design picture or popup>, <what differs>`. If "
+    "you could not look at it: `Compared with: nothing, <why>`. If no screen looks different: "
+    "`No screen change: <reason>`.\n"
+    "- A file that starts another program or reads its output: `Real run: <where>`, with the real "
+    "program's command and output in a fenced block right below it. If you could not run it: "
+    "`No real run: <reason>`.\n\n"
+    "Never name a comparison or a run that you did not make."
 )
 PROOF_REVIEW = (
     "**Prove it works.** Approve only if the packet shows the change working on the real thing: a "
