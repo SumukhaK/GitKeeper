@@ -278,9 +278,7 @@ def test_save_rejects_duplicates_and_empty_ladders_with_text():
 
     view_model.addModel("review", GO_KIMI)
     view_model.save()
-    assert view_model.validationError == (
-        "review_models must be non-empty unique provider/model strings."
-    )
+    assert view_model.validationError == f"{GO_KIMI} is in the list twice. Remove one of them."
     assert "autopilot_ladders" not in store.settings
 
     view_model.removeModel("review", 2)
