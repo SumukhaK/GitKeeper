@@ -73,6 +73,8 @@ Scenes and how it was made: [docs/demo-video](docs/demo-video/README.md).
 
 | Version | Planned features |
 | --- | --- |
+| **fix-release** (version number comes later) | The small problems left from v0.2.x. GitKeeper pushes with the worker account instead of your own login. |
+| **v0.2.4** | Sealed agents: each agent works in a closed box in Linux and sees only its repository, not your files or your GitHub login. Running them directly on Windows stays as a marked fallback that only you switch on. |
 | **v0.3.0** | Telegram remote control from your phone. GitKeeper asks for your OK before each review or fix, which replaces autopilot. |
 
 The plan can change. The issues behind each version are in the
