@@ -828,11 +828,13 @@ def quota_snapshot(**overrides):
 def test_quota_refresh_maps_the_meters():
     home = quota_home(FakeQuota(quota_snapshot()))
     home.refreshQuota()
+    week = datetime(2026, 12, 14, tzinfo=timezone.utc).astimezone()
+    month = datetime(2027, 1, 1, tzinfo=timezone.utc).astimezone()
     assert (home.quotaSource, home.quotaUpdated) == ("official", "10:00:00")
     assert [(m["percent"], m["reset"], m["bar"]) for m in home.quotaMeters] == [
         ("32% used", "resets 2h14m", 32),
-        ("48% used", "resets Mon 00:00 UTC", 48),
-        ("61% used", "resets 1 Jan", 61),
+        ("48% used", f"resets {week:%a %H:%M}", 48),
+        ("61% used", f"resets {month.day} {month:%b}", 61),
     ]
 
 
