@@ -17,7 +17,7 @@ from gitkeeper.relay.opencode import INTERRUPTED, OpenCodeEngine
 from gitkeeper.relay.prompts import autopilot_push_addendum
 from gitkeeper.relay.state import Phase, unreviewed
 from gitkeeper.relay.worker import run_worker
-from gitkeeper.relay.workspace import BranchMovedOn, WorkspaceError
+from gitkeeper.relay.workspace import BranchMovedOn, PushRefused, WorkspaceError
 
 NO_PUSH_REST_MINUTES = 10
 _SIZE_CAP = re.compile(r"BLOCKED: size_cap ([0-9]+/[0-9]+)")
@@ -186,7 +186,9 @@ def _finish_fix(
                 pr,
                 pr,
                 model,
-                "GitKeeper could not push the commit.",
+                str(error)
+                if isinstance(error, PushRefused)
+                else "GitKeeper could not push the commit.",
                 at,
                 report,
                 wake_poller,

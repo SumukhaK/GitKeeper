@@ -1141,6 +1141,28 @@ def test_a_remote_that_refuses_push_is_a_problem_and_then_no_progress(tmp_path):
     assert git(["git", "-C", str(remote), "rev-parse", BRANCH]).stdout.strip() == head
 
 
+def test_a_refused_workflow_change_is_named_on_the_pull_request(tmp_path):
+    remote, seed, head = local_remote(tmp_path)
+    hook = remote / "hooks" / "pre-receive"
+    hook.write_text(
+        "#!/bin/sh\necho 'refusing to allow it to update workflow x' >&2\nexit 1\n",
+        encoding="utf-8",
+    )
+    hook.chmod(0o755)
+    env = local_env(tmp_path, head)
+    env.workspace = local_workspace(tmp_path, remote)
+
+    def commit():
+        local_commit(env.workspace.root / "SumukhaK__Setu-mobile__pr18")
+        return ok("Fixed and committed.")
+
+    run(env, FakeRunner(commit))
+
+    (comment,) = env.github.comments
+    assert "GitHub refused the push: it changes a workflow" in comment
+    assert str(tmp_path) not in comment
+
+
 def test_a_model_push_and_a_remaining_local_commit_are_both_on_the_remote(tmp_path):
     remote, seed, head = local_remote(tmp_path)
     env = local_env(tmp_path, head)

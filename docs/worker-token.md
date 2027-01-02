@@ -17,10 +17,20 @@ Before each worker run GitKeeper reads the Windows Credential Manager entry
 - git told to ask `gh` for GitHub credentials (`GIT_CONFIG_*` for that process only), so
   `git push` uses the worker token too, not your Git Credential Manager login.
 
+GitKeeper's own pushes of a worker's commits (a finished build, or commits that a fix left in
+its folder) use the same environment. So the worker account needs access to every repository
+that GitKeeper builds in, and GitHub refuses a push that changes a workflow. The build or fix
+then ends with that reason, and the commits stay in the folder. Cloning and fetching keep your
+login. Git hooks never run during
+GitKeeper's own git commands, also those in git's settings. If your git settings send pushes to
+GitHub over SSH (`insteadOf`), a push with the worker account stops and says so, because SSH
+would use your own key.
+
 If the entry is missing, workers run as before, with your login, and the activity log says
-`no worker token saved; workers use your own GitHub login`. If Credential Manager reports an
-error, the run fails instead of falling back to your login. The token is never written to the
-log, the store or `config.toml`.
+`no worker token saved; workers use your own GitHub login`, and for GitKeeper's own push
+`no worker token saved; GitKeeper pushes with your own GitHub login`. If Credential Manager
+reports an error, the run or the push fails instead of falling back to your login. The token is
+never written to the log, the store or `config.toml`.
 
 ## Setup (once, about 10 minutes)
 

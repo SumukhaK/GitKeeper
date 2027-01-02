@@ -6,23 +6,52 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
 from gitkeeper.relay import process
 from gitkeeper.relay.config import data_dir
+from gitkeeper.relay.credentials import CredentialStoreUnavailable
+from gitkeeper.relay.worker_token import worker_environment
 
 # GitHub owner names have no underscore, so the first "__" ends the owner.
 _PR_WORKTREE = re.compile(r"(?P<owner>[^_]+)__(?P<name>.+)__pr(?P<number>\d+)")
 
-GitCommand = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
+# Called with the arguments, and with `env` for a push that has an environment of its own.
+GitCommand = Callable[..., subprocess.CompletedProcess[str]]
+# The worker's token works only here. Git may rewrite the address to SSH, where the owner's key is.
+_WORKER_PROTOCOLS = "https"
 
 
-def _git(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+def _without_config_hooks(folder: Sequence[str], env: Mapping[str, str] | None) -> dict[str, str]:
+    """The environment that switches off each hook in git's settings (Git 2.54 and newer)."""
+    found = process.run(
+        ["git", *folder, "config", "-z", "--name-only", "--get-regexp", r"^hook\."],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    changed = dict(os.environ if env is None else env)
+    count = int(changed.get("GIT_CONFIG_COUNT") or 0)
+    # Not with `-c`: a name with "=" in it would end up as another setting.
+    for name in {key.rpartition(".")[0] for key in found.stdout.split("\0") if key}:
+        changed[f"GIT_CONFIG_KEY_{count}"] = f"{name}.enabled"
+        changed[f"GIT_CONFIG_VALUE_{count}"] = "false"
+        count += 1
+    changed["GIT_CONFIG_COUNT"] = str(count)
+    return changed
+
+
+def _git(
+    argv: Sequence[str], env: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     # Gradle and npm write paths past Windows' 260 characters; git can't delete them without this.
-    argv = [argv[0], "-c", "core.longpaths=true", *argv[1:]]
-    return process.run(argv, capture_output=True, text=True, shell=False)
+    # A worker can write to the clone, so a hook in it is the worker's code: none may run.
+    options = ("-c", "core.longpaths=true", "-c", "core.hooksPath=/dev/null")
+    env = _without_config_hooks(argv[1:3] if argv[1] == "-C" else (), env)
+    argv = [argv[0], *options, *argv[1:]]
+    return process.run(argv, capture_output=True, text=True, shell=False, env=env)
 
 
 def _clone_name(repository: str) -> str:
@@ -37,20 +66,34 @@ class BranchMovedOn(WorkspaceError):
     """The remote branch has commits the push would overwrite."""
 
 
+class PushRefused(WorkspaceError):
+    """The pushing account may not push this; the message is safe for a public comment."""
+
+
 class Workspace:
     """One clone per repository plus one git worktree per pull request.
 
     Every git invocation is passed to `run` as an argument list, keeping the
-    calls non-shell and letting tests inject a fake.
+    calls non-shell and letting tests inject a fake. Only a push uses `environment`, the
+    worker account's; everything else keeps the owner's login.
     """
 
-    def __init__(self, root: Path | None = None, *, run: GitCommand | None = None) -> None:
+    def __init__(
+        self,
+        root: Path | None = None,
+        *,
+        run: GitCommand | None = None,
+        environment: Callable[[], dict[str, str] | None] = worker_environment,
+        progress: Callable[[str], None] = lambda _: None,
+    ) -> None:
         resolved = (data_dir() / "work" if root is None else Path(root)).expanduser().resolve()
         if any((path / ".git").exists() for path in (resolved, *resolved.parents)):
             raise ValueError("Workspace root must be outside a git checkout.")
         resolved.mkdir(parents=True, exist_ok=True)
         self.root = resolved
         self._run = _git if run is None else run
+        self._environment = environment
+        self._progress = progress
 
     def prepare(self, repository: str, number: int, branch: str, head_sha: str) -> Path:
         """Check out `head_sha` of `branch` in the PR's worktree and return its path."""
@@ -175,8 +218,26 @@ class Workspace:
     def push(self, worktree: Path, branch: str) -> None:
         """Push without force, then let go of the branch: git allows it in one worktree."""
         try:
-            self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"])
+            env = self._environment()
+        except CredentialStoreUnavailable as error:
+            raise PushRefused(f"Not pushed, the worker token can't be read: {error}") from error
+        if env is None:
+            self._progress("no worker token saved; GitKeeper pushes with your own GitHub login")
+        else:
+            env = {**env, "GIT_ALLOW_PROTOCOL": _WORKER_PROTOCOLS}
+        try:
+            self._git(["git", "-C", str(worktree), "push", "origin", f"HEAD:{branch}"], env)
         except WorkspaceError as error:
+            if env is not None and "not allowed" in str(error) and "transport '" in str(error):
+                raise PushRefused(
+                    "Not pushed: a git setting sends the push over another protocol than https, "
+                    "such as SSH with your own key. The worker account pushes only over https."
+                ) from error
+            if "refusing to allow" in str(error) and "workflow" in str(error):
+                raise PushRefused(
+                    "GitHub refused the push: it changes a workflow, and the account that "
+                    "pushes may not do that. The commits are still in the folder."
+                ) from error
             reasons = ("non-fast-forward", "fetch first", "stale info")
             if any(reason in str(error) for reason in reasons):
                 raise BranchMovedOn("the branch moved on") from error
@@ -212,8 +273,10 @@ class Workspace:
             if line.startswith("worktree ")
         }
 
-    def _git(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        completed = self._run(list(argv))
+    def _git(
+        self, argv: Sequence[str], env: Mapping[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        completed = self._run(list(argv)) if env is None else self._run(list(argv), env=env)
         if completed.returncode != 0:
             message = f"git failed with exit {completed.returncode}: {' '.join(argv)}"
             detail = completed.stderr.strip()[-500:]

@@ -339,7 +339,7 @@ def _builder_starter(
             return build_once(
                 task,
                 worker_store,
-                Workspace(),
+                Workspace(progress=progress),
                 github,
                 config=config,
                 engine=OpenCodeEngine(),
@@ -376,7 +376,7 @@ def _autopilot_factory(
         return Autopilot(
             actions,
             worker_store,
-            Workspace(),
+            Workspace(progress=progress),
             github,
             config,
             engine=OpenCodeEngine(),
