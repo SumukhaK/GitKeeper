@@ -59,6 +59,7 @@ class FakeRun:
 def _fake_process(pid, wait, stdout=""):
     process = subprocess.Popen.__new__(subprocess.Popen)
     process.pid = pid
+    process._handle = 0  # Windows has one; 0 is never a real process.
     process.returncode = 0
     process.stdin, process.stderr = io.StringIO(), io.StringIO()
     process.stdout = io.StringIO(stdout)
