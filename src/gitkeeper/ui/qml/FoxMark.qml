@@ -9,7 +9,6 @@ Item {
     implicitWidth: 24
     implicitHeight: 24
     property bool detailed: false // light, shade and lines, which only a large face has room for
-    property bool smoothed: true
     readonly property real unit: width / 320
     readonly property color fur: "#EC8C49"
     readonly property color furDim: "#DB7438"
@@ -19,7 +18,7 @@ Item {
     readonly property color line: "#7A2E17"
     readonly property color ink: "#2E1A15"
     // Without this the edges show every step.
-    layer.enabled: smoothed
+    layer.enabled: true
     layer.samples: 8
 
     component Patch: FoxPatch { unit: root.unit }
