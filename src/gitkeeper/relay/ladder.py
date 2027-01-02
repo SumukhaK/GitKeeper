@@ -141,6 +141,13 @@ def save_ladders(
     catalog: Catalog,
 ) -> None:
     """Store both ladders in one write; nothing is written unless both lists are valid."""
+    for models in (review, worker):
+        if twice := next((model for model in models if models.count(model) > 1), ""):
+            raise ConfigError(
+                f"{twice} is in the list twice. Remove one of them.",
+                key="config.modelTwice",
+                values={"model": twice},
+            )
     review_validated = validate_models("review_models", list(review))
     worker_validated = validate_models("worker_models", list(worker))
     _check_plan("review_models", review_validated, catalog)
