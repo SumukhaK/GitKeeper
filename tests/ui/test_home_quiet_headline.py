@@ -60,7 +60,7 @@ def looked_up(error):
             [record(604, Phase.ready_to_merge)],
             dict(failed=True, offline=True),
             "Your turn · #604 is ready to merge",
-            "none",
+            "ready",
         ),
         ([], dict(failed=True, offline=True, autopilot_on=False), "Autopilot off", "none"),
     ],

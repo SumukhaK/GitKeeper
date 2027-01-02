@@ -29,11 +29,6 @@ Flickable {
     property var repositories: []
     property Item footerItem: null
     readonly property bool building: ["starting", "running"].includes(homeViewModel?.builderState)
-    readonly property string mood: {
-        var moods = [...builder.moods, ...reviewer.moods, homeViewModel?.headlineMood]
-        if (["auth_needed", "error"].includes(homeViewModel?.state)) moods.push("problem")
-        return ["working", "problem", "needsYou", "ready", "waiting"].find(mood => moods.includes(mood)) ?? "none"
-    }
     readonly property var t: i18n.strings
     // The buttons of a row act on that row's own pull request and problem.
     function act(job) {
@@ -112,7 +107,7 @@ Flickable {
                         name: "homeStatus"
                         width: 12; height: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        mood: root.mood
+                        mood: root.homeViewModel?.headlineMood ?? "none"
                         motionEnabled: root.motionEnabled
                     }
                     Label {

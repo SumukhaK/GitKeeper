@@ -253,12 +253,12 @@ def test_the_headline_and_the_bottom_line_follow_the_language_at_once(setup, exp
 @pytest.mark.parametrize(
     ("phase", "expected"),
     [
-        (Phase.ci_pending, "Waiting · CI on #604"),
-        (Phase.blocked, "Your turn · #604 is blocked"),
-        (Phase.ready_to_merge, "Your turn · #604 is ready to merge"),
+        (Phase.ci_pending, "Waiting · CI on #610"),
+        (Phase.blocked, "Your turn · #610 is blocked"),
+        (Phase.ready_to_merge, "Your turn · #610 is ready to merge"),
     ],
 )
-def test_headline_names_the_lowest_pr_in_a_situation(phase, expected):
+def test_headline_names_the_newest_pr_in_a_situation(phase, expected):
     assert headline_home([record(610, phase), record(604, phase)]).headline == expected
 
 
@@ -405,10 +405,10 @@ def test_the_headline_stays_while_a_run_ends_after_stop(status, headline):
     assert (home.headline, home.state) == (headline, "paused")
 
 
-def test_the_headline_stays_while_a_build_ends_after_stop():
+def test_home_is_stopping_while_a_build_ends_after_stop():
     home = headline_home(autopilot_on=False)
     home._builder_line("#591: building with hy4")
-    assert home.headline == "Working · building #591 with hy4 · 0:00"
+    assert home.headline == "Stopping… ending the build of #591"
     assert home.state == "paused"
 
 

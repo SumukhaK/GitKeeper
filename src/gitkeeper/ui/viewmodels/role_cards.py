@@ -17,6 +17,7 @@ _NAMES = "state model modelNote seal repository number headline line timer edge 
 _FIELDS = _NAMES.split()
 _FIX_PHASES = (Phase.changes_requested, Phase.ci_failed)
 _FIX_KINDS = ("fix", "fix_ci")
+_OWNER_COUNTS = {Phase.ready_to_merge: "needsYou", Phase.blocked: "blocked"}
 _STOPPED_STATES = ("paused", "stopped", "auth_needed", "error")
 
 
@@ -295,9 +296,15 @@ def _counted(row) -> str:
     return dict(working="working", ready="needsYou", needsYou="needsYou").get(row.get("edge"), "")
 
 
-def summary(translate, rows) -> str:
-    """How a card stands, in words: `1 working, 1 stuck`."""
+def summary(translate, rows, active=()) -> str:
+    """How a card stands, in words: `1 working, 1 stuck`.
+
+    The pull requests in `active` that wait for the owner count too when no row names them.
+    """
     counts = Counter(filter(None, map(_counted, rows)))
+    named = {(row["repository"], row["number"]) for row in rows if active}
+    hidden = (_OWNER_COUNTS.get(r.phase) for r in active if (r.repository, r.number) not in named)
+    counts.update(filter(None, hidden))
     many = {"working": "workingMany", "stuck": "stuckMany"}
     keys = ((many.get(what, what) if n > 1 else what, n) for what, n in counts.items())
     return ", ".join(_text(translate, f"count.{key}", n=n) for key, n in keys)
@@ -307,17 +314,23 @@ def fix_row(translate, now, live, data, home_state="working") -> dict:
     """The fix that runs or comes next, for the Builders card; `live` is the relay's own run."""
     if live is not None and live.kind in _FIX_KINDS:
         return as_row(_fixing(translate, now, live, data))
-    order = work_order(data.active, data.focus)
-    fix = next((record for _, record in order if record.phase in _FIX_PHASES), None)
+    fix = first_waiting(data, _FIX_PHASES)
     if fix is None:
         idle = dict(headline=translate("builders.noFix"), line=translate("builders.noFixLine"))
         return as_row(_card(state="idle", **idle), quiet=True)
     if home_state in _STOPPED_STATES:
         return as_row(_stopped(translate, fix, home_state))
+    order = work_order(data.active, data.focus)
     return as_row(_waiting_fix(translate, live, data, order, fix), quiet=True)
 
 
-def _pick(data, *phases):
+def first_waiting(data, phases):
+    """The open PR in one of the phases that GitKeeper takes up first."""
+    order = work_order(data.active, data.focus)
+    return next((record for _, record in order if record.phase in phases), None)
+
+
+def pick(data, *phases):
     """The open PR in one of the phases: the one GitKeeper works on, else the newest."""
     matches = (r for r in data.active if r.phase in phases)
     return max(
@@ -332,7 +345,7 @@ def _pr_card(translate, record, state, key, line, **values) -> dict:
 
 
 def _ready(translate, data) -> dict | None:
-    if ready := _pick(data, Phase.ready_to_merge):
+    if ready := pick(data, Phase.ready_to_merge):
         model = data.approved_by.get((ready.repository, ready.number), "")
         approved = _text(translate, "reviewer.approved", n=ready.review_rounds + 1)
         values = dict(edge="ready", primary=translate("reviewer.merge"))
@@ -343,7 +356,7 @@ def _ready(translate, data) -> dict | None:
 
 
 def _blocked(translate, data, now, first) -> dict | None:
-    if blocked := _pick(data, Phase.blocked):
+    if blocked := pick(data, Phase.blocked):
         context = blocked_context(blocked.blocked_reason or "")
         line = _owner_line(translate, now, blocked, context)
         if context["blockedKey"] == "blocked.review_rounds_exhausted":
@@ -423,7 +436,7 @@ def _held(translate, data, fixing, record) -> list:
         rounds = record.review_rounds if record else 0
         line = _text(translate, "reviewers.then", round=_round(translate, rounds + 1))
         rows.append(_pr_card(translate, fix, "waiting", "reviewers.waitsFix", line, model=first))
-    if pending := _pick(data, Phase.ci_pending):
+    if pending := pick(data, Phase.ci_pending):
         args = (pending, "waitingCi", "reviewer.waitingCi", translate("reviewer.ciLine"))
         rows.append(_pr_card(translate, *args, model=first))
     return [as_row(row, quiet=True) for row in rows]

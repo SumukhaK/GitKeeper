@@ -28,8 +28,10 @@ from gitkeeper.ui.viewmodels.role_cards import (
     as_row,
     builder_card,
     builds_off_line,
+    first_waiting,
     fix_row,
     on_its_way,
+    pick,
     queued_row,
     reviewer_rows,
     summary,
@@ -61,6 +63,7 @@ _STATE_HEADLINES = {
     "error": "headline.error",
     "stopped": "headline.stopped",
 }
+_STATE_MOODS = {"authenticating": "waiting"}  # Every other such state is a problem.
 _NO_BUILD_STATES = ("authenticating", "auth_needed", "paused")
 _BUILD_WAITS = {
     "authenticating": "nextTask.signingIn",
@@ -80,16 +83,12 @@ _CI_LINE = re.compile(r"(?:#\d+: |idle: )?(?:waiting for )?CI\b")
 _REVIEW_PHASES = (state.Phase.review_needed, state.Phase.awaiting_verdict)
 _FIX_PHASES = (state.Phase.changes_requested, state.Phase.ci_failed)
 _OWNER_TURNS = (
-    ((state.Phase.ready_to_merge,), "reviewer.ready"),
-    ((state.Phase.blocked,), "reviewer.blocked"),
+    (state.Phase.ready_to_merge, "reviewer.ready", "ready"),
+    (state.Phase.blocked, "reviewer.blocked", "problem"),
 )
 _OFF_WAITS = ((_REVIEW_PHASES, "reviewer.waitsReview"), (_FIX_PHASES, "reviewer.waitsFix"))
 _RUNNING = re.compile(r"#(\d+): (review|fix)(?:ing)?(?: in progress| with (\S+))")
 _BUILDING = re.compile(r"#(\d+): building(?: with (\S+))?")
-
-
-def _lowest(records, phases) -> int:
-    return min((record.number for record in records if record.phase in phases), default=0)
 
 
 def _in_sentence(text: str) -> str:
@@ -111,11 +110,23 @@ def _running_action(translate, label: str, active) -> str:
     return _action(translate, kind, number, model)
 
 
-def _waiting_pr(translate, active, *situations) -> str:
-    """The lowest PR of the first situation that has one, such as "#604 is blocked"."""
+def _named(translate, key: str, record) -> str:
+    return " · " + translate(key).format(n=record.number)
+
+
+def _owner_turn(translate, data) -> tuple[str, str]:
+    """The pull request that the owner comes to first, as the Reviewer card picks it."""
+    for phase, key, mood in _OWNER_TURNS:
+        if record := pick(data, phase):
+            return _named(translate, key, record), mood
+    return "", "none"
+
+
+def _waiting_pr(translate, data, *situations) -> str:
+    """The next pull request of the first situation that has one, as the cards name it."""
     for phases, key in situations:
-        if number := _lowest(active, phases):
-            return " · " + translate(key).format(n=number)
+        if record := first_waiting(data, phases):
+            return _named(translate, key, record)
     return ""
 
 
@@ -255,6 +266,7 @@ class HomeViewModel(QObject):
         self._auth_failures, self._status_map = 0, {}
         self._state, self._status, self._stage = "idle", "Idle", ""
         self._loop_stopped = self._say_when_stopped = False
+        self._ending = ("", 0)  # The review or fix that Stop waits for.
         self._queue = 0
         self._progress_started, self._progress_label = None, ""
         self._auth = "unknown"
@@ -323,7 +335,6 @@ class HomeViewModel(QObject):
     status = Property(str, lambda self: self._status, notify=changed)
     stage = Property(str, lambda self: self._stage, notify=changed)
     headline = Property(str, lambda self: self._headline_text(), notify=changed)
-    # What the headline adds to the cards' moods, for the mark beside it.
     headlineMood = Property(str, lambda self: self._headline(self.translate)[1], notify=changed)
     onItsWay = Property(
         "QVariantMap",
@@ -378,7 +389,9 @@ class HomeViewModel(QObject):
         str, lambda self: summary(self.translate, self._builders_rows), notify=changed
     )
     reviewerSummary = Property(
-        str, lambda self: summary(self.translate, self._reviewer_rows), notify=changed
+        str,
+        lambda self: summary(self.translate, self._reviewer_rows, self._data.active),
+        notify=changed,
     )
 
     # Merges seen since GitKeeper opened: each one is a small celebration for Kitsune.
@@ -778,9 +791,13 @@ class HomeViewModel(QObject):
         seconds = max(0, int((self._now() - started).total_seconds()))
         return f" · {seconds // 60}:{seconds % 60:02d}"
 
+    def _build_number(self) -> int:
+        match = re.match(r"#(\d+): ", self._builder_message)
+        return int(match[1]) if match else self._task("number", 0)
+
     def _builder_action(self, translate) -> str:
         match = _BUILDING.search(self._builder_message)
-        number, model = match.groups() if match else (self._next_task_value.number, None)
+        number, model = match.groups() if match else (self._build_number(), None)
         text = _action(translate, "build", number, model)
         return text + (self._timer(self._builder_started) if self._builder_started else "")
 
@@ -805,10 +822,10 @@ class HomeViewModel(QObject):
             text = f"{translate('headline.turn')} · {translate('headline.pickModels')}"
             return text, "needsYou"
         waiting = translate("headline.waiting")
-        if ci := _waiting_pr(translate, active, ((state.Phase.ci_pending,), "headline.ci")):
-            return waiting + ci, "waiting"
+        if pending := pick(self._data, state.Phase.ci_pending):
+            return waiting + _named(translate, "headline.ci", pending), "waiting"
         if self._data.builds_off:
-            if fix := _waiting_pr(translate, active, (_FIX_PHASES, "reviewer.waitsFix")):
+            if fix := _waiting_pr(translate, self._data, (_FIX_PHASES, "reviewer.waitsFix")):
                 return waiting + fix, "waiting"
         elif self._data.failure:
             return translate("headline.buildFailed").format(n=self._data.failure[1]), "problem"
@@ -824,11 +841,15 @@ class HomeViewModel(QObject):
 
     def _stopping_headline(self, translate) -> str:
         """What Stop is still ending; empty while Home is on or once the run has gone."""
-        run = live_steps.current("reviewer") or live_steps.current("builder")
-        if self._state != "paused" or run is None:
+        if self._state != "paused":
             return ""
-        text = translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
-        return text.format(model=ladder.short_name(run.model), n=run.number)
+        if run := live_steps.current("reviewer") or live_steps.current("builder"):
+            text = translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
+            return text.format(model=ladder.short_name(run.model), n=run.number)
+        kind, number = self._ending  # Before its model starts, for example during a clone.
+        if not kind and self._building():
+            kind, number = "build", self._build_number()
+        return translate(f"home.ending.{kind}").format(n=number) if kind else ""
 
     def _report_stopped(self) -> None:
         """Once per Stop, when the last run has gone: say that nothing runs any more."""
@@ -846,27 +867,27 @@ class HomeViewModel(QObject):
         return self._headline(self.translate)[0]
 
     def _headline(self, translate) -> tuple[str, str]:
-        """The headline and its mood; "none" where the cards' moods say it all."""
+        """The headline and the mood of what it names, for the mark beside it."""
         active = self._data.active
         if self._state in _STATE_HEADLINES:
             text = translate(_STATE_HEADLINES[self._state])
             why = self._stage if self._state in ("error", "stopped") else ""
-            return f"{text} · {why}" if why else text, "none"
+            return f"{text} · {why}" if why else text, _STATE_MOODS.get(self._state, "problem")
         if stopping := self._stopping_headline(translate):
-            return stopping, "none"
+            return stopping, "working"
         working = translate("headline.working")
         if self._progress_started and (
             action := _running_action(translate, self._progress_label, active)
         ):
-            return f"{working} · {action}{self._timer(self._progress_started)}", "none"
+            return f"{working} · {action}{self._timer(self._progress_started)}", "working"
         if self._building():
-            return f"{working} · {self._builder_action(translate)}", "none"
-        owner = _waiting_pr(translate, active, *_OWNER_TURNS)
+            return f"{working} · {self._builder_action(translate)}", "working"
+        owner, mood = _owner_turn(translate, self._data)
         if self._state == "paused":
-            waits = owner or _waiting_pr(translate, active, *_OFF_WAITS)
-            return translate("headline.off") + waits, "none"
+            waits = owner or _waiting_pr(translate, self._data, *_OFF_WAITS)
+            return translate("headline.off") + waits, mood
         if owner:
-            return translate("headline.turn") + owner, "none"
+            return translate("headline.turn") + owner, mood
         return self._quiet_headline(translate, active)
 
     @Slot(str, int)
@@ -954,7 +975,10 @@ class HomeViewModel(QObject):
                 self._state, self._status, self._stage = "error", "Error", str(error)
                 self.append("ERROR", f"Could not update autopilot: {error}")
                 return False
+        self._ending = ("", 0)
         if not enabled:
+            if self._progress_started and (run := _RUNNING.search(self._progress_label)):
+                self._ending = (run[2], run[1])
             self._progress_started, self._progress_label = None, ""
         self.autopilot_changed.emit(enabled)
         self._refresh()
@@ -1208,12 +1232,14 @@ class HomeViewModel(QObject):
         _log.log(_LOG_LEVELS.get(level, logging.INFO), "%s", status)
         if status == _NOTHING_RUNS:
             return
-        if self._state == "paused" and _STEP_LINE.match(status):
-            self._say_when_stopped = True  # The step that Stop ended has the status line again.
-        self._refresh()  # A status line follows a change in the store.
         running = (
             " in progress" in lowered or "reviewing with" in lowered or "fixing with" in lowered
         )
+        if not running and (stopped or "error" in lowered or _STEP_LINE.search(status)):
+            self._ending = ("", 0)
+        if self._state == "paused" and _STEP_LINE.match(status):
+            self._say_when_stopped = True  # The step that Stop ended has the status line again.
+        self._refresh()  # A status line follows a change in the store.
         if status == self._stage or status == self._progress_label:
             return
         if running:
