@@ -4,7 +4,7 @@ from datetime import datetime, time
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import QueueError
-from gitkeeper.relay.ladder import short_name
+from gitkeeper.relay.ladder import name_in
 from gitkeeper.relay.prompts import points
 from gitkeeper.relay.state import MAX_REVIEW_ROUNDS, Phase
 from gitkeeper.relay.verdict import parse_earlier_review, reviewer_name
@@ -31,7 +31,7 @@ def _asked(comments) -> tuple[list[str], str]:
     for comment in reversed(comments):
         review = parse_earlier_review(comment)
         if review is not None and review.head_sha and review.worker_prompt:
-            return points(review.worker_prompt), short_name(reviewer_name(comment))
+            return points(review.worker_prompt), reviewer_name(comment)
     return [], ""
 
 
@@ -187,7 +187,8 @@ def show(item, live, context, text, now) -> None:
     item["timer"] = timer_text(now, started) if started else ""
     item["asks"] = context.get("points") or context.get("asks", [])
     key = "reviews.status.askedBy" if context.get("asker") else "reviews.status.asked"
-    heading = text(key).format(n=item["review_rounds"], model=context.get("asker"))
+    asker = name_in(context.get("asker", ""), context.get("reviewModels", ()))
+    heading = text(key).format(n=item["review_rounds"], model=asker)
     item["asksHeading"] = heading if item["asks"] else ""
     item["statusLine"] = _status_line(item, live, context, text, now)
     if item["phase"] == Phase.ready_to_merge.value:

@@ -327,7 +327,9 @@ class HomeViewModel(QObject):
     headlineMood = Property(str, lambda self: self._headline(self.translate)[1], notify=changed)
     onItsWay = Property(
         "QVariantMap",
-        lambda self: on_its_way(self.translate, self._utcnow(), live_steps.current("builder")),
+        lambda self: on_its_way(
+            self.translate, self._utcnow(), live_steps.current("builder"), self._data.worker
+        ),
         notify=changed,
     )
     footer = Property(str, lambda self: self._footer_text(), notify=changed)
@@ -822,13 +824,19 @@ class HomeViewModel(QObject):
             return f"{translate('headline.error')} · {self._builder_card['headline']}", "problem"
         return translate("headline.idle"), "none"
 
+    def _name(self, run) -> str:
+        """The run's model, told apart from the others in the list that it came from."""
+        return ladder.name_in(
+            run.model, self._data.review if run.kind == "review" else self._data.worker
+        )
+
     def _stopping_headline(self, translate) -> str:
         """What Stop is still ending; empty while Home is on or once the run has gone."""
         run = live_steps.current("reviewer") or live_steps.current("builder")
         if self._state != "paused" or run is None:
             return ""
         text = translate(f"home.stopping.{run.kind.removesuffix('_ci')}")
-        return text.format(model=ladder.short_name(run.model), n=run.number)
+        return text.format(model=self._name(run), n=run.number)
 
     def _report_stopped(self) -> None:
         """Once per Stop, when the last run has gone: say that nothing runs any more."""
@@ -888,9 +896,7 @@ class HomeViewModel(QObject):
         if not runs or self._state == "paused":
             return self._headline_text()
         first, *rest = (
-            self.translate(f"footer.{run.kind}").format(
-                n=run.number, model=ladder.short_name(run.model)
-            )
+            self.translate(f"footer.{run.kind}").format(n=run.number, model=self._name(run))
             for run in runs
         )
         return " · ".join([first, *map(_in_sentence, rest)])

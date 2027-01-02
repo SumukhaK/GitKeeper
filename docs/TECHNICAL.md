@@ -564,8 +564,8 @@ guess until more are recorded.
 
 ### UI
 
-The Reviews page gets an **Autopilot** line: on / paused, what it is doing now (e.g.
-"reviewing #18 with kimi-k3.1-pro"), and any resting models with their resume times. The
+The line under every page says what runs now (e.g. "Reviewing #18 with kimi-k3.1-pro"). The
+Reviews page starts with the resting models and when they come back. The
 **Autopilot** switch in the header panel, like Start and Stop on Home, turns every model call on
 or off; it is stored, so it survives a restart.
 

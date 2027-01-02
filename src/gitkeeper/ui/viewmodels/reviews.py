@@ -100,9 +100,9 @@ def _reason(item, context, text) -> str:
     return " · ".join(filter(None, (line, seen)))
 
 
-def _owner_context(items, store, now, ladders, required_checks, templates):
+def _owner_context(items, store, now, review, fix, required_checks, templates):
     """The store-backed facts the owner rule needs, gathered off the UI thread."""
-    review, fix = ladders(store) if ladders is not None else ((), ())
+    approvers = {ladder.name_in(model, review) for model in review}
     resting = store.resting_models(now)
     pairs = (("review", review), ("fix", fix))
     unavailable = {k: ladder.all_unavailable(m, store) for k, m in pairs}
@@ -135,9 +135,8 @@ def _owner_context(items, store, now, ladders, required_checks, templates):
             if phase is state.Phase.changes_requested
             else [],
             "required": len(required_checks.get(repository, ())),
-            "approver": item["last_model"]
-            if item["last_model"] in map(ladder.short_name, review)
-            else "",
+            "approver": item["last_model"] if item["last_model"] in approvers else "",
+            "reviewModels": review,
         }
     return context
 
@@ -221,6 +220,7 @@ class ReviewsViewModel(QObject):
         self._ladders = ladders
         self._verdict_recorded = verdict_recorded  # Gets the store the verdict is in.
         self._owner_context = {}
+        self._models = ((), ())  # The review and the build list of the last read.
         self._live_reviewer = {}
         self._text = translator.text if translator is not None else Translator().text
         self._live_timer = QTimer(self)
@@ -293,7 +293,7 @@ class ReviewsViewModel(QObject):
                 "repository": step.repository,
                 "number": step.number,
                 "kind": step.kind.removesuffix("_ci"),  # A CI fix is a fix here too.
-                "model": ladder.short_name(step.model),
+                "model": ladder.name_in(step.model, self._models[step.kind != "review"]),
                 "startedAt": step.started_at.isoformat(),
                 "at": step.at.isoformat(),
                 "fixesCi": step.kind == "fix_ci",
@@ -344,6 +344,7 @@ class ReviewsViewModel(QObject):
         self._items_loaded.emit(data)
 
     def _build_items(self, store) -> dict:
+        review, fix = self._ladders(store) if self._ladders is not None else ((), ())
         items = [
             {
                 "repository": record.repository,
@@ -362,7 +363,9 @@ class ReviewsViewModel(QObject):
                     if record.phase in (state.Phase.changes_requested, state.Phase.ci_failed)
                     else ""
                 ),
-                "last_model": ladder.short_name(store.last_model(record.repository, record.number)),
+                "last_model": ladder.name_in(
+                    store.last_model(record.repository, record.number), review
+                ),
                 "owner": "",
                 "ownerLine": "",
                 "problem": 0,
@@ -388,8 +391,9 @@ class ReviewsViewModel(QObject):
         if self._autopilot_enabled:
             paused = ladder.is_paused(store)
             resting = store.resting_models(now)
+            models = (*review, *fix, *resting)
             resting_text = ", ".join(
-                f"{model.split('/', 1)[-1]} until {until.astimezone():%H:%M}"
+                f"{ladder.name_in(model, models)} until {until.astimezone():%H:%M}"
                 for model, until in sorted(resting.items())
             )
         return {
@@ -401,8 +405,9 @@ class ReviewsViewModel(QObject):
             "midnight": midnight,
             "finished": store.finished_since(midnight),
             "owner_context": _owner_context(
-                items, store, now, self._ladders, self._required_checks, self._templates
+                items, store, now, review, fix, self._required_checks, self._templates
             ),
+            "models": (review, fix),
         }
 
     def _apply_items(self, data: dict) -> bool:
@@ -422,6 +427,7 @@ class ReviewsViewModel(QObject):
         self._paused = data["paused"]
         self._resting = data["resting"]
         self._owner_context = data["owner_context"]
+        self._models = data["models"]
         finished, known = data["finished"], self._finished_facts
         self._finished_facts = {key: pr for key, pr in known.items() if key in finished}
         self._facts = {key: facts for key, facts in self._facts.items() if self._is_shown(facts)}

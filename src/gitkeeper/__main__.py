@@ -499,6 +499,7 @@ def compose(
             "reset": reviews.reset,
         },
         reads_async=reviews_async,
+        ladders=ladders,
     )
     reviews.refreshed.connect(problems.refresh)
     reviews.problem_posted.connect(problems.refresh)  # A crashed loop refreshes nothing.
