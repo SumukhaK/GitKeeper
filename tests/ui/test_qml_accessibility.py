@@ -1132,10 +1132,10 @@ def test_home_quota_panel_names_meters_and_refresh():
 
     assert find_control(window, "usageHeader").property("text") == "Usage"
     assert find_control(window, "quotaGoCard").property("visible") is True
-    expected = (
+    expected = (  # test_reset_times.py has the days and times.
         ("32% used", "resets "),
-        ("48% used", "resets Mon 00:00 UTC"),
-        ("61% used", "resets 1 Jan"),
+        ("48% used", "resets "),
+        ("61% used", "resets "),
     )
     for index, (percent, reset) in enumerate(expected):
         meter = find_control(window, f"quotaMeter{index}")
