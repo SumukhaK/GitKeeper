@@ -156,7 +156,7 @@ def _check_plan(field: str, models: tuple[str, ...], catalog: Catalog) -> None:
     if missing:
         raise ConfigError(
             f"{field} has {missing[0]}, which is not in your model list. Sign in to its "
-            "provider with `opencode auth login`, then Refresh models."
+            f"provider with `{OpenCodeEngine.login_hint}`, then Refresh models."
         )
 
 

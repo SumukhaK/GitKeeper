@@ -104,8 +104,8 @@ you press **Start**.
 ### Path A: OpenCode (the default)
 
 1. Install [OpenCode 1.x](https://opencode.ai/v1/docs/) with `npm install -g opencode-ai@1`. GitKeeper doesn't work
-   with OpenCode 2 yet, so `opencode --version` must show a version that starts with 1.
-2. Run `opencode auth login` and pick your provider: Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
+   with OpenCode 2 yet, so `cmd /c opencode --version` must show a version that starts with 1.
+2. Run `cmd /c opencode auth login` and pick your provider: Anthropic, OpenAI, Google, OpenRouter, GitHub Copilot,
    OpenCode Go or any other it offers. Run it again for a second provider.
 3. In Settings → **Models**, press **Refresh models**. The models of every provider you signed in to appear.
 4. Press **Add model** in each list, **Remove** the models you can't use, put the rest in order with ↑ and ↓, and
@@ -117,7 +117,7 @@ tools, because it edits files and runs commands. Many small local models aren't;
 
 **Sarvam's API** works the same way:
 
-1. Run `opencode auth login`, choose **Other**, enter `sarvam` as the provider ID and paste your Sarvam API key.
+1. Run `cmd /c opencode auth login`, choose **Other**, enter `sarvam` as the provider ID and paste your Sarvam API key.
    The key goes into OpenCode only, never into GitKeeper.
 2. Add the provider to OpenCode's own config, `~/.config/opencode/opencode.json`:
 
