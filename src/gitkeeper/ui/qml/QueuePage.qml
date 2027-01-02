@@ -175,12 +175,17 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
-        spacing: theme.space4
+    GridLayout {
+        objectName: "queueBar"
+        // In a narrow window the repositories have the second row to themselves.
+        readonly property bool narrow: root.width < 800
+        columnSpacing: theme.space4; rowSpacing: theme.space4
         Repeater {
             model: ["mixed", "grouped"]
             BarButton {
                 required property string modelData
+                required property int index
+                Layout.row: 0; Layout.column: index
                 readonly property bool current: root.grouped === (modelData === "grouped")
                 objectName: "queueMode_" + modelData
                 text: t["queuePage." + modelData]
@@ -189,8 +194,11 @@ ColumnLayout {
                 onClicked: root.queueViewModel.setMode(modelData)
             }
         }
+        Item { Layout.row: 0; Layout.column: 2; Layout.fillWidth: true; visible: parent.narrow }
         Flow {
-            Layout.fillWidth: true; Layout.leftMargin: theme.space12
+            Layout.row: parent.narrow ? 1 : 0; Layout.column: parent.narrow ? 0 : 2
+            Layout.columnSpan: parent.narrow ? 5 : 1
+            Layout.fillWidth: true; Layout.leftMargin: parent.narrow ? 0 : theme.space12
             spacing: theme.space4
             Repeater {
                 model: root.chipNames ? root.chipNames.split("\n") : []
@@ -227,6 +235,7 @@ ColumnLayout {
         TextField {
             id: filter
             objectName: "queueFilter"
+            Layout.row: 0; Layout.column: 3
             Layout.preferredWidth: 190; Layout.preferredHeight: 32
             placeholderText: t["queuePage.filter"]; Accessible.name: placeholderText
             color: theme.ink; placeholderTextColor: theme.ink2
@@ -239,6 +248,7 @@ ColumnLayout {
             }
         }
         BarButton {
+            Layout.row: 0; Layout.column: 4
             objectName: "queueArrange"; text: t["queuePage.arrange"]
             onClicked: {
                 root.held = ""

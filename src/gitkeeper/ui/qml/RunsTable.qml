@@ -11,11 +11,19 @@ ColumnLayout {
     readonly property var texts: problems ? problems.openedRun : ({})
     readonly property string body: texts.reply === texts.log ? texts.reply || ""
         : [texts.reply, texts.log].filter(Boolean).join("\n\n")
+    // The model gets what the others leave: in a narrow window these take no more than they need.
     readonly property var columns: [
-        ["time", 150], ["kind", 70], ["task", 60], ["model", 0], ["result", 150], ["tokens", 70], ["cost", 70]]
+        ["time", 150], ["kind", 70], ["task", 60], ["model", 0], ["result", 150], ["tokens", 70], ["cost", 70]
+    ].map(([name, wide]) => [name, width < 800 && wide ? widest(name) : wide])
 
     function shownText(run, column) {
         return column === "kind" || column === "result" ? t["runs." + column + "." + run[column]] : run[column]
+    }
+    function widest(column) {
+        const key = "runs." + column
+        const words = Object.keys(t).filter(k => k === key || k.startsWith(key + ".")).map(k => t[k])
+        const shown = table.rows.map(run => shownText(run, column))
+        return theme.space8 + Math.ceil(Math.max(...words.concat(shown).map(text => metrics.advanceWidth(text))))
     }
     function spoken(run) {
         return ["kind", "task", "model", "result", "time", "tokens", "cost"]
@@ -28,12 +36,14 @@ ColumnLayout {
 
     spacing: theme.space4
     Theme { id: theme }
+    FontMetrics { id: metrics; font.family: theme.sans; font.pixelSize: theme.fontCaption }
 
     component Cell: Label {
         required property var modelData
         Layout.preferredWidth: modelData[1]
         Layout.fillWidth: modelData[1] === 0
-        color: theme.ink2; elide: Text.ElideRight; textFormat: Text.PlainText
+        color: theme.ink2; textFormat: Text.PlainText
+        elide: modelData[0] === "model" ? Text.ElideMiddle : Text.ElideRight
         font.family: theme.sans; font.pixelSize: theme.fontCaption
     }
 
@@ -56,7 +66,10 @@ ColumnLayout {
         spacing: theme.space8
         Repeater {
             model: root.columns
-            Cell { text: t["runs." + modelData[0]]; color: theme.ink3 }
+            Cell {
+                objectName: "runHeading_" + modelData[0]
+                text: t["runs." + modelData[0]]; color: theme.ink3
+            }
         }
     }
 
@@ -100,7 +113,10 @@ ColumnLayout {
                     spacing: theme.space8
                     Repeater {
                         model: root.columns
-                        Cell { text: root.shownText(entry.modelData, modelData[0]); color: theme.ink }
+                        Cell {
+                            objectName: "runCell_" + modelData[0]
+                            text: root.shownText(entry.modelData, modelData[0]); color: theme.ink
+                        }
                     }
                 }
             }
