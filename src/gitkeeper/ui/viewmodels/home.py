@@ -12,7 +12,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QLocale, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gitkeeper.queue.errors import GitHubUnavailable, QueueError
@@ -458,10 +458,18 @@ class HomeViewModel(QObject):
             minutes = max(0, int((when - self._utcnow()).total_seconds() // 60))
             value = f"{minutes // 60}h{minutes % 60:02d}m"
         elif meter.name == "weekly":
-            value = when.strftime("%a %H:%M UTC")
+            when = when.astimezone()
+            day = self._locale().dayName(when.isoweekday(), QLocale.FormatType.ShortFormat)
+            value = f"{day} {when:%H:%M}"
         else:
-            value = when.strftime("%d %b").lstrip("0")
+            when = when.astimezone()
+            month = self._locale().monthName(when.month, QLocale.FormatType.ShortFormat)
+            value = t("quota.date").format(day=when.day, month=month)
         return t("quota.reset").replace("{time}", value)
+
+    def _locale(self) -> QLocale:
+        """The names of GitKeeper's language, not of Windows' one."""
+        return QLocale(self._translator.language)
 
     def _tracks_go(self) -> bool:
         key = self._quota_key() if self._quota_key is not None else ""
