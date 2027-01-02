@@ -686,6 +686,24 @@ def test_run_process_sends_the_input_and_closes_stdin():
     assert result.stdout.split() == ["40000", "20000"]
 
 
+def test_a_command_without_input_does_not_wait_for_gitkeepers_own():
+    """`opencode run` reads its input to the end before it starts (#1059)."""
+    reader = [sys.executable, "-c", "import sys; sys.stdin.read(); print('started')"]
+    app = (
+        "from gitkeeper.relay.opencode import run_process; "
+        f"print(run_process({reader!r}, timeout=60).stdout)"
+    )
+    env = {**os.environ, "PYTHONPATH": str(Path(gitkeeper.__file__).parents[1])}
+    pipe = subprocess.PIPE
+    with subprocess.Popen([sys.executable, "-c", app], env=env, stdin=pipe, stdout=pipe) as started:
+        kill = threading.Timer(20, started.kill)  # Its input stays open all that time.
+        kill.start()
+        printed = started.stdout.readline()
+        kill.cancel()
+
+    assert printed.strip() == b"started"
+
+
 def test_a_command_that_ignores_its_input_still_gives_its_result():
     result = run_process([sys.executable, "-c", "print('done')"], timeout=30, input="x" * 500_000)
 
