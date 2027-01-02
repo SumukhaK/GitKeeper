@@ -142,7 +142,7 @@ def default_auth_check() -> str:
     return (
         ""
         if catalog.models
-        else "No models are available. Sign in to a provider with opencode auth login."
+        else f"No models are available. Sign in to a provider with {OpenCodeEngine.login_hint}."
     )
 
 

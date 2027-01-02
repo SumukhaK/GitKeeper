@@ -468,7 +468,9 @@ Only a bare `x.y.z` (optionally `v`-prefixed) from a successful `--version` coun
 It parses the JSON event stream into `RunResult(text, error_kind, raw_error, usage)`, where
 `error_kind` is `none`, `limit` (quota, rate limit or model unavailable, matched against
 `limit_patterns` in config) or `other`. Timeouts: review 15 min, fix 30 min; on timeout the
-whole process tree is killed and the run counts as `other`. When a plan is used up, OpenCode
+whole process tree is killed and the run counts as `other`. An OpenCode run is also in a Windows
+job object that only GitKeeper holds (`relay/job_object.py`), so a crash of GitKeeper ends it too;
+a run inside WSL is not. When a plan is used up, OpenCode
 keeps retrying until it resets and prints no event, so GitKeeper reads its log (`--print-logs`)
 as it arrives and ends the run at once as `limit`. `usage` is a `RunUsage` summed over
 every `step_finish` event (input, output, reasoning, cache read and write tokens, and OpenCode's

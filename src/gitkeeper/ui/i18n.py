@@ -283,7 +283,9 @@ _ENGLISH = {
     "settings.updateNow": "Update now",
     "settings.openRelease": "Open release page",
     "settings.autopilot": "Autopilot",
-    "settings.catalogHint": ("  Run `opencode auth login` for any provider, then Refresh models."),
+    "settings.catalogHint": (
+        "  Run `cmd /c opencode auth login` for any provider, then Refresh models."
+    ),
     "settings.reviewModels": "Review",
     "settings.reviewModelsHint": "Read-only. A review model never changes code.",
     "settings.modelReady": "Ready",
@@ -1024,7 +1026,7 @@ _SPANISH = {
     "settings.openRelease": "Abrir la página de la versión",
     "settings.autopilot": "Piloto automático",
     "settings.catalogHint": (
-        "  Ejecuta `opencode auth login` para un proveedor y Actualizar modelos."
+        "  Ejecuta `cmd /c opencode auth login` para un proveedor y Actualizar modelos."
     ),
     "settings.reviewModels": "Revisión",
     "settings.reviewModelsHint": "Solo lectura. Un modelo de revisión nunca cambia el código.",
@@ -1794,7 +1796,7 @@ _FRENCH = {
     "settings.openRelease": "Ouvrir la page de version",
     "settings.autopilot": "Pilote automatique",
     "settings.catalogHint": (
-        "  Lancez `opencode auth login` pour un fournisseur, puis Actualiser les modèles."
+        "  Lancez `cmd /c opencode auth login` pour un fournisseur, puis Actualiser les modèles."
     ),
     "settings.reviewModels": "Revue",
     "settings.reviewModelsHint": "Lecture seule. Un modèle de revue ne change jamais le code.",
@@ -2577,7 +2579,7 @@ _GERMAN = {
     "settings.openRelease": "Release-Seite öffnen",
     "settings.autopilot": "Autopilot",
     "settings.catalogHint": (
-        "  `opencode auth login` für einen Anbieter, dann Modelle aktualisieren."
+        "  `cmd /c opencode auth login` für einen Anbieter, dann Modelle aktualisieren."
     ),
     "settings.reviewModels": "Review",
     "settings.reviewModelsHint": "Nur lesend. Ein Review-Modell ändert nie Code.",
@@ -3335,7 +3337,7 @@ _CHINESE = {
     "settings.updateNow": "立即更新",
     "settings.openRelease": "打开发布页面",
     "settings.autopilot": "自动驾驶",
-    "settings.catalogHint": "  为任一提供商运行 `opencode auth login`，然后刷新模型。",
+    "settings.catalogHint": "  为任一提供商运行 `cmd /c opencode auth login`，然后刷新模型。",
     "settings.reviewModels": "审查",
     "settings.reviewModelsHint": "只读。审查模型从不改动代码。",
     "settings.modelReady": "就绪",
