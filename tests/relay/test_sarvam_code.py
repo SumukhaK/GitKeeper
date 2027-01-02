@@ -10,6 +10,7 @@ from gitkeeper.relay import cli_engine, engines, sarvam_code
 from gitkeeper.relay.engine import EngineStatus, Run
 from gitkeeper.relay.sarvam_code import SarvamCodeEngine
 from tests.relay.test_cli_engine import completed, stub_process
+from tests.relay.test_codex_events import USED_UP
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "sarvam-code"
 SECRETS = {"GH_TOKEN", "GITHUB_TOKEN", "WSLENV"}
@@ -367,6 +368,36 @@ def test_the_recorded_failures_move_on_to_the_next_model(monkeypatch, output):
     stub_process(monkeypatch, free(600), output)
     result = engine.run(review(limit_patterns=engine.extra_limit_patterns))
     assert (result.text, result.error_kind) == ("", "limit")
+
+
+def used_up():
+    event = {"type": "error", "message": USED_UP}
+    return completed(json.dumps(event, ensure_ascii=False), returncode=1)
+
+
+def test_a_used_up_budget_is_a_limit_for_a_review(monkeypatch):
+    engine = SarvamCodeEngine()
+    stub_process(monkeypatch, free(), used_up())
+    result = engine.run(review(limit_patterns=engine.extra_limit_patterns))
+    assert (result.text, result.error_kind, result.raw_error) == ("", "limit", USED_UP)
+
+
+def test_a_used_up_budget_is_a_limit_for_a_build_and_a_fix(tmp_path, monkeypatch):
+    engine, runner = SarvamCodeEngine(), LocalWSL(tmp_path, monkeypatch)
+    before = head(runner.worktree)
+    runner.model = lambda clone, argv, kwargs: used_up()
+    result = engine.run(build(runner.worktree, limit_patterns=engine.extra_limit_patterns))
+    assert (result.text, result.error_kind, result.raw_error) == ("", "limit", USED_UP)
+    assert head(runner.worktree) == before
+
+
+def test_a_build_is_told_last_to_leave_the_whole_suite_to_ci(tmp_path, monkeypatch):
+    runner = LocalWSL(tmp_path, monkeypatch)
+    SarvamCodeEngine().run(build(runner.worktree, message="Run the full test suite."))
+    prompt = next(k["input"] for argv, k in runner.calls if "sarvam-code" in argv)
+    note = prompt.partition("Run the full test suite.")[2]
+    assert "only the tests of the files you change" in note
+    assert "Never run the whole test suite" in note and "left to CI" in note
 
 
 @pytest.mark.parametrize(

@@ -61,7 +61,10 @@ _COMMIT_ARGS = (
 _BUILD_SHELL = 'export UV_CACHE_DIR="$1/.cache/uv"; shift; exec "$@"'
 _WORKSPACE_NOTE = (
     "`.git` in this clone is read-only. Do not commit or push; GitKeeper commits your changes. "
-    "Put a virtual environment in `.venv`."
+    "Put a virtual environment in `.venv`.\n\n"
+    "While you work and at the end, run only the tests of the files you change, and only after "
+    "you have changed them. Never run the whole test suite here, whatever the text above says: it "
+    "can hang in this clone. Under `## Verification`, say that the full suite is left to CI."
 )
 
 
@@ -80,7 +83,7 @@ class SarvamCodeEngine(CliEngine):
     # Sarvam has no public page for it (30 Dec 2026), and it has to be inside Ubuntu.
     install_url = "https://github.com/SumukhaK/GitKeeper#path-b-another-engine-sarvam-code"
     min_version = (0, 69, 1)
-    extra_limit_patterns = ("not found. Choose from",)
+    extra_limit_patterns = ("not found. Choose from", "Seat spend budget exhausted")
     review_only = False
     failed_start_means_missing = True  # `wsl.exe` starts even where Sarvam Code is not installed.
 

@@ -19,9 +19,20 @@ _RESET_WINDOW = re.compile(
     re.IGNORECASE,
 )
 _RESET_PART = re.compile(r"(\d+)\s*(days?|d|hours?|h|minutes?|m|seconds?|s)\b", re.IGNORECASE)
+_RESET_AT = re.compile(r"resets?\s+(\d{4}-\d\d-\d\d \d\d:\d\d) UTC\b", re.IGNORECASE)
 
 
-def _reset_window(text: str) -> timedelta | None:
+def _time_until(moment: str, now: datetime) -> timedelta | None:
+    try:
+        reset = datetime.strptime(moment, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    return reset - now if reset > now else None
+
+
+def _reset_window(text: str, now: datetime) -> timedelta | None:
+    if moment := _RESET_AT.search(text):
+        return _time_until(moment[1], now)
     match = _RESET_WINDOW.search(text)
     if match is None:
         return None
@@ -78,9 +89,9 @@ def on_result(
     now: datetime,
     retry_after_minutes: int,
 ) -> None:
-    """Rest a limited model until the reset OpenCode reports, or the retry window."""
+    """Rest a limited model until the reset its engine reports, or the retry window."""
     if result.error_kind == "limit":
-        window = _reset_window(result.raw_error)
+        window = _reset_window(result.raw_error, now)
         if window is None:
             window = timedelta(minutes=retry_after_minutes)
         store.rest_model(model, now + window)

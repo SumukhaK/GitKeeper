@@ -59,7 +59,6 @@ GkDialog {
         GkComboBox {
             id: catalog; objectName: "addModelSheetCatalog"; Layout.fillWidth: true
             visible: root.engine === "opencode" && root.catalog.length > 0
-            font.pixelSize: 13
             model: root.choices; displayText: root.picked || t["settings.addModel.choose"]
             Accessible.name: t["settings.addModel.name"] + ": " + displayText
             onActivated: root.picked = currentText

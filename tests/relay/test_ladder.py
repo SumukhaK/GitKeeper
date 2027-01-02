@@ -81,6 +81,26 @@ def test_on_result_rests_a_limited_model_for_the_retry_after_minutes(tmp_path) -
         store.close()
 
 
+@pytest.mark.parametrize(
+    ("message", "until"),
+    [
+        (
+            "Seat spend budget exhausted. Resets 2026-12-02 15:27 UTC. Still available: week",
+            datetime(2026, 12, 2, 15, 27, tzinfo=timezone.utc),
+        ),
+        ("Resets 2026-12-02 11:59 UTC.", NOW + timedelta(minutes=60)),  # Already past.
+        ("Resets 2026-13-45 99:99 UTC.", NOW + timedelta(minutes=60)),
+    ],
+)
+def test_a_limited_model_rests_until_the_moment_the_limit_names(tmp_path, message, until) -> None:
+    store = RelayStore(tmp_path / "relay.sqlite3")
+    try:
+        on_result(store, "a/model", RunResult("", "limit", message), NOW, 60)
+        assert store.resting_models(NOW) == {"a/model": until}
+    finally:
+        store.close()
+
+
 def test_a_limited_model_comes_back_after_its_rest(tmp_path) -> None:
     store = RelayStore(tmp_path / "relay.sqlite3")
     try:
