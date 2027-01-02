@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from gitkeeper.relay.credentials import CredentialStoreUnavailable
 from gitkeeper.relay.workspace import Workspace, WorkspaceError, _git
 
 
@@ -512,3 +513,90 @@ def test_a_folder_that_cannot_be_removed_is_saved_only_once(tmp_path):
             workspace.prepare_new("octo/demo", "feature/other", "main")
 
     assert len(saved_branches(build)) == 1
+
+
+def pushing_workspace(tmp_path, environment):
+    """A build with one commit to push, the environments git got, and the progress lines."""
+    remote, _ = seed_bare_remote(tmp_path)
+    local, seen, lines = run_against_remote(remote), [], []
+
+    def run(argv, env=None):
+        seen.append((argv[3] if argv[1] == "-C" else argv[1], env))
+        return local(argv) if env is None else _git(argv, env)
+
+    workspace = Workspace(
+        tmp_path / "root", run=run, environment=environment, progress=lines.append
+    )
+    build, *_ = workspace.prepare_new("octo/demo", "feature/new", "main")
+    commit_file(build, "work.txt")
+    return workspace, build, remote, seen, lines
+
+
+def test_only_the_push_gets_the_worker_environment(tmp_path):
+    worker = {**os.environ, "GH_TOKEN": "made-up"}
+    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, lambda: worker)
+
+    workspace.push(build, "feature/new")
+    assert workspace.on_branch(build, "feature/new", workspace.head(build))
+
+    assert git_out(remote, "rev-parse", "feature/new") == workspace.head(build)
+    assert [name for name, env in seen if env is worker] == ["push"]
+    assert {"clone", "fetch"} <= {name for name, env in seen if env is None}
+    assert lines == []
+
+
+def test_without_a_worker_token_every_push_says_whose_login_it_uses(tmp_path):
+    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, lambda: None)
+    assert lines == []
+
+    workspace.push(build, "feature/new")
+
+    assert git_out(remote, "rev-parse", "feature/new") == workspace.head(build)
+    assert lines == ["no worker token saved; GitKeeper pushes with your own GitHub login"]
+
+
+def test_a_worker_token_that_cannot_be_read_stops_the_push(tmp_path):
+    def locked():
+        raise CredentialStoreUnavailable("Windows Credential Manager error 1312.")
+
+    workspace, build, remote, seen, lines = pushing_workspace(tmp_path, locked)
+
+    with pytest.raises(WorkspaceError, match="Credential Manager error 1312"):
+        workspace.push(build, "feature/new")
+
+    assert "push" not in [name for name, _ in seen]
+    assert git_out(remote, "branch", "--list", "feature/new") == ""
+    assert lines == []
+
+
+def test_hooks_in_the_clone_never_run(tmp_path):
+    workspace, build, remote, *_ = pushing_workspace(tmp_path, lambda: dict(os.environ))
+    hooks, mark = workspace.root / "octo__demo" / ".git" / "hooks", tmp_path / "hook-ran"
+    hooks.mkdir(exist_ok=True)
+    for name in ("pre-push", "post-checkout", "reference-transaction"):
+        (hooks / name).write_text(f"#!/bin/sh\ntouch '{mark.as_posix()}'\n", encoding="utf-8")
+        (hooks / name).chmod(0o755)
+
+    workspace.push(build, "feature/new")
+    workspace.prepare_new("octo/demo", "feature/next", "main")
+
+    assert git_out(remote, "rev-parse", "feature/new")
+    assert not mark.exists()
+
+
+def test_a_refused_workflow_change_is_named_and_the_commit_stays(tmp_path):
+    workspace, build, remote, *_ = pushing_workspace(tmp_path, lambda: None)
+    hook = remote / "hooks" / "pre-receive"
+    hook.write_text(
+        "#!/bin/sh\necho 'refusing to allow a Personal Access Token to create or update "
+        "workflow x without workflow scope' >&2\nexit 1\n",
+        encoding="utf-8",
+    )
+    hook.chmod(0o755)
+    head = workspace.head(build)
+
+    with pytest.raises(WorkspaceError, match="it changes a workflow") as refused:
+        workspace.push(build, "feature/new")
+
+    assert str(tmp_path) not in str(refused.value)
+    assert workspace.head(build) == head and git_out(build, "branch", "--show-current")
