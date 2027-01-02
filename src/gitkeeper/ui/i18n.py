@@ -465,7 +465,7 @@ _ENGLISH = {
     "setup.noChecks": "No required checks (this repository has no CI)",
     "setup.checksRequired": ("Enter at least one required check, or tick “No required checks”."),
     "setup.checksUnclosedQuote": "A required check starts with a quote that is not closed.",
-    "setup.save": "Save and restart",
+    "setup.save": "Save",
     "setup.saveAccessible": "Save the first configuration",
     "setup.saved": "Saved. Restart GitKeeper to use the new configuration.",
     "config.enterRepository": "Enter a repository such as owner/repo or a GitHub URL.",
@@ -1227,7 +1227,7 @@ _SPANISH = {
     "setup.checksUnclosedQuote": (
         "Una comprobación requerida empieza con una comilla que no está cerrada."
     ),
-    "setup.save": "Guardar y reiniciar",
+    "setup.save": "Guardar",
     "setup.saveAccessible": "Guardar la primera configuración",
     "setup.saved": "Guardado. Reinicia GitKeeper para usar la nueva configuración.",
     "config.enterRepository": "Introduce un repositorio como owner/repo o una URL de GitHub.",
@@ -2002,7 +2002,7 @@ _FRENCH = {
     "setup.checksUnclosedQuote": (
         "Une vérification requise commence par un guillemet qui n’est pas fermé."
     ),
-    "setup.save": "Enregistrer et redémarrer",
+    "setup.save": "Enregistrer",
     "setup.saveAccessible": "Enregistrer la première configuration",
     "setup.saved": "Enregistré. Redémarrez GitKeeper pour utiliser la nouvelle configuration.",
     "config.enterRepository": "Saisissez un dépôt comme owner/repo ou une URL GitHub.",
@@ -2779,7 +2779,7 @@ _GERMAN = {
     "setup.checksUnclosedQuote": (
         "Ein erforderlicher Check beginnt mit einem Anführungszeichen, das nicht geschlossen ist."
     ),
-    "setup.save": "Speichern und neu starten",
+    "setup.save": "Speichern",
     "setup.saveAccessible": "Die erste Konfiguration speichern",
     "setup.saved": "Gespeichert. Starte GitKeeper neu, um die neue Konfiguration zu verwenden.",
     "config.enterRepository": "Gib ein Repository wie owner/repo oder eine GitHub-URL ein.",
@@ -3495,7 +3495,7 @@ _CHINESE = {
     "setup.noChecks": "无必需的检查（此仓库没有 CI）",
     "setup.checksRequired": ("请至少输入一个必需的检查，或勾选“无必需的检查”。"),
     "setup.checksUnclosedQuote": "必需的检查以未闭合的引号开头。",
-    "setup.save": "保存并重启",
+    "setup.save": "保存",
     "setup.saveAccessible": "保存首次配置",
     "setup.saved": "已保存。重启 GitKeeper 以使用新配置。",
     "config.enterRepository": "请输入 owner/repo 形式的仓库或 GitHub URL。",
