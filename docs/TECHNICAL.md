@@ -483,7 +483,7 @@ the activity log, so a real limit message can be added to `limit_patterns`.
 
 `relay/ladder.py`: a ladder is an ordered list of model IDs. `next_model(ladder, now)` returns
 the first model that is not resting. A `limit` result rests that model
-until the reset time OpenCode reports ("resets in 3 hours"), else for
+until the reset time its engine reports ("resets in 3 hours", "Resets 2026-12-30 09:27 UTC"), else for
 `retry_after_minutes` (default 60), in the store table `model_rest(model, until)`, and the
 same step is retried on the next model straight away. `other` never switches models; a third
 failed review of the same head blocks the PR as `review_failing`.
