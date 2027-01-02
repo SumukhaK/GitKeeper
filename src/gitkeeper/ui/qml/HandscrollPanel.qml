@@ -142,7 +142,7 @@ Rectangle {
 
             FoxMark {
                 objectName: "foxLogoMark"
-                implicitWidth: 20; implicitHeight: 20
+                implicitWidth: 24; implicitHeight: 24
             }
 
             Text {
