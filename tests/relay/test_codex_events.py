@@ -114,3 +114,20 @@ def test_a_successful_run_may_have_had_an_error_on_the_way():
     error = json.dumps({"type": "error", "message": "Reconnecting 1/5"})
     result = parse(f"{error}\n{message('VERDICT: APPROVE')}", "", 0, ())
     assert (result.text, result.error_kind, result.raw_error) == ("VERDICT: APPROVE", "none", "")
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"type": "command_execution", "aggregated_output": USED_UP, "exit_code": 0},
+        {"type": "agent_message", "text": USED_UP},
+    ],
+)
+def test_a_failed_run_that_only_read_about_a_limit_is_no_limit(item):
+    result = parse(event("item.completed", **item), "Killed", 137, ("budget exhausted",))
+    assert (result.error_kind, result.raw_error) == ("other", "Killed")
+
+
+@pytest.mark.parametrize("line", [USED_UP, json.dumps({"type": "turn.failed", "error": USED_UP})])
+def test_a_limit_in_any_other_line_of_a_failed_run_still_counts(line):
+    assert parse(line, "", 1, ("budget exhausted",)).error_kind == "limit"
