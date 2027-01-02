@@ -72,10 +72,7 @@ Item {
         contentWidth: width
         contentHeight: settingsColumn.implicitHeight + 24
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {
-            palette.mid: theme.buttonLine
-            palette.window: theme.raised
-        }
+        ScrollBar.vertical: ScrollBar {}
 
         ColumnLayout {
             id: settingsColumn
