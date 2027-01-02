@@ -360,13 +360,13 @@ def run_process(
     stop_when: Callable[[str], bool] | None = None,
     on_log: Callable[[str], None] | None = None,
     on_exit: Callable[[], None] = lambda: None,
-    ends_with_app: bool = False,
+    on_start: Callable[[subprocess.Popen[str]], None] = lambda _: None,
     **_: Any,
 ) -> subprocess.CompletedProcess[str]:
     """Run one CLI command; end it early once stop_when accepts a line of its stderr.
 
     on_exit is called when the process has gone, though its output may still be open.
-    ends_with_app is for a process that must not outlive a crash of GitKeeper.
+    on_start gets the process as soon as it runs.
     """
     command = list(argv)
     if command:
@@ -384,8 +384,7 @@ def run_process(
             creationflags=NO_WINDOW,
             env=env,
         )
-        if ends_with_app:
-            end_with_gitkeeper(process)
+        on_start(process)
         _live[process] = cut
     errors, lines, out, log, warned = [], [], process.stdout, process.stderr, [False]
     process.stdout = None  # reading a pipe on a thread shows each line as it arrives
@@ -467,7 +466,7 @@ def run_opencode(
 
     def model(cut: threading.Event) -> RunResult:
         execute = run or partial(
-            run_process, cut=cut, stop_when=_waits_for_reset, ends_with_app=True
+            run_process, cut=cut, stop_when=_waits_for_reset, on_start=end_with_gitkeeper
         )
         return _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
 
