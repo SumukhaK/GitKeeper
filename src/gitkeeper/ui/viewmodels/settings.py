@@ -194,6 +194,7 @@ class SettingsViewModel(QObject):
         checks = config.required_checks if config is not None else {}
         self._checks = {repo: list(names) for repo, names in checks.items()}
         self._repository_error = self._repository_notice = ""
+        self._repositories_pending = False
         self._no_checks = False
         self._connection_check = connection_check or connection_status
         self._open_terminal = open_terminal
@@ -328,6 +329,8 @@ class SettingsViewModel(QObject):
     )
     repositoryError = Property(str, lambda self: self._repository_error, notify=changed)
     repositoryNotice = Property(str, lambda self: self._repository_notice, notify=changed)
+    # A change that GitKeeper follows only after its next start.
+    repositoriesPending = Property(bool, lambda self: self._repositories_pending, notify=changed)
 
     @Property("QVariantMap", notify=changed)
     def connections(self) -> dict:
@@ -432,6 +435,7 @@ class SettingsViewModel(QObject):
             self._repository_error = translated_error(error, self._translator)
             self.changed.emit()
             return False
+        self._repositories_pending = True
         return True
 
     def _pr_focus(self, repository: str, pr: int, names):
@@ -619,10 +623,13 @@ class SettingsViewModel(QObject):
             self._apply_connections(*self._check_connections())
             return
         threading.Thread(
-            target=lambda: self._connections_loaded.emit(*self._check_connections()),
-            name="gitkeeper-connections",
-            daemon=True,
+            target=self._work_connections, name="gitkeeper-connections", daemon=True
         ).start()
+
+    def _work_connections(self) -> None:
+        checked = self._check_connections()
+        with suppress(RuntimeError):  # GitKeeper was closed meanwhile, and this model with it.
+            self._connections_loaded.emit(*checked)
 
     def _check_connections(self) -> tuple[dict, str]:
         try:

@@ -2433,11 +2433,12 @@ def test_settings_names_a_ladder_with_no_available_model():
 def test_add_model_pickers_list_the_catalog():
     application, engine, window, _ = open_settings()
 
-    for object_name in ("settingsReviewAdd", "settingsWorkerAdd"):
+    left = {"settingsReviewAdd": [GO_GLM], "settingsWorkerAdd": [GO_KIMI, GO_DEEP]}
+    for object_name, models in left.items():
         assert find_control(window, object_name).property("accessibleLabel"), object_name
         click(window, object_name)
         picker = find_control(window, "addModelSheetCatalog")
-        assert picker.property("model") == [GO_KIMI, GO_GLM, GO_DEEP], object_name
+        assert picker.property("model") == models, object_name
         click(window, "addModelSheetClose")
     engine.deleteLater()
 
@@ -2474,8 +2475,8 @@ def test_the_build_list_works_like_the_review_list():
     assert models() == [GO_GLM]
     click(window, "settingsWorkerAdd")
     picker = find_control(window, "addModelSheetCatalog")
-    picker.setProperty("currentIndex", 2)
-    picker.activated.emit(2)
+    picker.setProperty("currentIndex", 1)
+    picker.activated.emit(1)
     click(window, "addModelSheetAdd")
     assert models() == [GO_GLM, GO_DEEP]
     engine.deleteLater()
@@ -2621,7 +2622,7 @@ def test_each_setup_field_is_read_with_its_visible_label(tmp_path):
         assert label and box.text(QAccessible.Text.Name) == label
     button = find_control(window, "setupSave")
     name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
-    assert name == "Save and restart: Save the first configuration"
+    assert name == "Save: Save the first configuration"
     engine.deleteLater()
 
 

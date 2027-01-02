@@ -8,7 +8,6 @@ from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
 from test_qml_accessibility import click, open_settings
 from test_qml_accessibility import find_control as fc
-from test_settings_viewmodel import GO_DEEP
 
 from gitkeeper.relay import engines
 from gitkeeper.relay.engine import EngineStatus
@@ -87,20 +86,22 @@ def test_the_add_button_opens_the_sheet_for_its_ladder(sheet, role, title, add):
     assert fc(window, "addModelSheetAdd").property("text") == add
     assert fc(window, "addModelSheetAdd").property("enabled") is False
     picker = fc(window, "addModelSheetCatalog")
-    assert picker.property("visible") is True and picker.property("model") == settings.catalogModels
+    target = settings.reviewModels if role == "review" else settings.workerModels
+    left = [m for m in settings.catalogModels if m not in {row["id"] for row in target}]
+    assert picker.property("visible") is True and picker.property("model") == left
     assert picker.property("displayText") == "Choose a model"
     assert fc(window, "addModelSheetName").property("visible") is False
     assert fc(window, "addModelSheetTest").property("visible") is False
     assert fc(window, "addModelSheetCheck0") is None
     assert fc(window, "addModelSheetError").property("visible") is False
-    picker.setProperty("currentIndex", 2)
-    picker.activated.emit(2)
+    picker.setProperty("currentIndex", 0)
+    picker.activated.emit(0)
     application.processEvents()
-    assert picker.property("displayText") == GO_DEEP
+    assert picker.property("displayText") == left[0]
     assert fc(window, "addModelSheetAdd").property("enabled") is True
     click(window, "addModelSheetAdd")
     target = settings.reviewModels if role == "review" else settings.workerModels
-    assert target[-1]["id"] == GO_DEEP and not dialog.property("opened") and calls == []
+    assert target[-1]["id"] == left[0] and not dialog.property("opened") and calls == []
 
 
 def test_the_window_opens_at_the_top_of_the_list_each_time(sheet):

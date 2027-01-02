@@ -71,6 +71,7 @@ Rectangle {
         }
         Small {
             objectName: "settingsRepositoryWatchedNote"
+            visible: !(root.settingsViewModel?.repositoriesPending ?? false)
             text: t["settings.repositoriesNote"]
         }
         Repeater {
@@ -135,11 +136,11 @@ Rectangle {
                 placeholderText: t["settings.checksPlaceholder"]
                 enabled: !noChecks.checked
             }
-            CheckBox {
+            GkCheckBox {
+                Layout.fillWidth: true
                 id: noChecks
                 objectName: "settingsRepositoryNoChecks"
                 text: t["setup.noChecks"]
-                palette { windowText: theme.ink2; base: theme.inset; text: theme.accent; mid: theme.dim }
                 readonly property string accessibleLabel: text
                 Accessible.name: accessibleLabel
                 onToggled: root.settingsViewModel.setNoChecks(checked)

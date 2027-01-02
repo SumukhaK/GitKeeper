@@ -97,10 +97,14 @@ Rectangle {
                     RowLayout {
                         spacing: theme.space8
                         Tag { objectName: root.name + "Engine" + row.index; text: row.modelData.engine }
+                        FontMetrics { id: stateFont; font: stateTag.font }
                         Tag {
                             id: stateTag
                             objectName: root.name + "State" + row.index
                             Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth)
+                            // Room for its longest word, so that only the spaces can break.
+                            Layout.minimumWidth: leftPadding + rightPadding
+                                + Math.ceil(Math.max(...text.split(" ").map(word => stateFont.advanceWidth(word))))
                             wrapMode: Text.Wrap
                             text: t[root.stateKeys[row.modelData.state]].replace("{time}", row.modelData.back)
                             ink: root.stateInks[row.modelData.state]

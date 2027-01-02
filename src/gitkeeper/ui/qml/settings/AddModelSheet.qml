@@ -14,6 +14,11 @@ GkDialog {
         var known = settingsViewModel ? settingsViewModel.engines : []; var found = known.filter(function (e) { return e.name !== "opencode" })
         found.unshift(known.find(function (e) { return e.name === "opencode" }) || ({ name: "opencode", label: "OpenCode", state: "ready", version: "", error: "" })); return found
     }
+    // What the list of this role doesn't hold yet.
+    readonly property var choices: {
+        var rows = !settingsViewModel ? [] : role === "review" ? settingsViewModel.reviewModels : settingsViewModel.workerModels
+        return root.catalog.filter(function (m) { return !rows.some(function (row) { return row.id === m }) })
+    }
     property string engine: "opencode"; property string picked: ""
     readonly property var chosen: rows.find(function (e) { return e.name === root.engine }) || rows[0]
     readonly property bool refused: role === "worker" && chosen.reviewOnly === true
@@ -54,7 +59,7 @@ GkDialog {
         GkComboBox {
             id: catalog; objectName: "addModelSheetCatalog"; Layout.fillWidth: true
             visible: root.engine === "opencode" && root.catalog.length > 0
-            model: root.catalog; displayText: root.picked || t["settings.addModel.choose"]
+            model: root.choices; displayText: root.picked || t["settings.addModel.choose"]
             Accessible.name: t["settings.addModel.name"] + ": " + displayText
             onActivated: root.picked = currentText
             contentItem: Text {
@@ -66,7 +71,7 @@ GkDialog {
                 implicitHeight: 36; radius: theme.radiusSmall; color: theme.inset
                 border.width: 1; border.color: catalog.hovered ? theme.controlLine : theme.hairlineSoft
             }
-            onModelChanged: currentIndex = root.catalog.indexOf(root.picked)
+            onModelChanged: currentIndex = root.choices.indexOf(root.picked)
         }
         RowLayout {
             visible: root.engine !== "opencode" && !root.refused; spacing: theme.space8
