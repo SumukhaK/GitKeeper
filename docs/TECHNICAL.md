@@ -335,8 +335,9 @@ which takes the hash algorithm from the server, so they need no change.
   them. A fix is a row of the Builders card, because a build model does it. `HomeViewModel._headline_text`
   picks one headline; the first that applies wins: a running review or fix, a running build, autopilot off,
   the owner's turn (ready to merge or blocked), no usable model, waiting (CI or resting models), idle. Kitsune
-  goes to the Reviewer card on the owner's turn and otherwise chooses what she does herself; the status dot
-  shows the most urgent state of the two cards, and a failed sign-in or an error counts as a problem.
+  goes to the Reviewer card on the owner's turn and otherwise chooses what she does herself; the mark
+  beside the headline shows the state of what the headline names, and the headline names the same pull request
+  as the card.
 - **Kitsune** (`KitsuneLayer.qml`): one for each repository, with her colour. `kitsune.steps/<owner>/<repo>` in the
   store's settings counts its finished steps; 10, 30, 60, 100, 150, 210, 280 and 360 of them give the next tail.
 - **Title bar** (`qml/titlebar/`): GitKeeper draws the strip behind Windows' own buttons with compiled shaders. With
