@@ -19,6 +19,7 @@ from typing import Any
 from gitkeeper.relay.cli_output import json_lines, matches_limit
 from gitkeeper.relay.config import AutopilotConfig
 from gitkeeper.relay.engine import EngineStatus, Run, RunResult, RunUsage
+from gitkeeper.relay.job_object import end_with_gitkeeper
 from gitkeeper.relay.live_steps import step_text
 from gitkeeper.relay.process import NO_WINDOW, UTF8
 
@@ -359,11 +360,13 @@ def run_process(
     stop_when: Callable[[str], bool] | None = None,
     on_log: Callable[[str], None] | None = None,
     on_exit: Callable[[], None] = lambda: None,
+    ends_with_app: bool = False,
     **_: Any,
 ) -> subprocess.CompletedProcess[str]:
     """Run one CLI command; end it early once stop_when accepts a line of its stderr.
 
     on_exit is called when the process has gone, though its output may still be open.
+    ends_with_app is for a process that must not outlive a crash of GitKeeper.
     """
     command = list(argv)
     if command:
@@ -381,6 +384,8 @@ def run_process(
             creationflags=NO_WINDOW,
             env=env,
         )
+        if ends_with_app:
+            end_with_gitkeeper(process)
         _live[process] = cut
     errors, lines, out, log, warned = [], [], process.stdout, process.stderr, [False]
     process.stdout = None  # reading a pipe on a thread shows each line as it arrives
@@ -461,7 +466,9 @@ def run_opencode(
     """Run one model. Stop ends it as `interrupted`, whatever it had printed by then."""
 
     def model(cut: threading.Event) -> RunResult:
-        execute = partial(run_process, cut=cut, stop_when=_waits_for_reset) if run is None else run
+        execute = run or partial(
+            run_process, cut=cut, stop_when=_waits_for_reset, ends_with_app=True
+        )
         return _run_model(argv, timeout_s, execute, limit_patterns, env, on_step)
 
     return run_model(model, by_hand=by_hand)
