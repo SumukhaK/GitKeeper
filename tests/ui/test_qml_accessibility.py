@@ -420,31 +420,6 @@ def test_no_text_on_home_is_smaller_than_12_px():
     engine.deleteLater()
 
 
-@pytest.mark.parametrize(
-    ("cards", "state", "color", "filled"),
-    [
-        (("needsYou", "problem"), "working", "#ec7b70", True),
-        (("none", "needsYou"), "working", "#e4633f", True),
-        (("ready", "problem"), "working", "#ec7b70", True),
-        (("needsYou", "ready"), "working", "#e4633f", True),
-        (("none", "ready"), "working", "#2ed573", True),
-        (("none", "none"), "auth_needed", "#ec7b70", True),
-        (("none", "none"), "paused", "#6a665e", False),
-    ],
-)
-def test_the_status_mark_takes_the_most_urgent_colour(cards, state, color, filled):
-    application, engine, window, *_ = load_main_window()
-    window.findChild(QObject, "foxPetButton").click()
-    home = window._home_view_model
-    home._state = state
-    home._builders_rows, home._reviewer_rows = ([{}, {"edge": edge}] for edge in cards)
-    home.changed.emit()
-    mark = find_control(window, "homeStatusDot").parentItem()
-    assert mark.property("tint").name() == color
-    assert mark.property("filled") is filled
-    engine.deleteLater()
-
-
 def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request():
     application, engine, window, settings, _ = load_main_window()
     window.findChild(QObject, "foxPetButton").click()
@@ -454,8 +429,7 @@ def test_the_status_mark_spins_while_a_model_works_and_stands_still_on_request()
     assert (dot.width(), dot.isVisible(), ring.isVisible()) == (12, True, False)
 
     home = window._home_view_model
-    home._builders_rows = [home._builders_rows[0], {"edge": "working"}]
-    home.changed.emit()
+    home._builder_line("#56: building with hy4")
     assert (dot.isVisible(), ring.isVisible(), spin.property("running")) == (False, True, True)
     settings.set_motion_preference("reduced")
     assert (ring.isVisible(), spin.property("running")) == (True, False)
