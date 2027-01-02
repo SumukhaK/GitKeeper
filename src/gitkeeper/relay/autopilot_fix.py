@@ -96,7 +96,7 @@ def _without_a_push(
     size_cap = _size_cap(output)
     if size_cap:
         actions.block(repository, number, f"size_cap: {size_cap}")
-        report(reason=f"size_cap: {size_cap}")
+        report(reason=f"size_cap: {size_cap}", code="fix.size")
         github.post_pr_comment(
             repository,
             number,
