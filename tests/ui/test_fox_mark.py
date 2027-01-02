@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QObject, QUrl
 from PySide6.QtGui import QColor
+from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import QApplication
 
@@ -45,6 +46,16 @@ def test_her_mark_is_gold_on_orange_fur(draw, size, detailed, mark_at):
     fur = face.pixelColor(round(size * 0.66), round(size * mark_at))
     assert 38 <= mark.hue() <= 52
     assert 15 <= fur.hue() <= 30
+
+
+def test_a_piece_that_fades_in_from_nothing_is_still_drawn():
+    """A graphics card leaves out a shape whose own colour is clear; offscreen drawing doesn't."""
+    _application = QApplication.instance() or QApplication([])
+    engine = QQmlEngine()
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(MARK.with_name("FoxPatch.qml"))))
+    piece = component.createWithInitialProperties({"from": QColor("#00F8AE63")})
+    assert component.errors() == []
+    assert piece.property("fillColor") == QColor("#F8AE63")
 
 
 def test_no_line_runs_down_her_face_where_the_halves_meet(draw):

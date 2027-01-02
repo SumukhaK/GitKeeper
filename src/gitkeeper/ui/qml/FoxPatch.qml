@@ -15,7 +15,8 @@ ShapePath {
     capStyle: ShapePath.RoundCap
     joinStyle: ShapePath.RoundJoin
     scale: Qt.size(unit, unit)
-    fillColor: from // without a colour of its own the gradient is left out
+    // Without a solid colour of its own the whole piece is left out.
+    fillColor: Qt.rgba(from.r, from.g, from.b, 1)
     fillGradient: LinearGradient {
         x1: 0; x2: 0; y1: root.lit * root.unit; y2: root.dim * root.unit
         GradientStop { position: 0; color: root.from }
