@@ -168,7 +168,7 @@ def test_setup_page_follows_the_chosen_language(tmp_path):
 
     assert find_control(window, "setupTitle").property("text") == "Configura GitKeeper"
     assert find_control(window, "setupOwnerLabel").property("text") == "Propietario"
-    assert find_control(window, "setupSave").property("text") == "Guardar y reiniciar"
+    assert find_control(window, "setupSave").property("text") == "Guardar"
     engine.deleteLater()
 
 

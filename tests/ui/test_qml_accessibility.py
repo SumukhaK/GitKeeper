@@ -2621,7 +2621,7 @@ def test_each_setup_field_is_read_with_its_visible_label(tmp_path):
         assert label and box.text(QAccessible.Text.Name) == label
     button = find_control(window, "setupSave")
     name = QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name)
-    assert name == "Save and restart: Save the first configuration"
+    assert name == "Save: Save the first configuration"
     engine.deleteLater()
 
 
