@@ -92,8 +92,10 @@ class CliEngine:
                 stop_when=self.stop_when,
                 on_exit=partial(send_running, False),
             )
-        except subprocess.TimeoutExpired:
-            return RunResult("", "other", "timeout")
+        except subprocess.TimeoutExpired as expired:
+            stdout, stderr = expired.output or "", expired.stderr or ""
+            usage = self.parse(stdout, stderr, 1, ()).usage  # The tokens were used all the same.
+            return RunResult("", "other", "timeout", usage, stdout, stderr, tuple(argv))
         result = self.parse(done.stdout, done.stderr, done.returncode, request.limit_patterns)
         result = replace(result, stdout=done.stdout, stderr=done.stderr, argv=tuple(argv))
         if result.error_kind != "other" or cut.is_set():
