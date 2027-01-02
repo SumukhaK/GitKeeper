@@ -87,7 +87,7 @@ def test_a_narrow_card_keeps_the_provider_of_a_model(show):  # noqa: F811
 
     _, named = show(card=BUILDING | {"model": GO_NAME}, width=340)
     assert cut(named, "Text.ElideMiddle")
-    assert part(named, "Chip").property("width") == 150
+    assert part(named, "Chip").property("width") == 176
     timer = part(named, "Timer")
     right = timer.mapToItem(named, QPoint(0, 0)).x() + timer.property("width")
     assert right == pytest.approx(340 - 16, abs=1), "nothing is pushed out of the card"

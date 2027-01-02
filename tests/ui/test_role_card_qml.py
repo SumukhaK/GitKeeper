@@ -275,7 +275,7 @@ def test_long_texts_give_way_to_the_buttons(show, sample, width):
     role = "Reviewer" if sample is MERGE else "Builder"
     _, root = show(role, sample | long, width=width)
     assert part(root, "Headline").property("truncated") is True
-    assert part(root, "Chip").property("width") <= 150
+    assert part(root, "Chip").property("width") <= 176
     for name in shown(root, "Start", "Queue", "Secondary", "Primary"):
         button = part(root, name)
         assert button.property("width") >= button.property("implicitWidth")

@@ -7,9 +7,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import pytest
-from PySide6.QtCore import QObject, QPoint, QUrl
+from PySide6.QtCore import QObject, QPoint, QPointF, QUrl
 from PySide6.QtGui import QColor
+from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickView
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import gitkeeper.ui
@@ -111,3 +113,40 @@ def test_two_wide_letters_fit_in_the_seal(show):
     letters = seal.childItems()[-1]
     assert letters.property("text") == "WM" and letters.property("font").pixelSize() == 12
     assert letters.property("implicitWidth") <= seal.width() - 2
+
+
+SARVAM = {"state": "ready", "headline": "#606 is ready to merge", "line": "Clearer headline"}
+
+
+def tip(chip):
+    """The text of the tooltip under the pointer; empty without one."""
+    found = QQmlExpression(qmlContext(chip), chip, "ToolTip.visible ? ToolTip.text : ''")
+    return found.evaluate()[0]
+
+
+def point_at(chip):
+    """It comes after 700 ms; here at once."""
+    QQmlExpression(qmlContext(chip), chip, "ToolTip.delay = 0").evaluate()
+    window = chip.window()
+    QTest.mouseMove(window, QPoint(1, 1))
+    QTest.mouseMove(window, chip.mapToScene(QPointF(20, 8)).toPoint())
+    QTest.qWait(20)
+
+
+@pytest.mark.parametrize("button", ["", "Review and merge"])
+def test_a_model_of_another_engine_fits_at_the_default_window_size(show, button):
+    root = show(SARVAM | {"model": "glm-5.3 (Sarvam Code)", "primary": button})
+    chip = part(root, "Chip")
+    assert part(root, "Model").property("truncated") is False
+    point_at(chip)
+    assert tip(chip) == ""
+
+
+def test_a_model_name_that_is_still_too_long_has_it_in_full_in_its_tooltip(show):
+    name = "claude-haiku-5-5-experimental (Sarvam Code)"
+    root = show(SARVAM | {"model": name, "primary": "Review and merge"})
+    chip = part(root, "Chip")
+    assert part(root, "Model").property("truncated") is True
+    assert tip(chip) == ""
+    point_at(chip)
+    assert tip(chip) == name
