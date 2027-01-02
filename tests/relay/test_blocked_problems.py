@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from gitkeeper.__main__ import _step_problem, compose
+from gitkeeper.relay.actions import RelayActions
 from gitkeeper.relay.config import AutopilotConfig, Config
 from gitkeeper.relay.diagnostics import ProblemRecorder
 from gitkeeper.relay.poller import PollResult
@@ -54,6 +55,44 @@ def test_a_block_is_one_open_problem_until_the_owner_resets(store, reason, code)
     store.put(owner_reset(blocked(reason)))
     recorder.sync_blocks()
     assert open_problems(store) == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        *BLOCKS.items(),
+        ("review_failing", "review.failing"),
+        ("review_unreadable", "review.unreadable"),
+        ("worker_no_progress", "worker.no_push"),
+        ("size_cap: 520/400", "fix.size"),
+    ],
+)
+def test_reset_closes_the_problem_of_the_block_at_once(store, reason, code):
+    recorder, actions = ProblemRecorder(store), RelayActions(Mock(), store, {}, {})
+
+    def block():
+        store.put(blocked(reason))
+        recorder.sync_blocks()
+        if not any(problem.code == code for problem in store.problems(number=7)):
+            recorder.record("fix", reason=reason, repository=REPO, number=7, severity="stopped")
+
+    def open_codes():
+        return {(problem.number, problem.code) for problem in store.problems()}
+
+    # Another problem of this pull request, and the same block on another one.
+    store.put(blocked(reason, 8))
+    for number, other in ((7, "model.limit"), (8, code)):
+        recorder.record(
+            "review", code=other, repository=REPO, number=number, severity="warning", reason="x"
+        )
+    block()
+    assert open_codes() == {(7, "model.limit"), (7, code), (8, code)}
+
+    actions.reset(REPO, 7)
+    assert open_codes() == {(7, "model.limit"), (8, code)}
+
+    block()
+    assert open_codes() == {(7, "model.limit"), (7, code), (8, code)}
 
 
 def test_another_reason_replaces_the_problem_and_other_problems_stay(store):

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from datetime import datetime, timezone
 
 from gitkeeper.queue.checks import CheckConclusion
 from gitkeeper.queue.errors import GitHubResponseError, PullRequestNotFound, StaleHead
 from gitkeeper.relay import state
 from gitkeeper.relay.ci_log import failure_excerpt, is_runner_notice
+from gitkeeper.relay.explain import classify
 from gitkeeper.relay.issue_close import close_issues
 from gitkeeper.relay.packet import (
     GIT_QUOTED,
@@ -281,6 +283,9 @@ class RelayActions:
         restarted = state.owner_reset(record, changes_open=changes_open)
         self.store.record_event(repository, pr_number, "owner_reset", record.head_sha)
         self.store.put(restarted)
+        # The block's own problem goes with it; the next look at GitHub is too late for the screen.
+        code = classify(reason=record.blocked_reason or "")
+        self.store.resolve_problems(code, repository, pr_number, datetime.now(timezone.utc))
         return True
 
     def re_review(self, repository: str, pr_number: int) -> bool:
